@@ -76,16 +76,20 @@ export function createCapture(deps: CaptureDeps, doc: Document = document): Capt
 
   // While the generated value is still what the fields hold, it is the password to save. A
   // new-password field it was not put into but that holds text is the current password of a
-  // form that named neither field.
+  // form that named neither field. A "current" field it was put into ("New account" on a form
+  // that looked like a login) holds the new password instead.
   const generatedCandidate = (form: LoginForm): SaveCandidate | null => {
     const mark = generated.get(form.container);
     if (!mark || !mark.fields.every((el) => typedBy(el) === mark.value)) {
       return null;
     }
     const kept = form.newPasswords.some((el) => !mark.fields.includes(el) && el.value !== "");
-    const hasCurrent = form.password !== undefined || kept;
+    const hasCurrent =
+      (form.password !== undefined && !mark.fields.includes(form.password)) || kept;
+    // An emptied username field is the user's answer for a new account: the remembered one may
+    // be the existing login's, and with it the app would offer to overwrite that login.
     return {
-      username: form.username?.value || lastUsername,
+      username: form.username ? form.username.value : lastUsername,
       password: mark.value,
       candidate: mark.fields.length >= 2 || hasCurrent ? "change" : "login",
       has_current: hasCurrent,

@@ -5,6 +5,11 @@ export interface LoginForm {
   password?: HTMLInputElement;
   newPasswords: HTMLInputElement[];
   container: Element;
+  /**
+   * Only weak hints decided whether the lone password field is a login's or a new account's
+   * (Contabo's sign-up has one password field and a "Next" button); the icon offers both.
+   */
+  guessed?: true;
 }
 
 export interface DetectOptions {
@@ -162,7 +167,14 @@ function groupPasswords(ctx: Ctx, passwords: HTMLInputElement[]): Group[] {
 
 const SIGN_IN = /sign.?in|log.?in|log.?on/i;
 const SIGN_UP = /sign.?up|regist|create|join|enrol/i;
+// For text other than a submit's own: an id or action called "create" may be a session endpoint
+// (`/session/create`), and "registered" users sign in.
+const SIGN_UP_HINT =
+  /sign.?up|regist(?!ered)|join|enrol|create.?(?:an?.?|your.?|new.?)?account|new.?account/i;
+// "confirm" and "repeat" are left out: a lone "Confirm your password" is a re-authentication prompt.
+const NEW_PASSWORD_NAME = /new.?pass|sign.?up|regist(?!ered)|create.?(?:an?.?|your.?)?pass|choose/i;
 const SUBMIT = "button:not([type]), button[type=submit], input[type=submit], input[type=image]";
+const EXPLICIT_SUBMIT = "button[type=submit], input[type=submit]";
 
 function submitLabels(container: Element): string[] {
   const labels = [
@@ -182,6 +194,19 @@ function submitLabels(container: Element): string[] {
   return labels.filter(Boolean);
 }
 
+// The control Enter would press: in a <form> the first submit control, untyped buttons included.
+function enterSubmitText(container: Element): string {
+  const submit = container.querySelector(container.localName === "form" ? SUBMIT : EXPLICIT_SUBMIT);
+  if (!submit) {
+    return "";
+  }
+  return [
+    submit.getAttribute("value") ?? "",
+    submit.getAttribute("aria-label") ?? "",
+    submit.textContent ?? "",
+  ].join(" ");
+}
+
 // Some login forms (developer.ebay.com) tag their only password field new-password to keep the
 // browser's own manager away; the form's or its submit's sign-in wording overrides the token.
 function isSignInForm(container: Element): boolean {
@@ -189,32 +214,63 @@ function isSignInForm(container: Element): boolean {
   return labels.some((l) => SIGN_IN.test(l)) && !labels.some((l) => SIGN_UP.test(l));
 }
 
-const EXPLICIT_SUBMIT = "button[type=submit], input[type=submit]";
+// A "Log in" submit wins over sign-up words beside it: a secondary "Create account" button or
+// `action="/session/create"`.
+function signsIn(container: Element): boolean {
+  return SIGN_IN.test(enterSubmitText(container)) || isSignInForm(container);
+}
 
 // Only what the control Enter would press says: ids and actions such as `/session/create`, or a
 // secondary "Create account" button beside a login's "Continue", must not turn a login form's
-// password into a new one. In a <form> that is the first submit control, untyped buttons included.
+// password into a new one.
 function isSignUpSubmit(container: Element): boolean {
-  const submit = container.querySelector(container.localName === "form" ? SUBMIT : EXPLICIT_SUBMIT);
-  if (!submit) {
-    return false;
-  }
-  const text = [
-    submit.getAttribute("value") ?? "",
-    submit.getAttribute("aria-label") ?? "",
-    submit.textContent ?? "",
-  ].join(" ");
-  return SIGN_UP.test(text) && !submitLabels(container).some((l) => SIGN_IN.test(l));
+  return (
+    SIGN_UP.test(enterSubmitText(container)) &&
+    !submitLabels(container).some((l) => SIGN_IN.test(l))
+  );
+}
+
+function isSignInPage(doc: Document): boolean {
+  return [doc.location?.pathname ?? "", doc.title].some((t) => SIGN_IN.test(t));
+}
+
+function hasSignUpHint(container: Element, doc: Document): boolean {
+  const texts = [doc.location?.pathname ?? "", doc.title, ...submitLabels(container)];
+  return texts.some((t) => SIGN_UP_HINT.test(t));
+}
+
+// Contabo's registration form has one password field with autocomplete=off and a "Next" submit;
+// only its name (`sign-up-password`) tells it apart from a login.
+function namesNewPassword(container: Element, el: HTMLInputElement): boolean {
+  return (
+    NEW_PASSWORD_NAME.test(`${el.name} ${el.id} ${labelText(el)}`) &&
+    !autocompleteTokens(el).has("current-password") &&
+    !signsIn(container)
+  );
+}
+
+// Page titles and paths ("Course Registration", `/join`) also sit above real logins, so they
+// only make the icon offer both choices.
+function mayBeSignUp(container: Element, password: HTMLInputElement): boolean {
+  const doc = password.ownerDocument;
+  return (
+    !autocompleteTokens(password).has("current-password") &&
+    !signsIn(container) &&
+    !isSignInPage(doc) &&
+    hasSignUpHint(container, doc)
+  );
 }
 
 // Several password fields mean a signup or change form, but a lone first field in a
 // three-field form is the current password the user is changing. A lone field is new when the
-// form submits with sign-up wording ("Create account").
+// form submits with sign-up wording ("Create account") or the field's name says so.
 function toLoginForm(ctx: Ctx, group: Group): LoginForm {
   const passwords = [...group.passwords].sort((a, b) => position(ctx, a) - position(ctx, b));
   const first = passwords[0] as HTMLInputElement;
   const multiple = passwords.length >= 2;
-  const signUp = !multiple && isSignUpSubmit(group.container);
+  const submitSaysNew = !multiple && isSignUpSubmit(group.container);
+  const nameSaysNew = !multiple && !submitSaysNew && namesNewPassword(group.container, first);
+  const signUp = submitSaysNew || nameSaysNew;
   const current: HTMLInputElement[] = [];
   const fresh: HTMLInputElement[] = [];
   passwords.forEach((el, index) => {
@@ -226,7 +282,7 @@ function toLoginForm(ctx: Ctx, group: Group): LoginForm {
     (isNew ? fresh : current).push(el);
   });
   const username = usernameBefore(ctx, group.container, first);
-  if (username && !multiple && fresh.length === 1 && isSignInForm(group.container)) {
+  if (username && !multiple && fresh.length === 1 && signsIn(group.container)) {
     current.push(...fresh.splice(0));
   }
   const form: LoginForm = { newPasswords: fresh, container: group.container };
@@ -235,6 +291,12 @@ function toLoginForm(ctx: Ctx, group: Group): LoginForm {
   }
   if (current[0]) {
     form.password = current[0];
+  }
+  const guessedNew =
+    fresh.length === 1 && nameSaysNew && !autocompleteTokens(first).has("new-password");
+  const guessedLogin = current.length === 1 && mayBeSignUp(group.container, first);
+  if (username && !multiple && (guessedNew || guessedLogin)) {
+    form.guessed = true;
   }
   return form;
 }
@@ -297,11 +359,7 @@ function hasLoginContext(ctx: Ctx, container: Element, el: HTMLInputElement): bo
   if (ctx.hiddenPasswords.some((p) => composedContains(container, p))) {
     return true;
   }
-  const doc = el.ownerDocument;
-  return (
-    isSignInForm(container) ||
-    [doc.location?.pathname ?? "", doc.title].some((t) => SIGN_IN.test(t))
-  );
+  return isSignInForm(container) || isSignInPage(el.ownerDocument);
 }
 
 function findUsernameSteps(ctx: Ctx, taken: LoginForm[]): LoginForm[] {

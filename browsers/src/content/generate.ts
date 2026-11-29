@@ -3,7 +3,7 @@ import { isVisible, type LoginForm } from "./detect.ts";
 import { NONCE_TTL_MS, setNativeValue } from "./fill.ts";
 
 /** Shorter fields cannot hold a strong password; the app refuses them too. */
-const MIN_STRONG_LENGTH = 5;
+export const MIN_STRONG_LENGTH = 5;
 
 type ResultMessage = Extract<ToContent, { kind: "generate_result" }>;
 type ErrorMessage = Extract<ToContent, { kind: "generate_error" }>;

@@ -412,6 +412,51 @@ describe("capture", () => {
     expect(emitted).toMatchObject([{ password: "Gen3rated!x" }]);
   });
 
+  test("a password generated into a login-looking field is saved as a new login", () => {
+    start(
+      `<form><input id="u" type="email"><input id="p" type="password"><button type="submit">Next</button></form>`,
+    );
+    const [form] = forms;
+    typeInto(input("#u"), "second@example.com");
+    const signUp: LoginForm = {
+      username: input("#u"),
+      newPasswords: [input("#p")],
+      container: form!.container,
+    };
+    input("#p").value = "Gen3rated!";
+    capture!.markGenerated(signUp, [input("#p")], "Gen3rated!");
+    submit();
+    expect(emitted).toEqual([
+      {
+        username: "second@example.com",
+        password: "Gen3rated!",
+        candidate: "login",
+        has_current: false,
+        path: "/login",
+      },
+    ]);
+  });
+
+  test("a generated password with an emptied username is not saved under the earlier one", () => {
+    start(
+      `<form><input id="u" type="email"><input id="p" type="password"><button type="submit">Next</button></form>`,
+    );
+    const [form] = forms;
+    typeInto(input("#u"), "old@example.com");
+    typeInto(input("#p"), "old-secret");
+    submit();
+    emitted.length = 0;
+    input("#u").value = "";
+    input("#p").value = "Gen3rated!";
+    capture!.markGenerated(
+      { username: input("#u"), newPasswords: [input("#p")], container: form!.container },
+      [input("#p")],
+      "Gen3rated!",
+    );
+    submit();
+    expect(emitted).toMatchObject([{ username: "", password: "Gen3rated!", candidate: "login" }]);
+  });
+
   test("a generated password beside a typed one is saved as a change with a current password", () => {
     start(
       `<form><input id="a" type="password"><input id="b" type="password"><button type="submit">Save</button></form>`,

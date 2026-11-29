@@ -108,7 +108,7 @@ test("the menu runs its choice once on a trusted click and closes with the icon"
     "Generate a password with Vaultkeeper",
   );
   const choose = vi.fn();
-  icon.menu("Use a strong password", choose);
+  icon.menu([{ text: "Use a strong password", onChoose: choose }]);
   const menu = root.querySelector<HTMLElement>(".menu")!;
   const choice = root.querySelector<HTMLButtonElement>(".menu button")!;
   expect(menu.hidden).toBe(false);
@@ -121,7 +121,33 @@ test("the menu runs its choice once on a trusted click and closes with the icon"
   choice.click();
   expect(choose).toHaveBeenCalledOnce();
   expect(menu.hidden).toBe(true);
-  icon.menu("Use a strong password", choose);
+  icon.menu([{ text: "Use a strong password", onChoose: choose }]);
   icon.hide();
   expect(menu.hidden).toBe(true);
+});
+
+test("a menu with several choices runs only the one clicked", () => {
+  const icon = createIcon({ shadowMode: "open", isTrusted: () => true });
+  document.body.append(icon.host);
+  const field = document.createElement("input");
+  document.body.append(field);
+  field.getClientRects = () => [{}] as unknown as DOMRectList;
+  field.getBoundingClientRect = () =>
+    ({ right: 300, top: 100, bottom: 130, height: 30 }) as DOMRect;
+  icon.show(field, () => undefined);
+  const fill = vi.fn();
+  const create = vi.fn();
+  icon.menu([
+    { text: "Fill a saved login", onChoose: fill },
+    { text: "New account: use a strong password", onChoose: create },
+  ]);
+  const choices = [...icon.host.shadowRoot!.querySelectorAll<HTMLButtonElement>(".menu button")];
+  expect(choices.map((el) => el.textContent)).toEqual([
+    "Fill a saved login",
+    "New account: use a strong password",
+  ]);
+  choices[1]!.click();
+  expect(create).toHaveBeenCalledOnce();
+  expect(fill).not.toHaveBeenCalled();
+  expect(icon.host.shadowRoot!.querySelector<HTMLElement>(".menu")!.hidden).toBe(true);
 });

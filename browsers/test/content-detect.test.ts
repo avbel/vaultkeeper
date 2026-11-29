@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, test } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { findLoginForms, isVisible } from "../src/content/detect.ts";
 import { detect, input, render } from "./content-dom.ts";
 
@@ -171,6 +171,165 @@ describe("findLoginForms", () => {
       `<div><input type="email"><input id="p" type="password"><button type="button">Join</button></div>`,
     );
     expect(detect()[0]?.password).toBe(input("#p"));
+  });
+
+  test("Contabo's registration form: a lone password named for sign-up is new, as a guess", () => {
+    render(
+      `<form><input autocomplete="email" id="email" name="email" type="email">
+        <button type="button">Generate new password</button>
+        <input autocomplete="off" id="sign-up-password" name="sign-up-password" type="password">
+        <button id="register-submit" type="submit">Next</button></form>`,
+    );
+    const [form] = detect();
+    expect(form?.username).toBe(input("#email"));
+    expect(form?.password).toBeUndefined();
+    expect(form?.newPasswords).toEqual([input("#sign-up-password")]);
+    expect(form?.guessed).toBe(true);
+  });
+
+  test("a label asking to create a password marks a lone field as new", () => {
+    render(
+      `<form><input type="email"><label for="p">Create a password</label><input id="p" type="password"><button>Next</button></form>`,
+    );
+    expect(detect()[0]?.newPasswords).toEqual([input("#p")]);
+  });
+
+  test("a bare create in a label does not mark a lone field as new", () => {
+    render(
+      `<form><input type="email"><label for="p">Password (<a href="/new">create one</a>)</label><input id="p" type="password"><button>Continue</button></form>`,
+    );
+    expect(detect()[0]?.password).toBe(input("#p"));
+  });
+
+  test("a registered_password field is a login's", () => {
+    render(
+      `<form><input type="email"><input id="p" name="registered_password" type="password"><button>Log in</button><button>Create account</button></form>`,
+    );
+    const [form] = detect();
+    expect(form?.password).toBe(input("#p"));
+    expect(form?.guessed).toBeUndefined();
+  });
+
+  test("a sign-in submit keeps a lone field named for sign-up current", () => {
+    render(
+      `<form><input type="email"><input id="p" name="new_password" type="password"><button>Log in</button></form>`,
+    );
+    expect(detect()[0]?.password).toBe(input("#p"));
+  });
+
+  test("a sign-in submit keeps a field named for sign-up current without a username", () => {
+    render(
+      `<form><input id="p" name="signup-password" type="password"><button>Sign in</button></form>`,
+    );
+    expect(detect()[0]?.password).toBe(input("#p"));
+  });
+
+  test("current-password beats a field name that says new", () => {
+    render(
+      `<form><input type="email"><input id="p" name="signup-pass" type="password" autocomplete="current-password"><button>Next</button></form>`,
+    );
+    expect(detect()[0]?.password).toBe(input("#p"));
+  });
+
+  test("a lone new-password token is not a guess", () => {
+    render(
+      `<form><input type="email"><input id="p" name="sign-up-password" type="password" autocomplete="new-password"><button>Next</button></form>`,
+    );
+    const [form] = detect();
+    expect(form?.newPasswords).toEqual([input("#p")]);
+    expect(form?.guessed).toBeUndefined();
+  });
+
+  describe("page path and title", () => {
+    afterEach(() => {
+      history.replaceState(null, "", "/");
+      document.title = "";
+    });
+
+    test("a registration page keeps the password a login's but marks the form a guess", () => {
+      history.replaceState(null, "", "/en/register/email/");
+      render(
+        `<form><input type="email"><input id="p" type="password"><button>Next</button></form>`,
+      );
+      const [form] = detect();
+      expect(form?.password).toBe(input("#p"));
+      expect(form?.guessed).toBe(true);
+    });
+
+    test("a login on a page titled for registration is still a login", () => {
+      document.title = "Course Registration | State University";
+      render(
+        `<form action="/auth"><input name="user"><input id="p" type="password"><button>Submit</button></form>`,
+      );
+      const [form] = detect();
+      expect(form?.password).toBe(input("#p"));
+      expect(form?.newPasswords).toEqual([]);
+    });
+
+    test("a sign-up title with an article still counts", () => {
+      document.title = "Create an account | Example";
+      render(
+        `<form><input type="email"><input id="p" type="password"><button>Next</button></form>`,
+      );
+      expect(detect()[0]?.guessed).toBe(true);
+    });
+
+    test("a page that also says sign in is not a guess", () => {
+      document.title = "Sign in or create account";
+      render(
+        `<form><input type="email"><input id="p" type="password"><button>Next</button></form>`,
+      );
+      const [form] = detect();
+      expect(form?.password).toBe(input("#p"));
+      expect(form?.guessed).toBeUndefined();
+    });
+
+    test("sign-in wording in the form beats a registration path", () => {
+      history.replaceState(null, "", "/register/");
+      render(
+        `<form><input type="email"><input id="p" type="password"><button>Sign in</button></form>`,
+      );
+      const [form] = detect();
+      expect(form?.password).toBe(input("#p"));
+      expect(form?.guessed).toBeUndefined();
+    });
+  });
+
+  test("a Continue login with no sign-up hint fills on one click", () => {
+    render(
+      `<form><input type="email"><input id="p" type="password"><button>Continue</button></form>`,
+    );
+    const [form] = detect();
+    expect(form?.password).toBe(input("#p"));
+    expect(form?.guessed).toBeUndefined();
+  });
+
+  test("a Continue login beside a Create account button is a guess", () => {
+    render(
+      `<form><input type="email"><input id="p" type="password"><button>Continue</button><button>Create account</button></form>`,
+    );
+    const [form] = detect();
+    expect(form?.password).toBe(input("#p"));
+    expect(form?.guessed).toBe(true);
+  });
+
+  test("a Log in submit wins over a secondary sign-up button and a create action", () => {
+    render(
+      `<form id="a" action="/session/create"><input type="email"><input type="password"><button>Log in</button></form>
+       <form id="b"><input type="email"><input type="password"><button type="submit">Log in</button><button>Create account</button></form>
+       <form id="c"><input type="email"><input type="password" autocomplete="new-password"><button type="submit">Log in</button><button>Create account</button></form>`,
+    );
+    const forms = detect();
+    expect(forms.map((f) => f.guessed)).toEqual([undefined, undefined, undefined]);
+    expect(forms.map((f) => f.newPasswords.length)).toEqual([0, 0, 0]);
+  });
+
+  test("a current-password token or a missing username is never a guess", () => {
+    render(
+      `<form id="b"><input type="email"><input type="password" autocomplete="current-password"><button>Continue</button><button>Create account</button></form>
+       <form id="c"><input type="password"><button>Continue</button><button>Create account</button></form>`,
+    );
+    expect(detect().map((f) => f.guessed)).toEqual([undefined, undefined]);
   });
 
   test("placeholder-only identifier step on a login page (Temu)", () => {

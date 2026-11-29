@@ -21,6 +21,10 @@ export const TOAST = {
 export const MENU = {
   generate: "Use a strong password",
   generateLabel: "Generate a password with Vaultkeeper",
+  fill: "Fill a saved login",
+  fillLabel: "Fill with Vaultkeeper",
+  newAccount: "New account: use a strong password",
+  chooseLabel: "Vaultkeeper: fill or create a login",
 } as const;
 
 type FillErrorCode = Extract<ToContent, { kind: "fill_error" }>["code"];

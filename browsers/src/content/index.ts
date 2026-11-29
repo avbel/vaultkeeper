@@ -1,17 +1,18 @@
 import { api } from "../shared/api.ts";
 import type { Theme, ToBackground, ToContent } from "../shared/messages.ts";
 import { forwardToBackground } from "../shared/send.ts";
+import { iconAction, type ActionDeps } from "./actions.ts";
 import { createAutofill } from "./autofill.ts";
 import { beginFill } from "./begin.ts";
 import { createCapture } from "./capture.ts";
 import { findLoginForms, type LoginForm } from "./detect.ts";
 import { composedContains } from "./dom.ts";
-import { createFiller } from "./fill.ts";
+import { createFiller, setNativeValue } from "./fill.ts";
 import { createGenerator } from "./generate.ts";
 import { createIcon } from "./icon.ts";
 import { createSend, handleRefusal } from "./outbox.ts";
 import { affectsForms, createRescanScheduler } from "./rescan.ts";
-import { MENU, TOAST, toastForError, toastForGenerateError } from "./toast-text.ts";
+import { TOAST, toastForError, toastForGenerateError } from "./toast-text.ts";
 
 const GUARD = "__vaultkeeperContentLoaded";
 const THEMES: readonly string[] = ["light", "dark", "system"];
@@ -44,6 +45,7 @@ function runtimeGone(): boolean {
 function main(): void {
   let forms: LoginForm[] = [];
   const icon = createIcon();
+  const filledValues = new WeakMap<HTMLInputElement, string>();
 
   const send = createSend({
     forward: (message) =>
@@ -57,6 +59,7 @@ function main(): void {
   const filler = createFiller({
     send,
     onFilled: (el) => {
+      filledValues.set(el, el.value);
       capture.markFilled(el);
     },
   });
@@ -78,12 +81,19 @@ function main(): void {
     },
   });
 
-  const offerGenerated = (form: LoginForm, anchor: HTMLInputElement): void => {
-    icon.menu(MENU.generate, () => {
-      if (generator.request(form, anchor) === "too_short") {
-        icon.toast(TOAST.fieldTooShort);
-      }
-    });
+  const actionDeps: ActionDeps = {
+    fill: (form) => {
+      filler.request(form, false);
+    },
+    generate: (form, anchor) => generator.request(form, anchor),
+    cancelFill: () => {
+      filler.cancel();
+    },
+    filledValue: (el) => filledValues.get(el),
+    clear: (el) => {
+      setNativeValue(el, "");
+    },
+    toast: icon.toast,
   };
 
   function rescan(): LoginForm[] {
@@ -112,20 +122,13 @@ function main(): void {
       return;
     }
     const form = formOf(el);
-    if (form && (form.username === el || form.password === el)) {
-      icon.show(el, () => {
-        filler.request(form, false);
-      });
-    } else if (form?.newPasswords.includes(el)) {
-      icon.show(
-        el,
-        () => {
-          offerGenerated(form, el);
-        },
-        MENU.generateLabel,
-      );
-    } else {
+    const action = form && iconAction(form, el, actionDeps);
+    if (!action) {
       icon.hide();
+    } else if ("run" in action) {
+      icon.show(el, action.run, action.label);
+    } else {
+      icon.show(el, () => icon.menu(action.choices), action.label);
     }
   };
 

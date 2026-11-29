@@ -854,7 +854,13 @@ HTMLInputElement, newPasswords: HTMLInputElement[], container: Element }`:
 - Visible means: connected, not `disabled`, not `readOnly`, `getClientRects().length > 0`, width and height at least 8 px,
   computed `visibility` not `hidden`, `opacity` at least 0.1.
 - Password field: visible `type="password"`. It is a *new* password when `autocomplete` contains `new-password`, or the
-  container has two or more visible password fields.
+  container has two or more visible password fields. A lone field is also new when the submit control Enter would press
+  says sign-up, or the field's name, id or label does (`sign-up-password`, "Create a password") and that submit does not
+  say sign-in. Sign-in wording on that submit wins over sign-up words elsewhere in the form.
+- `guessed`: set on a form with a username and a lone password field when only weak hints decided its kind: a new
+  password known by its name alone, or a login whose page path, title or form labels hint at sign-up (`/register/`,
+  a secondary *Create account* button). The icon then opens a menu with *Fill a saved login* and *New account: use a
+  strong password* (`actions.ts`); a field tagged `new-password` is never offered a fill.
 - Username field: in the same `form` (or, without a form, the nearest common ancestor holding the password field), the
   last visible `input` before the password field in document order with type `text`, `email` or `tel`, or with
   `autocomplete` `username`/`email`.

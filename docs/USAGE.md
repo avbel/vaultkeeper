@@ -323,6 +323,10 @@ decision and every prompt are in Vaultkeeper's own windows.
    are never offered. Nothing is changed unless you click *Add*, and *Not now* is not asked again
    for that login and site until Vaultkeeper restarts.
    Logins that require the master password ask for it in the window.
+   When Vaultkeeper cannot tell a login form from a sign-up form (one password field and a button
+   such as *Next*, beside a *Create account* link or on a registration page), the icon opens a
+   menu with *Fill a saved login* and *New account: use a strong password* instead of filling at
+   once.
 4. **Locked vault:** a fill shows the unlock window first and continues after you unlock.
 5. **Save:** after you sign in with a new account or a changed password, a small *Save login?* or
    *Update password?* window appears in the top-right corner without taking focus from the browser,
@@ -337,7 +341,12 @@ decision and every prompt are in Vaultkeeper's own windows.
    if *Offer to save logins* is off; *Never for this site* still applies. A form with neither a
    username nor a current-password field may be a sign-up or a reset by email link, so *Save
    password?* lets you pick one of the site's logins or *New login* (saved without a username).
-   Only the field you opened the menu on and empty password fields are filled. In a private window
+   Only the field you opened the menu on and empty password fields are filled.
+   To make a second account on a site where you already have one, choose *New account: use a
+   strong password*: an email Vaultkeeper filled for the existing login is cleared so you can type
+   the new one, and the submit offers *Save new login?*. If you leave the username empty,
+   *Save password?* lets you choose *New login*. Keeping the old username would offer to update
+   the existing login's password instead. In a private window
    the password is filled and listed in the Generator, but no save is offered. Until a login holds it, the password is kept sealed with
    your vault key for 24 hours, also through a lock, and listed under *Unsaved passwords from
    websites* in the Generator window, where you can copy it, save it as a login or remove it. Log

@@ -1,6 +1,7 @@
 import type { Theme } from "../shared/messages.ts";
 import { SHIELD_PATH } from "../shared/shield.ts";
 import { SHADOW_TOKENS } from "./theme-css.ts";
+import { MENU } from "./toast-text.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const BUTTON_SIZE = 20;
@@ -8,7 +9,6 @@ const EDGE_INSET = 4;
 const TOAST_MS = 3500;
 const MAX_Z_INDEX = "2147483647";
 const MENU_GAP = 4;
-const FILL_LABEL = "Fill with Vaultkeeper";
 
 const STYLE = `
 ${SHADOW_TOKENS}
@@ -23,9 +23,10 @@ button[data-shown] { display: flex; }
 button:hover { background: var(--hover); }
 button:focus-visible { outline: 2px solid var(--accent); }
 .menu {
-  position: fixed; pointer-events: auto; padding: 4px; background: var(--surface-popup);
+  position: fixed; display: flex; flex-direction: column; pointer-events: auto; padding: 4px; background: var(--surface-popup);
   border: 1px solid var(--border); border-radius: var(--radius-popup); box-shadow: 0 4px 16px var(--shadow);
 }
+.menu[hidden] { display: none; }
 .menu button.choice {
   position: static; display: flex; width: auto; height: auto; padding: var(--gap) var(--padding);
   font-size: var(--font-body); color: var(--text); background: transparent; border: none; white-space: nowrap;
@@ -62,11 +63,16 @@ export interface IconOptions {
   isTrusted?: (event: Event) => boolean;
 }
 
+export interface MenuChoice {
+  text: string;
+  onChoose: () => void;
+}
+
 export interface Icon {
   host: HTMLElement;
   show: (field: HTMLInputElement, onClick: () => void, label?: string) => void;
-  /** A one-item menu under the icon; `onChoose` runs on a trusted click and closes it. */
-  menu: (text: string, onChoose: () => void) => void;
+  /** A menu under the icon; a trusted click on a choice closes it and runs that choice. */
+  menu: (choices: MenuChoice[]) => void;
   hide: () => void;
   reposition: () => void;
   toast: (text: string) => void;
@@ -83,17 +89,12 @@ export function createIcon(options: IconOptions = {}): Icon {
   style.textContent = STYLE;
   const button = document.createElement("button");
   button.type = "button";
-  button.setAttribute("aria-label", FILL_LABEL);
+  button.setAttribute("aria-label", MENU.fillLabel);
   button.append(shieldSvg());
   const menuEl = document.createElement("div");
   menuEl.className = "menu";
   menuEl.setAttribute("role", "menu");
   menuEl.hidden = true;
-  const choice = document.createElement("button");
-  choice.type = "button";
-  choice.className = "choice";
-  choice.setAttribute("role", "menuitem");
-  menuEl.append(choice);
   const toastEl = document.createElement("div");
   toastEl.className = "toast";
   toastEl.setAttribute("role", "status");
@@ -102,23 +103,32 @@ export function createIcon(options: IconOptions = {}): Icon {
 
   let field: HTMLInputElement | null = null;
   let onClick: (() => void) | null = null;
-  let onChoose: (() => void) | null = null;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
   // Keeps focus in the page field so the click does not blur it and hide the icon first.
-  for (const el of [button, choice]) {
-    el.addEventListener("mousedown", (event) => {
-      event.preventDefault();
+  const keepFocus = (event: Event): void => {
+    event.preventDefault();
+  };
+  button.addEventListener("mousedown", keepFocus);
+  menuEl.addEventListener("mousedown", keepFocus);
+
+  const choiceButton = (choice: MenuChoice): HTMLButtonElement => {
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "choice";
+    el.setAttribute("role", "menuitem");
+    el.textContent = choice.text;
+    // A closed menu's buttons are detached but keep their handlers.
+    el.addEventListener("click", (event) => {
+      if (!trusted(event) || !el.isConnected) {
+        return;
+      }
+      closeMenu();
+      choice.onChoose();
     });
-  }
-  choice.addEventListener("click", (event) => {
-    if (!trusted(event)) {
-      return;
-    }
-    const chosen = onChoose;
-    closeMenu();
-    chosen?.();
-  });
+    return el;
+  };
+
   button.addEventListener("click", (event) => {
     if (!trusted(event)) {
       return;
@@ -127,7 +137,7 @@ export function createIcon(options: IconOptions = {}): Icon {
   });
 
   const closeMenu = (): void => {
-    onChoose = null;
+    menuEl.replaceChildren();
     menuEl.hidden = true;
   };
 
@@ -160,7 +170,7 @@ export function createIcon(options: IconOptions = {}): Icon {
 
   return {
     host,
-    show(target, handler, label = FILL_LABEL) {
+    show(target, handler, label = MENU.fillLabel) {
       if (field !== target) {
         closeMenu();
       }
@@ -169,12 +179,11 @@ export function createIcon(options: IconOptions = {}): Icon {
       button.setAttribute("aria-label", label);
       reposition();
     },
-    menu(text, handler) {
+    menu(choices) {
       if (!field) {
         return;
       }
-      choice.textContent = text;
-      onChoose = handler;
+      menuEl.replaceChildren(...choices.map(choiceButton));
       menuEl.hidden = false;
       reposition();
     },
