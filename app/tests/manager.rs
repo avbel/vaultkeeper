@@ -1388,3 +1388,68 @@ fn sidebar_counts_follow_a_change_from_another_device_while_an_edit_form_is_open
     assert_eq!(sidebar_count(&manager, "Trash"), "2");
     assert_eq!(manager.get_detail_mode(), 2, "the edit form stays open");
 }
+
+#[test]
+fn a_new_custom_field_takes_the_focus_on_its_name() {
+    let (_h, manager) = open();
+    manager.invoke_row_clicked(row_of(&manager, "GitHub"));
+    pump();
+    click(&manager, "Edit");
+    click(&manager, "+ Text field");
+    key(&manager, "x", common::Mods::default());
+    pump();
+    let names: Vec<String> = ElementHandle::find_by_accessible_label(&manager, "Custom field name")
+        .filter(|element| element.accessible_role() == Some(AccessibleRole::TextInput))
+        .filter_map(|element| element.accessible_value().map(|value| value.to_string()))
+        .collect();
+    assert_eq!(
+        names.last().map(String::as_str),
+        Some("x"),
+        "names {names:?}"
+    );
+}
+
+#[test]
+fn a_new_hidden_custom_field_opens_its_value_for_typing() {
+    let (_h, manager) = open();
+    manager.invoke_row_clicked(row_of(&manager, "GitHub"));
+    pump();
+    click(&manager, "Edit");
+    click(&manager, "+ Hidden field");
+    assert!(
+        enabled(&manager, "Custom field"),
+        "the empty value is editable"
+    );
+    assert!(control_exists(&manager, "Hide Custom field"));
+    type_into(&manager, "Custom field", "s3cret");
+    assert_eq!(value_of(&manager, "Custom field"), "s3cret");
+}
+
+#[test]
+fn a_hidden_new_field_stays_hidden_after_a_generator_round_trip() {
+    let (_h, manager) = open();
+    manager.invoke_row_clicked(row_of(&manager, "GitHub"));
+    pump();
+    click(&manager, "Edit");
+    click(&manager, "+ Hidden field");
+    type_into(&manager, "Custom field", "1234");
+    click(&manager, "Hide Custom field");
+    click(&manager, "Generate Password");
+    click(&manager, "Use this password");
+    assert_eq!(manager.get_detail_mode(), 2);
+    assert!(
+        control_exists(&manager, "Show Custom field"),
+        "the user's Hide holds"
+    );
+    key(&manager, "x", common::Mods::default());
+    pump();
+    let names: Vec<String> = ElementHandle::find_by_accessible_label(&manager, "Custom field name")
+        .filter(|element| element.accessible_role() == Some(AccessibleRole::TextInput))
+        .filter_map(|element| element.accessible_value().map(|value| value.to_string()))
+        .collect();
+    assert_eq!(
+        names.last().map(String::as_str),
+        Some(""),
+        "focus stays put, names {names:?}"
+    );
+}

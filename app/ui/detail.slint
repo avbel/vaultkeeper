@@ -622,6 +622,10 @@ export component EditForm inherits Rectangle {
     callback save();
     callback cancel();
     callback folder-selected(int);
+    // One-shot: set by the "+ ..." buttons and consumed by the row they add. A form rebuilt on the
+    // way back from the generator re-creates its rows without them, so neither effect repeats.
+    property <bool> focus-new-custom;
+    property <bool> reveal-new-custom;
 
     background: Theme.surface;
 
@@ -686,7 +690,18 @@ export component EditForm inherits Rectangle {
                 }
                 if field.custom: HorizontalLayout {
                     spacing: Theme.s1;
-                    Field { label: "Custom field name"; text <=> field.custom-name; horizontal-stretch: 1; enabled: !field.withheld; }
+                    Field {
+                        label: "Custom field name";
+                        text <=> field.custom-name;
+                        horizontal-stretch: 1;
+                        enabled: !field.withheld;
+                        init => {
+                            if root.focus-new-custom && field.key == "custom:new" {
+                                root.focus-new-custom = false;
+                                self.focus-input();
+                            }
+                        }
+                    }
                     Btn { text: "Remove"; enabled: !field.withheld; clicked => { root.remove-custom(i); } }
                 }
                 if field.custom && field.custom-type == 2: Check {
@@ -715,6 +730,13 @@ export component EditForm inherits Rectangle {
                     text <=> field.value;
                     mono: field.mono;
                     password: field.secret;
+                    // A just-added hidden field has nothing to hide yet, so it opens ready for typing.
+                    init => {
+                        if root.reveal-new-custom && field.key == "custom:new" {
+                            root.reveal-new-custom = false;
+                            self.revealed = true;
+                        }
+                    }
                     enabled: !field.withheld;
                     edited(text) => { root.field-edited(i, text); }
                 }
@@ -730,9 +752,28 @@ export component EditForm inherits Rectangle {
             HorizontalLayout {
                 alignment: start;
                 spacing: Theme.s1;
-                Btn { text: "+ Text field"; clicked => { root.add-custom(0); } }
-                Btn { text: "+ Hidden field"; clicked => { root.add-custom(1); } }
-                Btn { text: "+ Checkbox"; clicked => { root.add-custom(2); } }
+                Btn {
+                    text: "+ Text field";
+                    clicked => {
+                        root.focus-new-custom = true;
+                        root.add-custom(0);
+                    }
+                }
+                Btn {
+                    text: "+ Hidden field";
+                    clicked => {
+                        root.focus-new-custom = true;
+                        root.reveal-new-custom = true;
+                        root.add-custom(1);
+                    }
+                }
+                Btn {
+                    text: "+ Checkbox";
+                    clicked => {
+                        root.focus-new-custom = true;
+                        root.add-custom(2);
+                    }
+                }
             }
             Text {
                 text: "Folder";
