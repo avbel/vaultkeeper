@@ -134,13 +134,14 @@ const fn encrypted_len(plain_bytes: usize) -> usize {
     "2.".len() + base64_len(16) + 1 + base64_len(cipher_bytes) + 1 + base64_len(32)
 }
 
-/// A Send that opens once, is deleted a day after `now` and does not show the sender's email.
+/// A Send that opens once, keeps its text hidden until the recipient reveals it, is deleted a day
+/// after `now` and does not show the sender's email.
 #[must_use]
 pub fn share_draft(name: &str, text: Zeroizing<String>, now: i64) -> SendDraft {
     SendDraft {
         name: name.to_owned(),
         text,
-        hidden: false,
+        hidden: true,
         notes: Zeroizing::new(String::new()),
         deletion_date: now + SHARE_LIFETIME_SECS,
         expiration_date: None,
@@ -373,7 +374,7 @@ mod tests {
         assert_eq!(send.max_access_count, Some(1));
         assert_eq!(send.deletion_date, 1_000 + 86_400);
         assert_eq!(send.expiration_date, None);
-        assert!(send.hide_email && !send.disabled && !send.hidden);
+        assert!(send.hide_email && send.hidden && !send.disabled);
         assert!(send.password.is_none());
     }
 
