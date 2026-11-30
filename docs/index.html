@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vaultkeeper — Lightweight Native Client for Vaultwarden</title>
+  <meta name="description" content="Vaultkeeper is a lightweight native desktop client for self-hosted Vaultwarden servers, written in Rust with a Slint UI. No Electron, no Chromium, no JavaScript.">
+  <meta property="og:title" content="Vaultkeeper — Lightweight Native Client for Vaultwarden">
+  <meta property="og:description" content="Written in Rust with a Slint UI. Runs in your system tray with a single binary—no Electron, no Chromium, no JavaScript.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="screenshots/manager-light.png">
+  <link rel="icon" type="image/png" href="vaultkeeper-logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="page-shell">
+    <!-- Top Navigation -->
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="#top" class="brand">
+          <img src="vaultkeeper-logo.png" alt="Vaultkeeper logo" width="28" height="28" class="brand-logo">
+          <span class="title-md">vaultkeeper</span>
+          <span class="brand-badge mono-sm">GPL-3.0</span>
+        </a>
+
+        <nav aria-label="Primary" class="primary-nav">
+          <a href="#architecture" class="nav-link label-lg">Architecture</a>
+          <a href="#screenshots" class="nav-link label-lg">Screenshots</a>
+          <a href="#install" class="nav-link label-lg">Install</a>
+          <a href="#security" class="nav-link label-lg">Security</a>
+        </nav>
+
+        <div class="header-actions">
+          <a href="https://github.com/avbel/vaultkeeper" target="_blank" rel="noopener noreferrer" aria-label="View Vaultkeeper on GitHub" class="btn btn--secondary btn--compact">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="16 18 22 12 16 6"></polyline>
+              <polyline points="8 6 2 12 8 18"></polyline>
+            </svg>
+            <span class="github-btn-label label-lg">GitHub</span>
+          </a>
+          <a href="#install" class="btn btn--primary">
+            <span class="label-lg">Download</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top" class="main-content">
+      <!-- Hero Section -->
+      <section class="section section--bordered">
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <div class="badge-row">
+              <span class="badge badge--accent mono-sm">Rust + Slint UI</span>
+              <span class="badge badge--neutral mono-sm">Vaultwarden / Bitwarden API</span>
+            </div>
+
+            <div class="hero-text-group">
+              <h1 class="display-title">Native desktop client for self-hosted Vaultwarden.</h1>
+              <p class="body-lg hero-lead">
+                Written in Rust with a Slint UI. Vaultkeeper runs in your system tray with a single binary—no Electron, no Chromium, no JavaScript—and opens a window only when you need one.
+              </p>
+            </div>
+
+            <div class="action-row">
+              <a href="https://github.com/avbel/vaultkeeper/releases" target="_blank" rel="noopener noreferrer" class="btn btn--primary">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="7 10 12 15 17 10"></polyline>
+                  <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+                <span class="label-lg">Download latest release</span>
+              </a>
+              <a href="#install" class="btn btn--secondary">
+                <span class="label-lg">Quickstart &amp; CLI</span>
+              </a>
+            </div>
+
+            <div class="hero-callout">
+              <div class="code-bar">
+                <div class="code-bar__content">
+                  <span class="code-bar__prompt mono-sm" aria-hidden="true">$</span>
+                  <code id="hero-brew-cmd" class="code-bar__cmd mono-md">brew install --cask avbel/tap/vaultkeeper</code>
+                </div>
+                <button type="button" data-copy-target="hero-brew-cmd" aria-label="Copy Homebrew command" class="copy-btn">
+                  <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                  </svg>
+                  <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                  </svg>
+                </button>
+              </div>
+              <p class="body-md">
+                macOS 13+ (Apple silicon), Windows 11 (x64 &amp; ARM64), and Linux Wayland. Try offline with <code class="inline-code inline-code--pill">vaultkeeper --mock</code> (password: <code class="inline-code">mock</code>).
+              </p>
+            </div>
+          </div>
+
+          <div class="hero-preview">
+            <div class="preview-frame">
+              <img
+                id="hero-preview-img"
+                src="screenshots/manager-light.png"
+                alt="Vaultkeeper Manager window in light theme showing folders, item list, and card details"
+                width="2200"
+                height="1400"
+                class="preview-frame__img"
+              >
+            </div>
+            <div class="preview-bar">
+              <span class="preview-caption label-sm">Demo vault (--mock)</span>
+              <div class="segmented" role="group" aria-label="Preview screenshot theme">
+                <button type="button" data-hero-theme="light" aria-pressed="true" class="segmented__btn label-sm is-active">Light</button>
+                <button type="button" data-hero-theme="dark" aria-pressed="false" class="segmented__btn label-sm">Dark</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Architecture Highlights -->
+      <section id="architecture" class="section section--bordered section--tinted">
+        <div class="container section-stack">
+          <div class="section-intro">
+            <h2 class="headline-lg">Why not Bitwarden Desktop?</h2>
+            <p class="body-lg">
+              Electron apps ship a full Chromium and Node.js runtime. Vaultkeeper splits a lean background daemon from an on-demand Slint UI.
+            </p>
+          </div>
+
+          <div class="cards-grid">
+            <article class="card">
+              <header class="card__header">
+                <svg class="icon icon--lg icon--secondary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                </svg>
+                <h3 class="title-md">No Electron, no JavaScript</h3>
+              </header>
+              <p class="body-md">
+                A single native Rust binary drawn by Slint’s software renderer with no web view. Crypto, networking, and vault state run in plain Rust.
+              </p>
+            </article>
+
+            <article class="card">
+              <header class="card__header">
+                <svg class="icon icon--lg icon--primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+                  <rect x="9" y="9" width="6" height="6"></rect>
+                  <line x1="9" y1="1" x2="9" y2="4"></line>
+                  <line x1="15" y1="1" x2="15" y2="4"></line>
+                  <line x1="9" y1="20" x2="9" y2="23"></line>
+                  <line x1="15" y1="20" x2="15" y2="23"></line>
+                  <line x1="20" y1="9" x2="23" y2="9"></line>
+                  <line x1="20" y1="14" x2="23" y2="14"></line>
+                  <line x1="1" y1="9" x2="4" y2="9"></line>
+                  <line x1="1" y1="14" x2="4" y2="14"></line>
+                </svg>
+                <h3 class="title-md">Tray-only footprint</h3>
+              </header>
+              <p class="body-md">
+                The background daemon owns the tray icon, live WebSocket sync, and SSH agent. UI windows stay warm for 120 s after closing (~42 MB freed), then exit cleanly.
+              </p>
+            </article>
+
+            <article class="card">
+              <header class="card__header">
+                <svg class="icon icon--lg icon--primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"></path>
+                </svg>
+                <h3 class="title-md">Quick Panel &amp; Auto-Type</h3>
+              </header>
+              <p class="body-md">
+                Summon fuzzy search from anywhere, copy passwords, usernames, or TOTP codes from the keyboard, or auto-type directly without touching the clipboard.
+              </p>
+            </article>
+
+            <article class="card">
+              <header class="card__header">
+                <svg class="icon icon--lg icon--primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="4 17 10 11 4 5"></polyline>
+                  <line x1="12" y1="19" x2="20" y2="19"></line>
+                </svg>
+                <h3 class="title-md">SSH Agent &amp; Opt-In CLI</h3>
+              </header>
+              <p class="body-md">
+                Built-in SSH agent with approval prompts, encrypted Send up to 100 MB, Touch ID / Windows Hello, and read-only CLI access for opted-in logins.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Interactive Screenshots Showcase -->
+      <section id="screenshots" class="section section--bordered">
+        <div class="container section-stack">
+          <div class="section-intro">
+            <h2 class="headline-lg">Every window, built for speed</h2>
+            <p class="body-lg">
+              Inspect the Manager, global Quick Panel, Password Generator, and Settings windows from the demo vault.
+            </p>
+          </div>
+
+          <div data-tab-group="screenshots" class="tabs-container">
+            <div role="tablist" aria-label="Application screenshots" class="tablist">
+              <button role="tab" id="tab-ss-quick" aria-selected="true" aria-controls="panel-ss-quick" tabindex="0" class="tab-btn label-lg">Quick Panel</button>
+              <button role="tab" id="tab-ss-generator" aria-selected="false" aria-controls="panel-ss-generator" tabindex="-1" class="tab-btn label-lg">Password Generator</button>
+              <button role="tab" id="tab-ss-manager-dark" aria-selected="false" aria-controls="panel-ss-manager-dark" tabindex="-1" class="tab-btn label-lg">Manager (Dark)</button>
+              <button role="tab" id="tab-ss-settings" aria-selected="false" aria-controls="panel-ss-settings" tabindex="-1" class="tab-btn label-lg">Settings</button>
+            </div>
+
+            <div role="tabpanel" id="panel-ss-quick" aria-labelledby="tab-ss-quick" tabindex="0" class="showcase-panel">
+              <div class="showcase-panel__media">
+                <img src="screenshots/quick.png" alt="Vaultkeeper Quick Panel with fuzzy search and keyboard shortcuts" width="1120" height="724" loading="lazy" class="showcase-panel__img">
+              </div>
+              <div class="showcase-panel__copy">
+                <h3 class="headline-md">Quick Panel</h3>
+                <p class="body-md">
+                  Fuzzy search across logins, cards, notes, and SSH keys. Copy passwords, TOTP codes, or auto-type straight into the previous app without leaving the keyboard.
+                </p>
+              </div>
+            </div>
+
+            <div role="tabpanel" id="panel-ss-generator" aria-labelledby="tab-ss-generator" tabindex="0" hidden class="showcase-panel">
+              <div class="showcase-panel__media">
+                <img src="screenshots/generator.png" alt="Vaultkeeper Password and Passphrase Generator" width="840" height="824" loading="lazy" class="showcase-panel__img">
+              </div>
+              <div class="showcase-panel__copy">
+                <h3 class="headline-md">Password Generator</h3>
+                <p class="body-md">
+                  Launch directly from the system tray or its own global hotkey. Configure length, character sets, minimum counts, and ambiguous character exclusions.
+                </p>
+              </div>
+            </div>
+
+            <div role="tabpanel" id="panel-ss-manager-dark" aria-labelledby="tab-ss-manager-dark" tabindex="0" hidden class="showcase-panel">
+              <div class="showcase-panel__media">
+                <img src="screenshots/manager-dark.png" alt="Vaultkeeper Manager window in dark theme" width="2200" height="1400" loading="lazy" class="showcase-panel__img">
+              </div>
+              <div class="showcase-panel__copy">
+                <h3 class="headline-md">Full Vault Manager</h3>
+                <p class="body-md">
+                  Browse types, folders, and organization collections. Move items between collections, manage file attachments, and follow your system light or dark appearance.
+                </p>
+              </div>
+            </div>
+
+            <div role="tabpanel" id="panel-ss-settings" aria-labelledby="tab-ss-settings" tabindex="0" hidden class="showcase-panel">
+              <div class="showcase-panel__media">
+                <img src="screenshots/settings-light.png" alt="Vaultkeeper Settings window in light theme" width="1040" height="1280" loading="lazy" class="showcase-panel__img">
+              </div>
+              <div class="showcase-panel__copy">
+                <h3 class="headline-md">Settings &amp; Hardening</h3>
+                <p class="body-md">
+                  Configure theme, menu bar icon, clipboard auto-clear, biometric unlock, browser extension integration, and opt-in CLI access.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Install & Quickstart -->
+      <section id="install" class="section section--bordered section--tinted">
+        <div class="container section-stack">
+          <div class="section-intro">
+            <h2 class="headline-lg">Install &amp; Quickstart</h2>
+            <p class="body-lg">
+              Prebuilt binaries with SHA-256 checksums are published on GitHub Releases. Choose your platform below.
+            </p>
+          </div>
+
+          <div class="install-card">
+            <div data-tab-group="install" class="tabs-container">
+              <div role="tablist" aria-label="Operating system install instructions" class="tablist">
+                <button role="tab" id="tab-os-macos" aria-selected="true" aria-controls="panel-os-macos" tabindex="0" class="tab-btn label-lg">macOS (Apple silicon)</button>
+                <button role="tab" id="tab-os-windows" aria-selected="false" aria-controls="panel-os-windows" tabindex="-1" class="tab-btn label-lg">Windows 11</button>
+                <button role="tab" id="tab-os-linux" aria-selected="false" aria-controls="panel-os-linux" tabindex="-1" class="tab-btn label-lg">Linux (Wayland)</button>
+                <button role="tab" id="tab-os-browser" aria-selected="false" aria-controls="panel-os-browser" tabindex="-1" class="tab-btn label-lg">Browser Extension</button>
+              </div>
+
+              <!-- macOS Panel -->
+              <div role="tabpanel" id="panel-os-macos" aria-labelledby="tab-os-macos" tabindex="0" class="install-panel">
+                <p class="body-md">
+                  Requires macOS 13 or newer on Apple silicon. Install via Homebrew Cask or download the <code class="inline-code">arm64.dmg</code> from GitHub Releases.
+                </p>
+                <div class="code-bar code-bar--padded">
+                  <code id="cmd-macos" class="code-bar__cmd mono-md">brew install --cask avbel/tap/vaultkeeper</code>
+                  <button type="button" data-copy-target="cmd-macos" aria-label="Copy macOS install command" class="copy-btn">
+                    <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                    </svg>
+                    <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                      <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                  </button>
+                </div>
+                <p class="body-md">
+                  First-launch note: Vaultkeeper uses a self-signed certificate rather than an Apple Developer ID. Choose <strong>Open Anyway</strong> in System Settings → Privacy &amp; Security, or run <code class="inline-code">xattr -dr com.apple.quarantine /Applications/Vaultkeeper.app</code>.
+                </p>
+              </div>
+
+              <!-- Windows Panel -->
+              <div role="tabpanel" id="panel-os-windows" aria-labelledby="tab-os-windows" tabindex="0" hidden class="install-panel">
+                <p class="body-md">
+                  Requires Windows 11 24H2 or newer on x64 or ARM64. Download <code class="inline-code">Vaultkeeper-v&lt;version&gt;-x64-setup.exe</code> or <code class="inline-code">arm64-setup.exe</code> from Releases, or extract the portable ZIP and run <code class="inline-code">vaultkeeper.exe</code>.
+                </p>
+                <div class="action-row">
+                  <a href="https://github.com/avbel/vaultkeeper/releases" target="_blank" rel="noopener noreferrer" class="btn btn--primary btn--compact">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                      <polyline points="7 10 12 15 17 10"></polyline>
+                      <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                    <span>Download Windows Installer</span>
+                  </a>
+                </div>
+              </div>
+
+              <!-- Linux Panel -->
+              <div role="tabpanel" id="panel-os-linux" aria-labelledby="tab-os-linux" tabindex="0" hidden class="install-panel">
+                <p class="body-md">
+                  Wayland only on GNOME, KDE Plasma, Sway, and Hyprland (Ubuntu, Fedora, Arch Linux) for x86_64 and ARM64.
+                </p>
+                <div class="code-bar code-bar--padded">
+                  <code id="cmd-linux" class="code-bar__cmd mono-md">brew install avbel/tap/vaultkeeper &amp;&amp; vaultkeeper</code>
+                  <button type="button" data-copy-target="cmd-linux" aria-label="Copy Linux install command" class="copy-btn">
+                    <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                    </svg>
+                    <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                      <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                  </button>
+                </div>
+                <p class="body-md">
+                  Tarballs (<code class="inline-code">.tar.gz</code>) are also available on GitHub Releases. Debian and RPM packages are planned.
+                </p>
+              </div>
+
+              <!-- Browser Extension Panel -->
+              <div role="tabpanel" id="panel-os-browser" aria-labelledby="tab-os-browser" tabindex="0" hidden class="install-panel">
+                <p class="body-md">
+                  Fills and saves logins through native Vaultkeeper windows. Install from the Chrome Web Store (Chrome &amp; Edge) or Firefox Add-ons, then enable browser integration in Settings.
+                </p>
+                <div class="action-row">
+                  <a href="https://addons.mozilla.org/firefox/addon/vaultkeeper-app/" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--compact">
+                    <span>Firefox Add-ons</span>
+                  </a>
+                  <a href="https://github.com/avbel/vaultkeeper/releases" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--compact">
+                    <span>Signed .xpi in Releases</span>
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- CLI Quickstart Reference Table -->
+          <div class="cli-block">
+            <h3 class="headline-md">Quickstart CLI flags</h3>
+            <div class="table-wrap">
+              <table class="cli-table">
+                <thead>
+                  <tr>
+                    <th scope="col" class="label-sm">Command</th>
+                    <th scope="col" class="label-sm">Behavior</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code class="mono-md cli-table__cmd">vaultkeeper</code></td>
+                    <td class="body-md cli-table__desc">Start (or ask the running daemon) and open the vault window</td>
+                  </tr>
+                  <tr>
+                    <td><code class="mono-md cli-table__cmd">vaultkeeper --tray</code></td>
+                    <td class="body-md cli-table__desc">Run in the system tray only</td>
+                  </tr>
+                  <tr>
+                    <td><code class="mono-md cli-table__cmd">vaultkeeper --search</code></td>
+                    <td class="body-md cli-table__desc">Open the Quick Panel directly (no vault window)</td>
+                  </tr>
+                  <tr>
+                    <td><code class="mono-md cli-table__cmd">vaultkeeper --generator</code></td>
+                    <td class="body-md cli-table__desc">Open the password and passphrase generator</td>
+                  </tr>
+                  <tr>
+                    <td><code class="mono-md cli-table__cmd">vaultkeeper --mock</code></td>
+                    <td class="body-md cli-table__desc">Try the offline demo vault without a server (password: <code class="inline-code">mock</code>)</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Security Model -->
+      <section id="security" class="section">
+        <div class="container security-grid">
+          <div class="security-intro">
+            <h2 class="headline-lg">Security model</h2>
+            <p class="body-md">
+              Vaultkeeper is an independent GPL-3.0-only project tested against Vaultwarden 1.37.5. It is not affiliated with Bitwarden Inc. or the Vaultwarden project, and has not had an independent security audit.
+            </p>
+          </div>
+
+          <div class="security-cards">
+            <div class="security-card">
+              <h3 class="title-md">On-demand decryption</h3>
+              <p class="body-md">Only item names and list metadata decrypt at unlock; secrets decrypt on demand as zeroizing values.</p>
+            </div>
+            <div class="security-card">
+              <h3 class="title-md">OS-sealed local cache</h3>
+              <p class="body-md">Sealed via Keychain on macOS, DPAPI on Windows, and <code class="inline-code">systemd-creds</code> / TPM on Linux.</p>
+            </div>
+            <div class="security-card">
+              <h3 class="title-md">Peer-verified IPC</h3>
+              <p class="body-md">Daemon and UI verify peer UID and code signature over Unix sockets or named pipes.</p>
+            </div>
+            <div class="security-card">
+              <h3 class="title-md">Hardened Linux checks</h3>
+              <p class="body-md">Verifies swap/dump protections, private runtime directory, and memory-read restrictions at startup.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img src="vaultkeeper-logo.png" alt="Vaultkeeper logo" width="20" height="20" class="footer-logo">
+          <span class="body-md">Vaultkeeper · GPL-3.0-only</span>
+        </div>
+        <div class="footer-links">
+          <a href="https://github.com/avbel/vaultkeeper" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">Repository</a>
+          <a href="https://github.com/avbel/vaultkeeper/releases" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">Releases</a>
+          <a href="https://github.com/avbel/vaultkeeper/blob/main/docs/USAGE.md" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">User Guide</a>
+          <a href="https://github.com/avbel/vaultkeeper/blob/main/docs/solutions/vaultkeeper-architecture.md" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">Architecture</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
