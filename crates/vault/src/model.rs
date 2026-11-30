@@ -56,6 +56,9 @@ pub struct ItemSummary {
     pub reprompt: bool,
     pub deleted: bool,
     pub editable: bool,
+    /// The member may see the password and hidden fields (an organization's "hide passwords"
+    /// collections say otherwise); their values arrive blank when not.
+    pub view_password: bool,
 }
 
 /// Sidebar numbers: live items per dimension, items in the trash and Sends.
@@ -425,6 +428,7 @@ mod tests {
             reprompt: false,
             deleted,
             editable: true,
+            view_password: true,
         }
     }
 

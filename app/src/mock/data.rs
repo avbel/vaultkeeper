@@ -85,6 +85,7 @@ pub fn summarize(id: &ItemId, draft: &ItemDraft, editable: bool, deleted: bool) 
         reprompt: draft.reprompt,
         deleted,
         editable,
+        view_password: true,
     }
 }
 

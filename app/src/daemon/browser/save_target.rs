@@ -60,6 +60,7 @@ mod tests {
             reprompt: false,
             deleted: false,
             editable,
+            view_password: true,
         }
     }
 

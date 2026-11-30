@@ -11,6 +11,8 @@ export struct DetailHeader {
     favorite: bool,
     deleted: bool,
     editable: bool,
+    // A login, card or SSH key that can go out as a one-time Send (see share.rs).
+    shareable: bool,
     // Names of the item's collections, comma-separated; empty for a personal item.
     collections: string,
     // An organization exists that the item can move to or already belongs to.
@@ -386,6 +388,7 @@ export component DetailView inherits Rectangle {
     in property <bool> attach-busy;
     in property <string> attach-status;
     in property <bool> online: true;
+    in property <bool> share-busy;
     in-out property <int> attachment-confirm: -1;
     in property <[string]> folder-options;
     in-out property <int> folder-index;
@@ -407,6 +410,7 @@ export component DetailView inherits Rectangle {
     callback open-uri(int);
     callback toggle-favorite();
     callback edit();
+    callback share();
     callback delete-confirmed();
     callback restore();
     callback move-to-folder(int);
@@ -565,6 +569,14 @@ export component DetailView inherits Rectangle {
                     icon: @image-url("icons/edit.svg");
                     enabled: root.online;
                     clicked => { root.edit(); }
+                }
+                if !root.header.deleted && root.header.shareable: Btn {
+                    text: "Share";
+                    label: "Share as a one-time Send link";
+                    has-icon: true;
+                    icon: @image-url("icons/send.svg");
+                    enabled: root.online && !root.share-busy;
+                    clicked => { root.share(); }
                 }
                 if root.header.deleted: Btn {
                     text: "Restore";

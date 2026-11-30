@@ -163,6 +163,7 @@ pub fn items(count: usize) -> Arc<[ItemSummary]> {
             reprompt: false,
             deleted: false,
             editable: true,
+            view_password: true,
         })
         .collect()
 }

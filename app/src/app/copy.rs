@@ -36,6 +36,17 @@ impl<S: VaultService> App<S> {
     }
 
     pub(super) fn copy_text(&self, label: &str, value: &Zeroizing<String>) -> bool {
+        let clear_after = self.settings.borrow().clipboard_clear.duration();
+        self.copy_text_clearing(label, value, clear_after)
+    }
+
+    /// `clear_after`: `None` leaves the value on the clipboard, whatever the setting says.
+    pub(super) fn copy_text_clearing(
+        &self,
+        label: &str,
+        value: &Zeroizing<String>,
+        clear_after: Option<std::time::Duration>,
+    ) -> bool {
         if value.is_empty() {
             self.toast("Nothing to copy", true);
             return false;
@@ -46,7 +57,6 @@ impl<S: VaultService> App<S> {
             self.toast(waiting, false);
             return false;
         }
-        let clear_after = self.settings.borrow().clipboard_clear.duration();
         match self.hooks.clipboard.begin_copy(value, clear_after) {
             CopyStart::Done(copied) => self.copy_finished(label, clear_after, copied),
             CopyStart::Waiting {

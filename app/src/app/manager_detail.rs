@@ -6,7 +6,7 @@ use std::{rc::Rc, sync::Arc};
 use slint::{Model, ModelRc, VecModel};
 use vk_vault::{
     VaultService,
-    model::{AttachmentView, ItemDraft, ItemId, ItemSummary, OrganizationView},
+    model::{AttachmentView, CollectionView, ItemDraft, ItemId, ItemSummary, OrganizationView},
 };
 
 use super::{App, handler, manager_assign::render_assign};
@@ -158,6 +158,27 @@ fn totp_gone(error: &vk_vault::Error) -> bool {
     )
 }
 
+fn detail_header(
+    summary: &ItemSummary,
+    draft: &ItemDraft,
+    location: &str,
+    collections: &[CollectionView],
+    organizations: &[OrganizationView],
+) -> DetailHeader {
+    DetailHeader {
+        name: summary.name.as_ref().into(),
+        kind: kind_code(summary.kind),
+        kind_label: kind_label(summary.kind).into(),
+        location: location.into(),
+        favorite: summary.favorite,
+        deleted: summary.deleted,
+        editable: summary.editable,
+        shareable: crate::share::share_text(summary, draft).is_some(),
+        collections: assign::collection_names(&draft.collection_ids, collections).into(),
+        can_assign: assign::available(draft.organization_id.as_ref(), organizations),
+    }
+}
+
 fn organization_name(
     organizations: &[OrganizationView],
     summary: &ItemSummary,
@@ -180,6 +201,7 @@ impl<S: VaultService> App<S> {
         window.on_open_uri(handler!(self, |app, index| app.open_detail_uri(index)));
         window.on_toggle_favorite(handler!(self, |app| app.toggle_favorite()));
         window.on_edit(handler!(self, |app| app.start_edit()));
+        window.on_share(handler!(self, |app| app.share_selected()));
         window.on_delete_confirmed(handler!(self, |app| app.delete_selected()));
         window.on_restore(handler!(self, |app| app.restore_selected()));
         window.on_move_to_folder(handler!(self, |app, index| app.move_to_folder(index)));
@@ -248,17 +270,14 @@ impl<S: VaultService> App<S> {
             .map_or_else(|| vec![false; specs.len()], |kept| kept.revealed.clone());
         let fields_model = fields_model(&draft, &specs, &revealed);
         let window = &manager.window;
-        window.set_detail_header(DetailHeader {
-            name: summary.name.as_ref().into(),
-            kind: kind_code(summary.kind),
-            kind_label: kind_label(summary.kind).into(),
-            location: detail::location(folder_name.as_deref(), organization_name.as_deref()).into(),
-            favorite: summary.favorite,
-            deleted: summary.deleted,
-            editable: summary.editable,
-            collections: assign::collection_names(&draft.collection_ids, &collections).into(),
-            can_assign: assign::available(draft.organization_id.as_ref(), &organizations),
-        });
+        let location = detail::location(folder_name.as_deref(), organization_name.as_deref());
+        window.set_detail_header(detail_header(
+            &summary,
+            &draft,
+            &location,
+            &collections,
+            &organizations,
+        ));
         window.set_detail_fields(ModelRc::from(Rc::clone(&fields_model)));
         window.set_attachments(ModelRc::new(VecModel::from(attachment_rows(&attachments))));
         let folder_index = manager

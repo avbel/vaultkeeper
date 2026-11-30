@@ -386,6 +386,7 @@ mod tests {
                 reprompt,
                 deleted: false,
                 editable: true,
+                view_password: true,
             },
             matched_uri: "https://example.com".into(),
         }

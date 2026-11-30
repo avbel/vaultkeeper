@@ -144,6 +144,7 @@ pub struct ItemSummaryDto {
     pub reprompt: bool,
     pub deleted: bool,
     pub editable: bool,
+    pub view_password: bool,
 }
 
 impl From<&ItemSummary> for ItemSummaryDto {
@@ -162,6 +163,7 @@ impl From<&ItemSummary> for ItemSummaryDto {
             reprompt: item.reprompt,
             deleted: item.deleted,
             editable: item.editable,
+            view_password: item.view_password,
         }
     }
 }
@@ -182,6 +184,7 @@ impl From<ItemSummaryDto> for ItemSummary {
             reprompt: item.reprompt,
             deleted: item.deleted,
             editable: item.editable,
+            view_password: item.view_password,
         }
     }
 }
@@ -624,6 +627,7 @@ mod tests {
             reprompt: true,
             deleted: true,
             editable: false,
+            view_password: false,
         };
         let back = ItemSummary::from(over_the_wire(&ItemSummaryDto::from(&item)));
         assert_eq!(back, item);

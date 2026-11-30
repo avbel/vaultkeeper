@@ -132,6 +132,7 @@ mod tests {
             reprompt: false,
             deleted: false,
             editable: true,
+            view_password: true,
         }
     }
 

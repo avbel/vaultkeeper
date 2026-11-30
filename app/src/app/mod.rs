@@ -17,6 +17,7 @@ mod manager_assign;
 mod manager_detail;
 mod manager_edit;
 mod manager_send;
+mod manager_share;
 mod quick;
 mod reprompt;
 mod security_ctl;
@@ -146,6 +147,8 @@ pub struct App<S: VaultService> {
     clip: RefCell<Option<(SharedString, u64, i32)>>,
     /// The toast of a copy that is still waiting on the desktop; no other copy starts meanwhile.
     copy_waiting: Cell<Option<&'static str>>,
+    /// A Share is creating its Send; outlives a Manager window closed meanwhile.
+    share_in_flight: Cell<bool>,
     manager: RefCell<Option<Manager>>,
     quick: RefCell<Option<Quick>>,
     lock_window: RefCell<Option<LockWindow>>,
@@ -221,6 +224,7 @@ impl<S: VaultService> App<S> {
             last_sync: Cell::new(None),
             clip: RefCell::new(None),
             copy_waiting: Cell::new(None),
+            share_in_flight: Cell::new(false),
             manager: RefCell::new(None),
             quick: RefCell::new(None),
             lock_window: RefCell::new(None),

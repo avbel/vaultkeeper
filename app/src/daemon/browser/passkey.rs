@@ -410,6 +410,7 @@ mod tests {
             reprompt,
             deleted: false,
             editable,
+            view_password: true,
         }
     }
 

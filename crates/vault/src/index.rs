@@ -107,6 +107,7 @@ impl Entry {
             reprompt: cipher.reprompt == 1,
             deleted: cipher.deleted_date.is_some(),
             editable: cipher.edit,
+            view_password: cipher.view_password,
         };
         Self {
             cipher,
