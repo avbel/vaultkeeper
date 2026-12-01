@@ -31,6 +31,7 @@
           <a href="#screenshots" class="nav-link label-lg">Screenshots</a>
           <a href="#install" class="nav-link label-lg">Install</a>
           <a href="#security" class="nav-link label-lg">Security</a>
+          <a href="#donate" class="nav-link label-lg">Donate</a>
         </nav>
 
         <div class="header-actions">
@@ -401,7 +402,7 @@
       </section>
 
       <!-- Security Model -->
-      <section id="security" class="section">
+      <section id="security" class="section section--bordered">
         <div class="container security-grid">
           <div class="security-intro">
             <h2 class="headline-lg">Security model</h2>
@@ -430,6 +431,556 @@
           </div>
         </div>
       </section>
+
+      <!-- Donate -->
+      <section id="donate" class="section section--tinted">
+        <div class="container section-stack">
+          <div class="section-intro">
+            <h2 class="headline-lg">Donate</h2>
+            <p class="body-lg">
+              I’m a solo developer building Vaultkeeper on my own. If it makes your day a little easier, I’d really appreciate a coffee — any donation means a lot! Click any coin below to pick a network and copy the address.
+            </p>
+          </div>
+
+          <div class="donate-list" data-donate-group>
+            <!-- USDT -->
+            <div class="donate-item" data-donate-item>
+              <button type="button" class="donate-trigger" aria-expanded="false" aria-haspopup="true" aria-controls="donate-menu-usdt" title="USDT (Tron, Ethereum, BNB Smart Chain)">
+                <span class="donate-icon-wrap">
+                  <svg class="donate-icon" viewBox="0 0 32 32" aria-hidden="true">
+                    <circle cx="16" cy="16" r="16" fill="#26A17B"></circle>
+                    <path d="M9.5 8.8h13v2.8h-5v11.9h-3V11.6h-5V8.8z" fill="#ffffff"></path>
+                    <ellipse cx="16" cy="16.5" rx="7.2" ry="1.9" fill="none" stroke="#ffffff" stroke-width="1.6"></ellipse>
+                  </svg>
+                  <span class="donate-icon-count mono-sm" aria-hidden="true">3</span>
+                </span>
+                <span class="donate-trigger__label">
+                  <span class="donate-trigger__name label-sm">USDT</span>
+                  <svg class="icon donate-trigger__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                </span>
+              </button>
+              <div id="donate-menu-usdt" class="donate-menu" role="region" aria-label="USDT donation networks" hidden>
+                <p class="donate-menu__heading label-sm">USDT · Select network to copy</p>
+                <div class="donate-menu__list">
+                  <button type="button" class="donate-option" data-copy-address="TG8BtjjRkcovUWqafGDac6L3oVjQQAd4KL" data-copy-label="USDT (Tron TRC-20)">
+                    <span class="donate-option__top">
+                      <span class="donate-option__network-wrap">
+                        <svg class="transport-icon" viewBox="0 0 32 32" aria-hidden="true">
+                          <circle cx="16" cy="16" r="16" fill="#EF0027"></circle>
+                          <path d="M8.6 9.6L20.2 10.8L23.2 13.4L14.6 24.0Z" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"></path>
+                          <path d="M8.6 9.6L16.2 15.0M20.2 10.8L16.2 15.0M23.2 13.4L16.2 15.0M14.6 24.0L16.2 15.0" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round"></path>
+                        </svg>
+                        <span class="donate-option__network label-lg">Tron (TRC-20)</span>
+                      </span>
+                      <span class="donate-option__badge label-sm">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                          <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                        <span class="donate-option__status">Copy</span>
+                      </span>
+                    </span>
+                    <code class="donate-option__addr mono-sm">TG8BtjjRkcovUWqafGDac6L3oVjQQAd4KL</code>
+                  </button>
+                  <button type="button" class="donate-option" data-copy-address="0xd9dc5eDF087709f48bF176293ADa5F1996a1682a" data-copy-label="USDT (Ethereum ERC-20)">
+                    <span class="donate-option__top">
+                      <span class="donate-option__network-wrap">
+                        <svg class="transport-icon" viewBox="0 0 32 32" aria-hidden="true">
+                          <circle cx="16" cy="16" r="16" fill="#627EEA"></circle>
+                          <polygon points="16,6 10,16.2 16,19.7" fill="#ffffff" fill-opacity="0.75"></polygon>
+                          <polygon points="16,6 22,16.2 16,19.7" fill="#ffffff"></polygon>
+                          <polygon points="16,21.2 10,17.7 16,26" fill="#ffffff" fill-opacity="0.75"></polygon>
+                          <polygon points="16,21.2 22,17.7 16,26" fill="#ffffff"></polygon>
+                        </svg>
+                        <span class="donate-option__network label-lg">Ethereum (ERC-20)</span>
+                      </span>
+                      <span class="donate-option__badge label-sm">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                          <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                        <span class="donate-option__status">Copy</span>
+                      </span>
+                    </span>
+                    <code class="donate-option__addr mono-sm">0xd9dc5eDF087709f48bF176293ADa5F1996a1682a</code>
+                  </button>
+                  <button type="button" class="donate-option" data-copy-address="0xd9dc5eDF087709f48bF176293ADa5F1996a1682a" data-copy-label="USDT (BNB Smart Chain BEP-20)">
+                    <span class="donate-option__top">
+                      <span class="donate-option__network-wrap">
+                        <svg class="transport-icon" viewBox="0 0 32 32" aria-hidden="true">
+                          <circle cx="16" cy="16" r="16" fill="#F0B90B"></circle>
+                          <path d="M16 7.4l4.1 4.1-1.9 1.9L16 11.2l-2.2 2.2-1.9-1.9L16 7.4zm0 17.2l-4.1-4.1 1.9-1.9 2.2 2.2 2.2-2.2 1.9 1.9L16 24.6zm0-11l2.4 2.4-2.4 2.4-2.4-2.4L16 13.6zm-6.2 0l2.4 2.4-2.4 2.4-2.4-2.4 2.4-2.4zm12.4 0l2.4 2.4-2.4 2.4-2.4-2.4 2.4-2.4z" fill="#ffffff"></path>
+                        </svg>
+                        <span class="donate-option__network label-lg">BNB Smart Chain (BEP-20)</span>
+                      </span>
+                      <span class="donate-option__badge label-sm">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                          <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                        <span class="donate-option__status">Copy</span>
+                      </span>
+                    </span>
+                    <code class="donate-option__addr mono-sm">0xd9dc5eDF087709f48bF176293ADa5F1996a1682a</code>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- USDC -->
+            <div class="donate-item" data-donate-item>
+              <button type="button" class="donate-trigger" aria-expanded="false" aria-haspopup="true" aria-controls="donate-menu-usdc" title="USDC (Base, Solana, Ethereum)">
+                <span class="donate-icon-wrap">
+                  <svg class="donate-icon" viewBox="0 0 32 32" aria-hidden="true">
+                    <circle cx="16" cy="16" r="16" fill="#2775CA"></circle>
+                    <path d="M12.2 8.4a8.2 8.2 0 0 0 0 15.2" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"></path>
+                    <path d="M19.8 8.4a8.2 8.2 0 0 1 0 15.2" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"></path>
+                    <path d="M16 9.5v13" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round"></path>
+                    <path d="M18.4 13.2c0-1.15-1.05-2-2.4-2s-2.4.85-2.4 2c0 1.25 1.15 1.7 2.4 2.05 1.25.35 2.4.85 2.4 2.1 0 1.2-1.05 2.05-2.4 2.05s-2.4-.85-2.4-2.05" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round"></path>
+                  </svg>
+                  <span class="donate-icon-count mono-sm" aria-hidden="true">3</span>
+                </span>
+                <span class="donate-trigger__label">
+                  <span class="donate-trigger__name label-sm">USDC</span>
+                  <svg class="icon donate-trigger__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                </span>
+              </button>
+              <div id="donate-menu-usdc" class="donate-menu" role="region" aria-label="USDC donation networks" hidden>
+                <p class="donate-menu__heading label-sm">USDC · Select network to copy</p>
+                <div class="donate-menu__list">
+                  <button type="button" class="donate-option" data-copy-address="0xd9dc5eDF087709f48bF176293ADa5F1996a1682a" data-copy-label="USDC (Base)">
+                    <span class="donate-option__top">
+                      <span class="donate-option__network-wrap">
+                        <svg class="transport-icon" viewBox="0 0 32 32" aria-hidden="true">
+                          <circle cx="16" cy="16" r="16" fill="#0052FF"></circle>
+                          <path d="M8.12 14.65A8 8 0 1 1 8.12 17.35H16v-2.7H8.12Z" fill="#ffffff"></path>
+                        </svg>
+                        <span class="donate-option__network label-lg">Base</span>
+                      </span>
+                      <span class="donate-option__badge label-sm">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                          <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                        <span class="donate-option__status">Copy</span>
+                      </span>
+                    </span>
+                    <code class="donate-option__addr mono-sm">0xd9dc5eDF087709f48bF176293ADa5F1996a1682a</code>
+                  </button>
+                  <button type="button" class="donate-option" data-copy-address="8MjyFxfWsSP3hccQMbeF3hdYoE48t5Qjb1xVuHp8BhCH" data-copy-label="USDC (Solana)">
+                    <span class="donate-option__top">
+                      <span class="donate-option__network-wrap">
+                        <svg class="transport-icon" viewBox="0 0 32 32" aria-hidden="true">
+                          <circle cx="16" cy="16" r="16" fill="#141622"></circle>
+                          <path d="M10.5 11.8l2-2.2h11l-2 2.2h-11z" fill="#14F195"></path>
+                          <path d="M8.5 14.9h11l2 2.2h-11l-2-2.2z" fill="#5CC7D7"></path>
+                          <path d="M10.5 22.4l2-2.2h11l-2 2.2h-11z" fill="#9945FF"></path>
+                        </svg>
+                        <span class="donate-option__network label-lg">Solana</span>
+                      </span>
+                      <span class="donate-option__badge label-sm">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                          <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                        <span class="donate-option__status">Copy</span>
+                      </span>
+                    </span>
+                    <code class="donate-option__addr mono-sm">8MjyFxfWsSP3hccQMbeF3hdYoE48t5Qjb1xVuHp8BhCH</code>
+                  </button>
+                  <button type="button" class="donate-option" data-copy-address="0xd9dc5eDF087709f48bF176293ADa5F1996a1682a" data-copy-label="USDC (Ethereum ERC-20)">
+                    <span class="donate-option__top">
+                      <span class="donate-option__network-wrap">
+                        <svg class="transport-icon" viewBox="0 0 32 32" aria-hidden="true">
+                          <circle cx="16" cy="16" r="16" fill="#627EEA"></circle>
+                          <polygon points="16,6 10,16.2 16,19.7" fill="#ffffff" fill-opacity="0.75"></polygon>
+                          <polygon points="16,6 22,16.2 16,19.7" fill="#ffffff"></polygon>
+                          <polygon points="16,21.2 10,17.7 16,26" fill="#ffffff" fill-opacity="0.75"></polygon>
+                          <polygon points="16,21.2 22,17.7 16,26" fill="#ffffff"></polygon>
+                        </svg>
+                        <span class="donate-option__network label-lg">Ethereum (ERC-20)</span>
+                      </span>
+                      <span class="donate-option__badge label-sm">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                          <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                        <span class="donate-option__status">Copy</span>
+                      </span>
+                    </span>
+                    <code class="donate-option__addr mono-sm">0xd9dc5eDF087709f48bF176293ADa5F1996a1682a</code>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Ethereum -->
+            <div class="donate-item" data-donate-item>
+              <button type="button" class="donate-trigger" aria-expanded="false" aria-haspopup="true" aria-controls="donate-menu-eth" title="Ethereum (ETH)">
+                <span class="donate-icon-wrap">
+                  <svg class="donate-icon" viewBox="0 0 32 32" aria-hidden="true">
+                    <circle cx="16" cy="16" r="16" fill="#627EEA"></circle>
+                    <polygon points="16,6 10,16.2 16,19.7" fill="#ffffff" fill-opacity="0.75"></polygon>
+                    <polygon points="16,6 22,16.2 16,19.7" fill="#ffffff"></polygon>
+                    <polygon points="16,21.2 10,17.7 16,26" fill="#ffffff" fill-opacity="0.75"></polygon>
+                    <polygon points="16,21.2 22,17.7 16,26" fill="#ffffff"></polygon>
+                  </svg>
+                </span>
+                <span class="donate-trigger__label">
+                  <span class="donate-trigger__name label-sm">ETH</span>
+                  <svg class="icon donate-trigger__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                </span>
+              </button>
+              <div id="donate-menu-eth" class="donate-menu" role="region" aria-label="Ethereum donation address" hidden>
+                <p class="donate-menu__heading label-sm">Ethereum · Click to copy</p>
+                <div class="donate-menu__list">
+                  <button type="button" class="donate-option" data-copy-address="0xd9dc5eDF087709f48bF176293ADa5F1996a1682a" data-copy-label="Ethereum (ETH)">
+                    <span class="donate-option__top">
+                      <span class="donate-option__network-wrap">
+                        <svg class="transport-icon" viewBox="0 0 32 32" aria-hidden="true">
+                          <circle cx="16" cy="16" r="16" fill="#627EEA"></circle>
+                          <polygon points="16,6 10,16.2 16,19.7" fill="#ffffff" fill-opacity="0.75"></polygon>
+                          <polygon points="16,6 22,16.2 16,19.7" fill="#ffffff"></polygon>
+                          <polygon points="16,21.2 10,17.7 16,26" fill="#ffffff" fill-opacity="0.75"></polygon>
+                          <polygon points="16,21.2 22,17.7 16,26" fill="#ffffff"></polygon>
+                        </svg>
+                        <span class="donate-option__network label-lg">Ethereum</span>
+                      </span>
+                      <span class="donate-option__badge label-sm">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                          <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                        <span class="donate-option__status">Copy</span>
+                      </span>
+                    </span>
+                    <code class="donate-option__addr mono-sm">0xd9dc5eDF087709f48bF176293ADa5F1996a1682a</code>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tron -->
+            <div class="donate-item" data-donate-item>
+              <button type="button" class="donate-trigger" aria-expanded="false" aria-haspopup="true" aria-controls="donate-menu-trx" title="Tron (TRX)">
+                <span class="donate-icon-wrap">
+                  <svg class="donate-icon" viewBox="0 0 32 32" aria-hidden="true">
+                    <circle cx="16" cy="16" r="16" fill="#EF0027"></circle>
+                    <path d="M8.6 9.6L20.2 10.8L23.2 13.4L14.6 24.0Z" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"></path>
+                    <path d="M8.6 9.6L16.2 15.0M20.2 10.8L16.2 15.0M23.2 13.4L16.2 15.0M14.6 24.0L16.2 15.0" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round"></path>
+                  </svg>
+                </span>
+                <span class="donate-trigger__label">
+                  <span class="donate-trigger__name label-sm">TRX</span>
+                  <svg class="icon donate-trigger__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                </span>
+              </button>
+              <div id="donate-menu-trx" class="donate-menu" role="region" aria-label="Tron donation address" hidden>
+                <p class="donate-menu__heading label-sm">Tron · Click to copy</p>
+                <div class="donate-menu__list">
+                  <button type="button" class="donate-option" data-copy-address="TG8BtjjRkcovUWqafGDac6L3oVjQQAd4KL" data-copy-label="Tron (TRX)">
+                    <span class="donate-option__top">
+                      <span class="donate-option__network-wrap">
+                        <svg class="transport-icon" viewBox="0 0 32 32" aria-hidden="true">
+                          <circle cx="16" cy="16" r="16" fill="#EF0027"></circle>
+                          <path d="M8.6 9.6L20.2 10.8L23.2 13.4L14.6 24.0Z" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"></path>
+                          <path d="M8.6 9.6L16.2 15.0M20.2 10.8L16.2 15.0M23.2 13.4L16.2 15.0M14.6 24.0L16.2 15.0" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round"></path>
+                        </svg>
+                        <span class="donate-option__network label-lg">Tron</span>
+                      </span>
+                      <span class="donate-option__badge label-sm">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                          <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                        <span class="donate-option__status">Copy</span>
+                      </span>
+                    </span>
+                    <code class="donate-option__addr mono-sm">TG8BtjjRkcovUWqafGDac6L3oVjQQAd4KL</code>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Bitcoin -->
+            <div class="donate-item" data-donate-item>
+              <button type="button" class="donate-trigger" aria-expanded="false" aria-haspopup="true" aria-controls="donate-menu-btc" title="Bitcoin (BTC)">
+                <span class="donate-icon-wrap">
+                  <svg class="donate-icon" viewBox="0 0 32 32" aria-hidden="true">
+                    <circle cx="16" cy="16" r="16" fill="#F7931A"></circle>
+                    <g transform="rotate(10 16 16)" fill="#ffffff">
+                      <path d="M12.2 10.2h5.1c2.1 0 3.5 1.05 3.5 2.75 0 1.2-.75 2.1-1.9 2.45 1.45.3 2.35 1.3 2.35 2.75 0 2-1.55 3.25-3.9 3.25h-5.15V10.2zm2.4 4.5h2.3c1 0 1.6-.5 1.6-1.3s-.6-1.25-1.6-1.25h-2.3v2.55zm0 4.75h2.55c1.1 0 1.75-.55 1.75-1.45s-.65-1.4-1.75-1.4H14.6v2.85z"></path>
+                      <rect x="13.8" y="7.5" width="1.6" height="3" rx="0.4"></rect>
+                      <rect x="16.8" y="7.5" width="1.6" height="3" rx="0.4"></rect>
+                      <rect x="13.8" y="21.1" width="1.6" height="3" rx="0.4"></rect>
+                      <rect x="16.8" y="21.1" width="1.6" height="3" rx="0.4"></rect>
+                    </g>
+                  </svg>
+                </span>
+                <span class="donate-trigger__label">
+                  <span class="donate-trigger__name label-sm">BTC</span>
+                  <svg class="icon donate-trigger__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                </span>
+              </button>
+              <div id="donate-menu-btc" class="donate-menu" role="region" aria-label="Bitcoin donation address" hidden>
+                <p class="donate-menu__heading label-sm">Bitcoin · Click to copy</p>
+                <div class="donate-menu__list">
+                  <button type="button" class="donate-option" data-copy-address="bc1q92n6mdlpl4ztnsv0uqz4j9gfcmqx898hgjdpwr" data-copy-label="Bitcoin (BTC)">
+                    <span class="donate-option__top">
+                      <span class="donate-option__network-wrap">
+                        <svg class="transport-icon" viewBox="0 0 32 32" aria-hidden="true">
+                          <circle cx="16" cy="16" r="16" fill="#F7931A"></circle>
+                          <g transform="rotate(10 16 16)" fill="#ffffff">
+                            <path d="M12.2 10.2h5.1c2.1 0 3.5 1.05 3.5 2.75 0 1.2-.75 2.1-1.9 2.45 1.45.3 2.35 1.3 2.35 2.75 0 2-1.55 3.25-3.9 3.25h-5.15V10.2zm2.4 4.5h2.3c1 0 1.6-.5 1.6-1.3s-.6-1.25-1.6-1.25h-2.3v2.55zm0 4.75h2.55c1.1 0 1.75-.55 1.75-1.45s-.65-1.4-1.75-1.4H14.6v2.85z"></path>
+                            <rect x="13.8" y="7.5" width="1.6" height="3" rx="0.4"></rect>
+                            <rect x="16.8" y="7.5" width="1.6" height="3" rx="0.4"></rect>
+                            <rect x="13.8" y="21.1" width="1.6" height="3" rx="0.4"></rect>
+                            <rect x="16.8" y="21.1" width="1.6" height="3" rx="0.4"></rect>
+                          </g>
+                        </svg>
+                        <span class="donate-option__network label-lg">Bitcoin</span>
+                      </span>
+                      <span class="donate-option__badge label-sm">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                          <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                        <span class="donate-option__status">Copy</span>
+                      </span>
+                    </span>
+                    <code class="donate-option__addr mono-sm">bc1q92n6mdlpl4ztnsv0uqz4j9gfcmqx898hgjdpwr</code>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Dash -->
+            <div class="donate-item" data-donate-item>
+              <button type="button" class="donate-trigger" aria-expanded="false" aria-haspopup="true" aria-controls="donate-menu-dash" title="Dash (DASH)">
+                <span class="donate-icon-wrap">
+                  <svg class="donate-icon" viewBox="0 0 32 32" aria-hidden="true">
+                    <circle cx="16" cy="16" r="16" fill="#008CE7"></circle>
+                    <path d="M11.6 10.2h7.8c2.9 0 4.5 1.6 3.8 4.4l-.8 3c-.7 2.8-2.9 4.2-5.8 4.2H8.8l.9-3.1h6.7c1.4 0 2.2-.6 2.6-2l.4-1.5c.4-1.4-.2-2-1.6-2h-7.1l.9-3z" fill="#ffffff"></path>
+                    <path d="M7.5 14.6h6.4l-.8 2.8H6.7l.8-2.8z" fill="#ffffff"></path>
+                  </svg>
+                </span>
+                <span class="donate-trigger__label">
+                  <span class="donate-trigger__name label-sm">DASH</span>
+                  <svg class="icon donate-trigger__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                </span>
+              </button>
+              <div id="donate-menu-dash" class="donate-menu" role="region" aria-label="Dash donation address" hidden>
+                <p class="donate-menu__heading label-sm">Dash · Click to copy</p>
+                <div class="donate-menu__list">
+                  <button type="button" class="donate-option" data-copy-address="XordcUZq4CnsRbnzxpaQkqsMA3MBt47ZgQ" data-copy-label="Dash (DASH)">
+                    <span class="donate-option__top">
+                      <span class="donate-option__network-wrap">
+                        <svg class="transport-icon" viewBox="0 0 32 32" aria-hidden="true">
+                          <circle cx="16" cy="16" r="16" fill="#008CE7"></circle>
+                          <path d="M11.6 10.2h7.8c2.9 0 4.5 1.6 3.8 4.4l-.8 3c-.7 2.8-2.9 4.2-5.8 4.2H8.8l.9-3.1h6.7c1.4 0 2.2-.6 2.6-2l.4-1.5c.4-1.4-.2-2-1.6-2h-7.1l.9-3z" fill="#ffffff"></path>
+                          <path d="M7.5 14.6h6.4l-.8 2.8H6.7l.8-2.8z" fill="#ffffff"></path>
+                        </svg>
+                        <span class="donate-option__network label-lg">Dash</span>
+                      </span>
+                      <span class="donate-option__badge label-sm">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                          <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                        <span class="donate-option__status">Copy</span>
+                      </span>
+                    </span>
+                    <code class="donate-option__addr mono-sm">XordcUZq4CnsRbnzxpaQkqsMA3MBt47ZgQ</code>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sui -->
+            <div class="donate-item" data-donate-item>
+              <button type="button" class="donate-trigger" aria-expanded="false" aria-haspopup="true" aria-controls="donate-menu-sui" title="Sui (SUI)">
+                <span class="donate-icon-wrap">
+                  <svg class="donate-icon" viewBox="0 0 32 32" aria-hidden="true">
+                    <circle cx="16" cy="16" r="16" fill="#4DA2FF"></circle>
+                    <path d="M16 7.4C16 7.4 10 14 10 18.2a6 6 0 1 0 12 0C22 14 16 7.4 16 7.4Z" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"></path>
+                    <path d="M10.4 17.6c1.6-1.4 3.4-1.2 5.6.4 2.1 1.5 3.9 1.6 5.5.2" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round"></path>
+                  </svg>
+                </span>
+                <span class="donate-trigger__label">
+                  <span class="donate-trigger__name label-sm">SUI</span>
+                  <svg class="icon donate-trigger__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                </span>
+              </button>
+              <div id="donate-menu-sui" class="donate-menu" role="region" aria-label="Sui donation address" hidden>
+                <p class="donate-menu__heading label-sm">Sui · Click to copy</p>
+                <div class="donate-menu__list">
+                  <button type="button" class="donate-option" data-copy-address="0xc733c5da1b2d2c7d0f0aa7ac5445fe754838dd865c5df2e968915246b9885d0d" data-copy-label="Sui (SUI)">
+                    <span class="donate-option__top">
+                      <span class="donate-option__network-wrap">
+                        <svg class="transport-icon" viewBox="0 0 32 32" aria-hidden="true">
+                          <circle cx="16" cy="16" r="16" fill="#4DA2FF"></circle>
+                          <path d="M16 7.4C16 7.4 10 14 10 18.2a6 6 0 1 0 12 0C22 14 16 7.4 16 7.4Z" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"></path>
+                          <path d="M10.4 17.6c1.6-1.4 3.4-1.2 5.6.4 2.1 1.5 3.9 1.6 5.5.2" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round"></path>
+                        </svg>
+                        <span class="donate-option__network label-lg">Sui</span>
+                      </span>
+                      <span class="donate-option__badge label-sm">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                          <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                        <span class="donate-option__status">Copy</span>
+                      </span>
+                    </span>
+                    <code class="donate-option__addr mono-sm">0xc733c5da1b2d2c7d0f0aa7ac5445fe754838dd865c5df2e968915246b9885d0d</code>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Aptos -->
+            <div class="donate-item" data-donate-item>
+              <button type="button" class="donate-trigger" aria-expanded="false" aria-haspopup="true" aria-controls="donate-menu-apt" title="Aptos (APT)">
+                <span class="donate-icon-wrap">
+                  <svg class="donate-icon" viewBox="0 0 32 32" aria-hidden="true">
+                    <circle cx="16" cy="16" r="16" fill="#1A1B23"></circle>
+                    <path d="M8 9.5h12.2l-1.8 2.8H8V9.5zm14.2 0H24v2.8h-3.6l1.8-2.8zM7 14.6h8.8l-1.8 2.8H7v-2.8zm10.8 0H25v2.8h-9l1.8-2.8zM8 19.7h4.2l-1.8 2.8H8v-2.8zm6.2 0H24v2.8H12.4l1.8-2.8z" fill="#ffffff"></path>
+                  </svg>
+                </span>
+                <span class="donate-trigger__label">
+                  <span class="donate-trigger__name label-sm">APT</span>
+                  <svg class="icon donate-trigger__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                </span>
+              </button>
+              <div id="donate-menu-apt" class="donate-menu" role="region" aria-label="Aptos donation address" hidden>
+                <p class="donate-menu__heading label-sm">Aptos · Click to copy</p>
+                <div class="donate-menu__list">
+                  <button type="button" class="donate-option" data-copy-address="0xb6d1f9a31500bbf66d6df858064e595acbd76f51ead3456d3127e40aefec52ad" data-copy-label="Aptos (APT)">
+                    <span class="donate-option__top">
+                      <span class="donate-option__network-wrap">
+                        <svg class="transport-icon" viewBox="0 0 32 32" aria-hidden="true">
+                          <circle cx="16" cy="16" r="16" fill="#1A1B23"></circle>
+                          <path d="M8 9.5h12.2l-1.8 2.8H8V9.5zm14.2 0H24v2.8h-3.6l1.8-2.8zM7 14.6h8.8l-1.8 2.8H7v-2.8zm10.8 0H25v2.8h-9l1.8-2.8zM8 19.7h4.2l-1.8 2.8H8v-2.8zm6.2 0H24v2.8H12.4l1.8-2.8z" fill="#ffffff"></path>
+                        </svg>
+                        <span class="donate-option__network label-lg">Aptos</span>
+                      </span>
+                      <span class="donate-option__badge label-sm">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                          <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                        <span class="donate-option__status">Copy</span>
+                      </span>
+                    </span>
+                    <code class="donate-option__addr mono-sm">0xb6d1f9a31500bbf66d6df858064e595acbd76f51ead3456d3127e40aefec52ad</code>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- GRAM / TON -->
+            <div class="donate-item" data-donate-item>
+              <button type="button" class="donate-trigger" aria-expanded="false" aria-haspopup="true" aria-controls="donate-menu-ton" title="GRAM / TON">
+                <span class="donate-icon-wrap">
+                  <svg class="donate-icon" viewBox="0 0 32 32" aria-hidden="true">
+                    <circle cx="16" cy="16" r="16" fill="#0098EA"></circle>
+                    <path d="M11 10.5h10c1.4 0 2.2 1.5 1.5 2.7l-5.6 9.6c-.4.7-1.4.7-1.8 0l-5.6-9.6c-.7-1.2.1-2.7 1.5-2.7z" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"></path>
+                    <line x1="16" y1="10.5" x2="16" y2="23" stroke="#ffffff" stroke-width="1.8"></line>
+                  </svg>
+                </span>
+                <span class="donate-trigger__label">
+                  <span class="donate-trigger__name label-sm">TON</span>
+                  <svg class="icon donate-trigger__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                </span>
+              </button>
+              <div id="donate-menu-ton" class="donate-menu" role="region" aria-label="GRAM and TON donation address" hidden>
+                <p class="donate-menu__heading label-sm">GRAM / TON · Click to copy</p>
+                <div class="donate-menu__list">
+                  <button type="button" class="donate-option" data-copy-address="UQAATGyfQ097BWxmru2GIm-V7elQiiL4w_UFLTweFOzwyF6p" data-copy-label="GRAM / TON">
+                    <span class="donate-option__top">
+                      <span class="donate-option__network-wrap">
+                        <svg class="transport-icon" viewBox="0 0 32 32" aria-hidden="true">
+                          <circle cx="16" cy="16" r="16" fill="#0098EA"></circle>
+                          <path d="M11 10.5h10c1.4 0 2.2 1.5 1.5 2.7l-5.6 9.6c-.4.7-1.4.7-1.8 0l-5.6-9.6c-.7-1.2.1-2.7 1.5-2.7z" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"></path>
+                          <line x1="16" y1="10.5" x2="16" y2="23" stroke="#ffffff" stroke-width="1.8"></line>
+                        </svg>
+                        <span class="donate-option__network label-lg">GRAM / TON</span>
+                      </span>
+                      <span class="donate-option__badge label-sm">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                          <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                        <span class="donate-option__status">Copy</span>
+                      </span>
+                    </span>
+                    <code class="donate-option__addr mono-sm">UQAATGyfQ097BWxmru2GIm-V7elQiiL4w_UFLTweFOzwyF6p</code>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="donate-status" class="sr-only" aria-live="polite"></div>
+        </div>
+      </section>
     </main>
 
     <!-- Footer -->
@@ -444,6 +995,7 @@
           <a href="https://github.com/avbel/vaultkeeper/releases" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">Releases</a>
           <a href="https://github.com/avbel/vaultkeeper/blob/main/docs/USAGE.md" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">User Guide</a>
           <a href="https://github.com/avbel/vaultkeeper/blob/main/docs/solutions/vaultkeeper-architecture.md" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">Architecture</a>
+          <a href="#donate" class="footer-link label-lg">Donate</a>
         </div>
       </div>
     </footer>

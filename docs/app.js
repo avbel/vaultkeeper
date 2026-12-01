@@ -126,4 +126,152 @@
         .catch(() => {});
     });
   });
+
+  // Expandable crypto donation menus
+  const donateItems = Array.from(document.querySelectorAll('[data-donate-item]'));
+  const donateStatus = document.getElementById('donate-status');
+
+  const positionDonateMenu = (trigger, menu) => {
+    menu.classList.remove('donate-menu--above');
+    menu.style.left = '';
+
+    const pad = 16;
+    const headerClearance = 72;
+    const triggerRect = trigger.getBoundingClientRect();
+    let menuRect = menu.getBoundingClientRect();
+
+    if (
+      menuRect.bottom > window.innerHeight - pad &&
+      triggerRect.top - 8 - menuRect.height >= headerClearance
+    ) {
+      menu.classList.add('donate-menu--above');
+    }
+
+    menuRect = menu.getBoundingClientRect();
+    if (menuRect.right > window.innerWidth - pad) {
+      menu.style.left = `${-(menuRect.right - (window.innerWidth - pad))}px`;
+    }
+
+    menuRect = menu.getBoundingClientRect();
+    if (menuRect.left < pad) {
+      const currentLeft = parseFloat(menu.style.left) || 0;
+      menu.style.left = `${currentLeft + (pad - menuRect.left)}px`;
+    }
+  };
+
+  const closeAllDonateMenus = (exceptItem) => {
+    donateItems.forEach((item) => {
+      if (item === exceptItem) return;
+      const trigger = item.querySelector('.donate-trigger');
+      const menu = item.querySelector('.donate-menu');
+      if (trigger) trigger.setAttribute('aria-expanded', 'false');
+      if (menu) menu.hidden = true;
+    });
+  };
+
+  donateItems.forEach((item) => {
+    const trigger = item.querySelector('.donate-trigger');
+    const menu = item.querySelector('.donate-menu');
+    if (!trigger || !menu) return;
+
+    const options = Array.from(menu.querySelectorAll('.donate-option'));
+
+    trigger.addEventListener('click', () => {
+      const willOpen = menu.hidden;
+      closeAllDonateMenus(willOpen ? item : null);
+      if (willOpen) {
+        menu.hidden = false;
+        trigger.setAttribute('aria-expanded', 'true');
+        positionDonateMenu(trigger, menu);
+      } else {
+        menu.hidden = true;
+        trigger.setAttribute('aria-expanded', 'false');
+      }
+    });
+
+    trigger.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown' && !menu.hidden && options.length > 0) {
+        event.preventDefault();
+        options[0].focus();
+      }
+    });
+
+    options.forEach((option, index) => {
+      let resetTimer = null;
+
+      option.addEventListener('click', () => {
+        const address = option.getAttribute('data-copy-address');
+        if (!address) return;
+        const label = option.getAttribute('data-copy-label') || 'Donation';
+
+        copyText(address)
+          .then(() => {
+            const copyIcon = option.querySelector('.icon-copy');
+            const checkIcon = option.querySelector('.icon-check');
+            const statusText = option.querySelector('.donate-option__status');
+            option.classList.add('is-copied');
+            if (copyIcon && checkIcon) {
+              copyIcon.hidden = true;
+              checkIcon.hidden = false;
+            }
+            if (statusText) {
+              statusText.textContent = 'Copied';
+            }
+            if (donateStatus) {
+              donateStatus.textContent = `Copied ${label} address to clipboard`;
+            }
+            clearTimeout(resetTimer);
+            resetTimer = setTimeout(() => {
+              option.classList.remove('is-copied');
+              if (copyIcon && checkIcon) {
+                copyIcon.hidden = false;
+                checkIcon.hidden = true;
+              }
+              if (statusText) {
+                statusText.textContent = 'Copy';
+              }
+            }, 1800);
+          })
+          .catch(() => {});
+      });
+
+      option.addEventListener('keydown', (event) => {
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          options[(index + 1) % options.length].focus();
+        } else if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          options[(index - 1 + options.length) % options.length].focus();
+        }
+      });
+    });
+  });
+
+  document.addEventListener('click', (event) => {
+    if (!event.target.closest('[data-donate-item]')) {
+      closeAllDonateMenus(null);
+    }
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    const openItem = donateItems.find((item) => {
+      const menu = item.querySelector('.donate-menu');
+      return menu && !menu.hidden;
+    });
+    if (!openItem) return;
+    const trigger = openItem.querySelector('.donate-trigger');
+    closeAllDonateMenus(null);
+    if (trigger) trigger.focus();
+  });
+
+  window.addEventListener('resize', () => {
+    donateItems.forEach((item) => {
+      const trigger = item.querySelector('.donate-trigger');
+      const menu = item.querySelector('.donate-menu');
+      if (trigger && menu && !menu.hidden) {
+        positionDonateMenu(trigger, menu);
+      }
+    });
+  });
 })();

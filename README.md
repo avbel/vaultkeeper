@@ -303,3 +303,23 @@ and the [Linux design](docs/solutions/linux-support.md).
 GPL-3.0-only, see [LICENSE](LICENSE). The `ssh_agent` and `secure_memory` crates under `vendor/` are vendored from
 Bitwarden's GPL-licensed clients repository (upstream commit recorded in `vendor/UPSTREAM.txt`); Vaultkeeper stays under the
 same license.
+
+## Donate
+
+I'm a solo developer building Vaultkeeper on my own. If it makes your day a little easier, I'd really appreciate a coffee — any donation means a lot!
+
+- **USDT**
+  - Tron (TRC-20): `TG8BtjjRkcovUWqafGDac6L3oVjQQAd4KL`
+  - Ethereum (ERC-20): `0xd9dc5eDF087709f48bF176293ADa5F1996a1682a`
+  - BNB Smart Chain (BEP-20): `0xd9dc5eDF087709f48bF176293ADa5F1996a1682a`
+- **USDC**
+  - Base: `0xd9dc5eDF087709f48bF176293ADa5F1996a1682a`
+  - Solana: `8MjyFxfWsSP3hccQMbeF3hdYoE48t5Qjb1xVuHp8BhCH`
+  - Ethereum (ERC-20): `0xd9dc5eDF087709f48bF176293ADa5F1996a1682a`
+- **Ethereum (ETH):** `0xd9dc5eDF087709f48bF176293ADa5F1996a1682a`
+- **Tron (TRX):** `TG8BtjjRkcovUWqafGDac6L3oVjQQAd4KL`
+- **Bitcoin (BTC):** `bc1q92n6mdlpl4ztnsv0uqz4j9gfcmqx898hgjdpwr`
+- **Dash (DASH):** `XordcUZq4CnsRbnzxpaQkqsMA3MBt47ZgQ`
+- **Sui (SUI):** `0xc733c5da1b2d2c7d0f0aa7ac5445fe754838dd865c5df2e968915246b9885d0d`
+- **Aptos (APT):** `0xb6d1f9a31500bbf66d6df858064e595acbd76f51ead3456d3127e40aefec52ad`
+- **GRAM / TON:** `UQAATGyfQ097BWxmru2GIm-V7elQiiL4w_UFLTweFOzwyF6p`
