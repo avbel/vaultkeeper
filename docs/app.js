@@ -4,6 +4,28 @@
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   const darkSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
+  // Fade hero warm glow out on scroll down and restore on scroll back to top
+  const heroSection = document.querySelector('.section--hero');
+  if (heroSection) {
+    const fadeDistance = 360;
+    let rafId = null;
+
+    const updateWarmGlow = () => {
+      rafId = null;
+      const progress = Math.min(1, Math.max(0, window.scrollY / fadeDistance));
+      heroSection.style.setProperty('--warm-glow-opacity', (1 - progress).toFixed(3));
+    };
+
+    const scheduleWarmGlowUpdate = () => {
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(updateWarmGlow);
+      }
+    };
+
+    updateWarmGlow();
+    window.addEventListener('scroll', scheduleWarmGlowUpdate, { passive: true });
+  }
+
   // Hero Light/Dark screenshot toggle synced with system appearance
   const heroPreview = document.getElementById('hero-preview');
   const heroThemeButtons = document.querySelectorAll('.segmented__btn[data-hero-theme]');
