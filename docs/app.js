@@ -2,7 +2,6 @@
   'use strict';
 
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const darkSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
   // Fade hero warm glow out on scroll down and restore on scroll back to top
   const heroSection = document.querySelector('.section--hero');
@@ -26,35 +25,29 @@
     window.addEventListener('scroll', scheduleWarmGlowUpdate, { passive: true });
   }
 
-  // Hero Light/Dark screenshot toggle synced with system appearance
-  const heroPreview = document.getElementById('hero-preview');
-  const heroThemeButtons = document.querySelectorAll('.segmented__btn[data-hero-theme]');
+  // Global screenshot theme switchers (System | Light | Dark), default: System
+  const screenshotThemeButtons = Array.from(
+    document.querySelectorAll('[data-screenshot-theme-btn]')
+  );
 
-  const syncHeroThemeButtons = (mode) => {
-    heroThemeButtons.forEach((btn) => {
-      const active = btn.getAttribute('data-hero-theme') === mode;
+  const setScreenshotTheme = (mode) => {
+    const normalized = mode === 'light' || mode === 'dark' ? mode : 'system';
+    document.documentElement.setAttribute('data-screenshot-theme', normalized);
+    screenshotThemeButtons.forEach((btn) => {
+      const active = btn.getAttribute('data-screenshot-theme-btn') === normalized;
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       btn.classList.toggle('is-active', active);
     });
   };
 
-  if (heroPreview && heroThemeButtons.length > 0) {
-    syncHeroThemeButtons(darkSchemeQuery.matches ? 'dark' : 'light');
+  if (screenshotThemeButtons.length > 0) {
+    setScreenshotTheme(
+      document.documentElement.getAttribute('data-screenshot-theme') || 'system'
+    );
 
-    const handleSystemSchemeChange = (event) => {
-      heroPreview.setAttribute('data-preview-mode', 'auto');
-      syncHeroThemeButtons(event.matches ? 'dark' : 'light');
-    };
-
-    if (typeof darkSchemeQuery.addEventListener === 'function') {
-      darkSchemeQuery.addEventListener('change', handleSystemSchemeChange);
-    }
-
-    heroThemeButtons.forEach((btn) => {
+    screenshotThemeButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
-        const mode = btn.getAttribute('data-hero-theme') === 'dark' ? 'dark' : 'light';
-        heroPreview.setAttribute('data-preview-mode', mode);
-        syncHeroThemeButtons(mode);
+        setScreenshotTheme(btn.getAttribute('data-screenshot-theme-btn'));
       });
     });
   }

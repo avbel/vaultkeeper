@@ -18,15 +18,15 @@ Vaultwarden project**. It is tested against Vaultwarden 1.37.5 (see `tests/e2e/c
 ## Screenshots
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/manager-dark.png">
-  <img src="docs/screenshots/manager-light.png" alt="The Vaultkeeper Manager window with the sidebar of types, folders and collections, the item list and a selected card's details">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/manager-dark.webp">
+  <img src="docs/screenshots/manager-light.webp" alt="The Vaultkeeper Manager window with the sidebar of types, folders and collections, the item list and a selected card's details">
 </picture>
 
 <table>
   <tr>
-    <td width="45%"><img src="docs/screenshots/quick.png" alt="The Quick Panel with fuzzy search, per-item copy actions and keyboard shortcuts"></td>
-    <td width="27%"><img src="docs/screenshots/generator.png" alt="The password generator with length, character sets and minimum counts"></td>
-    <td width="28%"><img src="docs/screenshots/settings-light.png" alt="The Settings window in the light theme, with theme, menu bar icon and text size choices and the security options"></td>
+    <td width="45%"><img src="docs/screenshots/quick.webp" alt="The Quick Panel with fuzzy search, per-item copy actions and keyboard shortcuts"></td>
+    <td width="27%"><img src="docs/screenshots/generator.webp" alt="The password generator with length, character sets and minimum counts"></td>
+    <td width="28%"><img src="docs/screenshots/settings-light.webp" alt="The Settings window in the light theme, with theme, menu bar icon and text size choices and the security options"></td>
   </tr>
   <tr>
     <td align="center">Quick Panel</td>

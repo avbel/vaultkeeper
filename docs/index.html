@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-screenshot-theme="system">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8,11 +8,11 @@
   <meta property="og:title" content="Vaultkeeper — Lightweight Native Client for Vaultwarden">
   <meta property="og:description" content="Written in Rust with a Slint UI. Runs in your system tray with a single binary—no Electron, no Chromium, no JavaScript.">
   <meta property="og:type" content="website">
-  <meta property="og:image" content="screenshots/manager-light.png">
+  <meta property="og:image" content="screenshots/manager-light.webp">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fbfcfe">
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0e14">
-  <link rel="icon" type="image/png" href="vaultkeeper-logo.png">
+  <link rel="icon" type="image/svg+xml" href="vaultkeeper-icon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -25,7 +25,7 @@
     <header class="site-header">
       <div class="container header-inner">
         <a href="#top" class="brand">
-          <img src="vaultkeeper-logo.png" alt="Vaultkeeper logo" width="28" height="28" class="brand-logo">
+          <img src="vaultkeeper-icon.svg" alt="Vaultkeeper shield icon" width="28" height="28" class="brand-logo">
           <span class="title-md">vaultkeeper</span>
         </a>
 
@@ -105,29 +105,30 @@
             </div>
           </div>
 
-          <div class="hero-preview hero-stagger hero-stagger--preview" id="hero-preview" data-preview-mode="auto">
-            <div class="preview-stage">
+          <div class="hero-preview hero-stagger hero-stagger--preview" id="hero-preview">
+            <div class="preview-stage themed-shot">
               <img
-                src="screenshots/manager-light.png"
+                src="screenshots/manager-light.webp"
                 alt="Vaultkeeper Manager window in light theme showing folders, item list, and card details"
-                width="2200"
-                height="1400"
+                width="2180"
+                height="1388"
                 fetchpriority="high"
-                class="preview-stage__img preview-stage__img--light"
+                class="themed-shot__img themed-shot__img--light"
               >
               <img
-                src="screenshots/manager-dark.png"
+                src="screenshots/manager-dark.webp"
                 alt="Vaultkeeper Manager window in dark theme showing folders, item list, and login details"
                 width="2200"
                 height="1400"
                 fetchpriority="high"
-                class="preview-stage__img preview-stage__img--dark"
+                class="themed-shot__img themed-shot__img--dark"
               >
             </div>
             <div class="preview-bar">
-              <div class="segmented" role="group" aria-label="Preview screenshot appearance">
-                <button type="button" data-hero-theme="light" aria-pressed="true" class="segmented__btn label-sm is-active">Light</button>
-                <button type="button" data-hero-theme="dark" aria-pressed="false" class="segmented__btn label-sm">Dark</button>
+              <div class="segmented" role="group" aria-label="Screenshot appearance">
+                <button type="button" data-screenshot-theme-btn="system" aria-pressed="true" class="segmented__btn label-sm is-active">System</button>
+                <button type="button" data-screenshot-theme-btn="light" aria-pressed="false" class="segmented__btn label-sm">Light</button>
+                <button type="button" data-screenshot-theme-btn="dark" aria-pressed="false" class="segmented__btn label-sm">Dark</button>
               </div>
             </div>
           </div>
@@ -257,16 +258,27 @@
           </div>
 
           <div data-tab-group="screenshots" class="tabs-container" data-reveal>
-            <div role="tablist" aria-label="Application screenshots" class="tablist">
-              <button role="tab" id="tab-ss-quick" aria-selected="true" aria-controls="panel-ss-quick" tabindex="0" class="tab-btn label-lg">Quick Panel</button>
-              <button role="tab" id="tab-ss-generator" aria-selected="false" aria-controls="panel-ss-generator" tabindex="-1" class="tab-btn label-lg">Password Generator</button>
-              <button role="tab" id="tab-ss-manager-dark" aria-selected="false" aria-controls="panel-ss-manager-dark" tabindex="-1" class="tab-btn label-lg">Manager (Dark)</button>
-              <button role="tab" id="tab-ss-settings" aria-selected="false" aria-controls="panel-ss-settings" tabindex="-1" class="tab-btn label-lg">Settings</button>
+            <div class="showcase-toolbar">
+              <div role="tablist" aria-label="Application screenshots" class="tablist">
+                <button role="tab" id="tab-ss-quick" aria-selected="true" aria-controls="panel-ss-quick" tabindex="0" class="tab-btn label-lg">Quick Panel</button>
+                <button role="tab" id="tab-ss-generator" aria-selected="false" aria-controls="panel-ss-generator" tabindex="-1" class="tab-btn label-lg">Password Generator</button>
+                <button role="tab" id="tab-ss-manager" aria-selected="false" aria-controls="panel-ss-manager" tabindex="-1" class="tab-btn label-lg">Manager</button>
+                <button role="tab" id="tab-ss-settings" aria-selected="false" aria-controls="panel-ss-settings" tabindex="-1" class="tab-btn label-lg">Settings</button>
+              </div>
+
+              <div class="segmented" role="group" aria-label="Screenshot appearance">
+                <button type="button" data-screenshot-theme-btn="system" aria-pressed="true" class="segmented__btn label-sm is-active">System</button>
+                <button type="button" data-screenshot-theme-btn="light" aria-pressed="false" class="segmented__btn label-sm">Light</button>
+                <button type="button" data-screenshot-theme-btn="dark" aria-pressed="false" class="segmented__btn label-sm">Dark</button>
+              </div>
             </div>
 
             <div role="tabpanel" id="panel-ss-quick" aria-labelledby="tab-ss-quick" tabindex="0" class="showcase-panel">
               <div class="showcase-panel__media">
-                <img src="screenshots/quick.png" alt="Vaultkeeper Quick Panel with fuzzy search and keyboard shortcuts" width="1120" height="724" loading="lazy" class="showcase-panel__img">
+                <div class="themed-shot themed-shot--showcase">
+                  <img src="screenshots/quick-light.webp" alt="Vaultkeeper Quick Panel in light theme with fuzzy search and keyboard shortcuts" width="1120" height="724" loading="lazy" class="themed-shot__img themed-shot__img--light">
+                  <img src="screenshots/quick.webp" alt="Vaultkeeper Quick Panel in dark theme with fuzzy search and keyboard shortcuts" width="1120" height="724" loading="lazy" class="themed-shot__img themed-shot__img--dark">
+                </div>
               </div>
               <div class="showcase-panel__copy">
                 <h3 class="headline-md">Quick Panel</h3>
@@ -278,7 +290,10 @@
 
             <div role="tabpanel" id="panel-ss-generator" aria-labelledby="tab-ss-generator" tabindex="0" hidden class="showcase-panel">
               <div class="showcase-panel__media">
-                <img src="screenshots/generator.png" alt="Vaultkeeper Password and Passphrase Generator" width="840" height="824" loading="lazy" class="showcase-panel__img">
+                <div class="themed-shot themed-shot--showcase">
+                  <img src="screenshots/generator-light.webp" alt="Vaultkeeper Password and Passphrase Generator in light theme" width="840" height="824" loading="lazy" class="themed-shot__img themed-shot__img--light">
+                  <img src="screenshots/generator.webp" alt="Vaultkeeper Password and Passphrase Generator in dark theme" width="836" height="820" loading="lazy" class="themed-shot__img themed-shot__img--dark">
+                </div>
               </div>
               <div class="showcase-panel__copy">
                 <h3 class="headline-md">Password Generator</h3>
@@ -288,9 +303,12 @@
               </div>
             </div>
 
-            <div role="tabpanel" id="panel-ss-manager-dark" aria-labelledby="tab-ss-manager-dark" tabindex="0" hidden class="showcase-panel">
+            <div role="tabpanel" id="panel-ss-manager" aria-labelledby="tab-ss-manager" tabindex="0" hidden class="showcase-panel">
               <div class="showcase-panel__media">
-                <img src="screenshots/manager-dark.png" alt="Vaultkeeper Manager window in dark theme" width="2200" height="1400" loading="lazy" class="showcase-panel__img">
+                <div class="themed-shot themed-shot--showcase">
+                  <img src="screenshots/manager-light.webp" alt="Vaultkeeper Manager window in light theme" width="2180" height="1388" loading="lazy" class="themed-shot__img themed-shot__img--light">
+                  <img src="screenshots/manager-dark.webp" alt="Vaultkeeper Manager window in dark theme" width="2200" height="1400" loading="lazy" class="themed-shot__img themed-shot__img--dark">
+                </div>
               </div>
               <div class="showcase-panel__copy">
                 <h3 class="headline-md">Full Vault Manager</h3>
@@ -302,7 +320,10 @@
 
             <div role="tabpanel" id="panel-ss-settings" aria-labelledby="tab-ss-settings" tabindex="0" hidden class="showcase-panel">
               <div class="showcase-panel__media">
-                <img src="screenshots/settings-light.png" alt="Vaultkeeper Settings window in light theme" width="1040" height="1280" loading="lazy" class="showcase-panel__img">
+                <div class="themed-shot themed-shot--showcase">
+                  <img src="screenshots/settings-light.webp" alt="Vaultkeeper Settings window in light theme" width="1036" height="1276" loading="lazy" class="themed-shot__img themed-shot__img--light">
+                  <img src="screenshots/settings-dark.webp" alt="Vaultkeeper Settings window in dark theme" width="1040" height="1284" loading="lazy" class="themed-shot__img themed-shot__img--dark">
+                </div>
               </div>
               <div class="showcase-panel__copy">
                 <h3 class="headline-md">Settings &amp; Hardening</h3>
@@ -1142,7 +1163,7 @@
     <footer class="site-footer">
       <div class="container footer-inner">
         <div class="footer-brand">
-          <img src="vaultkeeper-logo.png" alt="Vaultkeeper logo" width="20" height="20" class="footer-logo">
+          <img src="vaultkeeper-icon.svg" alt="Vaultkeeper shield icon" width="20" height="20" class="footer-logo">
           <span class="body-sm">Vaultkeeper · GPL-3.0</span>
         </div>
         <div class="footer-links">
