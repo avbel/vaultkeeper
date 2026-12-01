@@ -1,37 +1,68 @@
 (() => {
   'use strict';
 
-  // Hero Light/Dark screenshot toggle
-  const heroImg = document.getElementById('hero-preview-img');
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const darkSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+  // Hero Light/Dark screenshot toggle synced with system appearance
+  const heroPreview = document.getElementById('hero-preview');
   const heroThemeButtons = document.querySelectorAll('.segmented__btn[data-hero-theme]');
-  const heroSources = {
-    light: {
-      src: 'screenshots/manager-light.png',
-      alt: 'Vaultkeeper Manager window in light theme showing folders, item list, and card details',
-    },
-    dark: {
-      src: 'screenshots/manager-dark.png',
-      alt: 'Vaultkeeper Manager window in dark theme showing folders, item list, and card details',
-    },
+
+  const syncHeroThemeButtons = (mode) => {
+    heroThemeButtons.forEach((btn) => {
+      const active = btn.getAttribute('data-hero-theme') === mode;
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.classList.toggle('is-active', active);
+    });
   };
 
-  heroThemeButtons.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const mode = btn.getAttribute('data-hero-theme');
-      const next = heroSources[mode] || heroSources.light;
-      if (heroImg) {
-        heroImg.src = next.src;
-        heroImg.alt = next.alt;
-      }
-      heroThemeButtons.forEach((b) => {
-        const active = b === btn;
-        b.setAttribute('aria-pressed', active ? 'true' : 'false');
-        b.classList.toggle('is-active', active);
+  if (heroPreview && heroThemeButtons.length > 0) {
+    syncHeroThemeButtons(darkSchemeQuery.matches ? 'dark' : 'light');
+
+    const handleSystemSchemeChange = (event) => {
+      heroPreview.setAttribute('data-preview-mode', 'auto');
+      syncHeroThemeButtons(event.matches ? 'dark' : 'light');
+    };
+
+    if (typeof darkSchemeQuery.addEventListener === 'function') {
+      darkSchemeQuery.addEventListener('change', handleSystemSchemeChange);
+    }
+
+    heroThemeButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.getAttribute('data-hero-theme') === 'dark' ? 'dark' : 'light';
+        heroPreview.setAttribute('data-preview-mode', mode);
+        syncHeroThemeButtons(mode);
       });
     });
-  });
+  }
 
-  // Accessible tab groups (click + arrow/home/end keyboard navigation)
+  // Progressive scroll-reveal for sections and cards
+  const revealElements = Array.from(document.querySelectorAll('[data-reveal]'));
+  if (revealElements.length > 0) {
+    if (reducedMotionQuery.matches || !('IntersectionObserver' in window)) {
+      revealElements.forEach((el) => el.classList.add('is-visible'));
+    } else {
+      const revealObserver = new IntersectionObserver(
+        (entries, observer) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('is-visible');
+              observer.unobserve(entry.target);
+            }
+          });
+        },
+        {
+          threshold: 0.08,
+          rootMargin: '0px 0px -32px 0px',
+        }
+      );
+
+      revealElements.forEach((el) => revealObserver.observe(el));
+    }
+  }
+
+  // Accessible tab groups (click + arrow/home/end keyboard navigation + subtle transition)
   document.querySelectorAll('[data-tab-group]').forEach((group) => {
     const tabs = Array.from(group.querySelectorAll('[role="tab"]'));
 
@@ -44,7 +75,13 @@
         const panelId = t.getAttribute('aria-controls');
         const panel = panelId ? document.getElementById(panelId) : null;
         if (panel) {
+          const wasHidden = panel.hidden;
           panel.hidden = panelId !== targetId;
+          if (!panel.hidden && wasHidden && !reducedMotionQuery.matches) {
+            panel.classList.remove('is-switching');
+            void panel.offsetWidth;
+            panel.classList.add('is-switching');
+          }
         }
       });
       if (moveFocus) {
@@ -136,7 +173,7 @@
     menu.style.left = '';
 
     const pad = 16;
-    const headerClearance = 72;
+    const headerClearance = 76;
     const triggerRect = trigger.getBoundingClientRect();
     let menuRect = menu.getBoundingClientRect();
 
@@ -232,7 +269,7 @@
               }
             }, 1800);
           })
-          .catch(() => {});
+        .catch(() => {});
       });
 
       option.addEventListener('keydown', (event) => {

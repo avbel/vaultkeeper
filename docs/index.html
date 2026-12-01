@@ -9,10 +9,14 @@
   <meta property="og:description" content="Written in Rust with a Slint UI. Runs in your system tray with a single binary—no Electron, no Chromium, no JavaScript.">
   <meta property="og:type" content="website">
   <meta property="og:image" content="screenshots/manager-light.png">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fbfcfe">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0e14">
   <link rel="icon" type="image/png" href="vaultkeeper-logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>document.documentElement.classList.add('has-js');</script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -32,6 +36,7 @@
           <a href="#install" class="nav-link label-lg">Install</a>
           <a href="#security" class="nav-link label-lg">Security</a>
           <a href="#donate" class="nav-link label-lg">Donate</a>
+          <a href="https://github.com/avbel/vaultkeeper/issues" target="_blank" rel="noopener noreferrer" class="nav-link label-lg">Issues</a>
         </nav>
 
         <div class="header-actions">
@@ -42,7 +47,7 @@
             </svg>
             <span class="github-btn-label label-lg">GitHub</span>
           </a>
-          <a href="#install" class="btn btn--primary">
+          <a href="#install" class="btn btn--primary btn--compact">
             <span class="label-lg">Download</span>
           </a>
         </div>
@@ -51,22 +56,22 @@
 
     <main id="top" class="main-content">
       <!-- Hero Section -->
-      <section class="section section--bordered">
+      <section class="section section--hero">
         <div class="container hero-grid">
           <div class="hero-copy">
-            <div class="badge-row">
+            <div class="badge-row hero-stagger hero-stagger--1">
               <span class="badge badge--accent mono-sm">Rust + Slint UI</span>
               <span class="badge badge--neutral mono-sm">Vaultwarden / Bitwarden API</span>
             </div>
 
-            <div class="hero-text-group">
+            <div class="hero-text-group hero-stagger hero-stagger--2">
               <h1 class="display-title">Native desktop client for self-hosted Vaultwarden.</h1>
               <p class="body-lg hero-lead">
                 Written in Rust with a Slint UI. Vaultkeeper runs in your system tray with a single binary—no Electron, no Chromium, no JavaScript—and opens a window only when you need one.
               </p>
             </div>
 
-            <div class="action-row">
+            <div class="action-row hero-stagger hero-stagger--3">
               <a href="https://github.com/avbel/vaultkeeper/releases" target="_blank" rel="noopener noreferrer" class="btn btn--primary">
                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -80,7 +85,7 @@
               </a>
             </div>
 
-            <div class="hero-callout">
+            <div class="hero-callout hero-stagger hero-stagger--4">
               <div class="code-bar">
                 <div class="code-bar__content">
                   <span class="code-bar__prompt mono-sm" aria-hidden="true">$</span>
@@ -96,26 +101,33 @@
                   </svg>
                 </button>
               </div>
-              <p class="body-md">
-                macOS 13+ (Apple silicon), Windows 11 (x64 &amp; ARM64), and Linux Wayland. Try offline with <code class="inline-code inline-code--pill">vaultkeeper --mock</code> (password: <code class="inline-code">mock</code>).
+              <p class="body-sm hero-platforms">
+                macOS 13+ (Apple silicon) · Windows 11 (x64 &amp; ARM64) · Linux Wayland
               </p>
             </div>
           </div>
 
-          <div class="hero-preview">
-            <div class="preview-frame">
+          <div class="hero-preview hero-stagger hero-stagger--preview" id="hero-preview" data-preview-mode="auto">
+            <div class="preview-stage">
               <img
-                id="hero-preview-img"
                 src="screenshots/manager-light.png"
                 alt="Vaultkeeper Manager window in light theme showing folders, item list, and card details"
                 width="2200"
                 height="1400"
-                class="preview-frame__img"
+                fetchpriority="high"
+                class="preview-stage__img preview-stage__img--light"
+              >
+              <img
+                src="screenshots/manager-dark.png"
+                alt="Vaultkeeper Manager window in dark theme showing folders, item list, and login details"
+                width="2200"
+                height="1400"
+                fetchpriority="high"
+                class="preview-stage__img preview-stage__img--dark"
               >
             </div>
             <div class="preview-bar">
-              <span class="preview-caption label-sm">Demo</span>
-              <div class="segmented" role="group" aria-label="Preview screenshot theme">
+              <div class="segmented" role="group" aria-label="Preview screenshot appearance">
                 <button type="button" data-hero-theme="light" aria-pressed="true" class="segmented__btn label-sm is-active">Light</button>
                 <button type="button" data-hero-theme="dark" aria-pressed="false" class="segmented__btn label-sm">Dark</button>
               </div>
@@ -125,9 +137,10 @@
       </section>
 
       <!-- Architecture Highlights -->
-      <section id="architecture" class="section section--bordered section--tinted">
+      <section id="architecture" class="section section--tinted">
         <div class="container section-stack">
-          <div class="section-intro">
+          <div class="section-intro" data-reveal>
+            <span class="eyebrow mono-sm">Architecture</span>
             <h2 class="headline-lg">Why not Bitwarden Desktop?</h2>
             <p class="body-lg">
               Electron apps ship a full Chromium and Node.js runtime. Vaultkeeper splits a lean background daemon from an on-demand Slint UI.
@@ -135,11 +148,13 @@
           </div>
 
           <div class="cards-grid">
-            <article class="card">
+            <article class="card" data-reveal style="--stagger: 0">
               <header class="card__header">
-                <svg class="icon icon--lg icon--secondary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-                </svg>
+                <span class="card__icon-box card__icon-box--warm" aria-hidden="true">
+                  <svg class="icon icon--lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                  </svg>
+                </span>
                 <h3 class="title-md">No Electron, no JavaScript</h3>
               </header>
               <p class="body-md">
@@ -147,20 +162,22 @@
               </p>
             </article>
 
-            <article class="card">
+            <article class="card" data-reveal style="--stagger: 1">
               <header class="card__header">
-                <svg class="icon icon--lg icon--primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="4" y="4" width="16" height="16" rx="2"></rect>
-                  <rect x="9" y="9" width="6" height="6"></rect>
-                  <line x1="9" y1="1" x2="9" y2="4"></line>
-                  <line x1="15" y1="1" x2="15" y2="4"></line>
-                  <line x1="9" y1="20" x2="9" y2="23"></line>
-                  <line x1="15" y1="20" x2="15" y2="23"></line>
-                  <line x1="20" y1="9" x2="23" y2="9"></line>
-                  <line x1="20" y1="14" x2="23" y2="14"></line>
-                  <line x1="1" y1="9" x2="4" y2="9"></line>
-                  <line x1="1" y1="14" x2="4" y2="14"></line>
-                </svg>
+                <span class="card__icon-box" aria-hidden="true">
+                  <svg class="icon icon--lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+                    <rect x="9" y="9" width="6" height="6"></rect>
+                    <line x1="9" y1="1" x2="9" y2="4"></line>
+                    <line x1="15" y1="1" x2="15" y2="4"></line>
+                    <line x1="9" y1="20" x2="9" y2="23"></line>
+                    <line x1="15" y1="20" x2="15" y2="23"></line>
+                    <line x1="20" y1="9" x2="23" y2="9"></line>
+                    <line x1="20" y1="14" x2="23" y2="14"></line>
+                    <line x1="1" y1="9" x2="4" y2="9"></line>
+                    <line x1="1" y1="14" x2="4" y2="14"></line>
+                  </svg>
+                </span>
                 <h3 class="title-md">Tray-only footprint</h3>
               </header>
               <p class="body-md">
@@ -168,11 +185,13 @@
               </p>
             </article>
 
-            <article class="card">
+            <article class="card" data-reveal style="--stagger: 2">
               <header class="card__header">
-                <svg class="icon icon--lg icon--primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"></path>
-                </svg>
+                <span class="card__icon-box" aria-hidden="true">
+                  <svg class="icon icon--lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"></path>
+                  </svg>
+                </span>
                 <h3 class="title-md">Quick Panel &amp; Auto-Type</h3>
               </header>
               <p class="body-md">
@@ -180,12 +199,14 @@
               </p>
             </article>
 
-            <article class="card">
+            <article class="card" data-reveal style="--stagger: 3">
               <header class="card__header">
-                <svg class="icon icon--lg icon--primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polyline points="4 17 10 11 4 5"></polyline>
-                  <line x1="12" y1="19" x2="20" y2="19"></line>
-                </svg>
+                <span class="card__icon-box" aria-hidden="true">
+                  <svg class="icon icon--lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="4 17 10 11 4 5"></polyline>
+                    <line x1="12" y1="19" x2="20" y2="19"></line>
+                  </svg>
+                </span>
                 <h3 class="title-md">SSH Agent &amp; Opt-In CLI</h3>
               </header>
               <p class="body-md">
@@ -197,16 +218,17 @@
       </section>
 
       <!-- Interactive Screenshots Showcase -->
-      <section id="screenshots" class="section section--bordered">
+      <section id="screenshots" class="section">
         <div class="container section-stack">
-          <div class="section-intro">
+          <div class="section-intro" data-reveal>
+            <span class="eyebrow mono-sm">Interface</span>
             <h2 class="headline-lg">Every window, built for speed</h2>
             <p class="body-lg">
-              Inspect the Manager, global Quick Panel, Password Generator, and Settings windows from the demo vault.
+              Inspect the Manager, global Quick Panel, Password Generator, and Settings windows.
             </p>
           </div>
 
-          <div data-tab-group="screenshots" class="tabs-container">
+          <div data-tab-group="screenshots" class="tabs-container" data-reveal>
             <div role="tablist" aria-label="Application screenshots" class="tablist">
               <button role="tab" id="tab-ss-quick" aria-selected="true" aria-controls="panel-ss-quick" tabindex="0" class="tab-btn label-lg">Quick Panel</button>
               <button role="tab" id="tab-ss-generator" aria-selected="false" aria-controls="panel-ss-generator" tabindex="-1" class="tab-btn label-lg">Password Generator</button>
@@ -266,16 +288,17 @@
       </section>
 
       <!-- Install & Quickstart -->
-      <section id="install" class="section section--bordered section--tinted">
+      <section id="install" class="section section--tinted">
         <div class="container section-stack">
-          <div class="section-intro">
+          <div class="section-intro" data-reveal>
+            <span class="eyebrow mono-sm">Get started</span>
             <h2 class="headline-lg">Install &amp; Quickstart</h2>
             <p class="body-lg">
               Prebuilt binaries with SHA-256 checksums are published on GitHub Releases. Choose your platform below.
             </p>
           </div>
 
-          <div class="install-card">
+          <div class="install-card" data-reveal>
             <div data-tab-group="install" class="tabs-container">
               <div role="tablist" aria-label="Operating system install instructions" class="tablist">
                 <button role="tab" id="tab-os-macos" aria-selected="true" aria-controls="panel-os-macos" tabindex="0" class="tab-btn label-lg">macOS (Apple silicon)</button>
@@ -363,7 +386,7 @@
           </div>
 
           <!-- CLI Quickstart Reference Table -->
-          <div class="cli-block">
+          <div class="cli-block" data-reveal>
             <h3 class="headline-md">Quickstart CLI flags</h3>
             <div class="table-wrap">
               <table class="cli-table">
@@ -390,10 +413,6 @@
                     <td><code class="mono-md cli-table__cmd">vaultkeeper --generator</code></td>
                     <td class="body-md cli-table__desc">Open the password and passphrase generator</td>
                   </tr>
-                  <tr>
-                    <td><code class="mono-md cli-table__cmd">vaultkeeper --mock</code></td>
-                    <td class="body-md cli-table__desc">Try the offline demo vault without a server (password: <code class="inline-code">mock</code>)</td>
-                  </tr>
                 </tbody>
               </table>
             </div>
@@ -401,10 +420,34 @@
         </div>
       </section>
 
+      <!-- Try Offline (Low-Accent Section) -->
+      <section id="try-offline" class="section section--quiet" aria-labelledby="try-offline-heading">
+        <div class="container">
+          <div class="quiet-callout" data-reveal>
+            <div class="quiet-callout__copy">
+              <h2 id="try-offline-heading" class="title-sm">Evaluating locally without a server?</h2>
+              <p class="body-sm">
+                Try offline with <code id="cmd-mock" class="inline-code inline-code--pill">vaultkeeper --mock</code> (password: <code class="inline-code inline-code--pill">mock</code>) to inspect the windows with local sample data.
+              </p>
+            </div>
+            <button type="button" data-copy-target="cmd-mock" aria-label="Copy offline mock command" class="copy-btn copy-btn--subtle">
+              <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+              </svg>
+              <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
       <!-- Security Model -->
-      <section id="security" class="section section--bordered">
+      <section id="security" class="section">
         <div class="container security-grid">
-          <div class="security-intro">
+          <div class="security-intro" data-reveal>
+            <span class="eyebrow mono-sm">Security</span>
             <h2 class="headline-lg">Security model</h2>
             <p class="body-md">
               Vaultkeeper is an independent GPL-3.0-only project tested against Vaultwarden 1.37.5. It is not affiliated with Bitwarden Inc. or the Vaultwarden project, and has not had an independent security audit.
@@ -412,19 +455,19 @@
           </div>
 
           <div class="security-cards">
-            <div class="security-card">
+            <div class="security-card" data-reveal style="--stagger: 0">
               <h3 class="title-md">On-demand decryption</h3>
               <p class="body-md">Only item names and list metadata decrypt at unlock; secrets decrypt on demand as zeroizing values.</p>
             </div>
-            <div class="security-card">
+            <div class="security-card" data-reveal style="--stagger: 1">
               <h3 class="title-md">OS-sealed local cache</h3>
               <p class="body-md">Sealed via Keychain on macOS, DPAPI on Windows, and <code class="inline-code">systemd-creds</code> / TPM on Linux.</p>
             </div>
-            <div class="security-card">
+            <div class="security-card" data-reveal style="--stagger: 2">
               <h3 class="title-md">Peer-verified IPC</h3>
               <p class="body-md">Daemon and UI verify peer UID and code signature over Unix sockets or named pipes.</p>
             </div>
-            <div class="security-card">
+            <div class="security-card" data-reveal style="--stagger: 3">
               <h3 class="title-md">Hardened Linux checks</h3>
               <p class="body-md">Verifies swap/dump protections, private runtime directory, and memory-read restrictions at startup.</p>
             </div>
@@ -432,17 +475,18 @@
         </div>
       </section>
 
-      <!-- Donate -->
-      <section id="donate" class="section section--tinted">
-        <div class="container section-stack">
-          <div class="section-intro">
-            <h2 class="headline-lg">Donate</h2>
-            <p class="body-lg">
-              I’m a solo developer building Vaultkeeper on my own. If it makes your day a little easier, I’d really appreciate a coffee — any donation means a lot! Click any coin below to pick a network and copy the address.
-            </p>
-          </div>
+      <!-- Donate (Compact) -->
+      <section id="donate" class="section section--compact">
+        <div class="container">
+          <div class="donate-card" data-reveal>
+            <div class="donate-intro">
+              <h2 class="title-lg">Support Vaultkeeper</h2>
+              <p class="body-sm">
+                I’m a solo developer building Vaultkeeper on my own. If it makes your day a little easier, a coffee means a lot — pick any coin below to copy an address.
+              </p>
+            </div>
 
-          <div class="donate-list" data-donate-group>
+            <div class="donate-list" data-donate-group>
             <!-- USDT -->
             <div class="donate-item" data-donate-item>
               <button type="button" class="donate-trigger" aria-expanded="false" aria-haspopup="true" aria-controls="donate-menu-usdt" title="USDT (Tron, Ethereum, BNB Smart Chain)">
@@ -976,6 +1020,7 @@
                 </div>
               </div>
             </div>
+            </div>
           </div>
 
           <div id="donate-status" class="sr-only" aria-live="polite"></div>
@@ -988,11 +1033,12 @@
       <div class="container footer-inner">
         <div class="footer-brand">
           <img src="vaultkeeper-logo.png" alt="Vaultkeeper logo" width="20" height="20" class="footer-logo">
-          <span class="body-md">Vaultkeeper · GPL-3.0-only</span>
+          <span class="body-sm">Vaultkeeper · GPL-3.0-only</span>
         </div>
         <div class="footer-links">
           <a href="https://github.com/avbel/vaultkeeper" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">Repository</a>
           <a href="https://github.com/avbel/vaultkeeper/releases" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">Releases</a>
+          <a href="https://github.com/avbel/vaultkeeper/issues" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">Issues</a>
           <a href="https://github.com/avbel/vaultkeeper/blob/main/docs/USAGE.md" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">User Guide</a>
           <a href="https://github.com/avbel/vaultkeeper/blob/main/docs/solutions/vaultkeeper-architecture.md" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">Architecture</a>
           <a href="#donate" class="footer-link label-lg">Donate</a>
