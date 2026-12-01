@@ -84,11 +84,35 @@
     }
   }
 
+  // Detect desktop OS to pre-select the matching Install tab
+  const detectDesktopOsTabId = () => {
+    const platform = (
+      (navigator.userAgentData && navigator.userAgentData.platform) ||
+      navigator.platform ||
+      ''
+    ).toLowerCase();
+    const ua = (navigator.userAgent || '').toLowerCase();
+
+    if (platform.includes('win') || ua.includes('windows')) {
+      return 'tab-os-windows';
+    }
+    if (
+      !ua.includes('android') &&
+      (platform.includes('linux') || ua.includes('linux'))
+    ) {
+      return 'tab-os-linux';
+    }
+    if (platform.includes('mac') || ua.includes('macintosh') || ua.includes('mac os x')) {
+      return 'tab-os-macos';
+    }
+    return null;
+  };
+
   // Accessible tab groups (click + arrow/home/end keyboard navigation + subtle transition)
   document.querySelectorAll('[data-tab-group]').forEach((group) => {
     const tabs = Array.from(group.querySelectorAll('[role="tab"]'));
 
-    const activateTab = (tab, moveFocus) => {
+    const activateTab = (tab, moveFocus, animate = true) => {
       const targetId = tab.getAttribute('aria-controls');
       tabs.forEach((t) => {
         const selected = t === tab;
@@ -99,7 +123,7 @@
         if (panel) {
           const wasHidden = panel.hidden;
           panel.hidden = panelId !== targetId;
-          if (!panel.hidden && wasHidden && !reducedMotionQuery.matches) {
+          if (animate && !panel.hidden && wasHidden && !reducedMotionQuery.matches) {
             panel.classList.remove('is-switching');
             void panel.offsetWidth;
             panel.classList.add('is-switching');
@@ -110,6 +134,14 @@
         tab.focus();
       }
     };
+
+    if (group.getAttribute('data-tab-group') === 'install') {
+      const osTabId = detectDesktopOsTabId();
+      const osTab = osTabId ? tabs.find((t) => t.id === osTabId) : null;
+      if (osTab) {
+        activateTab(osTab, false, false);
+      }
+    }
 
     tabs.forEach((tab, index) => {
       tab.addEventListener('click', () => activateTab(tab, false));
