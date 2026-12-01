@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
   <script>document.documentElement.classList.add('has-js');</script>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body>
   <div class="page-shell">
@@ -266,10 +266,10 @@
                 <button role="tab" id="tab-ss-settings" aria-selected="false" aria-controls="panel-ss-settings" tabindex="-1" class="tab-btn label-lg">Settings</button>
               </div>
 
-              <div class="segmented" role="group" aria-label="Screenshot appearance">
-                <button type="button" data-screenshot-theme-btn="system" aria-pressed="true" class="segmented__btn label-sm is-active">System</button>
-                <button type="button" data-screenshot-theme-btn="light" aria-pressed="false" class="segmented__btn label-sm">Light</button>
-                <button type="button" data-screenshot-theme-btn="dark" aria-pressed="false" class="segmented__btn label-sm">Dark</button>
+              <div class="segmented segmented--toolbar" role="group" aria-label="Screenshot appearance">
+                <button type="button" data-screenshot-theme-btn="system" aria-pressed="true" class="segmented__btn label-lg is-active">System</button>
+                <button type="button" data-screenshot-theme-btn="light" aria-pressed="false" class="segmented__btn label-lg">Light</button>
+                <button type="button" data-screenshot-theme-btn="dark" aria-pressed="false" class="segmented__btn label-lg">Dark</button>
               </div>
             </div>
 
@@ -1178,6 +1178,6 @@
     </footer>
   </div>
 
-  <script src="app.js" defer></script>
+  <script src="app.js?v=2" defer></script>
 </body>
 </html>

@@ -715,20 +715,18 @@ button:focus-visible,
 }
 
 .themed-shot {
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
 }
 
 .themed-shot__img {
-  grid-area: 1 / 1;
+  display: block;
   width: 100%;
   height: auto;
   filter: drop-shadow(var(--window-drop-1)) drop-shadow(var(--window-drop-2));
-  transition:
-    opacity var(--transition-smooth),
-    transform 360ms var(--ease-out-expo);
-  will-change: opacity, transform;
+  animation: panelFadeIn 220ms var(--ease-out-expo);
 }
 
 .themed-shot--showcase {
@@ -742,42 +740,32 @@ button:focus-visible,
   max-height: 450px;
 }
 
-/* System default follows prefers-color-scheme immediately before JS runs */
+/* Show strictly 1 image at a time; System default follows prefers-color-scheme immediately */
 html[data-screenshot-theme="system"] .themed-shot__img--dark,
 html[data-screenshot-theme="light"] .themed-shot__img--dark {
-  opacity: 0;
-  transform: scale(0.988);
-  pointer-events: none;
+  display: none;
 }
 
 html[data-screenshot-theme="system"] .themed-shot__img--light,
 html[data-screenshot-theme="light"] .themed-shot__img--light {
-  opacity: 1;
-  transform: scale(1);
+  display: block;
 }
 
 html[data-screenshot-theme="dark"] .themed-shot__img--light {
-  opacity: 0;
-  transform: scale(0.988);
-  pointer-events: none;
+  display: none;
 }
 
 html[data-screenshot-theme="dark"] .themed-shot__img--dark {
-  opacity: 1;
-  transform: scale(1);
+  display: block;
 }
 
 @media (prefers-color-scheme: dark) {
   html[data-screenshot-theme="system"] .themed-shot__img--light {
-    opacity: 0;
-    transform: scale(0.988);
-    pointer-events: none;
+    display: none;
   }
 
   html[data-screenshot-theme="system"] .themed-shot__img--dark {
-    opacity: 1;
-    transform: scale(1);
-    pointer-events: auto;
+    display: block;
   }
 }
 
@@ -915,11 +903,24 @@ html[data-screenshot-theme="dark"] .themed-shot__img--dark {
 
 /* Screenshots Showcase */
 .showcase-toolbar {
+  width: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.segmented--toolbar {
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  margin-left: auto;
+}
+
+.segmented--toolbar .segmented__btn {
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
 }
 
 .showcase-panel {
