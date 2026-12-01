@@ -451,16 +451,6 @@ button:focus-visible,
   transform: translateY(-1px) scale(1.03);
 }
 
-.brand-badge {
-  display: none;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  background-color: var(--surface-muted);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-muted);
-}
-
 .primary-nav {
   display: none;
   align-items: center;
@@ -1442,10 +1432,6 @@ html.has-js [data-reveal].is-visible {
 
 /* Responsive Breakpoints */
 @media (min-width: 640px) {
-  .brand-badge {
-    display: inline-flex;
-  }
-
   .github-btn-label {
     display: inline;
   }
@@ -1472,6 +1458,10 @@ html.has-js [data-reveal].is-visible {
 }
 
 @media (min-width: 1024px) {
+  .cards-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .hero-grid {
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   }

@@ -57,6 +57,7 @@ spike's window was dropped). See the "Step 0 result" section of
 - Manager window: folders, organizations and collections, moving items into an organization or between collections,
   attachments, trash
 - Send: share text or a file up to 100 MB through an encrypted, self-deleting link (optional password and view limit)
+- One-time login sharing via Send: share a login's credentials directly as a one-time readable encrypted note (with reveal protection)
 - TOTP codes with a countdown
 - Password and passphrase generator, from the tray or its own hotkey
 - Auto-type of username and password into the previous app (key presses, no clipboard)
