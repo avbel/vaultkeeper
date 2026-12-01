@@ -164,6 +164,56 @@
     });
   });
 
+  // Resolve direct download URLs from the latest GitHub Release (with session cache)
+  const releaseLinks = Array.from(document.querySelectorAll('a[data-release-asset]'));
+  if (releaseLinks.length > 0) {
+    const cacheKey = 'vaultkeeper:latest-release-assets';
+    const applyReleaseAssets = (assets) => {
+      if (!Array.isArray(assets)) return;
+      releaseLinks.forEach((link) => {
+        const suffix = link.getAttribute('data-release-asset');
+        if (!suffix) return;
+        const match = assets.find(
+          (asset) =>
+            typeof asset.name === 'string' &&
+            typeof asset.browser_download_url === 'string' &&
+            asset.name.endsWith(suffix)
+        );
+        if (match) {
+          link.href = match.browser_download_url;
+        }
+      });
+    };
+
+    let cached = null;
+    try {
+      const raw = window.sessionStorage.getItem(cacheKey);
+      if (raw) cached = JSON.parse(raw);
+    } catch (_) {}
+
+    if (cached && Array.isArray(cached.assets)) {
+      applyReleaseAssets(cached.assets);
+    } else if (typeof window.fetch === 'function') {
+      window
+        .fetch('https://api.github.com/repos/avbel/vaultkeeper/releases/latest', {
+          headers: { Accept: 'application/vnd.github+json' },
+        })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!data || !Array.isArray(data.assets)) return;
+          applyReleaseAssets(data.assets);
+          try {
+            const minimal = data.assets.map((a) => ({
+              name: a.name,
+              browser_download_url: a.browser_download_url,
+            }));
+            window.sessionStorage.setItem(cacheKey, JSON.stringify({ assets: minimal }));
+          } catch (_) {}
+        })
+        .catch(() => {});
+    }
+  }
+
   // Copy-to-clipboard buttons with fallback for non-secure contexts
   const copyText = (text) => {
     if (navigator.clipboard && window.isSecureContext) {

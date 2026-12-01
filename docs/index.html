@@ -338,7 +338,7 @@
               <!-- macOS Panel -->
               <div role="tabpanel" id="panel-os-macos" aria-labelledby="tab-os-macos" tabindex="0" class="install-panel">
                 <p class="body-md">
-                  Requires macOS 13 or newer on Apple silicon. Install via Homebrew Cask or download the <code class="inline-code">arm64.dmg</code> from GitHub Releases.
+                  Requires macOS 13 or newer on Apple silicon. Install via Homebrew Cask or download the <code class="inline-code">arm64.dmg</code> installer directly.
                 </p>
                 <div class="code-bar code-bar--padded">
                   <code id="cmd-macos" class="code-bar__cmd mono-md">brew install --cask avbel/tap/vaultkeeper</code>
@@ -352,6 +352,16 @@
                     </svg>
                   </button>
                 </div>
+                <div class="action-row">
+                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="-arm64.dmg" target="_blank" rel="noopener noreferrer" class="btn btn--primary btn--compact">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                      <polyline points="7 10 12 15 17 10"></polyline>
+                      <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                    <span>Download .dmg (Apple silicon)</span>
+                  </a>
+                </div>
                 <p class="body-md">
                   First-launch note: Vaultkeeper uses a self-signed certificate rather than an Apple Developer ID. Choose <strong>Open Anyway</strong> in System Settings → Privacy &amp; Security, or run <code class="inline-code">xattr -dr com.apple.quarantine /Applications/Vaultkeeper.app</code>.
                 </p>
@@ -360,16 +370,24 @@
               <!-- Windows Panel -->
               <div role="tabpanel" id="panel-os-windows" aria-labelledby="tab-os-windows" tabindex="0" hidden class="install-panel">
                 <p class="body-md">
-                  Requires Windows 11 24H2 or newer on x64 or ARM64. Download <code class="inline-code">Vaultkeeper-v&lt;version&gt;-x64-setup.exe</code> or <code class="inline-code">arm64-setup.exe</code> from Releases, or extract the portable ZIP and run <code class="inline-code">vaultkeeper.exe</code>.
+                  Requires Windows 11 24H2 or newer on x64 or ARM64. Download the installer below, or grab a portable ZIP from <a href="https://github.com/avbel/vaultkeeper/releases/latest" target="_blank" rel="noopener noreferrer" style="color: var(--accent);">GitHub Releases</a>.
                 </p>
                 <div class="action-row">
-                  <a href="https://github.com/avbel/vaultkeeper/releases" target="_blank" rel="noopener noreferrer" class="btn btn--primary btn--compact">
+                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="-x64-setup.exe" target="_blank" rel="noopener noreferrer" class="btn btn--primary btn--compact">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                       <polyline points="7 10 12 15 17 10"></polyline>
                       <line x1="12" y1="15" x2="12" y2="3"></line>
                     </svg>
-                    <span>Download Windows Installer</span>
+                    <span>Download Installer (x64)</span>
+                  </a>
+                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="-arm64-setup.exe" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--compact">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                      <polyline points="7 10 12 15 17 10"></polyline>
+                      <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                    <span>Download Installer (ARM64)</span>
                   </a>
                 </div>
               </div>
@@ -391,9 +409,24 @@
                     </svg>
                   </button>
                 </div>
-                <p class="body-md">
-                  Tarballs (<code class="inline-code">.tar.gz</code>) are also available on GitHub Releases.
-                </p>
+                <div class="action-row">
+                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="-x86_64-unknown-linux-gnu.tar.gz" target="_blank" rel="noopener noreferrer" class="btn btn--primary btn--compact">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                      <polyline points="7 10 12 15 17 10"></polyline>
+                      <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                    <span>Download .tar.gz (x86_64)</span>
+                  </a>
+                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="-aarch64-unknown-linux-gnu.tar.gz" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--compact">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                      <polyline points="7 10 12 15 17 10"></polyline>
+                      <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                    <span>Download .tar.gz (ARM64)</span>
+                  </a>
+                </div>
               </div>
 
               <!-- Browser Extension Panel -->
@@ -478,7 +511,7 @@
             <span class="eyebrow mono-sm">Security</span>
             <h2 class="headline-lg">Security model</h2>
             <p class="body-md">
-              Vaultkeeper is an independent GPL-3.0-only project tested against Vaultwarden 1.37.5. It is not affiliated with Bitwarden Inc. or the Vaultwarden project, and has not had an independent security audit.
+              Vaultkeeper is an independent GPL-3.0 project tested against Vaultwarden. It is not affiliated with Bitwarden Inc. or the Vaultwarden project, and has not had an independent security audit.
             </p>
           </div>
 
