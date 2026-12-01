@@ -189,6 +189,9 @@ pub struct SshControl {
     labels: Mutex<HashMap<String, KeyLabel>>,
     /// Cipher ids approved with "Remember for this key until lock".
     remembered: Mutex<HashSet<String>>,
+    /// One sign prompt at a time, so a request queued behind a "remember" answer for its key
+    /// sees that answer instead of prompting again.
+    sign_turn: tokio::sync::Mutex<()>,
 }
 
 /// `SshAgent` takes a `PathBuf` on both platforms: the socket file on Unix, the pipe name on Windows.
@@ -222,6 +225,7 @@ impl SshControl {
             wake: Notify::new(),
             labels: Mutex::new(HashMap::new()),
             remembered: Mutex::new(HashSet::new()),
+            sign_turn: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -434,6 +438,11 @@ impl SshControl {
 
     pub fn forget_approvals(&self) {
         guard(&self.remembered).clear();
+    }
+
+    /// Held while one sign request is decided; check [`Self::is_remembered`] after taking it.
+    pub async fn sign_turn(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.sign_turn.lock().await
     }
 }
 

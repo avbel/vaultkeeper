@@ -24,13 +24,16 @@ use vaultkeeper::{
         layout::{self, SETTINGS_FILE},
         settings_file::SettingsFile,
     },
-    settings::Settings,
+    settings::{Settings, SshApproval},
     ui_process::answer,
 };
 use vk_api::models::{Cipher, Field, Login, Profile, SyncResponse};
 use vk_crypto::{EncString, SymmetricKey};
 use vk_ipc::cli_access::{self, Request, Response};
-use vk_ipc::{ClipboardHost, EventStream, RemoteVault, TypingTarget, UiCommand, UiEvent, UiNotice};
+use vk_ipc::{
+    ClipboardHost, EventStream, RemoteVault, SshDecision, TypingTarget, UiCommand, UiEvent,
+    UiNotice,
+};
 use vk_ssh::{ApprovalKind, ApprovalRequest};
 use vk_vault::{
     MemorySecretStore, VaultService,
@@ -514,6 +517,72 @@ async fn cli_follows_settings_and_requests_unlock_in_the_app() {
     vault.notify(UiNotice::SettingsChanged).unwrap();
     eventually(|| !socket.exists()).await;
     assert!(cli_access::call(&socket, &Request::ListKeys).await.is_err());
+    daemon.shutdown().await;
+}
+
+/// The next SSH prompt the UI gets, skipping the daemon's other events; `None` when none came.
+async fn next_ssh_prompt(
+    events: &mut EventStream,
+    within: Duration,
+) -> Option<vk_ipc::SshApproval> {
+    tokio::time::timeout(within, async {
+        loop {
+            if let UiEvent::SshApproval(approval) = events.next().await? {
+                return Some(approval);
+            }
+        }
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn parallel_sign_requests_for_one_key_share_one_remembered_approval() {
+    let dir = DataDir::new();
+    let key = cli_test_vault(&dir);
+    write_settings(
+        dir.path(),
+        &Settings {
+            ssh_approval: SshApproval::RememberUntilLock,
+            ..Settings::default()
+        },
+    );
+    let daemon = start(&dir).await;
+    let (_ui, mut events) = connect(&dir).await;
+    daemon.vault().unlock_with_user_key(key.to_bytes()).unwrap();
+
+    // Parallel `git fetch`es: every request is in flight before the user answers the first.
+    let verdicts: Vec<_> = (0..3)
+        .map(|_| {
+            let (reply, verdict) = oneshot::channel();
+            let request = ApprovalRequest {
+                kind: ApprovalKind::Sign {
+                    cipher_id: Some("cipher".to_owned()),
+                    process_name: Some("git".to_owned()),
+                    is_forwarding: false,
+                    namespace: None,
+                },
+                reply,
+            };
+            let daemon = Arc::clone(&daemon);
+            tokio::spawn(async move { daemon.approve(request).await });
+            verdict
+        })
+        .collect();
+    let first = next_ssh_prompt(&mut events, WAIT).await.expect("a prompt");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    first.reply.send(SshDecision::approve(true)).unwrap();
+
+    for verdict in verdicts {
+        assert!(tokio::time::timeout(WAIT, verdict).await.unwrap().unwrap());
+    }
+    assert!(
+        next_ssh_prompt(&mut events, Duration::from_millis(300))
+            .await
+            .is_none(),
+        "the requests behind the first took its \"remember\" instead of prompting"
+    );
     daemon.shutdown().await;
 }
 

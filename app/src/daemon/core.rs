@@ -1070,6 +1070,12 @@ impl Daemon {
         let Some(cipher_id) = request.cipher_id else {
             return false;
         };
+        // Parallel connections (`git fetch` in several repos, an IDE's background git) ask for
+        // the same key at once; each waits here, so one "remember" answers the rest.
+        let _turn = tokio::select! {
+            turn = self.ssh.sign_turn() => turn,
+            () = reply.closed() => return false,
+        };
         let unlocked = matches!(self.vault.state(), SessionState::Unlocked { .. });
         if unlocked && self.ssh.is_remembered(&cipher_id) {
             return true;
