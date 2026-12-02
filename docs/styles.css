@@ -30,7 +30,8 @@
   --warm-border: rgba(224, 79, 22, 0.20);
 
   --glow-primary: rgba(37, 99, 235, 0.08);
-  --glow-warm: rgba(234, 88, 12, 0.05);
+  --glow-warm: rgba(234, 88, 12, 0.11);
+  --glow-warm-mid: rgba(234, 88, 12, 0.035);
   --grid-dot: rgba(15, 23, 42, 0.055);
 
   --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
@@ -99,7 +100,8 @@
     --warm-border: rgba(255, 115, 64, 0.26);
 
     --glow-primary: rgba(59, 130, 246, 0.14);
-    --glow-warm: rgba(249, 115, 22, 0.08);
+    --glow-warm: rgba(249, 115, 22, 0.14);
+    --glow-warm-mid: rgba(249, 115, 22, 0.045);
     --grid-dot: rgba(255, 255, 255, 0.05);
 
     --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.32);
@@ -172,7 +174,32 @@ p {
 }
 
 .main-content {
+  position: relative;
+  isolation: isolate;
+  overflow-x: clip;
   flex: 1;
+}
+
+.ambient-warm-orb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: clamp(360px, 46vw, 680px);
+  height: clamp(240px, 32vw, 440px);
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 50% 50% at 50% 50%,
+    var(--glow-warm) 0%,
+    var(--glow-warm-mid) 46%,
+    transparent 74%
+  );
+  transform: translate3d(
+    calc(var(--orb-x, 18vw) - 50%),
+    calc(var(--orb-y, 160px) - 50%),
+    0
+  );
+  will-change: transform;
 }
 
 .container {
@@ -185,6 +212,11 @@ p {
 .section {
   position: relative;
   padding-block: clamp(72px, 9.5vw, 120px);
+}
+
+.section > .container {
+  position: relative;
+  z-index: 2;
 }
 
 .section--hero {
@@ -202,17 +234,6 @@ p {
   background-size: 24px 24px;
   mask-image: radial-gradient(ellipse 80% 70% at 50% 35%, #000 20%, transparent 78%);
   -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 35%, #000 20%, transparent 78%);
-}
-
-.section--hero::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image: radial-gradient(ellipse 42% 45% at 18% 18%, var(--glow-warm), transparent 70%);
-  opacity: var(--warm-glow-opacity, 1);
-  transition: opacity 220ms ease-out;
-  will-change: opacity;
 }
 
 .section--tinted {
@@ -570,7 +591,7 @@ button:focus-visible,
 /* Hero */
 .hero-grid {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: clamp(40px, 5.5vw, 64px);

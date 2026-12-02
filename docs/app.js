@@ -3,26 +3,70 @@
 
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  // Fade hero warm glow out on scroll down and restore on scroll back to top
+  // Glide ambient warm orange orb from Hero top-left to Architecture upper-right on scroll,
+  // then let it scroll naturally with Architecture when continuing down (and reverse on scroll up)
+  const mainEl = document.querySelector('.main-content');
   const heroSection = document.querySelector('.section--hero');
-  if (heroSection) {
-    const fadeDistance = 360;
+  const archSection = document.getElementById('architecture');
+  const warmOrb = document.querySelector('.ambient-warm-orb');
+
+  if (mainEl && heroSection && archSection && warmOrb) {
+    let metrics = null;
     let rafId = null;
 
-    const updateWarmGlow = () => {
-      rafId = null;
-      const progress = Math.min(1, Math.max(0, window.scrollY / fadeDistance));
-      heroSection.style.setProperty('--warm-glow-opacity', (1 - progress).toFixed(3));
+    const measureOrbTrack = () => {
+      const mainWidth = mainEl.clientWidth || window.innerWidth;
+      const heroHeight = heroSection.offsetHeight || 600;
+      const archPaddingTop = parseFloat(window.getComputedStyle(archSection).paddingTop) || 96;
+      const archDocTop = archSection.getBoundingClientRect().top + window.scrollY;
+
+      const startX = Math.max(mainWidth * 0.18, mainWidth / 2 - 420);
+      const startY = Math.min(200, heroHeight * 0.24);
+      const endX = Math.min(mainWidth * 0.82, mainWidth / 2 + 400);
+      const endY = archSection.offsetTop + archPaddingTop + 56;
+      const scrollStop = Math.max(1, archDocTop - 84);
+
+      metrics = { startX, startY, endX, endY, scrollStop };
     };
 
-    const scheduleWarmGlowUpdate = () => {
+    const updateWarmOrb = () => {
+      rafId = null;
+      if (!metrics) measureOrbTrack();
+      const { startX, startY, endX, endY, scrollStop } = metrics;
+
+      if (reducedMotionQuery.matches) {
+        warmOrb.style.setProperty('--orb-x', `${startX.toFixed(1)}px`);
+        warmOrb.style.setProperty('--orb-y', `${startY.toFixed(1)}px`);
+        return;
+      }
+
+      const t = Math.min(1, Math.max(0, window.scrollY / scrollStop));
+      const easeX = t * t * (3 - 2 * t);
+      const x = startX + (endX - startX) * easeX;
+      const y = startY + (endY - startY) * t;
+
+      warmOrb.style.setProperty('--orb-x', `${x.toFixed(1)}px`);
+      warmOrb.style.setProperty('--orb-y', `${y.toFixed(1)}px`);
+    };
+
+    const scheduleOrbUpdate = () => {
       if (rafId === null) {
-        rafId = window.requestAnimationFrame(updateWarmGlow);
+        rafId = window.requestAnimationFrame(updateWarmOrb);
       }
     };
 
-    updateWarmGlow();
-    window.addEventListener('scroll', scheduleWarmGlowUpdate, { passive: true });
+    measureOrbTrack();
+    updateWarmOrb();
+
+    window.addEventListener('scroll', scheduleOrbUpdate, { passive: true });
+    window.addEventListener('resize', () => {
+      measureOrbTrack();
+      scheduleOrbUpdate();
+    });
+    window.addEventListener('load', () => {
+      measureOrbTrack();
+      updateWarmOrb();
+    });
   }
 
   // Global screenshot theme switchers (System | Light | Dark), default: System
