@@ -1,0 +1,65 @@
+name: Mutants
+
+on:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  mutants:
+    name: Mutants (${{ matrix.crate }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        crate:
+          - vk-crypto
+          - vk-gen
+          - vk-webauthn
+          - vk-ssh
+          - vk-api
+          - vk-ipc
+          - vk-vault
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: mutants-${{ matrix.crate }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-mutants@27.1.0
+      - name: Run cargo-mutants
+        run: cargo mutants --in-place --no-shuffle -p ${{ matrix.crate }}
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: mutants-out-${{ matrix.crate }}
+          path: mutants.out
+          if-no-files-found: warn
+      - name: Open an issue per surviving mutant
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -s mutants.out/missed.txt ] || exit 0
+          while IFS= read -r mutant; do
+            title="Surviving mutant: $mutant"
+            existing=$(gh issue list --state open --search "Surviving mutant in:title" --limit 500 --json title | jq -r --arg t "$title" '.[] | select(.title == $t) | .title')
+            if [ -z "$existing" ]; then
+              gh issue create --title "$title" \
+                --body "Weekly cargo-mutants run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}. Add a test that fails with this mutation applied."
+            fi
+          done < mutants.out/missed.txt
