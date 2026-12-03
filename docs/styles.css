@@ -559,6 +559,18 @@ button:focus-visible,
   transform: translateY(-1px);
 }
 
+.btn--disabled,
+.btn--disabled:hover,
+.btn--disabled:active {
+  background-color: var(--surface-muted);
+  border-color: var(--border-subtle);
+  color: var(--text-secondary);
+  box-shadow: none;
+  transform: none;
+  cursor: default;
+  opacity: 0.78;
+}
+
 /* Badges */
 .badge-row {
   display: flex;
