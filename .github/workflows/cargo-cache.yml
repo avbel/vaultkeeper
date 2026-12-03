@@ -27,7 +27,7 @@ jobs:
     name: Release dependencies (cache only)
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Install toolchain
         run: |
@@ -62,7 +62,7 @@ jobs:
     env:
       AWS_LC_SYS_PREBUILT_NASM: ${{ matrix.prebuilt_nasm }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: ./.github/actions/ensure-clang-cl
         if: matrix.arch == 'arm64'
@@ -99,7 +99,7 @@ jobs:
           - {arch: x64, runner: ubuntu-latest, target: x86_64-unknown-linux-gnu}
           - {arch: arm64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Install system packages
         run: |
