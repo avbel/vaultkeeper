@@ -209,11 +209,13 @@
       if (!Array.isArray(assets)) return;
       releaseLinks.forEach((link) => {
         const suffix = link.getAttribute('data-release-asset');
+        const prefix = link.getAttribute('data-release-asset-prefix') || '';
         if (!suffix) return;
         const match = assets.find(
           (asset) =>
             typeof asset.name === 'string' &&
             typeof asset.browser_download_url === 'string' &&
+            asset.name.startsWith(prefix) &&
             asset.name.endsWith(suffix)
         );
         if (match) {
