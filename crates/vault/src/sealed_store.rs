@@ -48,6 +48,11 @@ type WriteFn = Arc<dyn Fn(&Path, &[u8]) -> io::Result<()> + Send + Sync>;
 pub trait BlobWrapper: Send + Sync + 'static {
     fn wrap(&self, user_id: &str, plaintext: &[u8]) -> Result<Vec<u8>, SecretStoreError>;
     fn unwrap(&self, user_id: &str, blob: &[u8]) -> Result<Zeroizing<Vec<u8>>, SecretStoreError>;
+
+    /// `false` when wrapping currently passes blobs through unchanged.
+    fn binds_to_machine(&self) -> bool {
+        true
+    }
 }
 
 pub struct SealedFileStore {
@@ -250,6 +255,12 @@ impl SecretStore for SealedFileStore {
 
     fn forget_key(&self, user_id: &str) {
         Self::forget_key(self, user_id);
+    }
+
+    fn protects_offline(&self) -> bool {
+        self.wrapper
+            .as_ref()
+            .is_some_and(|wrapper| wrapper.binds_to_machine())
     }
 }
 

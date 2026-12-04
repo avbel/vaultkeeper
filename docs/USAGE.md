@@ -56,7 +56,8 @@ that it shows the same phrase. Vaultkeeper asks every 3 seconds and logs in once
 two-step login and a new-device code still follow if the account needs them. Notes:
 - Vaultwarden accepts a request only from a device it already knows for the account, so this
   computer must have logged in with the master password once before.
-- The request is valid for 5 minutes after it was made. *Back* abandons it.
+- Vaultwarden accepts an approval within 5 minutes of the request; Vaultkeeper keeps asking for
+  up to 15 minutes, the server's limit. *Back* abandons it.
 - A device that approves with the old method (sending the master password hash instead of the
   key) is refused; update that app.
 
@@ -267,7 +268,9 @@ characters.
 - The lock window and the Quick Panel then ask for the PIN; *Use master password instead* (or
   *Password* in the panel) switches back.
 - The PIN goes through the account's KDF, and the key it protects is stored with the OS
-  protection (Keychain, DPAPI, systemd-creds), so the PIN works on this computer only.
+  protection (Keychain, DPAPI, systemd-creds), so the PIN works on this computer only. On Linux
+  without a working `systemd-creds` a PIN cannot be set: a copy of the files would be enough to
+  guess a short PIN offline.
 - Five wrong PINs in a row delete the PIN: unlock with the master password and set it again.
 - With *Require master password on app start* on, the first unlock after launch needs the master
   password, as for Touch ID. On Linux the setting shows once a PIN is set.

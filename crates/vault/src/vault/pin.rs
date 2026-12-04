@@ -24,6 +24,10 @@ use crate::{
 pub(crate) const MAX_PIN_ATTEMPTS: u8 = 5;
 const MIN_PIN_LEN: usize = 4;
 const MAX_PIN_LEN: usize = 64;
+/// Without a machine binding the stored envelope is readable from a disk copy, and a short PIN
+/// falls to an offline search in which the attempt limit does not apply.
+const NO_MACHINE_PROTECTION: &str = "PIN unlock needs the system's credential protection \
+     (systemd-creds), which is not available here";
 
 #[derive(Serialize, Deserialize)]
 struct PinEnvelope {
@@ -40,6 +44,10 @@ impl Inner {
     /// earlier PIN.
     pub(crate) async fn set_pin(self: &Arc<Self>, pin: Zeroizing<String>) -> Result<()> {
         validate(&pin)?;
+        if !self.secrets.protects_offline() {
+            return Err(Error::unsupported(NO_MACHINE_PROTECTION));
+        }
+        let _attempt = self.pin_lock.lock().await;
         let (record, user_key) = self.read_unlocked(|active, unlocked| {
             Ok((active.record.clone(), unlocked.keys.user().to_bytes()))
         })?;
@@ -69,6 +77,7 @@ impl Inner {
 
     /// Turns PIN unlock off for the active account, locked or not.
     pub(crate) async fn remove_pin(self: &Arc<Self>) -> Result<()> {
+        let _attempt = self.pin_lock.lock().await;
         let id = {
             let state = self.read_state();
             state

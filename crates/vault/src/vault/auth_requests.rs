@@ -2,7 +2,10 @@
 //! the websocket reports one (or reconnects), and answered with the user key encrypted to the
 //! requester's public key.
 
-use std::sync::Arc;
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::{DateTime, TimeDelta, Utc};
@@ -21,6 +24,53 @@ pub(crate) struct AuthRequests {
     /// The session they were fetched for; a lock or switch makes them stale.
     epoch: u64,
     list: Vec<PendingRequest>,
+    /// The public key each request was first listed with, and when.
+    first_keys: HashMap<Arc<str>, (Vec<u8>, DateTime<Utc>)>,
+    /// Listed again under the same id with another key: never offered for approval.
+    tampered: HashSet<Arc<str>>,
+}
+
+impl AuthRequests {
+    /// The user compares the fingerprint of the key shown first, so a server that later swaps
+    /// the key under the same id must not receive the user key for it. A request's age counts
+    /// from when this app first saw it, not from the server's `creationDate`, so a server cannot
+    /// keep one alive past the lifetime to re-key it.
+    fn pin_keys(
+        &mut self,
+        fetched: Vec<PendingRequest>,
+        now: DateTime<Utc>,
+    ) -> Vec<PendingRequest> {
+        let listed = |id: &Arc<str>| fetched.iter().any(|request| request.view.id == *id);
+        self.first_keys
+            .retain(|id, (_, seen)| listed(id) || now - *seen < REQUEST_LIFETIME);
+        self.tampered.retain(|id| listed(id));
+        for request in &fetched {
+            match self.first_keys.get(&request.view.id) {
+                Some((key, _)) if *key != request.public_key => {
+                    tracing::warn!(id = %request.view.id, "a login request changed its public key");
+                    self.tampered.insert(Arc::clone(&request.view.id));
+                }
+                Some(_) => {}
+                None => {
+                    self.first_keys.insert(
+                        Arc::clone(&request.view.id),
+                        (request.public_key.clone(), now),
+                    );
+                }
+            }
+        }
+        let offered = |request: &PendingRequest| {
+            !self.tampered.contains(&request.view.id)
+                && self
+                    .first_keys
+                    .get(&request.view.id)
+                    .is_some_and(|(_, seen)| now - *seen < REQUEST_LIFETIME)
+        };
+        fetched
+            .into_iter()
+            .filter(|request| offered(request))
+            .collect()
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -72,6 +122,7 @@ impl Inner {
                 return Ok(());
             }
             let mut requests = lock(&self.auth_requests);
+            let list = requests.pin_keys(list, now);
             if requests.epoch == ctx.epoch && requests.list == list {
                 return Ok(());
             }
@@ -113,11 +164,21 @@ impl Inner {
             .client
             .answer_auth_request(&token, id, key.as_deref())
             .await;
-        // Answered or refused (already answered elsewhere, expired): either way it is done here.
-        lock(&self.auth_requests)
-            .list
-            .retain(|request| *request.view.id != *id);
-        self.bump();
+        // Answered, or refused for good (already answered elsewhere, expired): done here. A
+        // network or server failure keeps it, so the user can try again.
+        let settled = match &answered {
+            Ok(()) => true,
+            Err(vk_api::Error::Server { status, .. }) => {
+                (400..500).contains(status) && !matches!(status, 401 | 408 | 429)
+            }
+            Err(_) => false,
+        };
+        if settled {
+            lock(&self.auth_requests)
+                .list
+                .retain(|request| *request.view.id != *id);
+            self.bump();
+        }
         answered.map_err(Error::from)
     }
 }

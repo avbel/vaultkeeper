@@ -4,12 +4,16 @@
 
 mod common;
 
+use std::sync::Arc;
+
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use common::{EMAIL, Fake, USER_ID, harness, logged_in, names, wait_until};
 use serde_json::{Value, json};
 use vk_crypto::{EncString, PrivateKey, PublicKey};
 use vk_gen::fingerprint_phrase;
-use vk_vault::{Error, SecretStore, VaultService, model::LoginStep, model::SessionState};
+use vk_vault::{
+    Error, SealedFileStore, SecretStore, VaultService, model::LoginStep, model::SessionState,
+};
 use wiremock::{
     Mock, ResponseTemplate,
     matchers::{body_string_contains, method, path},
@@ -366,5 +370,211 @@ async fn a_pending_request_is_listed_and_approved_with_the_user_key() {
     assert!(
         vault.auth_requests().is_empty(),
         "nothing is listed while locked"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn no_pin_is_stored_where_a_copy_of_the_files_could_be_guessed_offline() {
+    let fake = Fake::start().await;
+    fake.mount_sync(vec![]).await;
+    let dir = std::env::temp_dir().join(format!("vk-mock-{}", uuid::Uuid::new_v4().simple()));
+    let unwrapped = Arc::new(SealedFileStore::new(dir.clone(), |path, bytes| {
+        std::fs::write(path, bytes)
+    }));
+    let harness = common::harness_in(dir, common::timings(), Some(unwrapped));
+    let vault = &harness.vault;
+    assert_eq!(
+        vault.login(fake.request(), None, None).await.unwrap(),
+        LoginStep::Done
+    );
+
+    assert!(matches!(
+        vault.set_pin(pin("2468")).await,
+        Err(Error::Api(vk_api::Error::Server { message, .. })) if message.contains("systemd-creds")
+    ));
+    assert!(!active_has_pin(vault));
+    assert!(harness.secrets.get(&pin_key()).unwrap().is_none());
+}
+
+async fn start_requested_login(fake: &Fake, vault: &impl VaultService) -> Vec<u8> {
+    Mock::given(method("POST"))
+        .and(path("/api/auth-requests"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(auth_request("x", None, None)))
+        .mount(&fake.server)
+        .await;
+    vault
+        .start_device_login(fake.url(), EMAIL.to_owned())
+        .await
+        .unwrap();
+    STANDARD.decode(posted_public_key(fake).await).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_poll_after_approval_keeps_the_device_login() {
+    let fake = Fake::start().await;
+    fake.mount_sync(vec![fake.login("c1", "GitHub", "pw")])
+        .await;
+    let harness = harness();
+    let vault = &harness.vault;
+    let der = start_requested_login(&fake, vault).await;
+    let public_key = STANDARD.encode(&der);
+    let sealed = PublicKey::from_spki_der(&der)
+        .unwrap()
+        .encrypt(&fake.user_key.to_bytes())
+        .unwrap()
+        .to_string();
+    Mock::given(method("GET"))
+        .and(path(format!("/api/auth-requests/{REQUEST_ID}/response")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(auth_request(
+            &public_key,
+            Some(true),
+            Some(&sealed),
+        )))
+        .mount(&fake.server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/identity/connect/token"))
+        .and(body_string_contains("authRequest="))
+        .respond_with(
+            ResponseTemplate::new(500).set_body_json(json!({"message": "temporarily broken"})),
+        )
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&fake.server)
+        .await;
+
+    assert!(
+        matches!(
+            vault.device_login(None, None).await,
+            Err(Error::Api(vk_api::Error::Server { status: 500, .. }))
+        ),
+        "the first grant fails"
+    );
+    assert_eq!(
+        vault.device_login(None, None).await.unwrap(),
+        LoginStep::Done,
+        "the approved request is still usable"
+    );
+    assert_eq!(names(vault), ["GitHub"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_answered_with_false_reads_as_denied() {
+    let fake = Fake::start().await;
+    let harness = harness();
+    let vault = &harness.vault;
+    let der = start_requested_login(&fake, vault).await;
+    Mock::given(method("GET"))
+        .and(path(format!("/api/auth-requests/{REQUEST_ID}/response")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(auth_request(
+            &STANDARD.encode(&der),
+            Some(false),
+            None,
+        )))
+        .mount(&fake.server)
+        .await;
+    assert!(matches!(
+        vault.device_login(None, None).await,
+        Err(Error::DeviceLogin(message)) if message.contains("denied")
+    ));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_whose_key_changes_under_the_same_id_is_never_approved() {
+    let fake = Fake::start().await;
+    let shown = STANDARD.encode(
+        PrivateKey::generate()
+            .unwrap()
+            .public_key()
+            .to_spki_der()
+            .unwrap(),
+    );
+    let swapped = STANDARD.encode(
+        PrivateKey::generate()
+            .unwrap()
+            .public_key()
+            .to_spki_der()
+            .unwrap(),
+    );
+    let listing = |key: &str| {
+        ResponseTemplate::new(200).set_body_json(json!({
+            "data": [auth_request(key, None, None)],
+            "object": "list"
+        }))
+    };
+    Mock::given(method("GET"))
+        .and(path("/api/auth-requests/pending"))
+        .respond_with(listing(&shown))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&fake.server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api/auth-requests/pending"))
+        .respond_with(listing(&swapped))
+        .mount(&fake.server)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path(format!("/api/auth-requests/{REQUEST_ID}")))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(0)
+        .mount(&fake.server)
+        .await;
+    let harness = logged_in(&fake, vec![]).await;
+    let vault = &harness.vault;
+
+    vault.sync().await.unwrap();
+    wait_until(|| !vault.auth_requests().is_empty()).await;
+    vault.sync().await.unwrap();
+    wait_until(|| vault.auth_requests().is_empty()).await;
+    assert!(matches!(
+        vault.answer_auth_request(REQUEST_ID, true).await,
+        Err(Error::NotFound)
+    ));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rejected_grant_without_an_answer_ends_the_device_login() {
+    let fake = Fake::start().await;
+    let harness = harness();
+    let vault = &harness.vault;
+    let der = start_requested_login(&fake, vault).await;
+    let sealed = PublicKey::from_spki_der(&der)
+        .unwrap()
+        .encrypt(&fake.user_key.to_bytes())
+        .unwrap()
+        .to_string();
+    Mock::given(method("GET"))
+        .and(path(format!("/api/auth-requests/{REQUEST_ID}/response")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(auth_request(
+            &STANDARD.encode(&der),
+            Some(true),
+            Some(&sealed),
+        )))
+        .mount(&fake.server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/identity/connect/token"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(
+            json!({"error": "invalid_grant", "error_description": "invalid_username_or_password"}),
+        ))
+        .with_priority(1)
+        .mount(&fake.server)
+        .await;
+
+    let first = vault.device_login(None, None).await;
+    assert!(
+        matches!(&first, Err(Error::DeviceLogin(message)) if message.contains("expired")),
+        "{first:?}"
+    );
+    assert_eq!(fake.requests_to("/identity/connect/token").await.len(), 1);
+    assert!(matches!(
+        vault.device_login(None, None).await,
+        Err(Error::DeviceLogin(_))
+    ));
+    assert_eq!(
+        fake.requests_to("/identity/connect/token").await.len(),
+        1,
+        "no second grant"
     );
 }

@@ -103,7 +103,7 @@ fn linux_creds() -> Option<vk_platform::creds::Creds> {
     if let vk_platform::creds::Backend::Unavailable(why) = detection.backend() {
         tracing::warn!(
             %why,
-            "systemd-creds is unavailable; the 2FA remember token is stored without encryption and the refresh token sealed only"
+            "systemd-creds is unavailable; the 2FA remember token is stored without encryption, the refresh token sealed only, and PIN unlock is off"
         );
     } else {
         tracing::info!(
@@ -139,6 +139,10 @@ impl BlobWrapper for CredsWrapper {
 
     fn unwrap(&self, _user_id: &str, blob: &[u8]) -> Result<Zeroizing<Vec<u8>>, SecretStoreError> {
         self.0.unwrap(blob).map_err(unwrap_error)
+    }
+
+    fn binds_to_machine(&self) -> bool {
+        self.0.is_available()
     }
 }
 

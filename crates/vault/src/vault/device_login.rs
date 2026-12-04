@@ -138,12 +138,7 @@ impl Inner {
         let step = self
             .device_round(&pending, two_factor, new_device_otp)
             .await;
-        if !matches!(
-            step,
-            Ok(LoginStep::TwoFactorRequired { .. }
-                | LoginStep::NewDeviceOtpRequired
-                | LoginStep::DeviceApprovalPending)
-        ) {
+        if ends_device_login(&step) {
             self.cancel_device_login();
         }
         step
@@ -175,6 +170,9 @@ impl Inner {
         let Some(user_key) = self.approved_user_key(pending).await? else {
             return Ok(LoginStep::DeviceApprovalPending);
         };
+        // A rejected two-step or new-device answer can be retried; a rejected bare grant cannot,
+        // and retrying it every poll would hammer the server's failed-login limits.
+        let answered = two_factor.is_some() || new_device_otp.is_some();
         let (factor, used_remembered, known_id) = self
             .remembered_factor(&pending.server, &pending.email, two_factor.as_ref())
             .await?;
@@ -191,7 +189,7 @@ impl Inner {
                 vk_api::Error::Server {
                     status: 400,
                     message,
-                } if message.to_ascii_lowercase().contains("access code") => {
+                } if !answered || message.to_ascii_lowercase().contains("access code") => {
                     Error::DeviceLogin(EXPIRED.to_owned())
                 }
                 other => Error::Api(other),
@@ -232,8 +230,11 @@ impl Inner {
                 } => Error::DeviceLogin(DENIED.to_owned()),
                 other => Error::Api(other),
             })?;
-        if answer.request_approved != Some(true) {
-            return Ok(None);
+        match answer.request_approved {
+            None => return Ok(None),
+            // The official server keeps a denied request and answers it with `false`.
+            Some(false) => return Err(Error::DeviceLogin(DENIED.to_owned())),
+            Some(true) => {}
         }
         if answer.master_password_hash.is_some() {
             return Err(Error::DeviceLogin(OLD_APPROVER.to_owned()));
@@ -280,5 +281,15 @@ impl Inner {
             };
             drop(expired);
         });
+    }
+}
+
+/// A network failure or a rejected two-step code (Vaultwarden answers a 400 without the access
+/// code in it) leaves the approved request usable for another round; anything else ends it.
+fn ends_device_login(step: &Result<LoginStep>) -> bool {
+    match step {
+        Ok(LoginStep::Done) => true,
+        Ok(_) | Err(Error::Api(_)) => false,
+        Err(_) => true,
     }
 }

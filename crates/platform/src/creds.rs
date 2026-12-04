@@ -265,6 +265,11 @@ impl BlobCodec {
         Self { creds }
     }
 
+    #[must_use]
+    pub const fn is_available(&self) -> bool {
+        self.creds.is_some()
+    }
+
     pub fn wrap(&self, plaintext: &[u8]) -> Result<Vec<u8>, CredsError> {
         let Some(creds) = &self.creds else {
             return Ok(plaintext.to_vec());

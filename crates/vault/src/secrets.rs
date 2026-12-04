@@ -111,6 +111,12 @@ pub trait SecretStore: Send + Sync + 'static {
     /// Drops the seal key when the session zeroizes the user key; storing a secret afterwards
     /// must fail as [`SecretStoreErrorKind::Locked`] rather than look like a logged-out account.
     fn forget_key(&self, _user_id: &str) {}
+
+    /// Whether a copy of the stored files alone cannot open what `set` wrote (an OS keychain,
+    /// DPAPI, systemd-creds). PIN unlock is offered only then.
+    fn protects_offline(&self) -> bool {
+        true
+    }
 }
 
 pub(crate) fn refresh_token_key(user_id: &str) -> String {
