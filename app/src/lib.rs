@@ -22,6 +22,7 @@ pub mod last_login;
 pub mod mock;
 pub mod os;
 pub mod refusal;
+pub mod reports;
 pub mod rows;
 pub mod run;
 pub mod send_view;

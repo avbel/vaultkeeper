@@ -56,6 +56,8 @@ spike's window was dropped). See the "Step 0 result" section of
 - Quick Panel with a global hotkey and fuzzy search: copy password, username or TOTP code from the keyboard
 - Manager window: folders, organizations and collections, moving items into an organization or between collections,
   attachments, trash
+- Password reports in the sidebar: reused and weak passwords (computed locally), and, only if you opt in, passwords found
+  in known breaches (sends just a 5-character hash prefix to api.pwnedpasswords.com)
 - Send: share text or a file up to 100 MB through an encrypted, self-deleting link (optional password and view limit)
 - One-time login sharing via Send: share a login's credentials directly as a one-time readable encrypted note (with reveal protection)
 - TOTP codes with a countdown

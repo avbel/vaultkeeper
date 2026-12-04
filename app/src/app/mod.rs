@@ -16,6 +16,7 @@ mod manager;
 mod manager_assign;
 mod manager_detail;
 mod manager_edit;
+mod manager_report;
 mod manager_send;
 mod manager_share;
 mod quick;
@@ -180,6 +181,11 @@ pub struct App<S: VaultService> {
     tray: RefCell<Option<TrayIcon>>,
     /// A sync started by the UI is in flight (the list shows skeleton rows while empty).
     syncing: Cell<bool>,
+    /// Number of the newest password report run; only its answer is applied. Kept here rather
+    /// than per window so a late answer never lands in a newer window or another account.
+    report_run: Cell<u64>,
+    /// Debounces the re-run of a shown report after the vault changed.
+    report_refresh: slint::Timer,
     on_last_window_closed: RefCell<Option<Box<dyn Fn()>>>,
     /// Re-prompt items whose master password was confirmed since the last lock.
     reprompt_verified: RefCell<std::collections::HashSet<vk_vault::model::ItemId>>,
@@ -239,6 +245,8 @@ impl<S: VaultService> App<S> {
             generator_window: RefCell::new(None),
             generator: RefCell::new(GeneratorCore::from_prefs(&settings_generator)),
             generator_save: slint::Timer::default(),
+            report_run: Cell::new(0),
+            report_refresh: slint::Timer::default(),
             ssh: RefCell::new(SshQueue::default()),
             ssh_prompt: RefCell::new(None),
             browser: RefCell::new(BrowserQueue::default()),
@@ -321,6 +329,7 @@ impl<S: VaultService> App<S> {
 
     fn refresh_open_views(&self) {
         if matches!(*self.phase.borrow(), Phase::Unlocked(_)) {
+            self.report_vault_changed();
             self.refresh_manager();
             self.refresh_quick();
         }
@@ -361,6 +370,7 @@ impl<S: VaultService> App<S> {
     fn on_locked(&self) {
         let had_window = self.manager.borrow().is_some() || self.quick.borrow().is_some();
         self.close_manager();
+        self.forget_report_runs();
         self.close_quick_panel();
         self.forget_site_icons();
         self.deny_all_ssh();

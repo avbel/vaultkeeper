@@ -254,12 +254,23 @@ async fn read_requests<S: VaultService>(
 }
 
 /// The run permit is taken inside the task, so the reader goes on reading `Alive` and approval
-/// replies while every call slot is busy.
+/// replies while every call slot is busy. Calls that skip the limits take neither permit.
 async fn start_call<S: VaultService>(
     requests: &Requests<S>,
     id: u64,
     call: crate::protocol::Call,
 ) -> Result<(), IpcError> {
+    if call.skips_call_limits() {
+        let answer = answer(
+            Arc::clone(&requests.service),
+            requests.backends.clone(),
+            Arc::clone(&requests.publisher),
+            id,
+            call,
+        );
+        lock_calls(&requests.calls).spawn(answer);
+        return Ok(());
+    }
     let queued = Arc::clone(&requests.queued)
         .acquire_owned()
         .await

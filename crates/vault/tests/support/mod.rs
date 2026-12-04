@@ -205,6 +205,26 @@ impl TestVault {
         Self::open_custom(data_dir, device, secrets, fast_timings())
     }
 
+    /// A fresh vault whose breach check asks `pwned_base` instead of api.pwnedpasswords.com.
+    pub fn with_pwned(pwned_base: Url) -> Self {
+        let data_dir = std::env::temp_dir().join(format!("vk-e2e-{}", Uuid::new_v4().simple()));
+        let device = device();
+        let secrets = Arc::new(MemorySecretStore::new());
+        let vault = open_vault_with(
+            &data_dir,
+            &device,
+            &secrets,
+            fast_timings(),
+            Some(pwned_base),
+        );
+        Self {
+            vault,
+            secrets,
+            data_dir,
+            device,
+        }
+    }
+
     pub fn with_timings(timings: Timings) -> Self {
         let data_dir = std::env::temp_dir().join(format!("vk-e2e-{}", Uuid::new_v4().simple()));
         Self::open_custom(
@@ -255,12 +275,23 @@ fn open_vault(
     secrets: &Arc<MemorySecretStore>,
     timings: Timings,
 ) -> Vault {
+    open_vault_with(data_dir, device, secrets, timings, None)
+}
+
+fn open_vault_with(
+    data_dir: &std::path::Path,
+    device: &DeviceInfo,
+    secrets: &Arc<MemorySecretStore>,
+    timings: Timings,
+    pwned_base: Option<Url>,
+) -> Vault {
     let mut config = VaultConfig::new(
         data_dir.to_owned(),
         device.clone(),
         tokio::runtime::Handle::current(),
     );
     config.timings = timings;
+    config.pwned_base = pwned_base;
     let store: Arc<dyn SecretStore> = secrets.clone();
     Vault::open(config, store).unwrap()
 }

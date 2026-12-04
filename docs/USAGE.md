@@ -67,6 +67,12 @@ clipboard if it holds a copied secret.
 - **Manager window:** every row has one-click copy buttons for username, password and TOTP (with a
   countdown ring). The sidebar has folders (create, rename, delete), organizations and collections,
   and kinds. The detail pane edits items and attachments.
+- **Password reports:** the sidebar's *Reports* group lists *Reused* (the same password on several logins) and *Weak*
+  (zxcvbn score 0 to 2, which counts the login's username against the password). Selecting an entry runs the report
+  and narrows the list to what it found; switching to another entry reuses that report, selecting the shown entry
+  again refreshes it, and a report on screen runs again shortly after the vault changes. Both are computed in the daemon from the
+  decrypted vault, with no network use; logins in the trash, without a password, or whose password you may not view
+  are left out. *Exposed* appears only with the opt-in below.
 - **Collections:** the detail pane's *Move to organization…* moves a personal item into an
   organization's collections, as the official clients' *Assign collections* does. This can't be
   undone: the item can't go back to your personal vault or to another organization. On an
@@ -522,6 +528,16 @@ you have logins for. A server set up with an external icon service (Vaultwarden'
 so that service learns the site names too; only https redirects to public hosts are followed, with no `Referer`.
 Switch the setting off to keep your sites to yourself. Icons load only for the rows on screen, after scrolling or
 typing pauses, and stay in memory only: the daemon keeps them until the vault locks, and nothing is written to disk.
+
+**Check passwords against known breaches** (Security, off by default) adds the *Exposed* report. Vaultkeeper then
+also contacts api.pwnedpasswords.com (Have I Been Pwned's Pwned Passwords range API) when you open a report: for each
+password it sends only the first 5 characters of the password's SHA-1 hash, with padding enabled, and compares the
+returned list itself, so neither the password nor its full hash leaves the app. Only the *Exposed* entry does this;
+*Reused* and *Weak* stay local even with the setting on. The request carries no token or account detail; lookups for
+different prefixes run a few at a time in random order. The check is all or nothing: a failed lookup (rate limit,
+outage), a minute without finishing, or being offline stops it, and *Exposed* then shows no count and says the
+passwords were not checked, while *Reused* and *Weak* are unaffected. Turning the setting off stops lookups still
+running. Counts stay in memory, by item and revision, until the vault locks, and nothing is written to disk.
 
 Settings → Shortcuts → *Quick Panel hotkey* / *Generator hotkey* are shortcut recorders: click one,
 it shows *Press a shortcut…*, then press the combination. It needs ⌘, ⌥ or ⌃ (⇧ can be added, but

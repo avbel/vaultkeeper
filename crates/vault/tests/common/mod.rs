@@ -252,6 +252,16 @@ pub fn harness_in(
     timings: Timings,
     secrets: Option<Arc<dyn SecretStore>>,
 ) -> Harness {
+    harness_in_with(dir, timings, secrets, None)
+}
+
+/// `pwned_base` replaces api.pwnedpasswords.com for the breach check.
+pub fn harness_in_with(
+    dir: PathBuf,
+    timings: Timings,
+    secrets: Option<Arc<dyn SecretStore>>,
+    pwned_base: Option<Url>,
+) -> Harness {
     let device = DeviceInfo {
         identifier: Uuid::new_v4(),
         name: "test".into(),
@@ -259,6 +269,7 @@ pub fn harness_in(
     };
     let mut config = VaultConfig::new(dir.clone(), device, tokio::runtime::Handle::current());
     config.timings = timings;
+    config.pwned_base = pwned_base;
     let memory = Arc::new(MemorySecretStore::new());
     let (secrets, memory) = match secrets {
         Some(custom) => (custom, None),
@@ -276,6 +287,11 @@ pub fn harness_in(
 pub fn harness_with(timings: Timings, secrets: Option<Arc<dyn SecretStore>>) -> Harness {
     let dir = std::env::temp_dir().join(format!("vk-mock-{}", Uuid::new_v4().simple()));
     harness_in(dir, timings, secrets)
+}
+
+pub fn harness_with_pwned(pwned_base: Url) -> Harness {
+    let dir = std::env::temp_dir().join(format!("vk-mock-{}", Uuid::new_v4().simple()));
+    harness_in_with(dir, timings(), None, Some(pwned_base))
 }
 
 pub fn harness() -> Harness {

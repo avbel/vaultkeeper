@@ -32,6 +32,7 @@ rand.workspace = true
 regex.workspace = true
 serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
+sha1.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util"] }
@@ -39,6 +40,7 @@ tracing.workspace = true
 url.workspace = true
 uuid.workspace = true
 zeroize = { workspace = true, features = ["serde"] }
+zxcvbn.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 secure_memory.workspace = true

@@ -9,8 +9,8 @@ use crate::{
     index::record_recent,
     model::{
         AccountView, AttachmentView, CollectionView, CopyField, Filter, FolderView, ItemCounts,
-        ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep, OrganizationView, SendDraft,
-        SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
+        ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep, OrganizationView, PasswordReport,
+        SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
     reveal,
     util::unix_now,
@@ -228,6 +228,14 @@ impl VaultService for Vault {
 
     async fn remove_send_password(&self, id: &str) -> Result<()> {
         self.inner.remove_send_password(id).await
+    }
+
+    async fn password_report(&self, check_exposed: bool) -> Result<PasswordReport> {
+        self.inner.password_report(check_exposed).await
+    }
+
+    fn cancel_password_report(&self) {
+        self.inner.cancel_password_report();
     }
 
     /// Empty while locked or logged out: the agent serves only the unlocked account's keys.

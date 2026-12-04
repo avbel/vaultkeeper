@@ -5,7 +5,7 @@ use std::{rc::Rc, sync::Arc};
 use slint::{CloseRequestResponse, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use vk_vault::{
     VaultService,
-    model::{Filter, FolderView, ItemCounts, ItemId, ItemKind},
+    model::{Filter, FolderView, ItemCounts, ItemId, ItemKind, ItemSummary},
 };
 
 use super::{
@@ -14,6 +14,7 @@ use super::{
 };
 use crate::{
     keymap::{self, Command, Mods},
+    reports::{ReportKind, ReportView},
     rows::RowsModel,
     settings::WindowGeometry,
     sidebar::{SidebarData, SidebarKey},
@@ -38,6 +39,14 @@ pub(super) struct Manager {
     /// The row clicked while the form had unsaved changes, waiting for Save / Discard / Cancel.
     pub(super) switch_to: Option<ItemId>,
     pub(super) send: SendPane,
+    /// The last password report; it lives as long as this window, so a lock or an account
+    /// switch drops it.
+    pub(super) report: Option<ReportView>,
+    /// The loaded report asked for the breach check.
+    pub(super) report_exposed: bool,
+    pub(super) report_loading: bool,
+    /// The vault changed while a report ran, so its result is already out of date.
+    pub(super) report_stale: bool,
 }
 
 impl Manager {
@@ -59,6 +68,45 @@ impl Manager {
         strings.extend(self.send.strings(&self.window));
         strings.push(self.window.get_query().to_string());
         strings
+    }
+
+    pub(super) const fn report_kind(&self) -> Option<ReportKind> {
+        match self.sidebar_key {
+            SidebarKey::Report(kind) => Some(kind),
+            _ => None,
+        }
+    }
+
+    pub(super) const fn in_report(&self) -> bool {
+        self.report_kind().is_some()
+    }
+
+    /// A Reports entry lists the search result cut down to the report's ids; before the first
+    /// report arrives it lists nothing.
+    fn narrow_to_report(&self, items: Arc<[ItemSummary]>) -> Arc<[ItemSummary]> {
+        let SidebarKey::Report(kind) = self.sidebar_key else {
+            return items;
+        };
+        self.report
+            .as_ref()
+            .map_or_else(|| Arc::from([]), |report| report.narrow(kind, &items))
+    }
+
+    fn empty_text(&self, query: &str, filter: &Filter) -> &'static str {
+        match self.sidebar_key {
+            SidebarKey::Report(_) if !query.is_empty() => "No matches",
+            SidebarKey::Report(_) if self.report_loading => "Checking passwords…",
+            SidebarKey::Report(ReportKind::Exposed)
+                if self
+                    .report
+                    .as_ref()
+                    .is_some_and(|report| !report.exposed_checked()) =>
+            {
+                "Not checked against known breaches"
+            }
+            SidebarKey::Report(_) => "Nothing found",
+            _ => empty_text(query, filter),
+        }
     }
 
     fn selected_row(&self) -> Option<usize> {
@@ -117,7 +165,12 @@ impl<S: VaultService> App<S> {
             edit: None,
             switch_to: None,
             send: SendPane::default(),
+            report: None,
+            report_exposed: false,
+            report_loading: false,
+            report_stale: false,
         });
+        self.forget_report_runs();
         self.restore_geometry(&window);
         self.refresh_manager();
         self.refresh_accounts_menu();
@@ -278,6 +331,7 @@ impl<S: VaultService> App<S> {
         };
         match result {
             Ok(items) => {
+                let items = manager.narrow_to_report(items);
                 manager.rows.set_items(items);
                 self.schedule_site_icons();
                 let row = manager
@@ -287,18 +341,19 @@ impl<S: VaultService> App<S> {
                 manager.window.set_selected(row.map_or(-1, to_i32));
                 manager
                     .window
-                    .set_empty_text(empty_text(&query, &filter).into());
+                    .set_empty_text(manager.empty_text(&query, &filter).into());
                 let empty_kind = if !query.is_empty() {
                     1
-                } else if filter == Filter::default() {
+                } else if filter == Filter::default() && !manager.in_report() {
                     0
                 } else {
                     2
                 };
                 manager.window.set_empty_kind(empty_kind);
-                manager
-                    .window
-                    .set_loading(self.syncing.get() && manager.rows.is_empty());
+                manager.window.set_loading(
+                    (self.syncing.get() || (manager.in_report() && manager.report_loading))
+                        && manager.rows.is_empty(),
+                );
             }
             Err(error) => {
                 drop(guard);

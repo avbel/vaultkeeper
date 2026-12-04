@@ -11,6 +11,8 @@ pub struct VaultConfig {
     /// Runs the background tasks (sync timer, websocket, offline probe) and blocking work.
     pub runtime: Handle,
     pub timings: Timings,
+    /// Where the breach check asks; `None` is api.pwnedpasswords.com. Tests point it at a mock.
+    pub pwned_base: Option<url::Url>,
 }
 
 impl VaultConfig {
@@ -21,6 +23,7 @@ impl VaultConfig {
             device,
             runtime,
             timings: Timings::default(),
+            pwned_base: None,
         }
     }
 }
@@ -41,6 +44,10 @@ pub struct Timings {
     pub token_refresh_margin: Duration,
     pub notifications: ReconnectOptions,
     pub http: HttpTimeouts,
+    /// Per-request limit of one breach lookup; a slow answer aborts the whole check.
+    pub pwned_request: Duration,
+    /// The breach check as a whole; past it the report comes back marked unchecked.
+    pub pwned_deadline: Duration,
 }
 
 impl Default for Timings {
@@ -54,6 +61,8 @@ impl Default for Timings {
             token_refresh_margin: Duration::from_mins(5),
             notifications: ReconnectOptions::default(),
             http: HttpTimeouts::default(),
+            pwned_request: Duration::from_secs(10),
+            pwned_deadline: Duration::from_mins(1),
         }
     }
 }

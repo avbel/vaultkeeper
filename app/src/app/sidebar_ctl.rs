@@ -7,7 +7,7 @@ use vk_vault::{VaultService, model::Filter};
 
 use super::{App, handler};
 use crate::{
-    sidebar::{self, SidebarKey},
+    sidebar::{self, ReportsPane, SidebarKey},
     ui::ManagerWindow,
     viewmodel,
 };
@@ -29,12 +29,17 @@ impl<S: VaultService> App<S> {
         let (Ok(counts), Ok(folders)) = (counts, folders) else {
             return;
         };
-        let data = sidebar::build(&folders, &organizations, &collections, &counts);
-        let (labels, choices) = super::manager::folder_options(&folders);
+        let exposed_enabled = self.settings.borrow().check_exposed_passwords;
         let mut guard = self.manager.borrow_mut();
         let Some(manager) = guard.as_mut() else {
             return;
         };
+        let reports = ReportsPane {
+            exposed_enabled,
+            view: manager.report.as_ref(),
+        };
+        let data = sidebar::build(&folders, &organizations, &collections, &counts, reports);
+        let (labels, choices) = super::manager::folder_options(&folders);
         let selected = data.index_of(&manager.sidebar_key).unwrap_or_else(|| {
             manager.sidebar_key = SidebarKey::All;
             manager.filter = Filter::default();
@@ -72,7 +77,7 @@ impl<S: VaultService> App<S> {
             return false;
         };
         let to_sends = *key == SidebarKey::Send;
-        {
+        let reselected = {
             let mut guard = self.manager.borrow_mut();
             let Some(manager) = guard.as_mut() else {
                 return false;
@@ -94,14 +99,19 @@ impl<S: VaultService> App<S> {
             if crossing && to_sends {
                 manager.rows.clear();
             }
+            let reselected = manager.sidebar_key == *key;
             manager.sidebar_key = key.clone();
             manager.filter = filter;
             manager
                 .window
                 .set_sidebar_selected(i32::try_from(index).unwrap_or(0));
             manager.window.invoke_scroll_top();
-        }
+            reselected
+        };
         self.set_send_mode(to_sends);
+        if let SidebarKey::Report(kind) = key {
+            self.open_report(*kind, reselected);
+        }
         self.refresh_list();
         true
     }

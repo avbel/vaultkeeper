@@ -5,8 +5,8 @@ use vk_vault::{
     Error, Result, TotpCode, VaultService,
     model::{
         AccountView, AttachmentView, CollectionView, CopyField, Filter, FolderView, ItemCounts,
-        ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep, OrganizationView, SendDraft,
-        SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
+        ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep, OrganizationView, PasswordReport,
+        SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -364,6 +364,29 @@ impl VaultService for RemoteVault {
 
     async fn remove_send_password(&self, id: &str) -> Result<()> {
         unit(&self.call(Call::RemoveSendPassword(Arc::from(id))).await?)
+    }
+
+    async fn password_report(&self, check_exposed: bool) -> Result<PasswordReport> {
+        match self
+            .call(Call::PasswordReport {
+                exposed: check_exposed,
+            })
+            .await?
+        {
+            Reply::PasswordReport(report) => Ok(report.into()),
+            _ => Err(unexpected()),
+        }
+    }
+
+    /// Answered at once, past any slow calls; a failure only lets the old lookups finish,
+    /// whose result the UI no longer applies.
+    fn cancel_password_report(&self) {
+        if let Err(error) = self
+            .call_blocking(Call::CancelPasswordReport)
+            .and_then(|reply| unit(&reply))
+        {
+            tracing::warn!(%error, "cancelling the password report over IPC failed");
+        }
     }
 
     fn ssh_keys(&self) -> Result<Vec<SshKeyMaterial>> {

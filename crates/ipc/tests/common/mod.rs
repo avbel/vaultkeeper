@@ -30,8 +30,8 @@ use vk_vault::{
     model::{
         AccountView, AttachmentView, CollectionView, CopyField, CustomField, Filter, FolderView,
         ItemCounts, ItemData, ItemDraft, ItemId, ItemKind, ItemSummary, LoginRequest, LoginStep,
-        OrganizationView, SendDraft, SendKind, SendSummary, ServerProbe, SessionState,
-        SshKeyMaterial, TwoFactorAnswer,
+        OrganizationView, PasswordReport, PasswordReportItem, SendDraft, SendKind, SendSummary,
+        ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -249,6 +249,8 @@ pub struct FakeVault {
     in_flight: AtomicUsize,
     max_in_flight: AtomicUsize,
     slow_save_gate: tokio::sync::Notify,
+    hold_reports: AtomicBool,
+    report_gate: tokio::sync::Semaphore,
 }
 
 impl FakeVault {
@@ -267,7 +269,20 @@ impl FakeVault {
             in_flight: AtomicUsize::new(0),
             max_in_flight: AtomicUsize::new(0),
             slow_save_gate: tokio::sync::Notify::new(),
+            hold_reports: AtomicBool::new(false),
+            report_gate: tokio::sync::Semaphore::new(0),
         })
+    }
+
+    /// Password reports wait for [`FakeVault::release_reports`] (or [`SLOW_SAVE_LIMIT`]).
+    pub fn hold_reports(&self) {
+        self.hold_reports.store(true, Ordering::SeqCst);
+    }
+
+    pub fn release_reports(&self) {
+        self.hold_reports.store(false, Ordering::SeqCst);
+        self.report_gate
+            .add_permits(tokio::sync::Semaphore::MAX_PERMITS / 2);
     }
 
     /// Lets a pending (or the next) [`SLOW_SAVE`] save complete.
@@ -719,6 +734,27 @@ impl VaultService for FakeVault {
     async fn remove_send_password(&self, id: &str) -> Result<()> {
         self.record(format!("remove_send_password {id}"));
         Ok(())
+    }
+
+    async fn password_report(&self, check_exposed: bool) -> Result<PasswordReport> {
+        if self.hold_reports.load(Ordering::SeqCst) {
+            let _ = tokio::time::timeout(SLOW_SAVE_LIMIT, self.report_gate.acquire()).await;
+        }
+        self.require_unlocked()?;
+        self.record(format!("password_report {check_exposed}"));
+        Ok(PasswordReport {
+            items: vec![PasswordReportItem {
+                id: ItemId("l1".into()),
+                weak: Some(1),
+                reused_group: Some(0),
+                exposed: check_exposed.then_some(42),
+            }],
+            exposed_checked: check_exposed,
+        })
+    }
+
+    fn cancel_password_report(&self) {
+        self.record("cancel_password_report".to_owned());
     }
 
     fn ssh_keys(&self) -> Result<Vec<SshKeyMaterial>> {

@@ -30,7 +30,7 @@ the internet.
 
 ## Desktop app
 
-Apart from update checks (below), the app connects only to the Vaultwarden (Bitwarden-compatible) server you sign in
+Apart from update checks and the optional breach check (below), the app connects only to the Vaultwarden (Bitwarden-compatible) server you sign in
 to, and, if you enable website icons, fetches them through that server. Your vault is cached on disk encrypted; the refresh token is kept in the macOS
 keychain. Data sent to your server is governed by whoever runs that server.
 
@@ -38,6 +38,15 @@ With *Update automatically* on (the default), the app asks GitHub's API once a d
 and downloads it from GitHub when it is newer. Like any web request, this shows GitHub your IP address, and the request
 names the installed Vaultkeeper version; nothing else is sent. With the setting off, the app contacts GitHub only when
 you click *Check for Updates…*.
+
+With *Check passwords against known breaches* on (off by default), selecting the *Exposed* report contacts
+api.pwnedpasswords.com, the Pwned Passwords service of Have I Been Pwned; nothing else does. For each password the app
+sends only the first 5 characters of its SHA-1 hash (the service's k-anonymity range lookup, with padding), never the
+password, the full hash, a username, an item name or any account detail, and compares the returned list on your
+computer. Like any web request, this shows the service your IP address. The *Reused* and *Weak* reports never use the
+network, whatever the setting. While the app is offline, no lookup is made. Turning the setting off stops lookups
+still running, and the app then no longer contacts that service. Breach counts stay in memory, by item, until the vault
+locks; nothing is written to disk.
 
 ## Contact
 

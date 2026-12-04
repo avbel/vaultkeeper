@@ -8,6 +8,7 @@
 
 mod data;
 mod fake;
+mod report;
 mod security_key;
 mod sends;
 mod service;
@@ -92,6 +93,9 @@ pub enum MockCall {
     BeginAddAccount,
     Logout,
     Sync,
+    PasswordReport {
+        exposed: bool,
+    },
     Login {
         server: String,
         email: String,

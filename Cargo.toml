@@ -113,6 +113,8 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 wiremock = "0.6.5"
+# Reused/weak password report: client-side strength scoring (a Vaultwarden server has no report API).
+zxcvbn = { version = "3.1.2", default-features = false }
 zeroize = { version = "1.9.1", features = ["derive"] }
 
 [workspace.lints.rust]

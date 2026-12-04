@@ -7,8 +7,8 @@ use crate::{
     Result, TotpCode,
     model::{
         AccountView, AttachmentView, CollectionView, CopyField, Filter, FolderView, ItemCounts,
-        ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep, OrganizationView, SendDraft,
-        SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
+        ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep, OrganizationView, PasswordReport,
+        SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 
@@ -176,6 +176,19 @@ pub trait VaultService: Send + Sync + 'static {
     fn delete_send(&self, id: &str) -> impl Future<Output = Result<()>> + Send;
 
     fn remove_send_password(&self, id: &str) -> impl Future<Output = Result<()>> + Send;
+
+    /// Reused and weak passwords among the live logins, computed from the decrypted vault; with
+    /// `check_exposed` also how often each appears in known breaches (see
+    /// [`PasswordReport::exposed_checked`]). The findings themselves are not kept, but breach
+    /// counts stay in memory, by item id and revision, until the vault locks. A lock during the
+    /// run is [`crate::Error::Locked`].
+    fn password_report(
+        &self,
+        check_exposed: bool,
+    ) -> impl Future<Output = Result<PasswordReport>> + Send;
+
+    /// Ends the breach lookups of a report in flight, which then comes back unchecked.
+    fn cancel_password_report(&self) {}
 
     /// All non-deleted SSH key items, for the agent.
     fn ssh_keys(&self) -> Result<Vec<SshKeyMaterial>>;

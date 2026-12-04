@@ -4,7 +4,11 @@ use std::sync::Arc;
 
 use vk_vault::model::{CollectionView, Filter, FolderView, ItemCounts, ItemKind, OrganizationView};
 
-use crate::{ui::SidebarEntry, viewmodel::SHORTCUT_KINDS};
+use crate::{
+    reports::{ReportKind, ReportView},
+    ui::SidebarEntry,
+    viewmodel::SHORTCUT_KINDS,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SidebarKey {
@@ -22,6 +26,8 @@ pub enum SidebarKey {
     Trash,
     /// Lists Sends instead of items.
     Send,
+    /// Items the password report flags; the list is narrowed to them after the usual search.
+    Report(ReportKind),
 }
 
 const ICON_ALL: i32 = 0;
@@ -31,6 +37,23 @@ const ICON_ORG: i32 = 8;
 const ICON_COLLECTION: i32 = 9;
 const ICON_TRASH: i32 = 10;
 const ICON_SEND: i32 = 11;
+const ICON_EXPOSED: i32 = 12;
+const ICON_REUSED: i32 = 13;
+const ICON_WEAK: i32 = 14;
+
+const REPORT_KINDS: [(ReportKind, i32); 3] = [
+    (ReportKind::Exposed, ICON_EXPOSED),
+    (ReportKind::Reused, ICON_REUSED),
+    (ReportKind::Weak, ICON_WEAK),
+];
+
+/// What the Reports group shows: the breach entry only once the user opted in, and counts once a
+/// report has run.
+#[derive(Clone, Copy)]
+pub struct ReportsPane<'a> {
+    pub exposed_enabled: bool,
+    pub view: Option<&'a ReportView>,
+}
 
 const fn kind_icon(kind: ItemKind) -> i32 {
     match kind {
@@ -97,6 +120,7 @@ pub fn build(
     organizations: &[OrganizationView],
     collections: &[CollectionView],
     counts: &ItemCounts,
+    reports: ReportsPane<'_>,
 ) -> SidebarData {
     let mut data = SidebarData::default();
     data.push(SidebarKey::All, 1, "All items", Some(counts.all), ICON_ALL);
@@ -160,6 +184,17 @@ pub fn build(
             data.push(key, 4, &collection.name, None, ICON_COLLECTION);
         }
     }
+    data.header("Reports");
+    for (kind, icon) in REPORT_KINDS {
+        if kind == ReportKind::Exposed && !reports.exposed_enabled {
+            continue;
+        }
+        let count = reports
+            .view
+            .filter(|view| kind != ReportKind::Exposed || view.exposed_checked())
+            .map(|view| view.count(kind));
+        data.push(SidebarKey::Report(kind), 1, kind.label(), count, icon);
+    }
     data.header("");
     data.push(SidebarKey::Send, 1, "Send", Some(counts.sends), ICON_SEND);
     data.push(
@@ -177,7 +212,7 @@ pub fn filter_for(key: &SidebarKey) -> Option<Filter> {
     let filter = match key {
         SidebarKey::Header => return None,
         // The item filter is unused while Sends are listed.
-        SidebarKey::All | SidebarKey::Send => Filter::default(),
+        SidebarKey::All | SidebarKey::Send | SidebarKey::Report(_) => Filter::default(),
         SidebarKey::Favorites => Filter {
             favorites_only: true,
             ..Filter::default()
@@ -213,7 +248,7 @@ pub fn filter_for(key: &SidebarKey) -> Option<Filter> {
 
 #[cfg(test)]
 mod tests {
-    use vk_vault::model::{ItemId, ItemSummary};
+    use vk_vault::model::{ItemId, ItemSummary, PasswordReport, PasswordReportItem};
 
     use super::*;
 
@@ -241,6 +276,11 @@ mod tests {
         }
     }
 
+    const NO_REPORTS: ReportsPane<'static> = ReportsPane {
+        exposed_enabled: false,
+        view: None,
+    };
+
     fn folder(id: &str, name: &str) -> FolderView {
         FolderView {
             id: Arc::from(id),
@@ -265,6 +305,10 @@ mod tests {
                 read_only: false,
             }],
             &counts,
+            ReportsPane {
+                exposed_enabled: false,
+                view: None,
+            },
         );
         let labels: Vec<String> = data
             .entries
@@ -289,6 +333,9 @@ mod tests {
                 "Collections",
                 "Acme",
                 "Engineering",
+                "Reports",
+                "Reused",
+                "Weak",
                 "",
                 "Send",
                 "Trash",
@@ -313,8 +360,84 @@ mod tests {
     }
 
     #[test]
+    fn the_exposed_entry_needs_the_opt_in_and_counts_follow_the_report() {
+        let off = build(&[], &[], &[], &ItemCounts::default(), NO_REPORTS);
+        assert!(
+            off.index_of(&SidebarKey::Report(ReportKind::Exposed))
+                .is_none()
+        );
+        let reused = off
+            .index_of(&SidebarKey::Report(ReportKind::Reused))
+            .expect("reused");
+        assert_eq!(
+            off.entries[reused].count, "",
+            "no count before a report ran"
+        );
+
+        let view = ReportView::new(&PasswordReport {
+            items: vec![PasswordReportItem {
+                id: ItemId(Arc::from("a")),
+                weak: Some(1),
+                reused_group: None,
+                exposed: Some(9),
+            }],
+            exposed_checked: true,
+        });
+        let on = build(
+            &[],
+            &[],
+            &[],
+            &ItemCounts::default(),
+            ReportsPane {
+                exposed_enabled: true,
+                view: Some(&view),
+            },
+        );
+        let count = |kind| {
+            let index = on.index_of(&SidebarKey::Report(kind)).expect("entry");
+            on.entries[index].count.to_string()
+        };
+        assert_eq!(count(ReportKind::Exposed), "1");
+        assert_eq!(count(ReportKind::Weak), "1");
+        assert_eq!(count(ReportKind::Reused), "0");
+        assert_eq!(
+            filter_for(&SidebarKey::Report(ReportKind::Weak)),
+            Some(Filter::default())
+        );
+    }
+
+    #[test]
+    fn an_unchecked_breach_report_shows_no_exposed_count() {
+        let view = ReportView::new(&PasswordReport {
+            items: vec![PasswordReportItem {
+                id: ItemId(Arc::from("a")),
+                weak: Some(0),
+                reused_group: None,
+                exposed: Some(3),
+            }],
+            exposed_checked: false,
+        });
+        let data = build(
+            &[],
+            &[],
+            &[],
+            &ItemCounts::default(),
+            ReportsPane {
+                exposed_enabled: true,
+                view: Some(&view),
+            },
+        );
+        let count = |kind| {
+            let index = data.index_of(&SidebarKey::Report(kind)).expect("entry");
+            data.entries[index].count.to_string()
+        };
+        assert_eq!(count(ReportKind::Exposed), "");
+        assert_eq!(count(ReportKind::Weak), "1");
+    }
+
+    #[test]
     fn no_collections_section_without_organizations() {
-        let data = build(&[], &[], &[], &ItemCounts::default());
+        let data = build(&[], &[], &[], &ItemCounts::default(), NO_REPORTS);
         assert!(
             data.entries
                 .iter()

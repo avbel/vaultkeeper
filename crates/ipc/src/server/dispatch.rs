@@ -110,15 +110,33 @@ pub(super) async fn dispatch<S: VaultService>(
         call @ (Call::CopyToClipboard { .. } | Call::ClearClipboard) => {
             clipboard_call(clipboard, call).await
         }
-        Call::SiteIcon(host) => Ok(Reply::SiteIcon(match site_icons {
-            Some(site_icons) => site_icons.icon(host).await,
-            None => crate::SiteIcon::Missing,
-        })),
+        Call::SiteIcon(host) => Ok(site_icon(site_icons, host).await),
         Call::SecurityStatus => Ok(security_report(security).await),
+        call @ (Call::PasswordReport { .. } | Call::CancelPasswordReport) => {
+            report_call(service.as_ref(), call).await
+        }
         call @ (Call::GeneratedPasswords
         | Call::RevealGenerated(_)
         | Call::SaveGenerated(_)
         | Call::ForgetGenerated(_)) => generated_call(generated, call).await,
+    }
+}
+
+async fn site_icon(site_icons: Option<Arc<dyn crate::SiteIconHost>>, host: String) -> Reply {
+    Reply::SiteIcon(match site_icons {
+        Some(site_icons) => site_icons.icon(host).await,
+        None => crate::SiteIcon::Missing,
+    })
+}
+
+async fn report_call<S: VaultService>(service: &S, call: Call) -> Result<Reply, WireError> {
+    if let Call::PasswordReport { exposed } = call {
+        reply(service.password_report(exposed).await, |report| {
+            Reply::PasswordReport(report.into())
+        })
+    } else {
+        service.cancel_password_report();
+        Ok(Reply::Unit)
     }
 }
 

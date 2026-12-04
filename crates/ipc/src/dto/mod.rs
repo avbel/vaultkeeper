@@ -2,6 +2,7 @@
 //! serde; these are the only shapes that cross the socket.
 
 mod error;
+mod report;
 mod secret;
 mod send;
 mod view;
@@ -9,6 +10,7 @@ mod view;
 pub use error::{
     ApiErrorDto, CryptoErrorDto, GenErrorDto, IoErrorDto, IoKind, UNKNOWN_DETAIL, WireError,
 };
+pub use report::{PasswordReportDto, PasswordReportItemDto};
 pub use secret::{
     CustomFieldDto, IdentityDto, ItemDataDto, ItemDraftDto, LoginRequestDto, SshKeyDto,
     TotpCodeDto, TwoFactorAnswerDto,

@@ -7,6 +7,7 @@ use url::Url;
 use zeroize::Zeroizing;
 
 use crate::TwoFactorProvider;
+pub use crate::report::{PasswordReport, PasswordReportItem};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ItemId(pub Arc<str>);

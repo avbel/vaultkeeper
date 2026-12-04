@@ -10,8 +10,8 @@ use vk_vault::{
     model::{
         AccountView, AttachmentView, CollectionView, CopyField, Filter, FolderView, ItemCounts,
         ItemData, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep, OrganizationView,
-        SendDraft, SendKind, SendSummary, ServerProbe, SessionState, SshKeyMaterial,
-        TwoFactorAnswer,
+        PasswordReport, SendDraft, SendKind, SendSummary, ServerProbe, SessionState,
+        SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -770,6 +770,15 @@ impl VaultService for MockVault {
             send.summary.has_password = false;
             Ok(())
         })
+    }
+
+    async fn password_report(&self, check_exposed: bool) -> Result<PasswordReport> {
+        self.delay().await;
+        let report = super::report::report(self.guard().data()?.items.iter(), check_exposed);
+        self.record(MockCall::PasswordReport {
+            exposed: check_exposed,
+        });
+        Ok(report)
     }
 
     fn ssh_keys(&self) -> Result<Vec<SshKeyMaterial>> {

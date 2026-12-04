@@ -11,9 +11,11 @@ mod background;
 mod browser;
 mod cli_access;
 mod collections;
+mod exposed;
 mod logout;
 mod passkeys;
 mod probe;
+mod report;
 mod sends;
 mod service_impl;
 mod session;
@@ -80,6 +82,10 @@ pub(crate) struct Inner {
     websocket_connected: AtomicBool,
     /// Per account, so a switch never shows another account's time.
     last_sync: Mutex<HashMap<Arc<str>, SystemTime>>,
+    /// One password report at a time, so repeated requests can't stack up breach lookups.
+    report_lock: tokio::sync::Mutex<()>,
+    /// Bumped to end the breach lookups of the report in flight.
+    report_cancel: AtomicU64,
 }
 
 pub(crate) struct State {
@@ -104,6 +110,9 @@ pub(crate) struct Unlocked {
     revision: u64,
     mru: Mutex<VecDeque<ItemId>>,
     ssh_digest: u64,
+    /// Breach counts learned this unlock, by item id and revision date. Memory only; dropped
+    /// with the session, so a lock forgets them.
+    exposure_cache: Mutex<HashMap<(Arc<str>, String), u32>>,
 }
 
 impl Unlocked {
@@ -114,6 +123,7 @@ impl Unlocked {
             data,
             revision: 0,
             mru: Mutex::new(VecDeque::new()),
+            exposure_cache: Mutex::new(HashMap::new()),
         }
     }
 }
@@ -166,6 +176,8 @@ impl Vault {
             syncs: AtomicU64::new(0),
             websocket_connected: AtomicBool::new(false),
             last_sync: Mutex::new(HashMap::new()),
+            report_lock: tokio::sync::Mutex::new(()),
+            report_cancel: AtomicU64::new(0),
             config,
         };
         Ok(Self {

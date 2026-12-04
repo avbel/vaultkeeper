@@ -172,6 +172,9 @@ pub struct Settings {
     pub lock_timeout: LockTimeout,
     /// Lock when the Mac sleeps or the screen locks, whatever the timeout.
     pub lock_on_sleep: bool,
+    /// The Exposed report asks api.pwnedpasswords.com about each password, sending only the
+    /// first five characters of its SHA-1 hash. Off until the user agrees.
+    pub check_exposed_passwords: bool,
     pub clipboard_clear: ClipboardClear,
     pub start_at_login: bool,
     pub ask_unlock_on_start: bool,
@@ -232,6 +235,7 @@ impl Default for Settings {
             manager_geometry: None,
             lock_timeout: LockTimeout::Minutes(15),
             lock_on_sleep: true,
+            check_exposed_passwords: false,
             clipboard_clear: ClipboardClear::Seconds(30),
             start_at_login: false,
             ask_unlock_on_start: false,
@@ -802,6 +806,7 @@ mod tests {
             }),
             lock_timeout: LockTimeout::Never,
             lock_on_sleep: false,
+            check_exposed_passwords: true,
             clipboard_clear: ClipboardClear::Never,
             start_at_login: true,
             ask_unlock_on_start: true,

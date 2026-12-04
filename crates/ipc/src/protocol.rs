@@ -11,11 +11,12 @@ use zeroize::Zeroizing;
 
 use crate::dto::{
     AccountDto, AttachmentDto, CollectionDto, CopyFieldDto, FilterDto, FolderDto, ItemCountsDto,
-    ItemDraftDto, ItemSummaryDto, LoginRequestDto, LoginStepDto, OrganizationDto, SendDraftDto,
-    SendSummaryDto, SessionStateDto, TotpCodeDto, TwoFactorAnswerDto, WireError,
+    ItemDraftDto, ItemSummaryDto, LoginRequestDto, LoginStepDto, OrganizationDto,
+    PasswordReportDto, SendDraftDto, SendSummaryDto, SessionStateDto, TotpCodeDto,
+    TwoFactorAnswerDto, WireError,
 };
 
-pub const PROTOCOL_VERSION: u32 = 21;
+pub const PROTOCOL_VERSION: u32 = 22;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Login waits on the KDF and the server, sync and attachments on transfers, a Touch ID unlock
@@ -516,6 +517,12 @@ pub enum Call {
     ForgetGenerated(u64),
     /// The daemon's protection chains, probed again.
     SecurityStatus,
+    /// Reused and weak passwords, and with `exposed` the breach lookup of each password.
+    PasswordReport {
+        exposed: bool,
+    },
+    /// Ends the breach lookups of the password report in flight.
+    CancelPasswordReport,
 }
 
 impl Call {
@@ -529,6 +536,7 @@ impl Call {
             | Self::EnrollTouchId { .. }
             | Self::UnlockWithTouchId { .. }
             | Self::Sync
+            | Self::PasswordReport { .. }
             | Self::DownloadAttachment { .. }
             | Self::UploadAttachment { .. }
             | Self::CreateFileSend { .. }
@@ -569,7 +577,16 @@ impl Call {
                 | Self::GeneratedPasswords
                 | Self::RevealGenerated(_)
                 | Self::SecurityStatus
+                | Self::PasswordReport { .. }
+                | Self::CancelPasswordReport
         )
+    }
+
+    /// Calls answered at once that must not wait behind slow ones for a slot: a lock has to
+    /// take effect even while every slot runs a long report or transfer.
+    #[must_use]
+    pub const fn skips_call_limits(&self) -> bool {
+        matches!(self, Self::Lock | Self::CancelPasswordReport)
     }
 }
 
@@ -601,6 +618,7 @@ pub enum Reply {
     SiteIcon(crate::SiteIcon),
     Generated(Vec<crate::GeneratedDto>),
     Security(crate::SecurityReportDto),
+    PasswordReport(PasswordReportDto),
 }
 
 #[cfg(test)]
@@ -618,6 +636,25 @@ mod tests {
         assert_eq!(&refused[HEADER_LEN..], &[0, 0, 7]);
         let busy = encode(&DaemonMessage::Refused(Refusal::Busy)).expect("encode");
         assert_eq!(&busy[HEADER_LEN..], &[0, 1]);
+    }
+
+    #[test]
+    fn the_password_report_gets_the_long_timeout_and_leaves_the_snapshot_alone() {
+        for exposed in [false, true] {
+            let call = Call::PasswordReport { exposed };
+            assert_eq!(call.timeout(), LONG_TIMEOUT);
+            assert!(!call.changes_state());
+            assert!(!call.skips_call_limits());
+        }
+        assert!(!Call::CancelPasswordReport.changes_state());
+    }
+
+    #[test]
+    fn only_lock_and_report_cancel_skip_the_call_limits() {
+        assert!(Call::Lock.skips_call_limits());
+        assert!(Call::CancelPasswordReport.skips_call_limits());
+        assert!(!Call::Sync.skips_call_limits());
+        assert!(!Call::Folders.skips_call_limits());
     }
 
     #[test]

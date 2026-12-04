@@ -16,6 +16,7 @@ pub mod models;
 mod normalize;
 pub mod notifications;
 mod probe;
+mod pwned;
 mod server_url;
 mod token;
 
@@ -24,4 +25,5 @@ pub use error::{Error, Result};
 pub use http::HttpTimeouts;
 pub use icons::{IconFetcher, icon_url};
 pub use probe::Prober;
+pub use pwned::{PREFIX_LEN, PWNED_BASE_URL, PwnedClient};
 pub use server_url::{is_local_host, validate_server_url};

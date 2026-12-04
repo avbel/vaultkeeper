@@ -202,6 +202,18 @@ fn settings_toggles_persist_through_the_store() {
 }
 
 #[test]
+fn checking_passwords_against_breaches_is_off_until_the_user_agrees() {
+    let h = harness(Setup::default());
+    let settings = open_settings(&h);
+    assert!(!settings.get_check_exposed_passwords());
+    assert!(!h.settings.load().check_exposed_passwords);
+    click(&settings, "Check passwords against known breaches");
+    assert!(h.settings.load().check_exposed_passwords);
+    click(&settings, "Check passwords against known breaches");
+    assert!(!h.settings.load().check_exposed_passwords);
+}
+
+#[test]
 fn tray_theme_choice_uses_the_same_path() {
     let h = harness(Setup::default());
     h.app.start(false);
