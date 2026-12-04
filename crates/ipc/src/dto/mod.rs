@@ -12,8 +12,8 @@ pub use error::{
 };
 pub use report::{PasswordReportDto, PasswordReportItemDto};
 pub use secret::{
-    CustomFieldDto, IdentityDto, ItemDataDto, ItemDraftDto, LoginRequestDto, SshKeyDto,
-    TotpCodeDto, TwoFactorAnswerDto,
+    CustomFieldDto, IdentityDto, ItemDataDto, ItemDraftDto, LoginRequestDto,
+    PasswordHistoryEntryDto, SshKeyDto, TotpCodeDto, TwoFactorAnswerDto,
 };
 pub use send::{SendDraftDto, SendKindDto, SendSummaryDto};
 pub use view::{

@@ -11,8 +11,8 @@ use url::Url;
 use vk_vault::{
     TotpCode,
     model::{
-        CustomField, IdentityData, ItemData, ItemDraft, LoginRequest, RecordData, SshKeyMaterial,
-        TwoFactorAnswer,
+        CustomField, IdentityData, ItemData, ItemDraft, LoginRequest, PasswordHistoryEntry,
+        RecordData, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
@@ -322,6 +322,30 @@ pub struct TotpCodeDto {
     pub code: Zeroizing<String>,
     pub period: u32,
     pub remaining: u32,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PasswordHistoryEntryDto {
+    pub password: Zeroizing<String>,
+    pub last_used: Arc<str>,
+}
+
+impl From<PasswordHistoryEntry> for PasswordHistoryEntryDto {
+    fn from(entry: PasswordHistoryEntry) -> Self {
+        Self {
+            password: entry.password,
+            last_used: entry.last_used,
+        }
+    }
+}
+
+impl From<PasswordHistoryEntryDto> for PasswordHistoryEntry {
+    fn from(entry: PasswordHistoryEntryDto) -> Self {
+        Self {
+            password: entry.password,
+            last_used: entry.last_used,
+        }
+    }
 }
 
 impl From<TotpCode> for TotpCodeDto {

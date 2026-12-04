@@ -466,12 +466,20 @@ fn old_password(base: Option<&Cipher>, item: &ItemKeys) -> Result<Option<Zeroizi
 }
 
 /// The stored history, re-encrypted when the item key changed, plus the replaced password.
+/// A password that becomes current again (a restore from history) leaves the history.
 fn password_history(
     new_password: &str,
     base: Option<&Cipher>,
     item: &ItemKeys,
 ) -> Result<Option<Vec<PasswordHistory>>> {
     let mut history = carried_history(base, item)?.unwrap_or_default();
+    if !new_password.is_empty() {
+        // An entry that does not decrypt cannot equal the new password; keep it as it is.
+        history.retain(|entry| {
+            decrypt_text(Some(&entry.password), &item.key)
+                .map_or(true, |plain| *plain != new_password)
+        });
+    }
     if base.is_some_and(|base| base.view_password)
         && let Some(old) = old_password(base, item)?
         && !old.is_empty()
@@ -830,6 +838,80 @@ mod tests {
                 .password_revision_date
                 .is_none()
         );
+    }
+
+    fn history_of(cipher: &Cipher, keys: &KeyRing) -> Vec<String> {
+        let item = keys.cipher_key(cipher).unwrap();
+        cipher
+            .password_history
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .map(|entry| {
+                decrypt_text(Some(&entry.password), &item)
+                    .unwrap()
+                    .to_string()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn restoring_a_password_from_history_swaps_it_with_the_current_one() {
+        let keys = ring();
+        let base = login("l1", "GitHub", "octocat", "current", &keys);
+        assert_eq!(history_of(&base, &keys), ["older"]);
+        let mut draft = reveal::draft(&base, &keys).unwrap();
+        set_password(&mut draft, "older");
+        let restored = stored(&prepare(&draft, Some(&base), &keys).unwrap().request, "l1");
+        assert_eq!(history_of(&restored, &keys), ["current"]);
+        let ItemData::Login { password, .. } = reveal::draft(&restored, &keys).unwrap().data else {
+            panic!("login");
+        };
+        assert_eq!(password.as_str(), "older");
+    }
+
+    #[test]
+    fn restoring_from_a_full_history_keeps_five_without_duplicates() {
+        let keys = ring();
+        let mut base = login("l1", "GitHub", "u", "p0", &keys);
+        for round in 1..=6 {
+            let mut draft = reveal::draft(&base, &keys).unwrap();
+            set_password(&mut draft, &format!("p{round}"));
+            base = stored(&prepare(&draft, Some(&base), &keys).unwrap().request, "l1");
+        }
+        assert_eq!(history_of(&base, &keys), ["p5", "p4", "p3", "p2", "p1"]);
+        let mut draft = reveal::draft(&base, &keys).unwrap();
+        set_password(&mut draft, "p3");
+        let restored = stored(&prepare(&draft, Some(&base), &keys).unwrap().request, "l1");
+        assert_eq!(history_of(&restored, &keys), ["p6", "p5", "p4", "p2", "p1"]);
+    }
+
+    #[test]
+    fn an_entry_that_does_not_decrypt_stays_in_history() {
+        let keys = ring();
+        let mut base = login("l1", "GitHub", "octocat", "current", &keys);
+        let foreign = testutil::enc("older", &keys.user()).unwrap();
+        base.password_history = Some(vec![PasswordHistory {
+            password: foreign.clone(),
+            last_used_date: "2026-01-01T00:00:00.000Z".into(),
+            ..PasswordHistory::default()
+        }]);
+        let mut draft = reveal::draft(&base, &keys).unwrap();
+        set_password(&mut draft, "older");
+        let request = prepare(&draft, Some(&base), &keys).unwrap().request;
+        let history = request.password_history.as_deref().unwrap();
+        assert_eq!(history.len(), 2);
+        assert_eq!(history[1].password, foreign);
+    }
+
+    #[test]
+    fn clearing_the_password_keeps_the_whole_history() {
+        let keys = ring();
+        let base = login("l1", "GitHub", "octocat", "current", &keys);
+        let mut draft = reveal::draft(&base, &keys).unwrap();
+        set_password(&mut draft, "");
+        let cleared = stored(&prepare(&draft, Some(&base), &keys).unwrap().request, "l1");
+        assert_eq!(history_of(&cleared, &keys), ["current", "older"]);
     }
 
     #[test]

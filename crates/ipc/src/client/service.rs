@@ -6,8 +6,8 @@ use vk_vault::{
     model::{
         AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, Filter,
         FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
-        OrganizationView, PasswordReport, SendDraft, SendSummary, ServerProbe, SessionState,
-        SshKeyMaterial, TwoFactorAnswer,
+        OrganizationView, PasswordHistoryEntry, PasswordReport, SendDraft, SendSummary,
+        ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -259,6 +259,13 @@ impl VaultService for RemoteVault {
     fn draft(&self, id: &ItemId) -> Result<ItemDraft> {
         match self.call_blocking(Call::Draft(Arc::clone(&id.0)))? {
             Reply::Draft(draft) => Ok((*draft).into()),
+            _ => Err(unexpected()),
+        }
+    }
+
+    fn password_history(&self, id: &ItemId) -> Result<Vec<PasswordHistoryEntry>> {
+        match self.call_blocking(Call::PasswordHistory(Arc::clone(&id.0)))? {
+            Reply::PasswordHistory(entries) => Ok(entries.into_iter().map(Into::into).collect()),
             _ => Err(unexpected()),
         }
     }

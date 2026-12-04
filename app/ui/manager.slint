@@ -3,7 +3,7 @@ import { Theme } from "theme.slint";
 import { Keys } from "keys.slint";
 import { Btn, BtnKind, Divider, EmptyState, Field, Icon, MenuRow, PopupPanel, SkeletonRows, Toast } from "kit.slint";
 import { ItemRow, RowData } from "row.slint";
-import { AssignChoice, AttachmentRow, DetailField, DetailHeader, DetailView, EditField, EditForm } from "detail.slint";
+import { AssignChoice, AttachmentRow, DetailField, DetailHeader, DetailView, EditField, EditForm, HistoryRow } from "detail.slint";
 import { GeneratorView, GeneratorState } from "generator.slint";
 import { Sidebar, SidebarEntry } from "sidebar.slint";
 import { SendDetail, SendDetailView, SendEditForm } from "send.slint";
@@ -204,6 +204,10 @@ export component ManagerWindow inherits Window {
     in-out property <bool> reprompt-visible;
     in property <string> reprompt-error;
     in-out property <string> reprompt-password;
+    in property <int> history-count;
+    in property <bool> history-visible;
+    in property <[HistoryRow]> history-rows;
+    in-out property <int> history-confirm: -1;
 
     in property <string> edit-title;
     in property <[EditField]> edit-fields;
@@ -246,6 +250,10 @@ export component ManagerWindow inherits Window {
     callback reprompt-cancel();
     callback copy-field(int) -> bool;
     callback reveal-field(int);
+    callback history-toggle();
+    callback history-reveal(int);
+    callback history-copy(int) -> bool;
+    callback history-restore(int);
     callback open-uri(int);
     callback toggle-favorite();
     callback edit();
@@ -548,6 +556,14 @@ export component ManagerWindow inherits Window {
                         reprompt-password <=> root.reprompt-password;
                         reprompt-submit(password) => { root.reprompt-submit(password); }
                         reprompt-cancel => { root.reprompt-cancel(); }
+                        history-count: root.history-count;
+                        history-visible: root.history-visible;
+                        history-rows: root.history-rows;
+                        history-confirm <=> root.history-confirm;
+                        history-toggle => { root.history-toggle(); }
+                        history-reveal(i) => { root.history-reveal(i); }
+                        history-copy(i) => { return root.history-copy(i); }
+                        history-restore(i) => { root.history-restore(i); }
                         copy-field(i) => { return root.copy-field(i); }
                         reveal-field(i) => { root.reveal-field(i); }
                         open-uri(i) => { root.open-uri(i); }

@@ -8,8 +8,8 @@ use crate::{
     model::{
         AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, Filter,
         FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
-        OrganizationView, PasswordReport, SendDraft, SendSummary, ServerProbe, SessionState,
-        SshKeyMaterial, TwoFactorAnswer,
+        OrganizationView, PasswordHistoryEntry, PasswordReport, SendDraft, SendSummary,
+        ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 
@@ -131,6 +131,10 @@ pub trait VaultService: Send + Sync + 'static {
     fn totp(&self, id: &ItemId, unix_time: u64) -> Result<TotpCode>;
 
     fn draft(&self, id: &ItemId) -> Result<ItemDraft>;
+
+    /// The login's replaced passwords (at most five, newest first), decrypted on demand; empty
+    /// for other kinds and for members who may not see passwords.
+    fn password_history(&self, id: &ItemId) -> Result<Vec<PasswordHistoryEntry>>;
 
     /// Creates (id `None`) or updates an item; returns its id.
     fn save(

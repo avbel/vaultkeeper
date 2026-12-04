@@ -216,6 +216,14 @@ pub struct ItemDraft {
     pub revision_date: Option<Arc<str>>,
 }
 
+/// A login password that was replaced, newest first in [`crate::VaultService::password_history`].
+#[derive(Clone, PartialEq, Eq)]
+pub struct PasswordHistoryEntry {
+    pub password: Zeroizing<String>,
+    /// RFC 3339 time the password stopped being the current one.
+    pub last_used: Arc<str>,
+}
+
 impl ItemDraft {
     #[must_use]
     pub fn allows_cli_access(&self) -> bool {

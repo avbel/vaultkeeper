@@ -36,6 +36,13 @@ export struct DetailField {
     kind: int,
 }
 
+// A replaced login password: masked until revealed; `date` is already formatted for display.
+export struct HistoryRow {
+    password: string,
+    date: string,
+    revealed: bool,
+}
+
 export struct AttachmentRow {
     name: string,
     size: string,
@@ -282,6 +289,95 @@ component AssignPanel inherits Rectangle {
     }
 }
 
+// The login's last replaced passwords, synced with the server like every Bitwarden client's
+// "Password history"; a restore makes one current again and saves at once.
+component PasswordHistoryPanel inherits Rectangle {
+    in property <[HistoryRow]> rows;
+    in property <bool> can-restore;
+    in-out property <int> confirm-index: -1;
+    callback reveal(int);
+    callback copy(int) -> bool;
+    callback restore(int);
+    callback close();
+
+    border-radius: Theme.radius-control;
+    background: Theme.surface-raised;
+    VerticalLayout {
+        padding: Theme.s3;
+        spacing: Theme.s1;
+        HorizontalLayout {
+            spacing: Theme.s2;
+            SectionLabel {
+                text: "PASSWORD HISTORY";
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            IconBtn {
+                y: (parent.height - self.height) / 2;
+                icon: @image-url("icons/close.svg");
+                label: "Close password history";
+                clicked => { root.close(); }
+            }
+        }
+        for row[i] in root.rows: VerticalLayout {
+            if root.confirm-index != i: HorizontalLayout {
+                spacing: Theme.s2;
+                min-height: 32px * Theme.scale;
+                Text {
+                    width: 96px;
+                    text: row.date;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-hint;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Text {
+                    text: row.password;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    font-family: Theme.mono;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: "Password used until " + row.date;
+                    accessible-value: row.revealed ? self.text : "hidden";
+                }
+                IconBtn {
+                    y: (parent.height - self.height) / 2;
+                    icon: row.revealed ? @image-url("icons/eye-off.svg") : @image-url("icons/eye.svg");
+                    label: (row.revealed ? "Hide" : "Reveal") + " password used until " + row.date;
+                    clicked => { root.reveal(i); }
+                }
+                CopyBtn {
+                    y: (parent.height - self.height) / 2;
+                    code: 99;
+                    label: "Copy password used until " + row.date;
+                    copy => { return root.copy(i); }
+                }
+                if root.can-restore: Btn {
+                    y: (parent.height - self.height) / 2;
+                    text: "Restore";
+                    label: "Restore password used until " + row.date;
+                    kind: BtnKind.ghost;
+                    clicked => { root.confirm-index = i; }
+                }
+            }
+            if root.confirm-index == i: InlineConfirm {
+                question: "Make this the current password?";
+                subject: "restore the password used until " + row.date;
+                yes: "Restore";
+                confirmed => {
+                    root.confirm-index = -1;
+                    root.restore(i);
+                }
+                cancelled => { root.confirm-index = -1; }
+            }
+        }
+    }
+}
+
 component AttachmentsSection inherits VerticalLayout {
     in property <[AttachmentRow]> attachments;
     in property <bool> busy;
@@ -403,8 +499,17 @@ export component DetailView inherits Rectangle {
     in property <bool> reprompt-visible;
     in property <string> reprompt-error;
     in-out property <string> reprompt-password;
+    // Entries in the login's password history; 0 hides the History button.
+    in property <int> history-count;
+    in property <bool> history-visible;
+    in property <[HistoryRow]> history-rows;
+    in-out property <int> history-confirm: -1;
     callback reprompt-submit(string);
     callback reprompt-cancel();
+    callback history-toggle();
+    callback history-reveal(int);
+    callback history-copy(int) -> bool;
+    callback history-restore(int);
     callback copy-field(int) -> bool;
     callback reveal-field(int);
     callback open-uri(int);
@@ -547,6 +652,15 @@ export component DetailView inherits Rectangle {
                 reveal => { root.reveal-field(i); }
                 open => { root.open-uri(i); }
             }
+            if root.history-visible: PasswordHistoryPanel {
+                rows: root.history-rows;
+                can-restore: root.header.editable && !root.header.deleted && root.online;
+                confirm-index <=> root.history-confirm;
+                reveal(i) => { root.history-reveal(i); }
+                copy(i) => { return root.history-copy(i); }
+                restore(i) => { root.history-restore(i); }
+                close => { root.history-toggle(); }
+            }
             Divider { }
             AttachmentsSection {
                 attachments: root.attachments;
@@ -577,6 +691,13 @@ export component DetailView inherits Rectangle {
                     icon: @image-url("icons/send.svg");
                     enabled: root.online && !root.share-busy;
                     clicked => { root.share(); }
+                }
+                if root.history-count > 0: Btn {
+                    text: "History (" + root.history-count + ")";
+                    label: root.history-visible ? "Hide password history" : "Show password history";
+                    has-icon: true;
+                    icon: @image-url("icons/clock.svg");
+                    clicked => { root.history-toggle(); }
                 }
                 if root.header.deleted: Btn {
                     text: "Restore";

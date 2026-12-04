@@ -10,8 +10,8 @@ use crate::{
     model::{
         AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, Filter,
         FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
-        OrganizationView, PasswordReport, SendDraft, SendSummary, ServerProbe, SessionState,
-        SshKeyMaterial, TwoFactorAnswer,
+        OrganizationView, PasswordHistoryEntry, PasswordReport, SendDraft, SendSummary,
+        ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
     reveal,
     util::unix_now,
@@ -166,6 +166,13 @@ impl VaultService for Vault {
         self.inner.read_unlocked(|_, unlocked| {
             let entry = unlocked.data.entry(&id.0).ok_or(Error::NotFound)?;
             reveal::draft(&entry.cipher, &unlocked.keys)
+        })
+    }
+
+    fn password_history(&self, id: &ItemId) -> Result<Vec<PasswordHistoryEntry>> {
+        self.inner.read_unlocked(|_, unlocked| {
+            let entry = unlocked.data.entry(&id.0).ok_or(Error::NotFound)?;
+            reveal::password_history(&entry.cipher, &unlocked.keys)
         })
     }
 

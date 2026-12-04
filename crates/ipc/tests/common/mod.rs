@@ -30,8 +30,9 @@ use vk_vault::{
     model::{
         AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, CustomField,
         Filter, FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemKind, ItemSummary,
-        LoginRequest, LoginStep, OrganizationView, PasswordReport, PasswordReportItem, SendDraft,
-        SendKind, SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
+        LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport,
+        PasswordReportItem, SendDraft, SendKind, SendSummary, ServerProbe, SessionState,
+        SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -648,6 +649,15 @@ impl VaultService for FakeVault {
             period: 30,
             remaining: 30 - elapsed,
         })
+    }
+
+    fn password_history(&self, id: &ItemId) -> Result<Vec<PasswordHistoryEntry>> {
+        self.require_unlocked()?;
+        self.record(format!("password_history {}", id.0));
+        Ok(vec![PasswordHistoryEntry {
+            password: secret("old-hunter2"),
+            last_used: Arc::from("2026-11-01T10:00:00.000Z"),
+        }])
     }
 
     fn draft(&self, id: &ItemId) -> Result<ItemDraft> {

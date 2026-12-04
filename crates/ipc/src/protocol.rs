@@ -12,11 +12,11 @@ use zeroize::Zeroizing;
 use crate::dto::{
     AccountDto, AttachmentDto, AuthRequestDto, CollectionDto, CopyFieldDto, FilterDto, FolderDto,
     ItemCountsDto, ItemDraftDto, ItemSummaryDto, LoginRequestDto, LoginStepDto, OrganizationDto,
-    PasswordReportDto, SendDraftDto, SendSummaryDto, SessionStateDto, TotpCodeDto,
-    TwoFactorAnswerDto, WireError,
+    PasswordHistoryEntryDto, PasswordReportDto, SendDraftDto, SendSummaryDto, SessionStateDto,
+    TotpCodeDto, TwoFactorAnswerDto, WireError,
 };
 
-pub const PROTOCOL_VERSION: u32 = 24;
+pub const PROTOCOL_VERSION: u32 = 25;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Login waits on the KDF and the server, sync and attachments on transfers, a Touch ID unlock
@@ -543,6 +543,7 @@ pub enum Call {
     },
     /// Ends the breach lookups of the password report in flight.
     CancelPasswordReport,
+    PasswordHistory(Arc<str>),
 }
 
 impl Call {
@@ -589,6 +590,7 @@ impl Call {
                 | Self::Reveal { .. }
                 | Self::Totp { .. }
                 | Self::Draft(_)
+                | Self::PasswordHistory(_)
                 | Self::Attachments(_)
                 | Self::Sends
                 | Self::SendDraft(_)
@@ -647,6 +649,7 @@ pub enum Reply {
     PasswordReport(PasswordReportDto),
     Text(String),
     AuthRequests(Vec<AuthRequestDto>),
+    PasswordHistory(Vec<PasswordHistoryEntryDto>),
 }
 
 #[cfg(test)]

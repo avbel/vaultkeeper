@@ -10,8 +10,8 @@ use vk_vault::{
     model::{
         AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, Filter,
         FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
-        OrganizationView, PasswordReport, SendDraft, SendKind, SendSummary, ServerProbe,
-        SessionState, SshKeyMaterial, TwoFactorAnswer,
+        OrganizationView, PasswordHistoryEntry, PasswordReport, SendDraft, SendKind, SendSummary,
+        ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -572,6 +572,15 @@ impl VaultService for MockVault {
         Ok(self.guard().item(id)?.draft.clone())
     }
 
+    fn password_history(&self, id: &ItemId) -> Result<Vec<PasswordHistoryEntry>> {
+        let inner = self.guard();
+        let item = inner.item(id)?;
+        if !item.summary.view_password {
+            return Ok(Vec::new());
+        }
+        Ok(item.password_history.clone())
+    }
+
     async fn save(&self, id: Option<ItemId>, draft: ItemDraft) -> Result<ItemId> {
         self.delay().await;
         let call = MockCall::Save {
@@ -598,12 +607,14 @@ impl VaultService for MockVault {
                     return Err(Error::ReadOnly);
                 }
                 let last_used = item.last_used;
+                let password_history = next_history(item, &draft);
                 let draft = ItemDraft {
                     revision_date: revision,
                     ..draft
                 };
                 *item = MockItem::new(&id, draft, true, item.summary.deleted);
                 item.last_used = last_used;
+                item.password_history = password_history;
                 Ok(id)
             } else {
                 inner.next_id += 1;
@@ -937,6 +948,37 @@ impl VaultService for MockVault {
             .collect())
     }
 }
+
+/// The real vault's rule (vk_vault's `encrypt`): a replaced login password goes on top, one
+/// that becomes current again leaves, and five are kept.
+fn next_history(stored: &MockItem, draft: &ItemDraft) -> Vec<PasswordHistoryEntry> {
+    let (ItemData::Login { password: old, .. }, ItemData::Login { password: new, .. }) =
+        (&stored.draft.data, &draft.data)
+    else {
+        return stored.password_history.clone();
+    };
+    let replaced = (!old.is_empty() && old != new).then(|| PasswordHistoryEntry {
+        password: old.clone(),
+        last_used: Arc::from(
+            chrono::Utc::now()
+                .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+                .as_str(),
+        ),
+    });
+    replaced
+        .into_iter()
+        .chain(
+            stored
+                .password_history
+                .iter()
+                .filter(|entry| entry.password != *new)
+                .cloned(),
+        )
+        .take(PASSWORD_HISTORY_LIMIT)
+        .collect()
+}
+
+const PASSWORD_HISTORY_LIMIT: usize = 5;
 
 /// What the vault stores: blank URI rows the edit form kept for pairing are dropped.
 fn saved_form(mut draft: ItemDraft) -> ItemDraft {

@@ -78,6 +78,9 @@ pub(super) async fn dispatch<S: VaultService>(
         Call::Draft(id) => reply(service.draft(&ItemId(id)), |draft| {
             Reply::Draft(Box::new(draft.into()))
         }),
+        Call::PasswordHistory(id) => reply(service.password_history(&ItemId(id)), |list| {
+            Reply::PasswordHistory(convert_all(list))
+        }),
         Call::Attachments(id) => reply(service.attachments(&ItemId(id)), |list| {
             Reply::Attachments(convert_all(list))
         }),

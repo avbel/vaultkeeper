@@ -10,7 +10,7 @@ use zeroize::Zeroizing;
 use crate::{
     Error, Result,
     keys::{KeyRing, decrypt_text},
-    model::{CopyField, CustomField, IdentityData, ItemData, ItemDraft},
+    model::{CopyField, CustomField, IdentityData, ItemData, ItemDraft, PasswordHistoryEntry},
     record::{self, RecordKind},
 };
 
@@ -78,6 +78,27 @@ pub(crate) fn reveal(
         return Err(Error::NoSuchField);
     }
     Ok(value)
+}
+
+/// Empty for members who may not see passwords: the history holds the same secrets.
+pub(crate) fn password_history(
+    cipher: &Cipher,
+    keys: &KeyRing,
+) -> Result<Vec<PasswordHistoryEntry>> {
+    let stored = cipher.password_history.as_deref().unwrap_or_default();
+    if !cipher.view_password || stored.is_empty() {
+        return Ok(Vec::new());
+    }
+    let key = keys.cipher_key(cipher)?;
+    stored
+        .iter()
+        .map(|entry| {
+            Ok(PasswordHistoryEntry {
+                password: decrypt_text(Some(&entry.password), &key)?,
+                last_used: Arc::from(entry.last_used_date.as_str()),
+            })
+        })
+        .collect()
 }
 
 pub(crate) fn totp(cipher: &Cipher, keys: &KeyRing, unix_time: u64) -> Result<TotpCode> {
@@ -392,6 +413,30 @@ mod tests {
             ..vk_api::models::Login::default()
         });
         assert!(matches!(totp(&bad, &keys, 59), Err(Error::Gen(_))));
+    }
+
+    #[test]
+    fn password_history_is_decrypted_only_for_members_who_may_see_passwords() {
+        let keys = ring();
+        let github = login("l1", "GitHub", "octocat", "hunter2", &keys);
+        let history = password_history(&github, &keys).unwrap();
+        assert_eq!(history.len(), 1);
+        assert_eq!(history[0].password.as_str(), "older");
+        assert_eq!(
+            &*history[0].last_used,
+            github.password_history.as_ref().unwrap()[0].last_used_date
+        );
+
+        let hidden = Cipher {
+            view_password: false,
+            ..github
+        };
+        assert!(password_history(&hidden, &keys).unwrap().is_empty());
+        assert!(
+            password_history(&note("n1", "N", &keys), &keys)
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]

@@ -4,7 +4,7 @@ use std::{collections::HashMap, sync::Arc};
 
 use vk_vault::model::{
     AttachmentView, CollectionView, CustomField, FolderView, IdentityData, ItemData, ItemDraft,
-    ItemId, ItemKind, ItemSummary, OrganizationView, RecordData, RecordKind,
+    ItemId, ItemKind, ItemSummary, OrganizationView, PasswordHistoryEntry, RecordData, RecordKind,
 };
 use zeroize::Zeroizing;
 
@@ -20,6 +20,7 @@ pub struct MockItem {
     pub subtitle_lower: String,
     pub uri_lower: String,
     pub last_used: u64,
+    pub password_history: Vec<PasswordHistoryEntry>,
 }
 
 #[derive(Default)]
@@ -116,6 +117,7 @@ impl MockItem {
             summary,
             draft,
             last_used: 0,
+            password_history: Vec::new(),
         }
     }
 }
@@ -352,10 +354,34 @@ fn push_logins(data: &mut AccountData, prng: &mut Prng, ids: &mut Ids, folders: 
                     withheld: false,
                 });
             }
-            data.items
-                .push(MockItem::new(&ids.next(), draft, true, false));
+            let mut item = MockItem::new(&ids.next(), draft, true, false);
+            if round == 0 {
+                item.password_history = sample_history(&name);
+            }
+            data.items.push(item);
         }
     }
+}
+
+/// One to three earlier passwords, derived from the name so the prng sequence (and with it the
+/// rest of the sample vault) stays as it was.
+fn sample_history(name: &str) -> Vec<PasswordHistoryEntry> {
+    const DATES: [&str; 3] = [
+        "2026-10-28T14:05:00.000Z",
+        "2026-06-11T08:40:00.000Z",
+        "2025-12-02T19:15:00.000Z",
+    ];
+    let hash = fnv1a(name);
+    let count = usize::try_from(hash % 3).unwrap_or(0) + 1;
+    DATES
+        .iter()
+        .take(count)
+        .enumerate()
+        .map(|(age, date)| PasswordHistoryEntry {
+            password: Zeroizing::new(format!("{:x}-{name}-{age}", hash >> 40)),
+            last_used: Arc::from(*date),
+        })
+        .collect()
 }
 
 fn push_org_items(data: &mut AccountData, prng: &mut Prng, ids: &mut Ids, org: &Arc<str>) {

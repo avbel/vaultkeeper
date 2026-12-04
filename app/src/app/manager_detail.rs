@@ -6,10 +6,17 @@ use std::{rc::Rc, sync::Arc};
 use slint::{Model, ModelRc, VecModel};
 use vk_vault::{
     VaultService,
-    model::{AttachmentView, CollectionView, ItemDraft, ItemId, ItemSummary, OrganizationView},
+    model::{
+        AttachmentView, CollectionView, FolderView, ItemDraft, ItemId, ItemSummary,
+        OrganizationView,
+    },
 };
 
-use super::{App, handler, manager_assign::render_assign};
+use super::{
+    App, handler,
+    manager_assign::render_assign,
+    manager_history::{History, render_history},
+};
 use crate::{
     assign::{self, AssignForm},
     detail::{self, FieldKind, FieldSpec},
@@ -28,6 +35,7 @@ pub(super) struct Detail {
     totp_expires: i32,
     /// The open collections panel; kept while background syncs reload the same item.
     pub(super) assign: Option<AssignForm>,
+    pub(super) history: History,
 }
 
 impl Detail {
@@ -46,6 +54,7 @@ impl Detail {
                 .iter()
                 .map(|attachment| attachment.file_name.to_string()),
         );
+        strings.extend(self.history.strings());
         strings
     }
 }
@@ -53,6 +62,7 @@ impl Detail {
 /// What a reload of the shown item keeps from the pane as it was.
 struct Kept {
     revealed: Vec<bool>,
+    history_visible: bool,
     confirm_delete: bool,
     attachment_confirm: bool,
 }
@@ -87,6 +97,7 @@ impl Kept {
             .eq(attachments.iter().map(|attachment| &attachment.id));
         Self {
             revealed,
+            history_visible: may_reveal && previous.history.visible,
             confirm_delete: previous.summary.deleted == summary.deleted,
             attachment_confirm: same_attachments,
         }
@@ -179,6 +190,14 @@ fn detail_header(
     }
 }
 
+fn folder_name(folders: &[FolderView], summary: &ItemSummary) -> Option<Arc<str>> {
+    let folder = summary.folder_id.as_ref()?;
+    folders
+        .iter()
+        .find(|candidate| &candidate.id == folder)
+        .map(|folder| Arc::clone(&folder.name))
+}
+
 fn organization_name(
     organizations: &[OrganizationView],
     summary: &ItemSummary,
@@ -230,6 +249,7 @@ impl<S: VaultService> App<S> {
             }
         };
         let attachments = self.vault.attachments(id).unwrap_or_default();
+        let history_entries = self.history_entries(id, &draft);
         let organizations = self.organizations_cached();
         let collections = self.vault.collections().unwrap_or_default();
         let mut guard = self.manager.borrow_mut();
@@ -243,13 +263,7 @@ impl<S: VaultService> App<S> {
         else {
             return;
         };
-        let folder_name = summary.folder_id.as_ref().and_then(|folder| {
-            manager
-                .folders
-                .iter()
-                .find(|candidate| &candidate.id == folder)
-                .map(|folder| Arc::clone(&folder.name))
-        });
+        let folder_name = folder_name(&manager.folders, &summary);
         let organization_name = organization_name(&organizations, &summary);
         let specs = detail::fields(&draft);
         let previous = manager
@@ -287,12 +301,16 @@ impl<S: VaultService> App<S> {
             .map_or(0, to_i32);
         window.set_detail_folder_index(folder_index);
         reset_pane_state(window, kept.as_ref());
-        let pending_here = self
-            .reprompt_pending
-            .borrow()
-            .as_ref()
-            .is_some_and(|(pending, _)| pending == id);
-        window.set_reprompt_visible(pending_here);
+        let (history, history_kept) = History::reload(
+            history_entries,
+            previous
+                .as_ref()
+                .filter(|_| reload)
+                .map(|previous| &previous.history),
+            kept.as_ref().is_some_and(|kept| kept.history_visible),
+        );
+        render_history(window, &history, history_kept);
+        window.set_reprompt_visible(self.reprompt_pending_for(id));
         window.set_detail_mode(1);
         let has_totp = specs.iter().any(|spec| spec.kind == FieldKind::Totp);
         let assign = previous
@@ -315,6 +333,7 @@ impl<S: VaultService> App<S> {
             has_totp,
             totp_expires: 0,
             assign,
+            history,
         });
         drop(guard);
         self.refresh_detail_totp();
@@ -357,6 +376,7 @@ impl<S: VaultService> App<S> {
             }
             manager.window.set_detail_fields(ModelRc::default());
             manager.window.set_attachments(ModelRc::default());
+            render_history(&manager.window, &History::default(), false);
             manager.window.set_selected(-1);
         }
         self.update_ticker();
@@ -427,7 +447,7 @@ impl<S: VaultService> App<S> {
         })
     }
 
-    fn detail_summary_needing_reprompt(&self) -> Option<ItemSummary> {
+    pub(super) fn detail_summary_needing_reprompt(&self) -> Option<ItemSummary> {
         let summary = self
             .manager
             .borrow()

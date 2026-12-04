@@ -19,6 +19,8 @@ pub(super) enum Pending {
     Copy(CopyField),
     CopyDetail(i32),
     Reveal(i32),
+    /// The password history panel; its rows reveal, copy and restore old passwords.
+    ShowHistory,
     /// The edit form shows every secret unmasked-on-demand and can untick the re-prompt.
     Edit,
 }
@@ -49,6 +51,13 @@ impl<S: VaultService> App<S> {
             app.verify_reprompt(Zeroizing::new(password.to_string()));
         }));
         window.on_reprompt_cancel(handler!(self, |app| app.cancel_reprompt()));
+    }
+
+    pub(super) fn reprompt_pending_for(&self, id: &ItemId) -> bool {
+        self.reprompt_pending
+            .borrow()
+            .as_ref()
+            .is_some_and(|(pending, _)| pending == id)
     }
 
     pub(super) fn reprompt_cleared(&self, item: &ItemSummary) -> bool {
@@ -152,6 +161,7 @@ impl<S: VaultService> App<S> {
                 self.copy_detail_field(index);
             }
             Pending::Reveal(index) => self.toggle_reveal(index),
+            Pending::ShowHistory => self.set_history_visible(true),
             Pending::Edit => self.start_edit(),
         }
         // Codes held back for this item until now.

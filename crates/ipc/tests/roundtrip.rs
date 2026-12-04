@@ -380,7 +380,14 @@ async fn search_reveal_totp_and_draft_round_trip() {
     );
 
     assert!(vault.draft(&id("item-001")).expect("draft") == draft());
-    assert_eq!(daemon.fake.log(), ["draft item-001"]);
+    let history = vault.password_history(&id("item-001")).expect("history");
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0].password.as_str(), "old-hunter2");
+    assert_eq!(&*history[0].last_used, "2026-11-01T10:00:00.000Z");
+    assert_eq!(
+        daemon.fake.log(),
+        ["draft item-001", "password_history item-001"]
+    );
 
     daemon.fake.set_state(locked());
     assert!(matches!(
