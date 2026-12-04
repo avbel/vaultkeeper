@@ -79,6 +79,9 @@ pub(crate) struct AccountRecord {
     /// Device-independent preferences owned by the app; opaque to the vault.
     #[serde(default)]
     pub settings: serde_json::Value,
+    /// A PIN-wrapped user key is in the secret store; read without touching the store.
+    #[serde(default)]
+    pub pin_unlock: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -357,6 +360,7 @@ pub(crate) mod tests {
             key: "2.a|b|c".into(),
             private_key: None,
             settings: serde_json::Value::Null,
+            pin_unlock: false,
         }
     }
 

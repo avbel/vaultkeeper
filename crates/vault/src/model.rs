@@ -41,6 +41,8 @@ pub struct AccountView {
     pub email: Arc<str>,
     pub active: bool,
     pub logged_in: bool,
+    /// The active account has a PIN set; always `false` for the others.
+    pub pin_unlock: bool,
 }
 
 /// One list row. Contains no secrets.
@@ -317,6 +319,21 @@ pub enum LoginStep {
         webauthn: Option<String>,
     },
     NewDeviceOtpRequired,
+    /// Login with device: no other device has approved the request yet; ask again shortly.
+    DeviceApprovalPending,
+}
+
+/// Another device's login with device request waiting for this account's answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuthRequestView {
+    pub id: Arc<str>,
+    /// As the server names it ("Android", "Chrome Extension", ...).
+    pub device: String,
+    pub ip_address: String,
+    /// RFC 3339, as the server sent it.
+    pub created: String,
+    /// Five words to compare with the requesting device's screen.
+    pub fingerprint: String,
 }
 
 /// Second login round: the code the user typed for one of the offered providers, or for

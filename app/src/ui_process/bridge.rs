@@ -58,6 +58,7 @@ pub fn command_for(command: vk_ipc::UiCommand) -> UiCommand {
         vk_ipc::UiCommand::ShowLogin => UiCommand::ShowLogin,
         vk_ipc::UiCommand::ShowSettings => UiCommand::ShowSettings,
         vk_ipc::UiCommand::ShowGenerator => UiCommand::ShowGenerator,
+        vk_ipc::UiCommand::ShowLoginRequests => UiCommand::ShowLoginRequests,
         vk_ipc::UiCommand::UnlockInTray => UiCommand::UnlockInTray,
         vk_ipc::UiCommand::ReloadSettings => UiCommand::ReloadSettings,
         vk_ipc::UiCommand::SyncFinished { error } => UiCommand::SyncFinished(error),
@@ -128,6 +129,7 @@ mod tests {
             (vk_ipc::UiCommand::ShowLogin, "ShowLogin"),
             (vk_ipc::UiCommand::ShowSettings, "ShowSettings"),
             (vk_ipc::UiCommand::ShowGenerator, "ShowGenerator"),
+            (vk_ipc::UiCommand::ShowLoginRequests, "ShowLoginRequests"),
             (vk_ipc::UiCommand::UnlockInTray, "UnlockInTray"),
             (vk_ipc::UiCommand::ReloadSettings, "ReloadSettings"),
             (

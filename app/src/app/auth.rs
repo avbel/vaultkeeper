@@ -32,6 +32,11 @@ pub(super) struct LoginState {
     pub(super) pending: Option<(Url, String, Zeroizing<String>)>,
     pub(super) providers: Vec<TwoFactorProvider>,
     pub(super) key: KeyLogin,
+    /// "Log in with device" runs: the two-step and new-device answers go to `device_login`.
+    pub(super) device: bool,
+    /// Asks every few seconds whether the other device approved.
+    pub(super) device_poll: Timer,
+    pub(super) device_in_flight: bool,
     /// Account to return to on Cancel (adding a further account).
     previous: Option<Arc<str>>,
     /// Opened by "Add account" from a live session, as opposed to a sign-in with nothing else
@@ -104,6 +109,7 @@ impl<S: VaultService> App<S> {
             window.set_initial(initial(email).into());
         }
         window.set_biometric_available(self.touch_id_enrolled());
+        self.refresh_pin_mode();
         if let SessionState::Locked { email, .. } = &state {
             window.set_avatar_color(viewmodel::avatar_color(email));
         }
@@ -128,6 +134,8 @@ impl<S: VaultService> App<S> {
         ));
         window.on_unlock(handler!(self, |app, password| app
             .unlock(Zeroizing::new(password.to_string()))));
+        window.on_unlock_pin(handler!(self, |app, pin| app
+            .unlock_pin(Zeroizing::new(pin.to_string()))));
         window.on_unlock_biometric(handler!(self, |app| {
             app.unlock_touch_id();
         }));
@@ -187,6 +195,70 @@ impl<S: VaultService> App<S> {
             && self
                 .active_account()
                 .is_some_and(|account| self.hooks.biometrics.is_enrolled(&account.id))
+    }
+
+    /// The active account has a PIN, unless "Require master password on app start" keeps the
+    /// first unlock since the app started for the password, as it does for Touch ID.
+    pub(super) fn pin_available(&self) -> bool {
+        let password_first =
+            self.first_unlock.get() && self.settings.borrow().require_master_password_on_start;
+        !password_first
+            && self
+                .active_account()
+                .is_some_and(|account| account.pin_unlock)
+    }
+
+    pub(super) fn refresh_pin_mode(&self) {
+        self.apply_pin_mode(self.pin_available());
+    }
+
+    /// The field takes the PIN by default once it becomes available, and the password when not.
+    fn apply_pin_mode(&self, available: bool) {
+        if let Some(window) = self.lock_window.borrow().as_ref()
+            && window.get_pin_available() != available
+        {
+            window.set_pin_available(available);
+            window.set_pin_mode(available);
+        }
+        if let Some(quick) = self.quick.borrow().as_ref()
+            && quick.window.get_pin_available() != available
+        {
+            quick.window.set_pin_available(available);
+            quick.window.set_pin_mode(available);
+        }
+    }
+
+    pub(super) fn unlock_pin(&self, pin: Zeroizing<String>) {
+        if pin.is_empty() {
+            return;
+        }
+        self.set_lock_busy(true);
+        let vault = Arc::clone(&self.vault);
+        self.exec.spawn(
+            async move { vault.unlock_with_pin(pin).await },
+            handler!(self, |app, result| app.pin_unlocked(result)),
+        );
+    }
+
+    fn pin_unlocked(&self, result: vk_vault::Result<()>) {
+        self.set_lock_busy(false);
+        let Err(error) = result else {
+            self.on_vault_changed();
+            return;
+        };
+        let attempts = self.failed_unlocks.get() + 1;
+        self.failed_unlocks.set(attempts);
+        let text = match &error {
+            vk_vault::Error::InvalidPin { attempts_left } => format!(
+                "Wrong PIN · {attempts_left} more {} before PIN unlock turns off",
+                if *attempts_left == 1 { "try" } else { "tries" }
+            ),
+            other => viewmodel::error_text(other),
+        };
+        if matches!(error, vk_vault::Error::PinUnavailable) {
+            self.apply_pin_mode(false);
+        }
+        self.show_unlock_error(&text, attempts);
     }
 
     fn show_unlock_error(&self, text: &str, attempts: i32) {
@@ -409,6 +481,9 @@ impl<S: VaultService> App<S> {
             pending: None,
             providers: Vec::new(),
             key: KeyLogin::default(),
+            device: false,
+            device_poll: Timer::default(),
+            device_in_flight: false,
             previous,
             adding: false,
         });
@@ -463,7 +538,12 @@ impl<S: VaultService> App<S> {
     }
 
     pub(super) fn close_login(&self) {
-        if let Some(mut login) = self.login.borrow_mut().take() {
+        let taken = self.login.borrow_mut().take();
+        if let Some(mut login) = taken {
+            login.device_poll.stop();
+            if login.device {
+                self.vault.cancel_device_login();
+            }
             login.key.cancel();
             hide(&login.window);
             retire(login);
@@ -488,8 +568,10 @@ impl<S: VaultService> App<S> {
         window.on_provider_selected(handler!(self, |app, _index| app.update_provider_hint()));
         window.on_use_key(handler!(self, |app| app.retry_key()));
         window.on_submit_key_pin(handler!(self, |app| app.submit_key_pin()));
+        window.on_login_with_device(handler!(self, |app| app.start_device_login()));
         window.on_back(handler!(self, |app| {
             app.cancel_key();
+            app.cancel_device_login();
             if let Some(login) = app.login.borrow_mut().as_mut() {
                 login.pending = None;
                 login.window.set_step(0);
@@ -517,13 +599,7 @@ impl<S: VaultService> App<S> {
             return;
         }
         window.set_password(SharedString::new());
-        let typed = LastLogin {
-            server: server_url::display(&server),
-            email: email.clone(),
-        };
-        if let Some(sealed) = last_login::seal(&typed) {
-            self.update_settings(|settings| settings.last_login = Some(sealed));
-        }
+        self.remember_last_login(&server, &email);
         if let Some(login) = self.login.borrow_mut().as_mut() {
             login.pending = Some((server, email, password));
         }
@@ -559,11 +635,35 @@ impl<S: VaultService> App<S> {
         }
     }
 
+    /// The server and email the form was last sent with, prefilled next time.
+    pub(super) fn remember_last_login(&self, server: &Url, email: &str) {
+        let typed = LastLogin {
+            server: server_url::display(server),
+            email: email.to_owned(),
+        };
+        if let Some(sealed) = last_login::seal(&typed) {
+            self.update_settings(|settings| settings.last_login = Some(sealed));
+        }
+    }
+
     pub(super) fn run_login(
         &self,
         two_factor: Option<TwoFactorAnswer>,
         new_device_otp: Option<String>,
     ) {
+        if self
+            .login
+            .borrow()
+            .as_ref()
+            .is_some_and(|login| login.device)
+        {
+            if let Some(window) = self.login_window() {
+                window.set_busy(true);
+                window.set_error_text(SharedString::new());
+            }
+            self.spawn_device_login(two_factor, new_device_otp);
+            return;
+        }
         let request = self.login.borrow().as_ref().and_then(|login| {
             login
                 .pending
@@ -589,15 +689,23 @@ impl<S: VaultService> App<S> {
         );
     }
 
-    fn login_result(&self, result: vk_vault::Result<LoginStep>) {
+    pub(super) fn login_result(&self, result: vk_vault::Result<LoginStep>) {
         let Some(window) = self.login_window() else {
             return;
         };
         window.set_busy(false);
+        if !matches!(result, Ok(LoginStep::DeviceApprovalPending)) {
+            self.stop_device_poll();
+        }
         match result {
+            Ok(LoginStep::DeviceApprovalPending) => {
+                window.set_error_text(SharedString::new());
+                window.set_server_error(SharedString::new());
+            }
             Ok(LoginStep::Done) => {
                 if let Some(login) = self.login.borrow_mut().as_mut() {
                     login.pending = None;
+                    login.device = false;
                 }
                 self.target.set(super::Target::Manager);
                 self.on_vault_changed();
@@ -611,15 +719,18 @@ impl<S: VaultService> App<S> {
                 window.set_step(2);
             }
             Err(error) => {
-                match viewmodel::login_error(&error) {
-                    LoginError::Server(text) => window.set_server_error(text.into()),
-                    LoginError::General(text) => window.set_error_text(text.into()),
-                }
-                if !matches!(error, vk_vault::Error::Api(_)) || window.get_step() == 0 {
+                show_login_error(&window, &error);
+                let polling = window.get_step() == super::device_login::DEVICE_STEP;
+                let fatal = !matches!(error, vk_vault::Error::Api(_)) || window.get_step() == 0;
+                if fatal {
+                    self.cancel_device_login();
                     window.set_step(0);
                     if let Some(login) = self.login.borrow_mut().as_mut() {
                         login.pending = None;
                     }
+                } else if polling {
+                    // A passing network failure: keep asking.
+                    self.resume_device_poll();
                 }
             }
         }
@@ -632,7 +743,7 @@ impl<S: VaultService> App<S> {
         providers: Vec<TwoFactorProvider>,
         webauthn: Option<String>,
     ) {
-        let first_round = window.get_step() == 0;
+        let first_round = matches!(window.get_step(), 0 | super::device_login::DEVICE_STEP);
         let key_usable = KeyLogin::accepts(webauthn.as_deref());
         let mut supported: Vec<TwoFactorProvider> = providers
             .into_iter()
@@ -704,6 +815,13 @@ impl<S: VaultService> App<S> {
         }
         self.target.set(super::Target::Manager);
         self.on_vault_changed();
+    }
+}
+
+pub(super) fn show_login_error(window: &LoginWindow, error: &vk_vault::Error) {
+    match viewmodel::login_error(error) {
+        LoginError::Server(text) => window.set_server_error(text.into()),
+        LoginError::General(text) => window.set_error_text(text.into()),
     }
 }
 

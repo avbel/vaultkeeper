@@ -46,6 +46,7 @@ zxcvbn.workspace = true
 secure_memory.workspace = true
 
 [dev-dependencies]
+chrono.workspace = true
 tokio = { workspace = true, features = ["io-util"] }
 vk-webauthn.workspace = true
 wiremock.workspace = true

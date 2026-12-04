@@ -10,8 +10,9 @@ use url::Url;
 use vk_vault::{
     TwoFactorProvider,
     model::{
-        AccountView, AttachmentView, CollectionView, CopyField, Filter, FolderView, ItemCounts,
-        ItemKind, ItemSummary, LoginStep, OrganizationView, RecordKind, SessionState,
+        AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, Filter,
+        FolderView, ItemCounts, ItemKind, ItemSummary, LoginStep, OrganizationView, RecordKind,
+        SessionState,
     },
 };
 
@@ -131,6 +132,7 @@ pub struct AccountDto {
     pub email: Arc<str>,
     pub active: bool,
     pub logged_in: bool,
+    pub pin_unlock: bool,
 }
 
 impl From<AccountView> for AccountDto {
@@ -141,6 +143,7 @@ impl From<AccountView> for AccountDto {
             email: account.email,
             active: account.active,
             logged_in: account.logged_in,
+            pin_unlock: account.pin_unlock,
         }
     }
 }
@@ -155,7 +158,56 @@ impl TryFrom<AccountDto> for AccountView {
             email: account.email,
             active: account.active,
             logged_in: account.logged_in,
+            pin_unlock: account.pin_unlock,
         })
+    }
+}
+
+/// The same fields as [`AuthRequestView`]; nothing in it is secret.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuthRequestDto {
+    pub id: Arc<str>,
+    pub device: String,
+    pub ip_address: String,
+    pub created: String,
+    pub fingerprint: String,
+}
+
+impl From<AuthRequestView> for AuthRequestDto {
+    fn from(request: AuthRequestView) -> Self {
+        let AuthRequestView {
+            id,
+            device,
+            ip_address,
+            created,
+            fingerprint,
+        } = request;
+        Self {
+            id,
+            device,
+            ip_address,
+            created,
+            fingerprint,
+        }
+    }
+}
+
+impl From<AuthRequestDto> for AuthRequestView {
+    fn from(request: AuthRequestDto) -> Self {
+        let AuthRequestDto {
+            id,
+            device,
+            ip_address,
+            created,
+            fingerprint,
+        } = request;
+        Self {
+            id,
+            device,
+            ip_address,
+            created,
+            fingerprint,
+        }
     }
 }
 
@@ -502,6 +554,7 @@ pub enum LoginStepDto {
         webauthn: Option<String>,
     },
     NewDeviceOtpRequired,
+    DeviceApprovalPending,
 }
 
 impl From<LoginStep> for LoginStepDto {
@@ -516,6 +569,7 @@ impl From<LoginStep> for LoginStepDto {
                 webauthn,
             },
             LoginStep::NewDeviceOtpRequired => Self::NewDeviceOtpRequired,
+            LoginStep::DeviceApprovalPending => Self::DeviceApprovalPending,
         }
     }
 }
@@ -537,6 +591,7 @@ impl TryFrom<LoginStepDto> for LoginStep {
                 webauthn,
             },
             LoginStepDto::NewDeviceOtpRequired => Self::NewDeviceOtpRequired,
+            LoginStepDto::DeviceApprovalPending => Self::DeviceApprovalPending,
         })
     }
 }
@@ -636,6 +691,7 @@ mod tests {
             email: "alice@example.com".into(),
             active: true,
             logged_in: false,
+            pin_unlock: true,
         };
         let dto = over_the_wire(&AccountDto::from(account.clone()));
         assert_eq!(

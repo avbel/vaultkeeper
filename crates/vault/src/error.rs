@@ -28,6 +28,15 @@ pub enum Error {
     /// was derived or sent.
     #[error("{KDF_DOWNGRADE_MESSAGE}")]
     KdfDowngrade,
+    /// A wrong PIN; after the last attempt PIN unlock is turned off instead.
+    #[error("Wrong PIN ({attempts_left} attempts left)")]
+    InvalidPin { attempts_left: u8 },
+    /// PIN unlock is off for this account (never set, too many wrong PINs, or its key is stale).
+    #[error("{PIN_UNAVAILABLE_MESSAGE}")]
+    PinUnavailable,
+    /// Login with device: the server refused to start a request, or the request is gone.
+    #[error("{0}")]
+    DeviceLogin(String),
     #[error(transparent)]
     Api(#[from] vk_api::Error),
     #[error(transparent)]
@@ -51,6 +60,9 @@ pub const CONFLICT_MESSAGE: &str =
 pub const KDF_DOWNGRADE_MESSAGE: &str = "The server asks for a weaker master password encryption \
      than this account used before, so the password was not sent. If you lowered it yourself, \
      log out of this account in vaultkeeper and log in again";
+
+/// What [`Error::PinUnavailable`] displays.
+pub const PIN_UNAVAILABLE_MESSAGE: &str = "PIN unlock is off for this account. Unlock with your master password and set a PIN in Settings";
 
 /// What [`Error::Offline`] displays.
 pub const OFFLINE_MESSAGE: &str = "Offline: the vault is read-only until the server is reachable";

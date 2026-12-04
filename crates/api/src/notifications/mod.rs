@@ -45,7 +45,9 @@ pub enum Notification {
     VaultChanged,
     /// The session was revoked server-side (`LogOut`).
     LogOut,
-    /// Any other `UpdateType` (auth requests, ...), by number.
+    /// Another device asks to log in with this account's approval (`AuthRequest`).
+    AuthRequest,
+    /// Any other `UpdateType` (auth request responses, ...), by number.
     Other(u8),
 }
 
@@ -59,6 +61,7 @@ impl Notification {
             (0..=10, None) | (4..=6 | 10, Some(_)) => Self::VaultChanged,
             (11, _) => Self::LogOut,
             (12..=14, _) => Self::SendChanged,
+            (15, _) => Self::AuthRequest,
             (other, _) => Self::Other(other),
         }
     }
@@ -185,9 +188,21 @@ mod tests {
     }
 
     #[test]
+    fn a_login_request_is_its_own_notification() {
+        assert_eq!(
+            Notification::from_update(15, Some("abc".to_owned())),
+            Notification::AuthRequest
+        );
+        assert_eq!(
+            Notification::from_update(15, None),
+            Notification::AuthRequest
+        );
+    }
+
+    #[test]
     fn unknown_update_types_are_reported_by_number() {
         let id = || Some("abc".to_owned());
-        for kind in [15, 16, 100, 255] {
+        for kind in [16, 100, 255] {
             assert_eq!(
                 Notification::from_update(kind, id()),
                 Notification::Other(kind)

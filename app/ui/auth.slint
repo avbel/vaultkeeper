@@ -24,7 +24,7 @@ export component LockWindow inherits Window {
     icon: @image-url("icons/tray-blue.svg");
     width: 420px;
     // Windows draws a native title bar, so the content needs less room above and below it.
-    height: Keys.ctrl-keys ? 430px : 500px;
+    height: (Keys.ctrl-keys ? 430px : 500px) + (root.pin-available ? 24px : 0px);
     background: Theme.bg;
     default-font-size: Theme.font-body;
     forward-focus: password-field;
@@ -40,8 +40,12 @@ export component LockWindow inherits Window {
     in property <int> failed-attempts;
     in property <bool> busy;
     in property <bool> biometric-available;
+    // The account has a PIN and it may be used now; `pin-mode` is what the field takes.
+    in property <bool> pin-available;
+    in-out property <bool> pin-mode;
 
     callback unlock(string);
+    callback unlock-pin(string);
     callback unlock-biometric();
     callback logout-confirmed();
     callback open-settings();
@@ -122,7 +126,7 @@ export component LockWindow inherits Window {
             clicked => { root.unlock-biometric(); }
         }
         if root.biometric-available: Text {
-            text: "or enter your master password";
+            text: root.pin-mode ? "or enter your PIN" : "or enter your master password";
             color: Theme.text-muted;
             font-size: Theme.font-hint;
             horizontal-alignment: center;
@@ -133,8 +137,8 @@ export component LockWindow inherits Window {
                 x: root.shake-step >= 6 ? 0px : [8px, -8px, 5px, -5px, 2px, 0px][root.shake-step];
                 animate x { duration: 45ms; }
                 width: parent.width;
-                placeholder: "Master password";
-                label: "Master password";
+                placeholder: root.pin-mode ? "PIN" : "Master password";
+                label: root.pin-mode ? "PIN" : "Master password";
                 password: true;
                 invalid: root.flash;
                 text <=> root.password;
@@ -142,11 +146,25 @@ export component LockWindow inherits Window {
                     if root.busy {
                         return;
                     }
-                    if text == "" && root.biometric-available {
+                    if root.pin-mode {
+                        root.unlock-pin(text);
+                    } else if text == "" && root.biometric-available {
                         root.unlock-biometric();
                     } else {
                         root.unlock(text);
                     }
+                }
+            }
+        }
+        if root.pin-available: HorizontalLayout {
+            alignment: center;
+            LinkText {
+                text: root.pin-mode ? "Use master password instead" : "Unlock with PIN";
+                enabled: !root.busy;
+                clicked => {
+                    root.pin-mode = !root.pin-mode;
+                    root.password = "";
+                    password-field.focus-input();
                 }
             }
         }
@@ -163,7 +181,13 @@ export component LockWindow inherits Window {
             text: root.busy && !root.biometric-available ? "Unlocking…" : "Unlock";
             kind: root.biometric-available ? BtnKind.normal : BtnKind.primary;
             enabled: !root.busy;
-            clicked => { root.unlock(root.password); }
+            clicked => {
+                if root.pin-mode {
+                    root.unlock-pin(root.password);
+                } else {
+                    root.unlock(root.password);
+                }
+            }
         }
         if !root.confirm-logout: HorizontalLayout {
             alignment: space-between;
@@ -197,7 +221,7 @@ export component LockWindow inherits Window {
     }
 }
 
-// Steps: 0 credentials, 1 two-factor, 2 new-device OTP.
+// Steps: 0 credentials, 1 two-factor, 2 new-device OTP, 3 waiting for another device's approval.
 export component LoginWindow inherits Window {
     title: "Vaultkeeper — log in";
     icon: @image-url("icons/tray-blue.svg");
@@ -232,9 +256,12 @@ export component LoginWindow inherits Window {
     in property <string> error-text;
     in property <bool> busy;
     in property <bool> can-cancel;
+    // "Log in with device": the phrase the approving device must show too.
+    in property <string> fingerprint;
 
     callback server-edited(string);
     callback submit-credentials();
+    callback login-with-device();
     callback submit-two-factor();
     callback submit-new-device();
     callback send-email-code();
@@ -250,7 +277,7 @@ export component LoginWindow inherits Window {
         spacing: Theme.s2;
         alignment: start;
         Text {
-            text: root.step == 0 ? "Log in" : root.step == 1 ? "Two-step login" : "Verify this device";
+            text: root.step == 0 ? "Log in" : root.step == 1 ? "Two-step login" : root.step == 3 ? "Log in with device" : "Verify this device";
             color: Theme.text;
             font-size: Theme.font-lock;
             font-weight: 600;
@@ -407,6 +434,42 @@ export component LoginWindow inherits Window {
                 accepted => { root.submit-new-device(); }
             }
         }
+        if root.step == 3: VerticalLayout {
+            spacing: Theme.s2;
+            Text {
+                text: "Approve the request on a device where you are already logged in: the web vault, a mobile app or another desktop app. Approve only if it shows this phrase:";
+                color: Theme.text-muted;
+                font-size: Theme.font-hint;
+                wrap: word-wrap;
+            }
+            Rectangle {
+                background: Theme.surface-raised;
+                border-radius: Theme.radius-control;
+                VerticalLayout {
+                    padding: Theme.s2;
+                    Text {
+                        text: root.fingerprint;
+                        font-family: Theme.mono;
+                        color: Theme.accent;
+                        wrap: word-wrap;
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: "Fingerprint phrase";
+                        accessible-value: self.text;
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: Theme.s2;
+                alignment: start;
+                Spinner { y: (parent.height - self.height) / 2; }
+                Text {
+                    text: "Waiting for approval…";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-hint;
+                    vertical-alignment: center;
+                }
+            }
+        }
         if root.error-text != "": Text {
             text: root.error-text;
             color: Theme.danger;
@@ -417,7 +480,7 @@ export component LoginWindow inherits Window {
             accessible-value: self.text;
         }
         Rectangle { height: Theme.s2; }
-        HorizontalLayout {
+        if root.step != 3: HorizontalLayout {
             spacing: Theme.s2;
             Btn {
                 horizontal-stretch: 1;
@@ -444,6 +507,14 @@ export component LoginWindow inherits Window {
                 }
             }
             if root.busy: Spinner { y: (parent.height - self.height) / 2; }
+        }
+        if root.step == 0: HorizontalLayout {
+            alignment: center;
+            LinkText {
+                text: "Log in with device";
+                enabled: !root.busy;
+                clicked => { root.login-with-device(); }
+            }
         }
         HorizontalLayout {
             spacing: Theme.s2;

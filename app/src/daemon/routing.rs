@@ -229,6 +229,7 @@ mod tests {
             email: Arc::from(format!("{id}@example.com").as_str()),
             active,
             logged_in: true,
+            pin_unlock: false,
         }
     }
 

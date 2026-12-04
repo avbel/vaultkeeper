@@ -56,6 +56,7 @@ impl<S: VaultService> App<S> {
             // the panel losing focus. `focus-search` re-arms the tracking.
             window.invoke_pause_focus_tracking();
             window.set_locked(locked);
+            self.refresh_pin_mode();
             if !locked {
                 // Set after an inline unlock; it must not outlive it.
                 window.set_password(SharedString::new());
@@ -94,6 +95,7 @@ impl<S: VaultService> App<S> {
             typing_target,
             modifiers_held: Rc::clone(&modifiers_held),
         });
+        self.refresh_pin_mode();
         if !locked {
             self.refresh_quick();
         }
@@ -202,6 +204,8 @@ impl<S: VaultService> App<S> {
         }));
         window.on_unlock(handler!(self, |app, password| app
             .unlock(zeroize::Zeroizing::new(password.to_string()))));
+        window.on_unlock_pin(handler!(self, |app, pin| app
+            .unlock_pin(zeroize::Zeroizing::new(pin.to_string()))));
         window.on_unlock_biometric(handler!(self, |app| {
             app.unlock_touch_id();
         }));

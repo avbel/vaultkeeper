@@ -44,6 +44,11 @@ pub const MOCK_2FA_CODE: &str = "123456";
 /// What the mock's server probe reports, like Vaultwarden's `/api/version`.
 pub const MOCK_SERVER_VERSION: &str = "1.37.5";
 pub const MOCK_DEVICE_CODE: &str = "654321";
+/// The PIN the mock accepts once one is set; any PIN of 4 or more characters can be set.
+pub const MOCK_PIN: &str = "2468";
+/// The phrase "Log in with device" shows; the mock approves on the second poll. An email with
+/// "unknown" is refused as a device the server does not know.
+pub const MOCK_FINGERPRINT: &str = "turban-deftly-anime-chatroom-unselfish";
 
 /// Calls with side effects, recorded so tests can assert what the UI asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,6 +96,10 @@ pub enum MockCall {
     RemoveSendPassword(String),
     SwitchAccount(String),
     BeginAddAccount,
+    AnswerAuthRequest {
+        id: String,
+        approve: bool,
+    },
     Logout,
     Sync,
     PasswordReport {
@@ -128,6 +137,16 @@ struct Account {
     logged_in: bool,
     last_used: u64,
     data: AccountData,
+    /// The PIN set in Settings, and the wrong tries since the last right one.
+    pin: Option<String>,
+    pin_failures: u8,
+}
+
+/// A "Log in with device" waiting for approval, and how often it was polled.
+struct DeviceLogin {
+    server: Url,
+    email: String,
+    polls: u8,
 }
 
 struct Inner {
@@ -138,6 +157,8 @@ struct Inner {
     adding: bool,
     clock: u64,
     next_id: u64,
+    device_login: Option<DeviceLogin>,
+    auth_requests: Vec<vk_vault::model::AuthRequestView>,
 }
 
 pub struct MockVault {
@@ -159,6 +180,8 @@ fn account(id: &str, server: &str, email: &str, logged_in: bool, data: AccountDa
         logged_in,
         last_used: 0,
         data,
+        pin: None,
+        pin_failures: 0,
     }
 }
 
@@ -202,6 +225,8 @@ impl MockVault {
                 // Above the seeded MRU ranks in `data::seed_mru`.
                 clock: 10_000,
                 next_id: 0,
+                device_login: None,
+                auth_requests: Vec::new(),
             }),
             offline: AtomicBool::new(config.offline),
             latency: config.latency,
@@ -211,6 +236,12 @@ impl MockVault {
             last_sync: Mutex::new(None),
             searches: AtomicUsize::new(0),
         }
+    }
+
+    /// Another device asks to log in; listed while unlocked, like the real vault's.
+    pub fn add_auth_request(&self, request: vk_vault::model::AuthRequestView) {
+        self.guard().auth_requests.push(request);
+        self.bump();
     }
 
     pub fn set_offline(&self, offline: bool) {

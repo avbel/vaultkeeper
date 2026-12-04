@@ -2,6 +2,9 @@ use std::fmt;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use hkdf::Hkdf;
+use rand::rngs::SysRng;
+use rsa::Oaep;
+use sha1::Sha1;
 use sha2::Sha256;
 use zeroize::Zeroizing;
 
@@ -148,11 +151,26 @@ fn copy_key(bytes: &[u8]) -> Zeroizing<[u8; KEY_LEN]> {
 /// RSA-2048 private key (PKCS#8 DER plaintext of the profile's `privateKey` EncString).
 pub struct PrivateKey(rsa::PrivateKey);
 
+/// Bitwarden's RSA keys, including the throwaway pair of a login with device request.
+const RSA_BITS: usize = 2048;
+
 impl PrivateKey {
     pub fn from_pkcs8_der(der: &[u8]) -> Result<Self> {
         <rsa::PrivateKey as rsa::pkcs8::DecodePrivateKey>::from_pkcs8_der(der)
             .map(Self)
             .map_err(|_| Error::InvalidPrivateKey)
+    }
+
+    /// A fresh RSA-2048 key pair from the OS random number generator.
+    pub fn generate() -> Result<Self> {
+        rsa::PrivateKey::new(&mut SysRng, RSA_BITS)
+            .map(Self)
+            .map_err(|_| Error::Rsa)
+    }
+
+    #[must_use]
+    pub fn public_key(&self) -> PublicKey {
+        PublicKey(self.0.to_public_key())
     }
 
     pub(crate) fn inner(&self) -> &rsa::PrivateKey {
@@ -163,6 +181,32 @@ impl PrivateKey {
 impl fmt::Debug for PrivateKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("PrivateKey(..)")
+    }
+}
+
+/// RSA public key as Bitwarden sends it: SubjectPublicKeyInfo DER.
+#[derive(Debug, Clone)]
+pub struct PublicKey(rsa::PublicKey);
+
+impl PublicKey {
+    pub fn from_spki_der(der: &[u8]) -> Result<Self> {
+        <rsa::PublicKey as rsa::pkcs8::DecodePublicKey>::from_public_key_der(der)
+            .map(Self)
+            .map_err(|_| Error::InvalidPublicKey)
+    }
+
+    pub fn to_spki_der(&self) -> Result<Vec<u8>> {
+        <rsa::PublicKey as rsa::pkcs8::EncodePublicKey>::to_public_key_der(&self.0)
+            .map(|document| document.as_bytes().to_vec())
+            .map_err(|_| Error::InvalidPublicKey)
+    }
+
+    /// Type 4 EncString (RSA-OAEP-SHA1), the form [`EncString::decrypt_with_private_key`] reads.
+    pub fn encrypt(&self, plaintext: &[u8]) -> Result<EncString> {
+        self.0
+            .encrypt(&mut SysRng, Oaep::<Sha1>::new(), plaintext)
+            .map(|data| EncString::Rsa2048OaepSha1 { data })
+            .map_err(|_| Error::Rsa)
     }
 }
 
@@ -415,5 +459,30 @@ mod tests {
         let master_key = MasterKey(Zeroizing::new([0xAB; 32]));
         assert_eq!(format!("{key:?}"), "SymmetricKey { has_mac: true, .. }");
         assert_eq!(format!("{master_key:?}"), "MasterKey(..)");
+    }
+
+    #[test]
+    fn a_generated_key_pair_round_trips_a_type_4_enc_string() {
+        let private = PrivateKey::generate().expect("key generation");
+        let der = private.public_key().to_spki_der().expect("SPKI");
+        let public = PublicKey::from_spki_der(&der).expect("parse SPKI");
+        let sealed = public.encrypt(b"user key bytes").expect("encrypt");
+        let parsed: EncString = sealed.to_string().parse().expect("type 4 wire form");
+        assert!(sealed.to_string().starts_with("4."));
+        assert_eq!(
+            parsed
+                .decrypt_with_private_key(&private)
+                .expect("decrypt")
+                .as_slice(),
+            b"user key bytes"
+        );
+    }
+
+    #[test]
+    fn garbage_is_not_a_public_key() {
+        assert!(matches!(
+            PublicKey::from_spki_der(b"not der"),
+            Err(Error::InvalidPublicKey)
+        ));
     }
 }

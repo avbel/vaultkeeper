@@ -6,9 +6,10 @@ use zeroize::Zeroizing;
 use crate::{
     Result, TotpCode,
     model::{
-        AccountView, AttachmentView, CollectionView, CopyField, Filter, FolderView, ItemCounts,
-        ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep, OrganizationView, PasswordReport,
-        SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
+        AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, Filter,
+        FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
+        OrganizationView, PasswordReport, SendDraft, SendSummary, ServerProbe, SessionState,
+        SshKeyMaterial, TwoFactorAnswer,
     },
 };
 
@@ -31,13 +32,44 @@ pub trait VaultService: Send + Sync + 'static {
         new_device_otp: Option<String>,
     ) -> impl Future<Output = Result<LoginStep>> + Send;
 
+    /// Sends the two-step email code of the login in progress, password or device.
     fn send_email_code(&self) -> impl Future<Output = Result<()>> + Send;
+
+    /// Login with device: asks the account's other devices to approve this one and returns the
+    /// fingerprint phrase to show. Replaces any login in progress.
+    fn start_device_login(
+        &self,
+        server: url::Url,
+        email: String,
+    ) -> impl Future<Output = Result<String>> + Send;
+
+    /// Polls the request started by [`VaultService::start_device_login`];
+    /// [`LoginStep::DeviceApprovalPending`] until another device approves. Repeat with
+    /// `two_factor` / `new_device_otp` when a round asked for them.
+    fn device_login(
+        &self,
+        two_factor: Option<TwoFactorAnswer>,
+        new_device_otp: Option<String>,
+    ) -> impl Future<Output = Result<LoginStep>> + Send;
+
+    /// Abandons the device login in progress.
+    fn cancel_device_login(&self);
 
     /// Offline: derives the master key from the cached KDF settings.
     fn unlock_with_password(
         &self,
         password: Zeroizing<String>,
     ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Unlocks the active account with its PIN. A wrong PIN is [`crate::Error::InvalidPin`];
+    /// the last allowed one turns PIN unlock off ([`crate::Error::PinUnavailable`]).
+    fn unlock_with_pin(&self, pin: Zeroizing<String>) -> impl Future<Output = Result<()>> + Send;
+
+    /// Sets or replaces the active account's PIN. Fails when locked.
+    fn set_pin(&self, pin: Zeroizing<String>) -> impl Future<Output = Result<()>> + Send;
+
+    /// Turns PIN unlock off for the active account.
+    fn remove_pin(&self) -> impl Future<Output = Result<()>> + Send;
 
     /// Touch ID path: the platform layer returns the user key it unwrapped.
     fn unlock_with_user_key(&self, user_key: Zeroizing<Vec<u8>>) -> Result<()>;
@@ -189,6 +221,16 @@ pub trait VaultService: Send + Sync + 'static {
 
     /// Ends the breach lookups of a report in flight, which then comes back unchecked.
     fn cancel_password_report(&self) {}
+
+    /// Other devices' login requests waiting for an answer; empty while locked.
+    fn auth_requests(&self) -> Vec<AuthRequestView>;
+
+    /// Approves (sends the user key, encrypted to the requester) or denies a login request.
+    fn answer_auth_request(
+        &self,
+        id: &str,
+        approve: bool,
+    ) -> impl Future<Output = Result<()>> + Send;
 
     /// All non-deleted SSH key items, for the agent.
     fn ssh_keys(&self) -> Result<Vec<SshKeyMaterial>>;

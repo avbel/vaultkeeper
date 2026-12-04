@@ -121,6 +121,10 @@ pub(crate) fn remember_token_key(user_id: &str) -> String {
     format!("{user_id}.two_factor_remember")
 }
 
+pub(crate) fn pin_key(user_id: &str) -> String {
+    format!("{user_id}.pin_unlock")
+}
+
 /// Process-local store for tests and for running without a keychain.
 #[derive(Default)]
 pub struct MemorySecretStore {

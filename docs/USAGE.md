@@ -49,6 +49,17 @@ asks. *Use security key* tries again; the other methods stay available above. Th
 have the same scheme, host and port as the server's `DOMAIN` setting, or the server refuses the
 key's answer. NFC and Bluetooth keys are not supported.
 
+**Log in with device.** Instead of the master password, enter the server URL and email and click
+*Log in with device*. The window shows a fingerprint phrase; approve the request on a device where
+you are logged in (web vault, mobile app, Bitwarden desktop or another Vaultkeeper) after checking
+that it shows the same phrase. Vaultkeeper asks every 3 seconds and logs in once it is approved;
+two-step login and a new-device code still follow if the account needs them. Notes:
+- Vaultwarden accepts a request only from a device it already knows for the account, so this
+  computer must have logged in with the master password once before.
+- The request is valid for 5 minutes after it was made. *Back* abandons it.
+- A device that approves with the old method (sending the master password hash instead of the
+  key) is refused; update that app.
+
 More accounts: tray menu or sidebar account switcher → *Add account*. *Log out* removes all of that
 account's local data: cache, keychain items, Touch ID enrollment, SSH keys in the agent and the
 clipboard if it holds a copied secret.
@@ -248,6 +259,28 @@ Settings → Security → Touch ID → *Enrol* (while unlocked).
   other failures show the reason.
   With *Require master password on app start* the first unlock after launch still needs the
   password. Locking (timer, sleep, ⌘⇧L) never starts a prompt by itself.
+
+## PIN unlock
+
+Settings → Security → *Set PIN* (while unlocked), on macOS, Windows and Linux. A PIN has 4 to 64
+characters.
+- The lock window and the Quick Panel then ask for the PIN; *Use master password instead* (or
+  *Password* in the panel) switches back.
+- The PIN goes through the account's KDF, and the key it protects is stored with the OS
+  protection (Keychain, DPAPI, systemd-creds), so the PIN works on this computer only.
+- Five wrong PINs in a row delete the PIN: unlock with the master password and set it again.
+- With *Require master password on app start* on, the first unlock after launch needs the master
+  password, as for Touch ID. On Linux the setting shows once a PIN is set.
+- *Change PIN* replaces it, *Remove* deletes it. Logging out deletes it too.
+
+## Login requests from other devices
+
+When another device uses *Log in with device* for the active account, Vaultkeeper (unlocked) shows
+a *Login request* window with the device type, its IP address, the time and the fingerprint phrase.
+*Confirm login* only when the other device shows the same phrase: it gets the key to your vault.
+*Deny login* refuses it; closing the window leaves the request unanswered until it expires
+(15 minutes). Requests arrive over the live sync connection, and the list is also checked after
+each sync.
 
 ## SSH agent
 

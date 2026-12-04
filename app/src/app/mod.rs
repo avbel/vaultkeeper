@@ -9,9 +9,11 @@ mod autotype_ctl;
 mod browser;
 mod commands;
 mod copy;
+mod device_login;
 mod file_pick;
 mod generated_list;
 mod generator;
+mod login_requests;
 mod manager;
 mod manager_assign;
 mod manager_detail;
@@ -172,6 +174,7 @@ pub struct App<S: VaultService> {
     generator_save: slint::Timer,
     ssh: RefCell<SshQueue>,
     ssh_prompt: RefCell<Option<SshPrompt>>,
+    login_requests: RefCell<login_requests::LoginRequests>,
     browser: RefCell<BrowserQueue>,
     browser_pair_prompt: RefCell<Option<BrowserPairPrompt>>,
     browser_save_prompt: RefCell<Option<BrowserSavePrompt>>,
@@ -249,6 +252,7 @@ impl<S: VaultService> App<S> {
             report_refresh: slint::Timer::default(),
             ssh: RefCell::new(SshQueue::default()),
             ssh_prompt: RefCell::new(None),
+            login_requests: RefCell::default(),
             browser: RefCell::new(BrowserQueue::default()),
             browser_pair_prompt: RefCell::new(None),
             browser_save_prompt: RefCell::new(None),
@@ -309,6 +313,7 @@ impl<S: VaultService> App<S> {
         let phase = Phase::of(&state);
         let previous = self.phase.replace(phase.clone());
         self.update_tray(&state);
+        self.refresh_login_requests(false);
         if previous == phase {
             self.refresh_open_views();
             return;
@@ -598,6 +603,11 @@ impl<S: VaultService> App<S> {
             .borrow()
             .as_ref()
             .map(ComponentHandle::clone_strong)
+    }
+
+    #[must_use]
+    pub fn login_request_window(&self) -> Option<crate::ui::LoginRequestPrompt> {
+        self.login_requests.borrow().window()
     }
 
     #[must_use]

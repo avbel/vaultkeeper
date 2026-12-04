@@ -30,6 +30,10 @@ pub enum Error {
     InvalidUtf8,
     #[error("invalid RSA private key")]
     InvalidPrivateKey,
+    #[error("invalid RSA public key")]
+    InvalidPublicKey,
+    #[error("RSA key generation or encryption failed")]
+    Rsa,
     #[error("I/O error while streaming encrypted data: {0}")]
     Io(#[from] std::io::Error),
 }

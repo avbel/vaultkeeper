@@ -1,0 +1,115 @@
+import { Theme } from "theme.slint";
+import { Btn, BtnKind, Icon, SectionLabel } from "kit.slint";
+
+// A login request from another device ("Log in with device" there), for the active account.
+// Closing the window leaves the request unanswered; it expires on the server.
+export component LoginRequestPrompt inherits Window {
+    title: "Login request";
+    icon: @image-url("icons/tray-blue.svg");
+    always-on-top: true;
+    width: 420px;
+    height: layout.preferred-height;
+    background: Theme.surface;
+    default-font-size: Theme.font-body;
+
+    in property <string> email;
+    in property <string> device;
+    in property <string> ip-address;
+    in property <string> created;
+    in property <string> fingerprint;
+    // Requests waiting behind this one.
+    in property <int> waiting;
+    in property <bool> busy;
+    in property <string> error-text;
+
+    callback approve();
+    callback deny();
+    callback dismiss();
+
+    FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.dismiss();
+                return accept;
+            }
+            return reject;
+        }
+        init => { self.focus(); }
+
+        layout := VerticalLayout {
+            padding: 18px;
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 10px;
+                Icon {
+                    y: 2px;
+                    width: 20px;
+                    height: 20px;
+                    source: @image-url("icons/fingerprint.svg");
+                    tint: Theme.accent;
+                }
+                Text {
+                    text: "Are you trying to log in?";
+                    color: Theme.text;
+                    font-size: Theme.font-title;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+            }
+            Text {
+                text: root.device + " asks to log in to " + root.email
+                    + (root.ip-address != "" ? " from " + root.ip-address : "")
+                    + (root.created != "" ? " (" + root.created + ")" : "") + ".";
+                color: Theme.text;
+                wrap: word-wrap;
+                accessible-role: AccessibleRole.text;
+                accessible-label: "Request";
+                accessible-value: self.text;
+            }
+            SectionLabel { text: "FINGERPRINT PHRASE"; }
+            Text {
+                text: root.fingerprint;
+                font-family: Theme.mono;
+                color: Theme.accent;
+                wrap: word-wrap;
+                accessible-role: AccessibleRole.text;
+                accessible-label: "Fingerprint phrase";
+                accessible-value: self.text;
+            }
+            Text {
+                text: "Confirm only if the device asking shows the same phrase. Confirming gives it access to your vault.";
+                color: Theme.text-muted;
+                font-size: Theme.font-meta;
+                wrap: word-wrap;
+            }
+            if root.waiting > 0: Text {
+                text: root.waiting == 1 ? "1 more request after this one" : root.waiting + " more requests after this one";
+                color: Theme.text-muted;
+                font-size: Theme.font-meta;
+            }
+            if root.error-text != "": Text {
+                text: root.error-text;
+                color: Theme.danger;
+                font-size: Theme.font-hint;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: Theme.gap;
+                alignment: end;
+                Btn {
+                    text: "Deny";
+                    label: "Deny login";
+                    enabled: !root.busy;
+                    clicked => { root.deny(); }
+                }
+                Btn {
+                    text: "Confirm login";
+                    label: "Confirm login";
+                    kind: BtnKind.primary;
+                    enabled: !root.busy;
+                    clicked => { root.approve(); }
+                }
+            }
+        }
+    }
+}

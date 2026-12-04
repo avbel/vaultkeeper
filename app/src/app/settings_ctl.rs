@@ -168,6 +168,7 @@ impl<S: VaultService> App<S> {
                 .as_ref()
                 .is_some_and(|account| biometrics.is_enrolled(&account.id)),
         );
+        window.set_pin_enabled(account.is_some_and(|account| account.pin_unlock));
     }
 
     fn bind_ssh_settings(&self, window: &SettingsWindow) {
@@ -267,6 +268,8 @@ impl<S: VaultService> App<S> {
         }));
         window.on_biometric_enroll(handler!(self, |app| app.enroll_touch_id()));
         window.on_biometric_remove(handler!(self, |app| app.remove_touch_id()));
+        window.on_pin_set(handler!(self, |app, pin, repeat| app.set_pin(&pin, &repeat)));
+        window.on_pin_remove(handler!(self, |app| app.remove_pin()));
         self.bind_ssh_settings(window);
         window.on_cli_access_toggled(handler!(self, |app, enabled| {
             app.update_settings(|settings| settings.cli_access = enabled);
@@ -390,6 +393,70 @@ impl<S: VaultService> App<S> {
         };
         let result = self.hooks.biometrics.unenroll(&account.id);
         self.touch_id_changed(result);
+    }
+
+    fn set_pin(&self, pin: &str, repeat: &str) {
+        let Some(window) = self
+            .settings_window
+            .borrow()
+            .as_ref()
+            .map(ComponentHandle::clone_strong)
+        else {
+            return;
+        };
+        let problem = match pin.chars().count() {
+            _ if pin != repeat => Some("The two PINs differ"),
+            0..4 => Some("Use at least 4 characters"),
+            65.. => Some("Use at most 64 characters"),
+            _ => None,
+        };
+        if let Some(problem) = problem {
+            window.set_pin_error(problem.into());
+            return;
+        }
+        window.set_pin_error(SharedString::new());
+        window.set_pin_busy(true);
+        let pin = zeroize::Zeroizing::new(pin.to_owned());
+        let vault = Arc::clone(&self.vault);
+        self.exec.spawn(
+            async move { vault.set_pin(pin).await },
+            handler!(self, |app, result| app.pin_changed(&result, true)),
+        );
+    }
+
+    fn remove_pin(&self) {
+        if let Some(window) = self.settings_window.borrow().as_ref() {
+            window.set_pin_busy(true);
+        }
+        let vault = Arc::clone(&self.vault);
+        self.exec.spawn(
+            async move { vault.remove_pin().await },
+            handler!(self, |app, result| app.pin_changed(&result, false)),
+        );
+    }
+
+    fn pin_changed(&self, result: &vk_vault::Result<()>, set: bool) {
+        let window = self
+            .settings_window
+            .borrow()
+            .as_ref()
+            .map(ComponentHandle::clone_strong);
+        if let Some(window) = &window {
+            window.set_pin_busy(false);
+            match result {
+                Ok(()) => {
+                    window.set_pin_editing(false);
+                    window.set_new_pin(SharedString::new());
+                    window.set_repeat_pin(SharedString::new());
+                    window.set_pin_enabled(set);
+                }
+                Err(error) => window.set_pin_error(crate::viewmodel::error_text(error).into()),
+            }
+        }
+        if result.is_ok() {
+            self.toast(if set { "PIN saved" } else { "PIN removed" }, false);
+        }
+        self.refresh_lock_window();
     }
 
     fn touch_id_changed(&self, result: crate::hooks::HookResult<()>) {

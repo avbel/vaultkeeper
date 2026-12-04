@@ -20,7 +20,9 @@ mod pwned;
 mod server_url;
 mod token;
 
-pub use client::{Client, DeviceInfo, LoginOutcome, TwoFactorProvider, TwoFactorToken};
+pub use client::{
+    AuthRequestLogin, Client, DeviceInfo, LoginOutcome, TwoFactorProvider, TwoFactorToken,
+};
 pub use error::{Error, Result};
 pub use http::HttpTimeouts;
 pub use icons::{IconFetcher, icon_url};

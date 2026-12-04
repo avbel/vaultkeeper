@@ -451,6 +451,8 @@ impl Daemon {
             self.runtime
                 .spawn(ssh_watch::ssh_watch_loop(Arc::clone(self))),
             self.runtime.spawn(lock_timer(Arc::clone(self))),
+            self.runtime
+                .spawn(login_requests_loop(Arc::clone(self), self.vault.changes())),
         ];
         guard(&self.tasks).extend(tasks);
         if let Some(updater) = &self.updater {
@@ -1218,6 +1220,34 @@ async fn state_loop(daemon: Arc<Daemon>, mut changes: watch::Receiver<u64>) {
     }
 }
 
+/// Raises the UI when a login request appears that it was not told about yet; answered,
+/// expired and already announced requests raise nothing.
+async fn login_requests_loop(daemon: Arc<Daemon>, mut changes: watch::Receiver<u64>) {
+    let mut announced = std::collections::HashSet::new();
+    loop {
+        let current: std::collections::HashSet<Arc<str>> = daemon
+            .vault
+            .auth_requests()
+            .into_iter()
+            .map(|request| request.id)
+            .collect();
+        if has_new_request(&announced, &current) {
+            daemon.send_command(UiCommand::ShowLoginRequests);
+        }
+        announced = current;
+        if changes.changed().await.is_err() {
+            return;
+        }
+    }
+}
+
+fn has_new_request(
+    announced: &std::collections::HashSet<Arc<str>>,
+    current: &std::collections::HashSet<Arc<str>>,
+) -> bool {
+    current.iter().any(|id| !announced.contains(id))
+}
+
 async fn ssh_keys_loop(daemon: Arc<Daemon>, mut changes: watch::Receiver<u64>) {
     loop {
         daemon.ssh.refresh(&daemon.vault).await;
@@ -1437,5 +1467,28 @@ mod tests {
             "lock or unlock"
         );
         assert!(!forgets_choices(None, Some(&alice)), "first account seen");
+    }
+}
+
+#[cfg(test)]
+mod login_request_tests {
+    use std::collections::HashSet;
+
+    use super::*;
+
+    fn ids(list: &[&str]) -> HashSet<Arc<str>> {
+        list.iter().copied().map(Arc::from).collect()
+    }
+
+    #[test]
+    fn only_a_request_not_announced_before_raises_the_ui() {
+        assert!(has_new_request(&ids(&[]), &ids(&["a"])));
+        assert!(!has_new_request(&ids(&["a"]), &ids(&["a"])));
+        assert!(
+            !has_new_request(&ids(&["a", "b"]), &ids(&["b"])),
+            "an answered one went away"
+        );
+        assert!(has_new_request(&ids(&["a"]), &ids(&["a", "b"])));
+        assert!(!has_new_request(&ids(&["a"]), &ids(&[])));
     }
 }

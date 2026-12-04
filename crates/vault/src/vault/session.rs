@@ -55,7 +55,20 @@ impl PendingLogin {
     }
 }
 
-struct LoginTokens {
+/// Where a new login's account lives; the password and the device flow both supply it.
+pub(super) struct NewAccount<'a> {
+    pub server: &'a Url,
+    pub kdf: KdfRecord,
+    pub client: &'a Arc<Client>,
+}
+
+/// A password grant either produced tokens or needs another round.
+pub(super) enum Grant {
+    Tokens(LoginTokens),
+    Step(LoginStep),
+}
+
+pub(super) struct LoginTokens {
     access: Zeroizing<String>,
     expires_in: u64,
     refresh: Option<Zeroizing<String>>,
@@ -117,12 +130,20 @@ impl Inner {
             .index
             .accounts
             .iter()
-            .map(|entry| AccountView {
-                id: Arc::from(entry.id.as_str()),
-                server: entry.server.clone(),
-                email: Arc::from(entry.email.as_str()),
-                active: active == Some(entry.id.as_str()),
-                logged_in: true,
+            .map(|entry| {
+                let is_active = active == Some(entry.id.as_str());
+                AccountView {
+                    id: Arc::from(entry.id.as_str()),
+                    server: entry.server.clone(),
+                    email: Arc::from(entry.email.as_str()),
+                    active: is_active,
+                    logged_in: true,
+                    pin_unlock: is_active
+                        && state
+                            .active
+                            .as_ref()
+                            .is_some_and(|active| active.record.pin_unlock),
+                }
             })
             .collect()
     }
@@ -175,14 +196,60 @@ impl Inner {
         new_device_otp: Option<String>,
     ) -> Result<LoginStep> {
         let pending = self.pending_login(&request).await?;
+        let (factor, used_remembered, known_id) = self
+            .remembered_factor(&request.server, &request.email, two_factor.as_ref())
+            .await?;
+
+        let outcome = pending
+            .client
+            .login(
+                &pending.email,
+                &pending.hash,
+                factor.as_ref(),
+                new_device_otp.as_deref().map(str::trim),
+            )
+            .await
+            .map_err(login_error)?;
+        match self
+            .after_grant(outcome, used_remembered, known_id.as_deref())
+            .await?
+        {
+            Grant::Tokens(tokens) => {
+                let protected = tokens
+                    .key
+                    .clone()
+                    .ok_or(Error::protocol("the server sent no user key"))?;
+                let user_key = pending
+                    .master_key
+                    .decrypt_user_key(&parse(&protected)?)
+                    .map_err(wrong_key_as_invalid_password)?;
+                let account = NewAccount {
+                    server: &pending.server,
+                    kdf: pending.kdf,
+                    client: &pending.client,
+                };
+                self.complete_login(&account, tokens, user_key).await?;
+                Ok(LoginStep::Done)
+            }
+            Grant::Step(step) => Ok(step),
+        }
+    }
+
+    /// The remembered two-factor token of a known account, unless the user answered a prompt.
+    pub(super) async fn remembered_factor(
+        self: &Arc<Self>,
+        server: &Url,
+        email: &str,
+        two_factor: Option<&TwoFactorAnswer>,
+    ) -> Result<(Option<TwoFactorToken>, bool, Option<String>)> {
         let known_id = {
             let state = self.read_state();
             state
                 .index
-                .find_by_login(&request.server, &request.email)
+                .find_by_login(server, email)
                 .map(|entry| entry.id.clone())
         };
-        let remembered = match (&two_factor, &known_id) {
+        let remembered = match (two_factor, &known_id) {
             (None, Some(id)) => self
                 .read_remember_token(id)
                 .await?
@@ -190,7 +257,7 @@ impl Inner {
                 .map(Zeroizing::new),
             _ => None,
         };
-        let factor = match (&two_factor, &remembered) {
+        let factor = match (two_factor, &remembered) {
             (Some(answer), _) => Some(TwoFactorToken {
                 provider: answer.provider,
                 token: answer.code.trim().to_owned(),
@@ -203,29 +270,23 @@ impl Inner {
             }),
             (None, None) => None,
         };
+        Ok((factor, remembered.is_some(), known_id))
+    }
 
-        let outcome = pending
-            .client
-            .login(
-                &pending.email,
-                &pending.hash,
-                factor.as_ref(),
-                new_device_otp.as_deref().map(str::trim),
-            )
-            .await
-            .map_err(login_error)?;
+    /// What a password grant's answer means for the login: tokens, or the next prompt.
+    pub(super) async fn after_grant(
+        self: &Arc<Self>,
+        outcome: LoginOutcome,
+        used_remembered: bool,
+        known_id: Option<&str>,
+    ) -> Result<Grant> {
         match outcome {
-            LoginOutcome::Success(token) => {
-                self.complete_login(&pending, (*token).into()).await?;
-                Ok(LoginStep::Done)
-            }
+            LoginOutcome::Success(token) => Ok(Grant::Tokens((*token).into())),
             LoginOutcome::TwoFactorRequired {
                 providers,
                 webauthn,
             } => {
-                if remembered.is_some()
-                    && let Some(id) = &known_id
-                {
+                if used_remembered && let Some(id) = known_id {
                     // The server no longer honours it; asking again would loop.
                     let key = remember_token_key(id);
                     self.blocking(move |inner| inner.secrets.delete(&key))
@@ -236,16 +297,19 @@ impl Inner {
                     .into_iter()
                     .filter(|provider| *provider != TwoFactorProvider::Remember)
                     .collect();
-                Ok(LoginStep::TwoFactorRequired {
+                Ok(Grant::Step(LoginStep::TwoFactorRequired {
                     providers: offered,
                     webauthn,
-                })
+                }))
             }
-            LoginOutcome::NewDeviceOtpRequired => Ok(LoginStep::NewDeviceOtpRequired),
+            LoginOutcome::NewDeviceOtpRequired => Ok(Grant::Step(LoginStep::NewDeviceOtpRequired)),
         }
     }
 
     pub(crate) async fn send_email_code(&self) -> Result<()> {
+        if let Some(sent) = self.send_device_email_code().await {
+            return sent;
+        }
         let pending = self.live_pending().ok_or(Error::LoggedOut)?;
         pending
             .client
@@ -330,7 +394,12 @@ impl Inner {
 
     /// A hostile or compromised server could lower the KDF to make the hash it receives cheap to
     /// brute-force; the cached record of a known account is the reference.
-    fn refuse_kdf_downgrade(&self, server: &Url, email: &str, kdf: &KdfRecord) -> Result<()> {
+    pub(super) fn refuse_kdf_downgrade(
+        &self,
+        server: &Url,
+        email: &str,
+        kdf: &KdfRecord,
+    ) -> Result<()> {
         let known_id = {
             let state = self.read_state();
             state
@@ -348,20 +417,20 @@ impl Inner {
         Ok(())
     }
 
-    async fn complete_login(
+    /// Saves the account a login produced and makes it the active, unlocked one. `user_key` came
+    /// from the master key or from the approving device; `tokens.key` stays the master-key
+    /// wrapped copy that later password unlocks read.
+    pub(super) async fn complete_login(
         self: &Arc<Self>,
-        pending: &PendingLogin,
+        account: &NewAccount<'_>,
         tokens: LoginTokens,
+        user_key: SymmetricKey,
     ) -> Result<()> {
         let protected = tokens
             .key
             .clone()
             .ok_or(Error::protocol("the server sent no user key"))?;
-        let user_key = pending
-            .master_key
-            .decrypt_user_key(&parse(&protected)?)
-            .map_err(wrong_key_as_invalid_password)?;
-        let sync = pending.client.sync(&tokens.access).await?;
+        let sync = account.client.sync(&tokens.access).await?;
         let id = sync.profile.id.clone();
         self.store.account_dir(&id)?;
         // The refresh token is sealed under the user key, so the store needs it before
@@ -369,24 +438,25 @@ impl Inner {
         self.secrets
             .provide_key(&id, user_key.to_bytes().as_slice())
             .map_err(secret_error)?;
-        let settings = self
+        let (settings, pin_unlock) = self
             .store
             .load_account(&id)
             .ok()
             .flatten()
-            .map(|known| known.settings)
+            .map(|known| (known.settings, known.pin_unlock))
             .unwrap_or_default();
         let record = AccountRecord {
             id: id.clone(),
-            server: pending.server.clone(),
+            server: account.server.clone(),
             email: sync.profile.email.clone(),
-            kdf: pending.kdf,
+            kdf: account.kdf,
             key: protected,
             private_key: tokens
                 .private_key
                 .clone()
                 .or_else(|| sync.profile.private_key.clone()),
             settings,
+            pin_unlock,
         };
 
         let (keys, data) = self
@@ -401,7 +471,7 @@ impl Inner {
         lock(&self.last_sync).insert(Arc::from(id.as_str()), SystemTime::now());
         self.activate_logged_in(
             record,
-            Arc::clone(&pending.client),
+            Arc::clone(account.client),
             token,
             Unlocked::new(keys, data),
         )
@@ -556,7 +626,7 @@ impl Inner {
     }
 
     /// `None` when already unlocked.
-    fn locked_record(&self) -> Result<Option<(u64, AccountRecord)>> {
+    pub(super) fn locked_record(&self) -> Result<Option<(u64, AccountRecord)>> {
         let state = self.read_state();
         let active = state.active.as_ref().ok_or(Error::LoggedOut)?;
         if active.unlocked.is_some() {
@@ -587,7 +657,7 @@ impl Inner {
     }
 
     /// Decrypts the cached vault with `user_key` and makes the session unlocked.
-    fn install_unlocked(
+    pub(super) fn install_unlocked(
         self: &Arc<Self>,
         epoch: u64,
         record: &AccountRecord,

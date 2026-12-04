@@ -27,6 +27,8 @@ pub enum UiCommand {
     ShowLogin,
     ShowSettings,
     ShowGenerator,
+    /// Another device waits for this one to approve its login.
+    ShowLoginRequests,
     /// The lock screen, Touch ID offered once; the unlock opens nothing else ("Ask to unlock on
     /// start", SSH requests before the first unlock).
     UnlockInTray,
@@ -134,6 +136,7 @@ impl<S: VaultService> App<S> {
             UiCommand::ShowLogin => self.show_login_for_state(),
             UiCommand::ShowSettings => self.open_settings(),
             UiCommand::ShowGenerator => self.open_generator_window(),
+            UiCommand::ShowLoginRequests => self.show_login_requests(),
             UiCommand::UnlockInTray => {
                 if matches!(self.vault.state(), SessionState::Locked { .. }) {
                     self.ask_unlock_on_start();

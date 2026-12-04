@@ -66,7 +66,11 @@ spike's window was dropped). See the "Step 0 result" section of
 - SSH agent for the vault's SSH keys, with approval prompts and optional biometric verification
 - Read-only [CLI access](#cli-access) for individual logins you choose to share
 - Chrome, Edge and Firefox extension that fills and saves logins through native Vaultkeeper windows (see `docs/USAGE.md`)
-- Quick unlock with Touch ID on macOS or Windows Hello on Windows
+- Quick unlock with Touch ID on macOS or Windows Hello on Windows, or with a PIN on every platform (five wrong PINs
+  turn it off)
+- Log in with device: sign in by approving the request in another Bitwarden app, and approve other devices' login
+  requests from Vaultkeeper, checking the fingerprint phrase. Vaultwarden takes a request only from a device that has
+  logged in to the account before
 - Multiple accounts
 - Offline mode from an encrypted local cache
 - Live sync over the server websocket
@@ -184,7 +188,7 @@ From macOS, `scripts/check-linux.sh` runs clippy (or, with `--test`, the tests) 
 
 Log in with your server URL, email and master password, then use the tray icon or the Quick Panel hotkey. To try the demo
 vault without a server, run `vaultkeeper --mock` and use `mock` as the master password. The user guide
-[docs/USAGE.md](docs/USAGE.md) covers first login, the Quick Panel keys, auto-type and the Accessibility permission, Touch ID,
+[docs/USAGE.md](docs/USAGE.md) covers first login, log in with device, the Quick Panel keys, auto-type and the Accessibility permission, Touch ID, PIN unlock,
 the SSH agent setup, start at login, settings, files and uninstalling.
 
 ```
@@ -298,7 +302,7 @@ and the [Linux design](docs/solutions/linux-support.md).
 - **Auto-type:** the RemoteDesktop portal on GNOME and KDE, a virtual keyboard on Sway and Hyprland.
 - **Lock:** on screen lock, sleep and logout through logind and the desktop's screensaver service. On Sway and
   Hyprland, make the idle daemon lock through `loginctl lock-session`.
-- **Not yet:** quick unlock (fingerprint) and Debian/RPM packages. The Landlock app sandbox is available but off by
+- **Not yet:** fingerprint unlock (PIN unlock works) and Debian/RPM packages. The Landlock app sandbox is available but off by
   default.
 
 ## License

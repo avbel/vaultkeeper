@@ -65,6 +65,9 @@ pub enum WireError {
     Conflict,
     KdfDowngrade,
     Logout(Vec<WireError>),
+    InvalidPin { attempts_left: u8 },
+    PinUnavailable,
+    DeviceLogin(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,6 +98,8 @@ pub enum CryptoErrorDto {
     InvalidUtf8,
     InvalidPrivateKey,
     Io(IoErrorDto),
+    InvalidPublicKey,
+    Rsa,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -154,6 +159,11 @@ impl From<&Error> for WireError {
             Error::Conflict => Self::Conflict,
             Error::KdfDowngrade => Self::KdfDowngrade,
             Error::Logout(errors) => Self::Logout(errors.0.iter().map(Self::from).collect()),
+            Error::InvalidPin { attempts_left } => Self::InvalidPin {
+                attempts_left: *attempts_left,
+            },
+            Error::PinUnavailable => Self::PinUnavailable,
+            Error::DeviceLogin(message) => Self::DeviceLogin(message.clone()),
         }
     }
 }
@@ -169,6 +179,9 @@ impl From<WireError> for Error {
             WireError::ReadOnly => Self::ReadOnly,
             WireError::Conflict => Self::Conflict,
             WireError::KdfDowngrade => Self::KdfDowngrade,
+            WireError::InvalidPin { attempts_left } => Self::InvalidPin { attempts_left },
+            WireError::PinUnavailable => Self::PinUnavailable,
+            WireError::DeviceLogin(message) => Self::DeviceLogin(message),
             WireError::Offline | WireError::Api(ApiErrorDto::Http { offline: true, .. }) => {
                 Self::Offline
             }
@@ -284,6 +297,8 @@ impl From<&vk_crypto::Error> for CryptoErrorDto {
             E::Decrypt => Self::Decrypt,
             E::InvalidUtf8 => Self::InvalidUtf8,
             E::InvalidPrivateKey => Self::InvalidPrivateKey,
+            E::InvalidPublicKey => Self::InvalidPublicKey,
+            E::Rsa => Self::Rsa,
             E::Io(io) => Self::Io(io.into()),
         }
     }
@@ -313,6 +328,8 @@ impl From<CryptoErrorDto> for vk_crypto::Error {
             CryptoErrorDto::Decrypt => Self::Decrypt,
             CryptoErrorDto::InvalidUtf8 => Self::InvalidUtf8,
             CryptoErrorDto::InvalidPrivateKey => Self::InvalidPrivateKey,
+            CryptoErrorDto::InvalidPublicKey => Self::InvalidPublicKey,
+            CryptoErrorDto::Rsa => Self::Rsa,
             CryptoErrorDto::Io(io) => Self::Io(io.into()),
         }
     }
@@ -417,6 +434,22 @@ mod tests {
                 std::mem::discriminant(&back),
                 std::mem::discriminant(&error)
             );
+        }
+    }
+
+    #[test]
+    fn pin_and_device_login_errors_round_trip_with_their_text() {
+        for error in [
+            Error::InvalidPin { attempts_left: 3 },
+            Error::PinUnavailable,
+            Error::DeviceLogin("The login request was denied".to_owned()),
+        ] {
+            let back = proxied(&error);
+            assert_eq!(
+                std::mem::discriminant(&back),
+                std::mem::discriminant(&error)
+            );
+            assert_eq!(back.to_string(), error.to_string());
         }
     }
 
@@ -578,6 +611,8 @@ mod tests {
             C::Decrypt,
             C::InvalidUtf8,
             C::InvalidPrivateKey,
+            C::InvalidPublicKey,
+            C::Rsa,
         ];
         for error in cases {
             let text = error.to_string();

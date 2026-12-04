@@ -52,6 +52,8 @@ impl Inner {
         self.persist_vault(&ctx).await?;
         self.syncs.fetch_add(1, Ordering::Relaxed);
         self.set_offline(false);
+        // Catches requests the websocket did not announce (it may be down or blocked by a proxy).
+        self.spawn_auth_request_refresh();
         Ok(())
     }
 

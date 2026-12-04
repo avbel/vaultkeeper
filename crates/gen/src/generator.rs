@@ -4,6 +4,7 @@
 
 mod passphrase;
 
+pub(crate) use passphrase::eff_word;
 pub use passphrase::{PassphraseOptions, generate_passphrase};
 
 use rand::rand_core::UnwrapErr;

@@ -90,6 +90,14 @@ fn build_passphrase<R: Rng + ?Sized>(
     passphrase
 }
 
+/// The word at `index` (0..7776) of the EFF long list.
+pub(crate) fn eff_word(index: usize) -> &'static str {
+    EFF_LONG
+        .lines()
+        .nth(index)
+        .expect("the index is below the checked word count")
+}
+
 fn random_word<R: Rng + ?Sized>(rng: &mut R) -> &'static str {
     EFF_LONG
         .lines()

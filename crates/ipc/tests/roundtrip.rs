@@ -88,6 +88,77 @@ async fn login_rounds_carry_every_argument_and_step() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn device_login_polls_until_approved_and_reports_the_fingerprint() {
+    let daemon = Daemon::start(FakeVault::new(SessionState::LoggedOut, 0)).await;
+    let (vault, _events) = daemon.connect().await;
+    let fingerprint = vault
+        .start_device_login(url(SERVER), EMAIL.to_owned())
+        .await
+        .expect("start");
+    assert_eq!(fingerprint, common::FINGERPRINT);
+    assert_eq!(
+        vault.device_login(None, None).await.expect("poll"),
+        LoginStep::DeviceApprovalPending
+    );
+    assert_eq!(
+        vault
+            .device_login(None, Some("123456".to_owned()))
+            .await
+            .expect("approved"),
+        LoginStep::Done
+    );
+    assert_eq!(vault.state(), unlocked(), "the snapshot follows the login");
+    vault.cancel_device_login();
+    assert_eq!(
+        daemon.fake.log(),
+        [
+            format!("start_device_login {SERVER} {EMAIL}"),
+            "device_login false none".to_owned(),
+            "device_login false 123456".to_owned(),
+            "cancel_device_login".to_owned(),
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn pin_calls_and_login_requests_cross_the_socket() {
+    let daemon = Daemon::start(FakeVault::new(locked(), 0)).await;
+    let (vault, _events) = daemon.connect().await;
+    assert!(vault.accounts()[0].pin_unlock);
+    let wrong = vault.unlock_with_pin(secret("0000")).await;
+    assert!(
+        matches!(wrong, Err(Error::InvalidPin { attempts_left: 4 })),
+        "{wrong:?}"
+    );
+    vault
+        .unlock_with_pin(secret(common::PIN))
+        .await
+        .expect("unlock");
+    assert_eq!(vault.state(), unlocked());
+    vault.set_pin(secret("1357")).await.expect("set");
+    vault.remove_pin().await.expect("remove");
+
+    let requests = vault.auth_requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].fingerprint, common::FINGERPRINT);
+    assert_eq!(requests[0].device, "Android");
+    vault
+        .answer_auth_request(&requests[0].id, true)
+        .await
+        .expect("approve");
+    assert_eq!(
+        daemon.fake.log(),
+        [
+            "unlock_with_pin 0000",
+            "unlock_with_pin 2468",
+            "set_pin 1357",
+            "remove_pin",
+            "answer_auth_request request-1 true",
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[allow(
     clippy::too_many_lines,
     reason = "one scripted session; splitting it loses the state it builds up"

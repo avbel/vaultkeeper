@@ -15,8 +15,9 @@ use crate::{
     http::{HttpTimeouts, MAX_SYNC_BODY_BYTES, Reply, Transport},
     login::{classify_bad_request, is_invalid_grant},
     models::{
-        Attachment, AttachmentUpload, Cipher, CipherRequest, Folder, OptionalCipher,
-        PreloginResponse, SendFileUpload, SendItem, SendRequest, SyncResponse, TokenResponse,
+        Attachment, AttachmentUpload, AuthRequest, AuthRequestList, Cipher, CipherRequest, Folder,
+        OptionalCipher, PreloginResponse, SendFileUpload, SendItem, SendRequest, SyncResponse,
+        TokenResponse,
     },
     server_url::validate_server_url,
     token,
@@ -101,6 +102,21 @@ pub enum LoginOutcome {
     NewDeviceOtpRequired,
 }
 
+/// What a login with device sends instead of the master password hash.
+#[derive(Clone, Copy)]
+pub struct AuthRequestLogin<'a> {
+    pub id: &'a str,
+    pub access_code: &'a str,
+}
+
+impl fmt::Debug for AuthRequestLogin<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AuthRequestLogin")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Self-hosted layout: `{base}/identity/...` and `{base}/api/...`.
 ///
 /// Transport failures surface as [`Error::Http`]; wrong passwords, rejected 2FA codes and other
@@ -151,11 +167,42 @@ impl Client {
         two_factor: Option<&TwoFactorToken>,
         new_device_otp: Option<&str>,
     ) -> Result<LoginOutcome> {
+        self.password_grant(email, password_hash, None, two_factor, new_device_otp)
+            .await
+    }
+
+    /// The password grant of a login with device: `password` is the request's access code and
+    /// `authRequest` its id. The server still asks for two-step login when the account has it.
+    pub async fn login_with_auth_request(
+        &self,
+        email: &str,
+        request: &AuthRequestLogin<'_>,
+        two_factor: Option<&TwoFactorToken>,
+        new_device_otp: Option<&str>,
+    ) -> Result<LoginOutcome> {
+        self.password_grant(
+            email,
+            request.access_code,
+            Some(request.id),
+            two_factor,
+            new_device_otp,
+        )
+        .await
+    }
+
+    async fn password_grant(
+        &self,
+        email: &str,
+        password: &str,
+        auth_request: Option<&str>,
+        two_factor: Option<&TwoFactorToken>,
+        new_device_otp: Option<&str>,
+    ) -> Result<LoginOutcome> {
         let provider = two_factor.map(|factor| factor.provider.id().to_string());
         let mut form: Vec<(&str, &str)> = vec![
             ("grant_type", "password"),
             ("username", email),
-            ("password", password_hash),
+            ("password", password),
             ("scope", SCOPE),
             ("client_id", CLIENT_ID),
             ("deviceType", &self.device_type),
@@ -169,6 +216,9 @@ impl Client {
         }
         if let Some(otp) = new_device_otp {
             form.push(("newDeviceOtp", otp));
+        }
+        if let Some(id) = auth_request {
+            form.push(("authRequest", id));
         }
 
         let reply = self.token_request(&form).await?;
@@ -192,6 +242,90 @@ impl Client {
             "deviceIdentifier": self.device_identifier,
         });
         self.call_empty(self.transport.post(url).json(&body)).await
+    }
+
+    /// `send-email-login` for a login with device: the approved request stands in for the
+    /// master password hash.
+    pub async fn send_email_login_for_auth_request(
+        &self,
+        email: &str,
+        request: &AuthRequestLogin<'_>,
+    ) -> Result<()> {
+        let url = self
+            .transport
+            .endpoint(&["api", "two-factor", "send-email-login"])?;
+        let body = json!({
+            "email": email,
+            "deviceIdentifier": self.device_identifier,
+            "authRequestId": request.id,
+            "authRequestAccessCode": request.access_code,
+        });
+        self.call_empty(self.transport.post(url).json(&body)).await
+    }
+
+    /// `POST /api/auth-requests` without a session: asks the account's other devices to approve
+    /// this one. Vaultwarden accepts it only from a device id it already knows for the account.
+    pub async fn create_auth_request(
+        &self,
+        email: &str,
+        public_key: &str,
+        access_code: &str,
+    ) -> Result<AuthRequest> {
+        let url = self.transport.endpoint(&["api", "auth-requests"])?;
+        let body = json!({
+            "email": email,
+            "publicKey": public_key,
+            "deviceIdentifier": self.device_identifier,
+            "accessCode": access_code,
+            "type": 0,
+        });
+        self.call(self.transport.post(url).json(&body)).await
+    }
+
+    /// `GET /api/auth-requests/{id}/response?code=`: the requester's poll, authorized by the
+    /// access code.
+    pub async fn auth_request_response(&self, id: &str, access_code: &str) -> Result<AuthRequest> {
+        let mut url = self
+            .transport
+            .endpoint(&["api", "auth-requests", id, "response"])?;
+        url.query_pairs_mut().append_pair("code", access_code);
+        self.call(self.transport.get(url)).await
+    }
+
+    /// `GET /api/auth-requests/pending`: requests of this account no device has answered yet.
+    pub async fn pending_auth_requests(&self, access_token: &str) -> Result<Vec<AuthRequest>> {
+        let url = self
+            .transport
+            .endpoint(&["api", "auth-requests", "pending"])?;
+        let list: AuthRequestList = self
+            .call(self.transport.get(url).bearer_auth(access_token))
+            .await?;
+        Ok(list.data)
+    }
+
+    /// `PUT /api/auth-requests/{id}`. `key` is the user key encrypted to the requester's public
+    /// key when approving; Vaultwarden requires the field even for a denial, which deletes the
+    /// request.
+    pub async fn answer_auth_request(
+        &self,
+        access_token: &str,
+        id: &str,
+        key: Option<&str>,
+    ) -> Result<()> {
+        let url = self.transport.endpoint(&["api", "auth-requests", id])?;
+        let body = json!({
+            "deviceIdentifier": self.device_identifier,
+            "key": key.unwrap_or_default(),
+            "masterPasswordHash": null,
+            "requestApproved": key.is_some(),
+        });
+        self.call_empty(
+            self.transport
+                .put(url)
+                .bearer_auth(access_token)
+                .json(&body),
+        )
+        .await
     }
 
     /// `grant_type=refresh_token`, `client_id=desktop`. Only the identity server's rejection of

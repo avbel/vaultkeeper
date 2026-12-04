@@ -28,10 +28,10 @@ use vk_ipc::{
 use vk_vault::{
     Error, Result, TotpCode, TwoFactorProvider, VaultService,
     model::{
-        AccountView, AttachmentView, CollectionView, CopyField, CustomField, Filter, FolderView,
-        ItemCounts, ItemData, ItemDraft, ItemId, ItemKind, ItemSummary, LoginRequest, LoginStep,
-        OrganizationView, PasswordReport, PasswordReportItem, SendDraft, SendKind, SendSummary,
-        ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
+        AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, CustomField,
+        Filter, FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemKind, ItemSummary,
+        LoginRequest, LoginStep, OrganizationView, PasswordReport, PasswordReportItem, SendDraft,
+        SendKind, SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -51,6 +51,8 @@ pub const SLOW_PASSWORD: &str = "slow";
 pub const SLOW_SAVE: &str = "slow save";
 const SLOW_SAVE_LIMIT: Duration = Duration::from_secs(30);
 pub const USER_KEY: [u8; 64] = [7; 64];
+pub const PIN: &str = "2468";
+pub const FINGERPRINT: &str = "turban-deftly-anime-chatroom-unselfish";
 pub const SSH_PEM: &str = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEA\n-----END OPENSSH PRIVATE KEY-----\n";
 const SLOW_CALL: Duration = Duration::from_millis(50);
 
@@ -94,6 +96,7 @@ pub fn accounts() -> Vec<AccountView> {
             email: EMAIL.into(),
             active: true,
             logged_in: true,
+            pin_unlock: true,
         },
         AccountView {
             id: "user-2".into(),
@@ -101,6 +104,7 @@ pub fn accounts() -> Vec<AccountView> {
             email: OTHER_EMAIL.into(),
             active: false,
             logged_in: true,
+            pin_unlock: false,
         },
     ]
 }
@@ -416,6 +420,74 @@ impl VaultService for FakeVault {
     async fn send_email_code(&self) -> Result<()> {
         self.record("send_email_code".to_owned());
         Ok(())
+    }
+
+    async fn start_device_login(&self, server: url::Url, email: String) -> Result<String> {
+        self.record(format!("start_device_login {server} {email}"));
+        Ok(FINGERPRINT.to_owned())
+    }
+
+    /// Pending until the second poll, then done.
+    async fn device_login(
+        &self,
+        two_factor: Option<TwoFactorAnswer>,
+        new_device_otp: Option<String>,
+    ) -> Result<LoginStep> {
+        self.record(format!(
+            "device_login {} {}",
+            two_factor.is_some(),
+            new_device_otp.as_deref().unwrap_or("none")
+        ));
+        let polls = self
+            .log
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .filter(|call| call.starts_with("device_login"))
+            .count();
+        if polls < 2 {
+            return Ok(LoginStep::DeviceApprovalPending);
+        }
+        self.set_state(unlocked());
+        Ok(LoginStep::Done)
+    }
+
+    fn cancel_device_login(&self) {
+        self.record("cancel_device_login".to_owned());
+    }
+
+    async fn unlock_with_pin(&self, pin: Zeroizing<String>) -> Result<()> {
+        self.record(format!("unlock_with_pin {}", pin.as_str()));
+        if pin.as_str() != PIN {
+            return Err(Error::InvalidPin { attempts_left: 4 });
+        }
+        self.set_state(unlocked());
+        Ok(())
+    }
+
+    async fn set_pin(&self, pin: Zeroizing<String>) -> Result<()> {
+        self.record(format!("set_pin {}", pin.as_str()));
+        self.require_unlocked()
+    }
+
+    async fn remove_pin(&self) -> Result<()> {
+        self.record("remove_pin".to_owned());
+        Ok(())
+    }
+
+    fn auth_requests(&self) -> Vec<AuthRequestView> {
+        vec![AuthRequestView {
+            id: "request-1".into(),
+            device: "Android".to_owned(),
+            ip_address: "192.0.2.7".to_owned(),
+            created: "2026-12-04T10:00:00Z".to_owned(),
+            fingerprint: FINGERPRINT.to_owned(),
+        }]
+    }
+
+    async fn answer_auth_request(&self, id: &str, approve: bool) -> Result<()> {
+        self.record(format!("answer_auth_request {id} {approve}"));
+        self.require_unlocked()
     }
 
     async fn unlock_with_password(&self, password: Zeroizing<String>) -> Result<()> {

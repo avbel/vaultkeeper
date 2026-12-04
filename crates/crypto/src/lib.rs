@@ -16,5 +16,5 @@ pub mod send;
 pub use enc_string::EncString;
 pub use error::{Error, Result};
 pub use kdf::Kdf;
-pub use keys::{MasterKey, PrivateKey, SymmetricKey};
+pub use keys::{MasterKey, PrivateKey, PublicKey, SymmetricKey};
 pub use send::SendKey;

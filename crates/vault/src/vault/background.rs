@@ -76,7 +76,7 @@ impl Inner {
         (state.epoch == epoch && active.unlocked.is_some()).then(|| active.record.server.clone())
     }
 
-    fn current_epoch(&self) -> Option<u64> {
+    pub(super) fn current_epoch(&self) -> Option<u64> {
         let state = self.read_state();
         let active = state.active.as_ref()?;
         active.unlocked.as_ref().map(|_| state.epoch)
@@ -225,7 +225,10 @@ impl Inner {
             Notification::Connected => {
                 self.websocket_connected.store(true, Ordering::SeqCst);
                 self.request_sync();
+                // Requests made while the socket was down were never announced.
+                self.spawn_auth_request_refresh();
             }
+            Notification::AuthRequest => self.spawn_auth_request_refresh(),
             Notification::LogOut => {
                 tracing::info!("the server revoked this session; locking");
                 if self.is_current(epoch) {

@@ -10,13 +10,13 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::dto::{
-    AccountDto, AttachmentDto, CollectionDto, CopyFieldDto, FilterDto, FolderDto, ItemCountsDto,
-    ItemDraftDto, ItemSummaryDto, LoginRequestDto, LoginStepDto, OrganizationDto,
+    AccountDto, AttachmentDto, AuthRequestDto, CollectionDto, CopyFieldDto, FilterDto, FolderDto,
+    ItemCountsDto, ItemDraftDto, ItemSummaryDto, LoginRequestDto, LoginStepDto, OrganizationDto,
     PasswordReportDto, SendDraftDto, SendSummaryDto, SessionStateDto, TotpCodeDto,
     TwoFactorAnswerDto, WireError,
 };
 
-pub const PROTOCOL_VERSION: u32 = 23;
+pub const PROTOCOL_VERSION: u32 = 24;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Login waits on the KDF and the server, sync and attachments on transfers, a Touch ID unlock
@@ -178,6 +178,9 @@ pub enum UiCommand {
     ShowLogin,
     ShowSettings,
     ShowGenerator,
+    /// Another device asked to log in to the active account ("Log in with device" there); the
+    /// UI shows the requests still waiting for an answer.
+    ShowLoginRequests,
     /// The lock screen, with Touch ID offered once right away; after the unlock nothing else
     /// opens. For "Ask to unlock on start" and for SSH requests before the first unlock.
     UnlockInTray,
@@ -414,7 +417,24 @@ pub enum Call {
         new_device_otp: Option<String>,
     },
     SendEmailCode,
+    StartDeviceLogin {
+        server: String,
+        email: String,
+    },
+    DeviceLogin {
+        two_factor: Option<TwoFactorAnswerDto>,
+        new_device_otp: Option<String>,
+    },
+    CancelDeviceLogin,
     UnlockWithPassword(Zeroizing<String>),
+    UnlockWithPin(Zeroizing<String>),
+    SetPin(Zeroizing<String>),
+    RemovePin,
+    AuthRequests,
+    AnswerAuthRequest {
+        id: Arc<str>,
+        approve: bool,
+    },
     /// Wraps the unlocked vault's user key for `account_id` (which must be the active account)
     /// in the Secure Enclave. Never prompts.
     EnrollTouchId {
@@ -531,6 +551,10 @@ impl Call {
     pub const fn timeout(&self) -> Duration {
         match self {
             Self::Login { .. }
+            | Self::StartDeviceLogin { .. }
+            | Self::DeviceLogin { .. }
+            | Self::UnlockWithPin(_)
+            | Self::SetPin(_)
             | Self::UnlockWithPassword(_)
             | Self::VerifyMasterPassword(_)
             | Self::EnrollTouchId { .. }
@@ -579,6 +603,8 @@ impl Call {
                 | Self::SecurityStatus
                 | Self::PasswordReport { .. }
                 | Self::CancelPasswordReport
+                | Self::AuthRequests
+                | Self::StartDeviceLogin { .. }
         )
     }
 
@@ -619,6 +645,8 @@ pub enum Reply {
     Generated(Vec<crate::GeneratedDto>),
     Security(crate::SecurityReportDto),
     PasswordReport(PasswordReportDto),
+    Text(String),
+    AuthRequests(Vec<AuthRequestDto>),
 }
 
 #[cfg(test)]

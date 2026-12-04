@@ -21,6 +21,38 @@ pub struct PreloginResponse {
     pub kdf_parallelism: Option<u32>,
 }
 
+/// A login with device request (`/api/auth-requests`), as the requester polls it and as the
+/// approving device lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuthRequest {
+    pub id: String,
+    /// Base64 SubjectPublicKeyInfo DER of the requesting device's throwaway RSA key.
+    pub public_key: String,
+    /// Device type name ("Android", "Chrome Extension", ...).
+    #[serde(default)]
+    pub request_device_type: String,
+    #[serde(default)]
+    pub request_ip_address: String,
+    /// Type 4 EncString of the user key (or, from old clients, the master key) once approved.
+    #[serde(default)]
+    pub key: Option<String>,
+    /// Set by old clients that approved with the master key instead of the user key.
+    #[serde(default)]
+    pub master_password_hash: Option<String>,
+    #[serde(default)]
+    pub creation_date: String,
+    /// `None` while waiting; Vaultwarden deletes a denied request instead of answering `false`.
+    #[serde(default)]
+    pub request_approved: Option<bool>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct AuthRequestList {
+    #[serde(default)]
+    pub data: Vec<AuthRequest>,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct TokenResponse {
     pub access_token: String,

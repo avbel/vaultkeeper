@@ -3,9 +3,9 @@
 //! around the AES layer, so a copied disk plus a phished master password still cannot read the
 //! token (DPAPI does that on Windows).
 //!
-//! Files live under `accounts/<user_id>/` next to the cache: `refresh_token.enc` is sealed and
-//! `two_factor_remember.enc` is only wrapped, because it is read before login while no user key
-//! exists. The layout is `"VKS1" ‖ version ‖ nonce[12] ‖ AES-256-GCM(k, nonce, aad, secret)` with
+//! Files live under `accounts/<user_id>/` next to the cache: `refresh_token.enc` is sealed;
+//! `two_factor_remember.enc` and `pin_unlock.enc` are only wrapped, because they are read while
+//! no user key exists (before login, and to unlock with the PIN). The layout is `"VKS1" ‖ version ‖ nonce[12] ‖ AES-256-GCM(k, nonce, aad, secret)` with
 //! `k = HKDF-SHA256(ikm = user key, salt = SHA-256(user_id), info = "vaultkeeper secrets v1")`
 //! and `aad = magic ‖ version ‖ name ‖ user_id`.
 
@@ -37,6 +37,7 @@ const HEADER_LEN: usize = MAGIC.len() + 1 + NONCE_LEN;
 const KDF_INFO: &[u8] = b"vaultkeeper secrets v1";
 const REFRESH_TOKEN: &str = "refresh_token";
 const REMEMBER_TOKEN: &str = "two_factor_remember";
+const PIN_UNLOCK: &str = "pin_unlock";
 /// The same rule as `layout.rs`: an account id is a plain path segment, never a path.
 const MAX_USER_ID_LEN: usize = 64;
 
@@ -204,7 +205,7 @@ impl SecretStore for SealedFileStore {
         let (user_id, name) = parse_key(key)?;
         match name {
             SecretName::Refresh => self.get_sealed(user_id, name.file()),
-            SecretName::Remember => self.get_wrapped(user_id, name.file()),
+            SecretName::Remember | SecretName::Pin => self.get_wrapped(user_id, name.file()),
         }
     }
 
@@ -212,7 +213,9 @@ impl SecretStore for SealedFileStore {
         let (user_id, name) = parse_key(key)?;
         match name {
             SecretName::Refresh => self.put_sealed(user_id, name.file(), secret),
-            SecretName::Remember => self.put_wrapped(user_id, name.file(), secret),
+            SecretName::Remember | SecretName::Pin => {
+                self.put_wrapped(user_id, name.file(), secret)
+            }
         }
     }
 
@@ -231,7 +234,7 @@ impl SecretStore for SealedFileStore {
             return Err(refused(user_id));
         }
         let mut removed = 0;
-        for name in [SecretName::Refresh, SecretName::Remember] {
+        for name in [SecretName::Refresh, SecretName::Remember, SecretName::Pin] {
             match fs::remove_file(self.path(user_id, name.file())) {
                 Ok(()) => removed += 1,
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {}
@@ -254,6 +257,7 @@ impl SecretStore for SealedFileStore {
 enum SecretName {
     Refresh,
     Remember,
+    Pin,
 }
 
 impl SecretName {
@@ -261,6 +265,7 @@ impl SecretName {
         match self {
             Self::Refresh => REFRESH_TOKEN,
             Self::Remember => REMEMBER_TOKEN,
+            Self::Pin => PIN_UNLOCK,
         }
     }
 }
@@ -274,6 +279,8 @@ fn parse_key(key: &str) -> Result<(&str, SecretName), SecretStoreError> {
         SecretName::Refresh
     } else if name == REMEMBER_TOKEN {
         SecretName::Remember
+    } else if name == PIN_UNLOCK {
+        SecretName::Pin
     } else {
         return Err(refused(key));
     };
@@ -540,6 +547,25 @@ mod tests {
     }
 
     #[test]
+    fn the_pin_unlock_key_is_only_wrapped_and_readable_while_locked() {
+        let (root, store) = wrapped_store();
+        let key = format!("{USER}.pin_unlock");
+        store.set(&key, b"pin envelope").unwrap();
+        let path = root.join(ACCOUNTS_DIR).join(USER).join("pin_unlock.enc");
+        let stored = fs::read(&path).unwrap();
+        assert!(!stored.starts_with(MAGIC));
+        assert_ne!(stored, b"pin envelope");
+
+        assert_eq!(
+            value(store.get(&key).unwrap()),
+            Some(b"pin envelope".to_vec())
+        );
+        assert_eq!(store.delete_all_for(USER).unwrap(), 1);
+        assert_eq!(value(store.get(&key).unwrap()), None);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn wrapped_sealed_tokens_keep_the_header_and_round_trip() {
         let (root, store) = wrapped_store();
         store.provide_key(USER, &USER_KEY).unwrap();
@@ -555,7 +581,7 @@ mod tests {
     }
 
     #[test]
-    fn names_other_than_the_two_tokens_are_refused() {
+    fn names_other_than_the_known_secrets_are_refused() {
         let (root, store) = new_store();
         store.provide_key(USER, &USER_KEY).unwrap();
         let long = format!("{}.refresh_token", "x".repeat(MAX_USER_ID_LEN + 1));

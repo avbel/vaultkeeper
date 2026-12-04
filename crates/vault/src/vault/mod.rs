@@ -7,13 +7,16 @@
 //! logged-out session.
 
 mod attachments;
+mod auth_requests;
 mod background;
 mod browser;
 mod cli_access;
 mod collections;
+mod device_login;
 mod exposed;
 mod logout;
 mod passkeys;
+mod pin;
 mod probe;
 mod report;
 mod sends;
@@ -40,7 +43,10 @@ pub use self::browser::{BrowserCredentials, BrowserFields, BrowserSnapshot, Logi
 pub use self::passkeys::{
     NewPasskey, PasskeyMatch, PasskeySecret, PasskeyTarget, credential_id_text,
 };
-use self::{background::Tasks, session::PendingLogin};
+use self::{
+    auth_requests::AuthRequests, background::Tasks, device_login::PendingDeviceLogin,
+    session::PendingLogin,
+};
 use crate::{
     Error, Result,
     config::VaultConfig,
@@ -77,6 +83,9 @@ pub(crate) struct Inner {
     sync_wanted: Notify,
     probe_wake: Notify,
     pending: Mutex<Option<Arc<PendingLogin>>>,
+    device_login: Mutex<Option<Arc<PendingDeviceLogin>>>,
+    /// Other devices' login requests waiting for this account's answer.
+    auth_requests: Mutex<AuthRequests>,
     asleep: AtomicBool,
     syncs: AtomicU64,
     websocket_connected: AtomicBool,
@@ -86,6 +95,8 @@ pub(crate) struct Inner {
     report_lock: tokio::sync::Mutex<()>,
     /// Bumped to end the breach lookups of the report in flight.
     report_cancel: AtomicU64,
+    /// One PIN attempt at a time, so concurrent tries cannot dodge the failure count.
+    pin_lock: tokio::sync::Mutex<()>,
 }
 
 pub(crate) struct State {
@@ -172,12 +183,15 @@ impl Vault {
             sync_wanted: Notify::new(),
             probe_wake: Notify::new(),
             pending: Mutex::new(None),
+            device_login: Mutex::new(None),
+            auth_requests: Mutex::new(AuthRequests::default()),
             asleep: AtomicBool::new(false),
             syncs: AtomicU64::new(0),
             websocket_connected: AtomicBool::new(false),
             last_sync: Mutex::new(HashMap::new()),
             report_lock: tokio::sync::Mutex::new(()),
             report_cancel: AtomicU64::new(0),
+            pin_lock: tokio::sync::Mutex::new(()),
             config,
         };
         Ok(Self {
@@ -381,8 +395,10 @@ impl Inner {
             .map_err(Error::task)
     }
 
+    /// Drops both kinds of login in progress: the typed password and an approved device key.
     fn clear_pending(&self) {
         lock(&self.pending).take();
+        lock(&self.device_login).take();
     }
 
     async fn set_account_settings(self: &Arc<Self>, settings: serde_json::Value) -> Result<()> {

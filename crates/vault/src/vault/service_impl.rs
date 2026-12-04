@@ -8,9 +8,10 @@ use crate::{
     Error, Result, TotpCode, VaultService,
     index::record_recent,
     model::{
-        AccountView, AttachmentView, CollectionView, CopyField, Filter, FolderView, ItemCounts,
-        ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep, OrganizationView, PasswordReport,
-        SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
+        AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, Filter,
+        FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
+        OrganizationView, PasswordReport, SendDraft, SendSummary, ServerProbe, SessionState,
+        SshKeyMaterial, TwoFactorAnswer,
     },
     reveal,
     util::unix_now,
@@ -38,8 +39,36 @@ impl VaultService for Vault {
         self.inner.send_email_code().await
     }
 
+    async fn start_device_login(&self, server: url::Url, email: String) -> Result<String> {
+        self.inner.start_device_login(server, &email).await
+    }
+
+    async fn device_login(
+        &self,
+        two_factor: Option<TwoFactorAnswer>,
+        new_device_otp: Option<String>,
+    ) -> Result<LoginStep> {
+        self.inner.device_login(two_factor, new_device_otp).await
+    }
+
+    fn cancel_device_login(&self) {
+        self.inner.cancel_device_login();
+    }
+
     async fn unlock_with_password(&self, password: Zeroizing<String>) -> Result<()> {
         self.inner.unlock_with_password(password).await
+    }
+
+    async fn unlock_with_pin(&self, pin: Zeroizing<String>) -> Result<()> {
+        self.inner.unlock_with_pin(pin).await
+    }
+
+    async fn set_pin(&self, pin: Zeroizing<String>) -> Result<()> {
+        self.inner.set_pin(pin).await
+    }
+
+    async fn remove_pin(&self) -> Result<()> {
+        self.inner.remove_pin().await
     }
 
     fn unlock_with_user_key(&self, user_key: Zeroizing<Vec<u8>>) -> Result<()> {
@@ -236,6 +265,14 @@ impl VaultService for Vault {
 
     fn cancel_password_report(&self) {
         self.inner.cancel_password_report();
+    }
+
+    fn auth_requests(&self) -> Vec<AuthRequestView> {
+        self.inner.auth_request_views()
+    }
+
+    async fn answer_auth_request(&self, id: &str, approve: bool) -> Result<()> {
+        self.inner.answer_auth_request(id, approve).await
     }
 
     /// Empty while locked or logged out: the agent serves only the unlocked account's keys.

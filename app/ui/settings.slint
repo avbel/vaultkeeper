@@ -1,6 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Btn, BtnKind, CopyBtn, Divider, Segmented, SectionLabel, Select, ShortcutRecorder, Toggle } from "kit.slint";
+import { Btn, BtnKind, CopyBtn, Divider, Field, Segmented, SectionLabel, Select, ShortcutRecorder, Toggle } from "kit.slint";
 import { GeneratorView, GeneratorState } from "generator.slint";
 import { ProtectionRow, SummarySegment, AcceptedIssueRow, SystemProtection } from "security.slint";
 
@@ -50,6 +50,15 @@ export component SettingsWindow inherits Window {
     in-out property <bool> lock-on-sleep: true;
     in-out property <bool> check-exposed-passwords: false;
     in-out property <bool> require-master-password;
+    // PIN unlock for the active account; the form below it sets or changes the PIN.
+    in property <bool> pin-enabled;
+    in property <bool> pin-busy;
+    in-out property <bool> pin-editing;
+    in-out property <string> new-pin;
+    in-out property <string> repeat-pin;
+    in-out property <string> pin-error;
+    // What unlocks without the master password after a restart when the setting is off.
+    property <string> quick-unlock: root.no-biometric-platform ? "the PIN" : root.pin-enabled ? Theme.biometric-label + " or the PIN" : Theme.biometric-label;
     in property <bool> biometric-available;
     in property <bool> biometric-enrolled;
     // Windows and Linux hide the enrol rows when quick unlock is missing; macOS keeps saying "Touch ID is not available".
@@ -147,6 +156,8 @@ export component SettingsWindow inherits Window {
     callback require-master-password-toggled(bool);
     callback biometric-enroll();
     callback biometric-remove();
+    callback pin-set(string, string);
+    callback pin-remove();
     callback ssh-agent-toggled(bool);
     callback cli-access-toggled(bool);
     callback copy-cli-path-setup() -> bool;
@@ -329,9 +340,9 @@ export component SettingsWindow inherits Window {
                     }
                 }
                 Toggle { text: "Ask to unlock on start"; checked <=> root.ask-unlock-on-start; toggled(v) => { root.ask-unlock-toggled(v); } }
-                if !root.no-biometric-platform: Toggle {
+                if !root.no-biometric-platform || root.pin-enabled: Toggle {
                     text: "Require master password on app start";
-                    description: "Off: " + Theme.biometric-label + " alone unlocks after a restart";
+                    description: "Off: " + root.quick-unlock + " alone unlocks after a restart";
                     checked <=> root.require-master-password;
                     toggled(v) => { root.require-master-password-toggled(v); }
                 }
@@ -356,6 +367,79 @@ export component SettingsWindow inherits Window {
                     enabled: root.biometric-enrolled;
                     checked <=> root.biometric-right-away;
                     toggled(v) => { root.biometric-right-away-toggled(v); }
+                }
+                SettingRow {
+                    text: root.pin-enabled ? "PIN unlock is on" : "Unlock with PIN";
+                    if !root.pin-editing: Btn {
+                        text: root.pin-enabled ? "Change PIN" : "Set PIN";
+                        label: root.pin-enabled ? "Change PIN" : "Set PIN";
+                        enabled: root.unlocked;
+                        clicked => {
+                            root.new-pin = "";
+                            root.repeat-pin = "";
+                            root.pin-error = "";
+                            root.pin-editing = true;
+                        }
+                    }
+                    if root.pin-enabled && !root.pin-editing: Btn {
+                        text: "Remove";
+                        label: "Remove PIN";
+                        kind: BtnKind.danger;
+                        enabled: !root.pin-busy;
+                        clicked => { root.pin-remove(); }
+                    }
+                }
+                if root.pin-editing: VerticalLayout {
+                    spacing: Theme.s1;
+                    Field {
+                        placeholder: "New PIN (4 or more characters)";
+                        label: "New PIN";
+                        password: true;
+                        text <=> root.new-pin;
+                        init => { self.focus-input(); }
+                    }
+                    Field {
+                        placeholder: "Repeat the PIN";
+                        label: "Repeat PIN";
+                        password: true;
+                        text <=> root.repeat-pin;
+                        accepted => { root.pin-set(root.new-pin, root.repeat-pin); }
+                    }
+                    if root.pin-error != "": Text {
+                        text: root.pin-error;
+                        color: Theme.danger;
+                        font-size: Theme.font-hint;
+                        wrap: word-wrap;
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: "PIN error";
+                        accessible-value: self.text;
+                    }
+                    HorizontalLayout {
+                        spacing: Theme.gap;
+                        alignment: end;
+                        Btn {
+                            text: "Cancel";
+                            kind: BtnKind.ghost;
+                            clicked => {
+                                root.pin-editing = false;
+                                root.new-pin = "";
+                                root.repeat-pin = "";
+                                root.pin-error = "";
+                            }
+                        }
+                        Btn {
+                            text: "Save PIN";
+                            kind: BtnKind.primary;
+                            enabled: !root.pin-busy;
+                            clicked => { root.pin-set(root.new-pin, root.repeat-pin); }
+                        }
+                    }
+                }
+                Text {
+                    text: "The PIN unlocks this computer only. Five wrong PINs turn it off until you set it again. With \"Require master password on app start\" on, the first unlock after a start still needs the master password.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-hint;
+                    wrap: word-wrap;
                 }
                 Divider { }
                 SectionLabel { text: "SSH AGENT"; }

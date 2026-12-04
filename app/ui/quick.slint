@@ -44,6 +44,9 @@ export component QuickPanel inherits Window {
     in-out property <string> password;
     in property <string> unlock-error;
     in property <bool> unlock-busy;
+    // As on the lock screen: the account has a PIN that may be used now, and the field takes it.
+    in property <bool> pin-available;
+    in-out property <bool> pin-mode;
     in property <bool> biometric-available;
     in property <string> toast-text;
     in property <bool> toast-error;
@@ -57,6 +60,7 @@ export component QuickPanel inherits Window {
     callback copy-row(int, int) -> bool;
     callback auto-type-row(int);
     callback unlock(string);
+    callback unlock-pin(string);
     callback unlock-biometric();
     callback focus-lost();
     callback toast-dismissed();
@@ -154,8 +158,8 @@ export component QuickPanel inherits Window {
                             ring: false;
                             border-width: 0px;
                             background: transparent;
-                            placeholder: "Master password";
-                            label: "Master password";
+                            placeholder: root.pin-mode ? "PIN" : "Master password";
+                            label: root.pin-mode ? "PIN" : "Master password";
                             password: true;
                             invalid: root.unlock-error != "";
                             font-size: 15px * Theme.scale;
@@ -163,10 +167,26 @@ export component QuickPanel inherits Window {
                             // the panel losing focus and would close it.
                             text <=> root.password;
                             accepted(text) => {
-                                if !root.unlock-busy {
+                                if root.unlock-busy {
+                                    return;
+                                }
+                                if root.pin-mode {
+                                    root.unlock-pin(text);
+                                } else {
                                     root.unlock(text);
                                 }
                             }
+                        }
+                    }
+                    if root.locked && root.pin-available: Btn {
+                        y: (parent.height - self.height) / 2;
+                        text: root.pin-mode ? "Password" : "PIN";
+                        label: root.pin-mode ? "Use master password" : "Use PIN";
+                        enabled: !root.unlock-busy;
+                        clicked => {
+                            root.pin-mode = !root.pin-mode;
+                            root.password = "";
+                            password-field.focus-input();
                         }
                     }
                     if root.locked && root.biometric-available: Btn {
@@ -205,7 +225,7 @@ export component QuickPanel inherits Window {
                     if root.locked: EmptyState {
                         icon: @image-url("icons/lock.svg");
                         title: "Vault locked";
-                        body: root.unlock-error != "" ? root.unlock-error : "Enter your master password to search";
+                        body: root.unlock-error != "" ? root.unlock-error : root.pin-mode ? "Enter your PIN to search" : "Enter your master password to search";
                     }
                 }
                 Divider { }

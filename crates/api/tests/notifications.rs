@@ -167,7 +167,7 @@ async fn every_update_type_maps_to_its_notification() {
             Notification::VaultChanged,
             Notification::LogOut,
             Notification::SendChanged,
-            Notification::Other(15),
+            Notification::AuthRequest,
             Notification::Other(100),
         ]
     );

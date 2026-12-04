@@ -4,9 +4,10 @@ use tokio::sync::watch;
 use vk_vault::{
     Error, Result, TotpCode, VaultService,
     model::{
-        AccountView, AttachmentView, CollectionView, CopyField, Filter, FolderView, ItemCounts,
-        ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep, OrganizationView, PasswordReport,
-        SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
+        AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, Filter,
+        FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
+        OrganizationView, PasswordReport, SendDraft, SendSummary, ServerProbe, SessionState,
+        SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -85,8 +86,55 @@ impl VaultService for RemoteVault {
         unit(&self.call(Call::SendEmailCode).await?)
     }
 
+    async fn start_device_login(&self, server: url::Url, email: String) -> Result<String> {
+        let call = Call::StartDeviceLogin {
+            server: server.into(),
+            email,
+        };
+        match self.call(call).await? {
+            Reply::Text(fingerprint) => Ok(fingerprint),
+            _ => Err(unexpected()),
+        }
+    }
+
+    async fn device_login(
+        &self,
+        two_factor: Option<TwoFactorAnswer>,
+        new_device_otp: Option<String>,
+    ) -> Result<LoginStep> {
+        let call = Call::DeviceLogin {
+            two_factor: two_factor.map(Into::into),
+            new_device_otp,
+        };
+        match self.call(call).await? {
+            Reply::LoginStep(step) => step.try_into().map_err(invalid),
+            _ => Err(unexpected()),
+        }
+    }
+
+    fn cancel_device_login(&self) {
+        if let Err(error) = self
+            .call_blocking(Call::CancelDeviceLogin)
+            .and_then(|reply| unit(&reply))
+        {
+            tracing::warn!(%error, "cancel_device_login over IPC failed");
+        }
+    }
+
     async fn unlock_with_password(&self, password: Zeroizing<String>) -> Result<()> {
         unit(&self.call(Call::UnlockWithPassword(password)).await?)
+    }
+
+    async fn unlock_with_pin(&self, pin: Zeroizing<String>) -> Result<()> {
+        unit(&self.call(Call::UnlockWithPin(pin)).await?)
+    }
+
+    async fn set_pin(&self, pin: Zeroizing<String>) -> Result<()> {
+        unit(&self.call(Call::SetPin(pin)).await?)
+    }
+
+    async fn remove_pin(&self) -> Result<()> {
+        unit(&self.call(Call::RemovePin).await?)
     }
 
     fn unlock_with_user_key(&self, user_key: Zeroizing<Vec<u8>>) -> Result<()> {
@@ -387,6 +435,26 @@ impl VaultService for RemoteVault {
         {
             tracing::warn!(%error, "cancelling the password report over IPC failed");
         }
+    }
+
+    /// Blocking, like the other list reads; an unreachable daemon lists nothing.
+    fn auth_requests(&self) -> Vec<AuthRequestView> {
+        match self.call_blocking(Call::AuthRequests) {
+            Ok(Reply::AuthRequests(list)) => convert_all(list),
+            Ok(_) => Vec::new(),
+            Err(error) => {
+                tracing::warn!(%error, "auth_requests over IPC failed");
+                Vec::new()
+            }
+        }
+    }
+
+    async fn answer_auth_request(&self, id: &str, approve: bool) -> Result<()> {
+        let call = Call::AnswerAuthRequest {
+            id: Arc::from(id),
+            approve,
+        };
+        unit(&self.call(call).await?)
     }
 
     fn ssh_keys(&self) -> Result<Vec<SshKeyMaterial>> {

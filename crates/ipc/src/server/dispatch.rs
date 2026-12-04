@@ -32,23 +32,20 @@ pub(super) async fn dispatch<S: VaultService>(
     match call {
         Call::State => Ok(Reply::State(service.state().into())),
         Call::Changes => Ok(Reply::Revision(*service.changes().borrow())),
-        Call::Login {
-            request,
-            two_factor,
-            new_device_otp,
-        } => {
-            let request = LoginRequest::try_from(request)?;
-            let two_factor = two_factor.map(TwoFactorAnswer::try_from).transpose()?;
-            let step = service.login(request, two_factor, new_device_otp).await;
-            reply(step, |step| Reply::LoginStep(step.into()))
-        }
-        Call::SendEmailCode => unit(service.send_email_code().await),
-        Call::UnlockWithPassword(password) => unit(service.unlock_with_password(password).await),
+        call @ (Call::Login { .. }
+        | Call::SendEmailCode
+        | Call::StartDeviceLogin { .. }
+        | Call::DeviceLogin { .. }
+        | Call::CancelDeviceLogin
+        | Call::UnlockWithPassword(_)
+        | Call::UnlockWithPin(_)
+        | Call::SetPin(_)
+        | Call::RemovePin
+        | Call::VerifyMasterPassword(_)
+        | Call::AuthRequests
+        | Call::AnswerAuthRequest { .. }) => sign_in_call(service.as_ref(), call).await,
         call @ (Call::EnrollTouchId { .. } | Call::UnlockWithTouchId { .. }) => {
             touch_id_call(service, touch_id, call).await
-        }
-        Call::VerifyMasterPassword(password) => {
-            reply(service.verify_master_password(password).await, Reply::Bool)
         }
         Call::Lock => blocking(service, S::lock).await.map(|()| Reply::Unit),
         Call::Logout => unit(service.logout().await),
@@ -119,6 +116,52 @@ pub(super) async fn dispatch<S: VaultService>(
         | Call::RevealGenerated(_)
         | Call::SaveGenerated(_)
         | Call::ForgetGenerated(_)) => generated_call(generated, call).await,
+    }
+}
+
+/// Logging in and unlocking (master password, PIN, another device's approval), and the answers
+/// to other devices' login requests.
+async fn sign_in_call<S: VaultService>(service: &S, call: Call) -> Result<Reply, WireError> {
+    match call {
+        Call::Login {
+            request,
+            two_factor,
+            new_device_otp,
+        } => {
+            let request = LoginRequest::try_from(request)?;
+            let two_factor = two_factor.map(TwoFactorAnswer::try_from).transpose()?;
+            let step = service.login(request, two_factor, new_device_otp).await;
+            reply(step, |step| Reply::LoginStep(step.into()))
+        }
+        Call::SendEmailCode => unit(service.send_email_code().await),
+        Call::UnlockWithPassword(password) => unit(service.unlock_with_password(password).await),
+        Call::VerifyMasterPassword(password) => {
+            reply(service.verify_master_password(password).await, Reply::Bool)
+        }
+        Call::StartDeviceLogin { server, email } => {
+            let server = url::Url::parse(&server).map_err(crate::ConvertError::Url)?;
+            reply(service.start_device_login(server, email).await, Reply::Text)
+        }
+        Call::DeviceLogin {
+            two_factor,
+            new_device_otp,
+        } => {
+            let two_factor = two_factor.map(TwoFactorAnswer::try_from).transpose()?;
+            let step = service.device_login(two_factor, new_device_otp).await;
+            reply(step, |step| Reply::LoginStep(step.into()))
+        }
+        Call::CancelDeviceLogin => {
+            service.cancel_device_login();
+            Ok(Reply::Unit)
+        }
+        Call::UnlockWithPin(pin) => unit(service.unlock_with_pin(pin).await),
+        Call::SetPin(pin) => unit(service.set_pin(pin).await),
+        Call::RemovePin => unit(service.remove_pin().await),
+        Call::AuthRequests => Ok(Reply::AuthRequests(convert_all(service.auth_requests()))),
+        Call::AnswerAuthRequest { id, approve } => {
+            unit(service.answer_auth_request(&id, approve).await)
+        }
+        _ => Err(WireError::internal("not a sign-in call".to_owned())),
     }
 }
 

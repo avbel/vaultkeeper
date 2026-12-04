@@ -8,17 +8,17 @@ use tokio::sync::watch;
 use vk_vault::{
     Error, Result, TotpCode, TwoFactorProvider, VaultService,
     model::{
-        AccountView, AttachmentView, CollectionView, CopyField, Filter, FolderView, ItemCounts,
-        ItemData, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep, OrganizationView,
-        PasswordReport, SendDraft, SendKind, SendSummary, ServerProbe, SessionState,
-        SshKeyMaterial, TwoFactorAnswer,
+        AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, Filter,
+        FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
+        OrganizationView, PasswordReport, SendDraft, SendKind, SendSummary, ServerProbe,
+        SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
 
 use super::{
-    Account, Inner, MOCK_2FA_CODE, MOCK_DEVICE_CODE, MOCK_KEY_ID, MOCK_MASTER_PASSWORD,
-    MOCK_SERVER_VERSION, MockCall, MockVault,
+    Account, DeviceLogin, Inner, MOCK_2FA_CODE, MOCK_DEVICE_CODE, MOCK_FINGERPRINT, MOCK_KEY_ID,
+    MOCK_MASTER_PASSWORD, MOCK_SERVER_VERSION, MockCall, MockVault,
     data::{self, AccountData, MockItem},
     sends::{MockSend, summarize as summarize_send},
     state::{
@@ -87,6 +87,8 @@ impl MockVault {
                 logged_in: false,
                 last_used: 0,
                 data: AccountData::default(),
+                pin: None,
+                pin_failures: 0,
             });
             inner.accounts.len() - 1
         });
@@ -216,6 +218,141 @@ impl VaultService for MockVault {
         self.online()
     }
 
+    async fn start_device_login(&self, server: url::Url, email: String) -> Result<String> {
+        self.delay().await;
+        self.online()?;
+        if email.contains("unknown") {
+            return Err(Error::DeviceLogin(
+                "This server only accepts a login request from a device it knows".to_owned(),
+            ));
+        }
+        self.guard().device_login = Some(DeviceLogin {
+            server,
+            email,
+            polls: 0,
+        });
+        Ok(MOCK_FINGERPRINT.to_owned())
+    }
+
+    async fn device_login(
+        &self,
+        two_factor: Option<TwoFactorAnswer>,
+        new_device_otp: Option<String>,
+    ) -> Result<LoginStep> {
+        self.delay().await;
+        self.online()?;
+        let request = {
+            let mut inner = self.guard();
+            let pending = inner.device_login.as_mut().ok_or(Error::LoggedOut)?;
+            pending.polls = pending.polls.saturating_add(1);
+            if pending.polls < 2 {
+                return Ok(LoginStep::DeviceApprovalPending);
+            }
+            // The approval stands in for the master password.
+            LoginRequest {
+                server: pending.server.clone(),
+                email: pending.email.clone(),
+                password: Zeroizing::new(MOCK_MASTER_PASSWORD.to_owned()),
+            }
+        };
+        if let Some(step) =
+            Self::check_login(&request, two_factor.as_ref(), new_device_otp.as_deref())?
+        {
+            return Ok(step);
+        }
+        self.guard().device_login = None;
+        self.finish_login(&request);
+        self.bump();
+        Ok(LoginStep::Done)
+    }
+
+    fn cancel_device_login(&self) {
+        self.guard().device_login = None;
+    }
+
+    async fn unlock_with_pin(&self, pin: Zeroizing<String>) -> Result<()> {
+        self.delay().await;
+        let mut inner = self.guard();
+        let index = inner.active.ok_or(Error::LoggedOut)?;
+        let account = &mut inner.accounts[index];
+        let Some(expected) = account.pin.as_deref() else {
+            return Err(Error::PinUnavailable);
+        };
+        if expected != pin.as_str() {
+            account.pin_failures += 1;
+            if account.pin_failures >= 5 {
+                account.pin = None;
+                account.pin_failures = 0;
+                drop(inner);
+                self.bump();
+                return Err(Error::PinUnavailable);
+            }
+            return Err(Error::InvalidPin {
+                attempts_left: 5 - account.pin_failures,
+            });
+        }
+        account.pin_failures = 0;
+        inner.unlocked = true;
+        drop(inner);
+        self.bump();
+        Ok(())
+    }
+
+    async fn set_pin(&self, pin: Zeroizing<String>) -> Result<()> {
+        self.delay().await;
+        let mut inner = self.guard();
+        inner.data()?;
+        if !(4..=64).contains(&pin.chars().count()) {
+            return Err(refused("A PIN needs 4 to 64 characters"));
+        }
+        let index = inner.active.ok_or(Error::LoggedOut)?;
+        inner.accounts[index].pin = Some(pin.to_string());
+        inner.accounts[index].pin_failures = 0;
+        drop(inner);
+        self.bump();
+        Ok(())
+    }
+
+    async fn remove_pin(&self) -> Result<()> {
+        self.delay().await;
+        let mut inner = self.guard();
+        let index = inner.active.ok_or(Error::LoggedOut)?;
+        inner.accounts[index].pin = None;
+        drop(inner);
+        self.bump();
+        Ok(())
+    }
+
+    fn auth_requests(&self) -> Vec<AuthRequestView> {
+        let inner = self.guard();
+        if inner.unlocked {
+            inner.auth_requests.clone()
+        } else {
+            Vec::new()
+        }
+    }
+
+    async fn answer_auth_request(&self, id: &str, approve: bool) -> Result<()> {
+        self.delay().await;
+        self.online()?;
+        let mut inner = self.guard();
+        inner.data()?;
+        let before = inner.auth_requests.len();
+        inner
+            .auth_requests
+            .retain(|request| request.id.as_ref() != id);
+        if inner.auth_requests.len() == before {
+            return Err(Error::NotFound);
+        }
+        drop(inner);
+        self.record(MockCall::AnswerAuthRequest {
+            id: id.to_owned(),
+            approve,
+        });
+        self.bump();
+        Ok(())
+    }
+
     async fn unlock_with_password(&self, password: Zeroizing<String>) -> Result<()> {
         self.delay().await;
         let mut inner = self.guard();
@@ -294,6 +431,7 @@ impl VaultService for MockVault {
                 email: Arc::clone(&account.email),
                 active: inner.active == Some(index) && !inner.adding,
                 logged_in: account.logged_in,
+                pin_unlock: account.pin.is_some(),
             })
             .collect()
     }
