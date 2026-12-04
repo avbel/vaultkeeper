@@ -22,8 +22,8 @@ use super::{
     data::{self, AccountData, MockItem},
     sends::{MockSend, summarize as summarize_send},
     state::{
-        assign_collections, fake_totp, field_value, matches, not_bitwarden, rank, set_deleted,
-        unix_now, unreachable, user_key,
+        assign_collections, fake_totp, field_value, matches, not_bitwarden, rank, set_archived,
+        set_deleted, unix_now, unreachable, user_key,
     },
 };
 
@@ -612,7 +612,9 @@ impl VaultService for MockVault {
                     revision_date: revision,
                     ..draft
                 };
+                let archived = item.summary.archived;
                 *item = MockItem::new(&id, draft, true, item.summary.deleted);
+                item.summary.archived = archived;
                 item.last_used = last_used;
                 item.password_history = password_history;
                 Ok(id)
@@ -746,6 +748,20 @@ impl VaultService for MockVault {
         self.delay().await;
         self.write(MockCall::Restore(id.clone()), |inner| {
             set_deleted(inner, id, false)
+        })
+    }
+
+    async fn archive(&self, id: &ItemId) -> Result<()> {
+        self.delay().await;
+        self.write(MockCall::Archive(id.clone()), |inner| {
+            set_archived(inner, id, true)
+        })
+    }
+
+    async fn unarchive(&self, id: &ItemId) -> Result<()> {
+        self.delay().await;
+        self.write(MockCall::Unarchive(id.clone()), |inner| {
+            set_archived(inner, id, false)
         })
     }
 
@@ -936,7 +952,7 @@ impl VaultService for MockVault {
             .data()?
             .items
             .iter()
-            .filter(|item| !item.summary.deleted)
+            .filter(|item| !item.summary.deleted && !item.summary.archived)
             .filter_map(|item| match &item.draft.data {
                 ItemData::SshKey { private_key, .. } => Some(SshKeyMaterial {
                     cipher_id: item.summary.id.clone(),

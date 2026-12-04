@@ -1453,3 +1453,43 @@ fn a_hidden_new_field_stays_hidden_after_a_generator_round_trip() {
         "focus stays put, names {names:?}"
     );
 }
+
+#[test]
+fn archive_moves_item_to_archive_directory_excludes_quick_search_and_unarchives() {
+    let (h, manager) = open();
+    assert_eq!(sidebar_count(&manager, "Archive"), "0");
+    manager.invoke_row_clicked(row_of(&manager, "Slack"));
+    pump();
+    click(&manager, "Archive item");
+    assert!(
+        h.vault
+            .calls()
+            .iter()
+            .any(|call| matches!(call, MockCall::Archive(_)))
+    );
+    assert!(!row_names(&manager).contains(&"Slack".to_owned()));
+    assert_eq!(sidebar_count(&manager, "Archive"), "1");
+    assert!(
+        !h.vault
+            .search("Slack", &vk_vault::model::Filter::default())
+            .expect("quick search filter")
+            .iter()
+            .any(|item| item.name.as_ref() == "Slack"),
+        "archived items must not appear in quick search"
+    );
+
+    click(&manager, "Archive");
+    assert_eq!(row_names(&manager), vec!["Slack"]);
+    manager.invoke_row_clicked(row_of(&manager, "Slack"));
+    pump();
+    click(&manager, "Unarchive item");
+    assert!(
+        h.vault
+            .calls()
+            .iter()
+            .any(|call| matches!(call, MockCall::Unarchive(_)))
+    );
+    assert_eq!(sidebar_count(&manager, "Archive"), "0");
+    click(&manager, "All items");
+    assert!(row_names(&manager).contains(&"Slack".to_owned()));
+}

@@ -179,6 +179,8 @@ pub trait VaultService: Send + Sync + 'static {
 
     fn trash(&self, id: &ItemId) -> impl Future<Output = Result<()>> + Send;
     fn restore(&self, id: &ItemId) -> impl Future<Output = Result<()>> + Send;
+    fn archive(&self, id: &ItemId) -> impl Future<Output = Result<()>> + Send;
+    fn unarchive(&self, id: &ItemId) -> impl Future<Output = Result<()>> + Send;
     fn delete_permanently(&self, id: &ItemId) -> impl Future<Output = Result<()>> + Send;
 
     fn create_folder(&self, name: &str) -> impl Future<Output = Result<FolderView>> + Send;

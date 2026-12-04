@@ -225,6 +225,7 @@ pub struct ItemSummaryDto {
     pub has_totp: bool,
     pub reprompt: bool,
     pub deleted: bool,
+    pub archived: bool,
     pub editable: bool,
     pub view_password: bool,
 }
@@ -244,6 +245,7 @@ impl From<&ItemSummary> for ItemSummaryDto {
             has_totp: item.has_totp,
             reprompt: item.reprompt,
             deleted: item.deleted,
+            archived: item.archived,
             editable: item.editable,
             view_password: item.view_password,
         }
@@ -265,6 +267,7 @@ impl From<ItemSummaryDto> for ItemSummary {
             has_totp: item.has_totp,
             reprompt: item.reprompt,
             deleted: item.deleted,
+            archived: item.archived,
             editable: item.editable,
             view_password: item.view_password,
         }
@@ -345,6 +348,7 @@ pub struct FilterDto {
     pub organization: Option<Option<Arc<str>>>,
     pub collection: Option<Arc<str>>,
     pub favorites_only: bool,
+    pub archive: bool,
     pub trash: bool,
 }
 
@@ -356,6 +360,7 @@ impl From<&Filter> for FilterDto {
             organization: filter.organization.clone(),
             collection: filter.collection.clone(),
             favorites_only: filter.favorites_only,
+            archive: filter.archive,
             trash: filter.trash,
         }
     }
@@ -369,6 +374,7 @@ impl From<FilterDto> for Filter {
             organization: filter.organization,
             collection: filter.collection,
             favorites_only: filter.favorites_only,
+            archive: filter.archive,
             trash: filter.trash,
         }
     }
@@ -383,6 +389,7 @@ pub struct ItemCountsDto {
     pub no_folder: u64,
     pub folders: Vec<(Arc<str>, u64)>,
     pub organizations: Vec<(Arc<str>, u64)>,
+    pub archive: u64,
     pub trash: u64,
     pub sends: u64,
 }
@@ -418,6 +425,7 @@ impl From<ItemCounts> for ItemCountsDto {
             no_folder: wire_count(counts.no_folder),
             folders: wire_counts(counts.folders),
             organizations: wire_counts(counts.organizations),
+            archive: wire_count(counts.archive),
             trash: wire_count(counts.trash),
             sends: wire_count(counts.sends),
         }
@@ -433,6 +441,7 @@ impl From<ItemCountsDto> for ItemCounts {
             no_folder: local_count(counts.no_folder),
             folders: local_counts(counts.folders),
             organizations: local_counts(counts.organizations),
+            archive: local_count(counts.archive),
             trash: local_count(counts.trash),
             sends: local_count(counts.sends),
         }
@@ -645,6 +654,7 @@ mod tests {
             no_folder: 3,
             folders: HashMap::from([(Arc::from("f1"), 4)]),
             organizations: HashMap::from([(Arc::from("o1"), 1), (Arc::from("o2"), 6)]),
+            archive: 3,
             trash: 8,
             sends: 11,
         };
@@ -723,6 +733,7 @@ mod tests {
             has_totp: true,
             reprompt: true,
             deleted: true,
+            archived: true,
             editable: false,
             view_password: false,
         };
@@ -772,6 +783,7 @@ mod tests {
                 organization: Some(Some("o1".into())),
                 collection: Some("c1".into()),
                 favorites_only: true,
+                archive: true,
                 trash: true,
             },
             Filter {

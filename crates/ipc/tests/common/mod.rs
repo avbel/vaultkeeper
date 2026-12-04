@@ -167,6 +167,7 @@ pub fn items(count: usize) -> Arc<[ItemSummary]> {
             has_totp: index % 3 == 0,
             reprompt: false,
             deleted: false,
+            archived: false,
             editable: true,
             view_password: true,
         })
@@ -743,6 +744,16 @@ impl VaultService for FakeVault {
 
     async fn restore(&self, id: &ItemId) -> Result<()> {
         self.record(format!("restore {}", id.0));
+        Ok(())
+    }
+
+    async fn archive(&self, id: &ItemId) -> Result<()> {
+        self.record(format!("archive {}", id.0));
+        Ok(())
+    }
+
+    async fn unarchive(&self, id: &ItemId) -> Result<()> {
+        self.record(format!("unarchive {}", id.0));
         Ok(())
     }
 

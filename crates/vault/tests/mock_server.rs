@@ -830,6 +830,8 @@ async fn locked_and_logged_out_calls_report_their_state() {
         Err(Error::Locked)
     ));
     assert!(matches!(vault.trash(&id).await, Err(Error::Locked)));
+    assert!(matches!(vault.archive(&id).await, Err(Error::Locked)));
+    assert!(matches!(vault.unarchive(&id).await, Err(Error::Locked)));
     assert!(matches!(vault.create_folder("f").await, Err(Error::Locked)));
     assert!(matches!(vault.user_key(), Err(Error::Locked)));
     assert!(matches!(vault.folders(), Err(Error::Locked)));
@@ -1594,4 +1596,89 @@ async fn sends_are_cached_for_offline_use_and_writes_wait_for_the_server() {
     let refused = vault.delete_send(&summary.id).await.unwrap_err();
     assert!(matches!(refused, Error::Offline), "{refused:?}");
     assert_eq!(vault.sends().unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn archive_and_unarchive_refresh_revision_date_for_subsequent_edits() {
+    let fake = Fake::start().await;
+    let initial = fake.login("c1", "One", "pw");
+    let mut read_only = fake.login("ro", "ReadOnly", "pw");
+    read_only.edit = false;
+    let harness = logged_in(&fake, vec![initial.clone(), read_only]).await;
+    let vault = &harness.vault;
+    let id = vk_vault::model::ItemId("c1".into());
+
+    let mut archived_cipher = initial.clone();
+    archived_cipher.revision_date = "2026-11-09T12:00:00.000Z".into();
+    archived_cipher.archived_date = Some("2026-11-09T12:00:00.000Z".into());
+    Mock::given(method("PUT"))
+        .and(path("/api/ciphers/c1/archive"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&archived_cipher))
+        .expect(1)
+        .mount(&fake.server)
+        .await;
+
+    let mut edited_cipher = archived_cipher.clone();
+    edited_cipher.revision_date = "2026-11-09T12:05:00.000Z".into();
+    Mock::given(method("PUT"))
+        .and(path("/api/ciphers/c1"))
+        .and(wiremock::matchers::body_partial_json(json!({
+            "lastKnownRevisionDate": "2026-11-09T12:00:00.000Z",
+            "archivedDate": "2026-11-09T12:00:00.000Z",
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&edited_cipher))
+        .expect(1)
+        .mount(&fake.server)
+        .await;
+
+    let mut unarchived_cipher = edited_cipher.clone();
+    unarchived_cipher.revision_date = "2026-11-09T12:10:00.000Z".into();
+    unarchived_cipher.archived_date = None;
+    Mock::given(method("PUT"))
+        .and(path("/api/ciphers/c1/unarchive"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&unarchived_cipher))
+        .expect(1)
+        .mount(&fake.server)
+        .await;
+
+    assert!(matches!(
+        vault.archive(&vk_vault::model::ItemId("ro".into())).await,
+        Err(Error::ReadOnly)
+    ));
+
+    vault.archive(&id).await.unwrap();
+    assert_eq!(vault.counts().unwrap().archive, 1);
+    assert!(
+        !vault
+            .search("One", &Filter::default())
+            .unwrap()
+            .iter()
+            .any(|item| item.id == id)
+    );
+    let archived_hits = vault
+        .search(
+            "",
+            &Filter {
+                archive: true,
+                ..Filter::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(archived_hits.len(), 1);
+    assert_eq!(archived_hits[0].id, id);
+
+    let mut draft = vault.draft(&id).unwrap();
+    draft.name = "One (edited)".into();
+    vault.save(Some(id.clone()), draft).await.unwrap();
+    assert_eq!(vault.counts().unwrap().archive, 1);
+
+    vault.unarchive(&id).await.unwrap();
+    assert_eq!(vault.counts().unwrap().archive, 0);
+    assert!(
+        vault
+            .search("One", &Filter::default())
+            .unwrap()
+            .iter()
+            .any(|item| item.id == id)
+    );
 }

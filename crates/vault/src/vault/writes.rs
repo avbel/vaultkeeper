@@ -163,6 +163,33 @@ impl Inner {
         finished
     }
 
+    pub(crate) async fn archive(self: &Arc<Self>, id: &ItemId) -> Result<()> {
+        self.set_archived(id, true).await
+    }
+
+    pub(crate) async fn unarchive(self: &Arc<Self>, id: &ItemId) -> Result<()> {
+        self.set_archived(id, false).await
+    }
+
+    async fn set_archived(self: &Arc<Self>, id: &ItemId, archived: bool) -> Result<()> {
+        let ctx = self.writable_ctx()?;
+        self.editable_cipher(&id.0)?;
+        let serial = self.sync_lock.lock().await;
+        let cipher = self
+            .call(&ctx, |client, token| async move {
+                if archived {
+                    client.archive_cipher(&token, &id.0).await
+                } else {
+                    client.unarchive_cipher(&token, &id.0).await
+                }
+            })
+            .await?;
+        self.apply(&ctx, |data, keys| data.upsert_cipher(cipher, keys));
+        let finished = self.finish_write(&ctx).await;
+        drop(serial);
+        finished
+    }
+
     pub(crate) async fn delete_permanently(self: &Arc<Self>, id: &ItemId) -> Result<()> {
         let ctx = self.writable_ctx()?;
         self.editable_cipher(&id.0)?;

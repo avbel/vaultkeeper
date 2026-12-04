@@ -108,6 +108,7 @@ impl Entry {
             has_totp: login.is_some_and(|login| is_set(login.totp.as_deref())),
             reprompt: cipher.reprompt == 1,
             deleted: cipher.deleted_date.is_some(),
+            archived: cipher.archived_date.is_some(),
             editable: cipher.edit,
             view_password: cipher.view_password,
         };
@@ -425,9 +426,11 @@ impl VaultData {
     }
 
     pub(crate) fn login_entries(&self) -> impl Iterator<Item = &Entry> {
-        self.entries
-            .iter()
-            .filter(|entry| entry.summary.kind == ItemKind::Login && !entry.summary.deleted)
+        self.entries.iter().filter(|entry| {
+            entry.summary.kind == ItemKind::Login
+                && !entry.summary.deleted
+                && !entry.summary.archived
+        })
     }
 
     pub(crate) fn entry(&self, id: &str) -> Option<&Entry> {
@@ -573,9 +576,11 @@ impl VaultData {
     }
 
     pub(crate) fn ssh_entries(&self) -> impl Iterator<Item = &Entry> {
-        self.entries
-            .iter()
-            .filter(|entry| entry.summary.kind == ItemKind::SshKey && !entry.summary.deleted)
+        self.entries.iter().filter(|entry| {
+            entry.summary.kind == ItemKind::SshKey
+                && !entry.summary.deleted
+                && !entry.summary.archived
+        })
     }
 
     /// The cached form: the sync response shape, every field still encrypted.
@@ -664,6 +669,7 @@ fn sort_by_name<T>(views: &mut [T], name: impl Fn(&T) -> &Arc<str>) {
 fn passes(entry: &Entry, filter: &Filter) -> bool {
     let summary = &entry.summary;
     summary.deleted == filter.trash
+        && (filter.trash || summary.archived == filter.archive)
         && filter.kind.is_none_or(|kind| summary.kind == kind)
         && filter
             .folder
@@ -1078,12 +1084,17 @@ mod tests {
         trashed_favorite.deleted_date = Some("2026-11-01T00:00:00.000Z".into());
         let mut trashed = note("n2", "Old note", &keys);
         trashed.deleted_date = Some("2026-11-01T00:00:00.000Z".into());
+        let mut archived = login("a1", "Archived login", "user", "pw", &keys);
+        archived.archived_date = Some("2026-11-02T00:00:00.000Z".into());
+        archived.favorite = true;
+        archived.folder_id = Some("f1".into());
         let mut sync = testutil::sync(
             vec![
                 in_folder,
                 note("n1", "Loose note", &keys),
                 trashed_favorite,
                 trashed,
+                archived,
             ],
             vec![folder("f1", "Personal", &keys)],
         );
@@ -1097,7 +1108,8 @@ mod tests {
                 ..vk_api::models::SendItem::default()
             },
         ];
-        let counts = VaultData::build(sync, &keys).counts();
+        let data = VaultData::build(sync, &keys);
+        let counts = data.counts();
         assert_eq!(counts.all, 2);
         assert_eq!(counts.favorites, 1);
         assert_eq!(
@@ -1107,8 +1119,24 @@ mod tests {
         assert_eq!(counts.no_folder, 1);
         assert_eq!(counts.folders, HashMap::from([(Arc::from("f1"), 1)]));
         assert!(counts.organizations.is_empty());
+        assert_eq!(counts.archive, 1);
         assert_eq!(counts.trash, 2);
         assert_eq!(counts.sends, 2);
+        assert_eq!(
+            data.search("archived", &Filter::default(), &VecDeque::new())
+                .len(),
+            0
+        );
+        let archived_hits = data.search(
+            "",
+            &Filter {
+                archive: true,
+                ..Filter::default()
+            },
+            &VecDeque::new(),
+        );
+        assert_eq!(archived_hits.len(), 1);
+        assert_eq!(archived_hits[0].id.0.as_ref(), "a1");
     }
 
     #[test]

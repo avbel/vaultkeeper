@@ -706,6 +706,8 @@ fn empty_text(query: &str, filter: &Filter) -> &'static str {
         "No matches"
     } else if filter.trash {
         "Trash is empty"
+    } else if filter.archive {
+        "Archive is empty"
     } else if filter.kind == Some(ItemKind::SshKey) {
         "No SSH keys"
     } else {

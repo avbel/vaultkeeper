@@ -3,7 +3,7 @@
 //! The cipher models are lossless: every property they don't name lands in their `extra` map and is
 //! written back when they are serialized. A [`Cipher`] therefore re-serializes to the server JSON it
 //! was parsed from, so `vault.json` keeps it whole and an update can start from it instead of
-//! dropping what this client doesn't model (passkeys in `login.fido2Credentials`, `archivedDate`,
+//! dropping what this client doesn't model (passkeys in `login.fido2Credentials`,
 //! fields a newer server adds).
 
 use serde::{Deserialize, Serialize};
@@ -209,6 +209,8 @@ pub struct Cipher {
     pub creation_date: Option<String>,
     #[serde(default)]
     pub deleted_date: Option<String>,
+    #[serde(default)]
+    pub archived_date: Option<String>,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -415,7 +417,9 @@ pub struct CipherRequest {
     pub password_history: Option<Vec<PasswordHistory>>,
     /// Optimistic concurrency on update: the `revisionDate` we last saw.
     pub last_known_revision_date: Option<String>,
-    /// Top-level properties carried over from the cipher being updated, such as `archivedDate`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_date: Option<String>,
+    /// Top-level properties carried over from the cipher being updated.
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -604,7 +608,11 @@ mod tests {
             login.uris.as_ref().unwrap()[0].uri_checksum.as_deref(),
             Some(ENC)
         );
-        assert_eq!(cipher.extra["archivedDate"], raw["archivedDate"]);
+        assert_eq!(
+            cipher.archived_date.as_deref(),
+            raw["archivedDate"].as_str()
+        );
+        assert_eq!(cipher.extra["futureTopLevel"], raw["futureTopLevel"]);
         assert_eq!(serde_json::to_value(&cipher).unwrap(), raw);
     }
 

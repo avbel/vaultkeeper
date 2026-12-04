@@ -670,8 +670,8 @@ async fn a_passkey_and_the_archive_date_survive_an_edit_in_this_client() {
         )
         .await;
     let before = server.cipher(&created.id).await;
-    let archived_at = before.extra["archivedDate"].clone();
-    assert!(archived_at.is_string(), "{archived_at}");
+    let archived_at = before.archived_date.clone();
+    assert!(archived_at.is_some(), "{archived_at:?}");
 
     let test = TestVault::new();
     test.login(&env.vw, &account).await;
@@ -692,7 +692,7 @@ async fn a_passkey_and_the_archive_date_survive_an_edit_in_this_client() {
         "the passkey goes back byte for byte"
     );
     assert_passkey_under(&after, &item_key);
-    assert_eq!(after.extra["archivedDate"], archived_at, "still archived");
+    assert_eq!(after.archived_date, archived_at, "still archived");
 }
 
 #[tokio::test(flavor = "multi_thread")]

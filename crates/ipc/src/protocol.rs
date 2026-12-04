@@ -499,6 +499,8 @@ pub enum Call {
     },
     Trash(Arc<str>),
     Restore(Arc<str>),
+    Archive(Arc<str>),
+    Unarchive(Arc<str>),
     DeletePermanently(Arc<str>),
     CreateFolder(String),
     RenameFolder {

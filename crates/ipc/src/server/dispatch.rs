@@ -91,6 +91,8 @@ pub(super) async fn dispatch<S: VaultService>(
         | Call::AssignCollections { .. }
         | Call::Trash(_)
         | Call::Restore(_)
+        | Call::Archive(_)
+        | Call::Unarchive(_)
         | Call::DeletePermanently(_)
         | Call::SaveSend { .. }
         | Call::CreateFileSend { .. }
@@ -252,6 +254,8 @@ async fn write_call<S: VaultService>(service: &S, call: Call) -> Result<Reply, W
         ),
         Call::Trash(id) => unit(service.trash(&ItemId(id)).await),
         Call::Restore(id) => unit(service.restore(&ItemId(id)).await),
+        Call::Archive(id) => unit(service.archive(&ItemId(id)).await),
+        Call::Unarchive(id) => unit(service.unarchive(&ItemId(id)).await),
         Call::DeletePermanently(id) => unit(service.delete_permanently(&ItemId(id)).await),
         Call::SaveSend { id, draft } => {
             reply(service.save_send(id, (*draft).into()).await, |send| {

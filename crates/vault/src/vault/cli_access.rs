@@ -136,6 +136,7 @@ fn allowed_key<'a>(cipher: &Cipher, keys: &'a KeyRing) -> Option<CipherKey<'a>> 
     if cipher.r#type != cipher_type::LOGIN
         || cipher.login.is_none()
         || cipher.deleted_date.is_some()
+        || cipher.archived_date.is_some()
         || !cipher.view_password
         || cipher.reprompt != 0
     {

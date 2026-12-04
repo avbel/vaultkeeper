@@ -63,6 +63,7 @@ pub struct ItemSummary {
     /// Master password re-prompt requested for this item.
     pub reprompt: bool,
     pub deleted: bool,
+    pub archived: bool,
     pub editable: bool,
     /// The member may see the password and hidden fields (an organization's "hide passwords"
     /// collections say otherwise); their values arrive blank when not.
@@ -78,12 +79,14 @@ pub struct ItemCounts {
     pub no_folder: usize,
     pub folders: HashMap<Arc<str>, usize>,
     pub organizations: HashMap<Arc<str>, usize>,
+    pub archive: usize,
     pub trash: usize,
     pub sends: usize,
 }
 
 impl ItemCounts {
-    /// Deleted items count toward `trash` only, so a trashed favourite is not a favourite.
+    /// Deleted items count toward `trash` only; non-deleted archived items count toward `archive`
+    /// only, so neither counts toward live folders, types, or favorites.
     #[must_use]
     pub fn tally<'a>(items: impl IntoIterator<Item = &'a ItemSummary>, sends: usize) -> Self {
         let mut counts = Self {
@@ -93,6 +96,8 @@ impl ItemCounts {
         for item in items {
             if item.deleted {
                 counts.trash += 1;
+            } else if item.archived {
+                counts.archive += 1;
             } else {
                 counts.add_live(item);
             }
@@ -148,6 +153,7 @@ pub struct Filter {
     /// Items assigned to this collection (an organization item can be in several).
     pub collection: Option<Arc<str>>,
     pub favorites_only: bool,
+    pub archive: bool,
     pub trash: bool,
 }
 
@@ -447,6 +453,7 @@ mod tests {
         org: Option<&str>,
         favorite: bool,
         deleted: bool,
+        archived: bool,
     ) -> ItemSummary {
         ItemSummary {
             id: ItemId(Arc::from("x")),
@@ -461,6 +468,7 @@ mod tests {
             has_totp: false,
             reprompt: false,
             deleted,
+            archived,
             editable: true,
             view_password: true,
         }
@@ -469,10 +477,11 @@ mod tests {
     #[test]
     fn tally_counts_every_dimension_of_live_items() {
         let items = [
-            item(ItemKind::Login, Some("f1"), None, true, false),
-            item(ItemKind::Login, None, Some("o1"), false, false),
-            item(ItemKind::Card, Some("f1"), None, false, false),
-            item(ItemKind::Card, Some("f2"), Some("o2"), true, true),
+            item(ItemKind::Login, Some("f1"), None, true, false, false),
+            item(ItemKind::Login, None, Some("o1"), false, false, false),
+            item(ItemKind::Card, Some("f1"), None, false, false, false),
+            item(ItemKind::Card, Some("f2"), Some("o2"), true, true, false),
+            item(ItemKind::Login, Some("f2"), Some("o2"), true, false, true),
         ];
         let counts = ItemCounts::tally(&items, 4);
         assert_eq!(counts.all, 3);
@@ -484,6 +493,7 @@ mod tests {
         assert_eq!(counts.folders.get("f2"), None);
         assert_eq!(counts.organizations.get("o1"), Some(&1));
         assert_eq!(counts.organizations.get("o2"), None);
+        assert_eq!(counts.archive, 1);
         assert_eq!(counts.trash, 1);
         assert_eq!(counts.sends, 4);
     }

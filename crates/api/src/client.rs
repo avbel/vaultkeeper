@@ -461,6 +461,24 @@ impl Client {
             .await
     }
 
+    /// Archive (`PUT /api/ciphers/{id}/archive`).
+    pub async fn archive_cipher(&self, access_token: &str, id: &str) -> Result<Cipher> {
+        let url = self
+            .transport
+            .endpoint(&["api", "ciphers", id, "archive"])?;
+        self.call(self.transport.put(url).bearer_auth(access_token))
+            .await
+    }
+
+    /// Unarchive (`PUT /api/ciphers/{id}/unarchive`).
+    pub async fn unarchive_cipher(&self, access_token: &str, id: &str) -> Result<Cipher> {
+        let url = self
+            .transport
+            .endpoint(&["api", "ciphers", id, "unarchive"])?;
+        self.call(self.transport.put(url).bearer_auth(access_token))
+            .await
+    }
+
     /// Permanent delete (`DELETE /api/ciphers/{id}`).
     pub async fn delete_cipher(&self, access_token: &str, id: &str) -> Result<()> {
         let url = self.transport.endpoint(&["api", "ciphers", id])?;

@@ -22,7 +22,7 @@ const ACCOUNT_FILE: &str = "account.json";
 const VAULT_FILE: &str = "vault.json";
 const TEMP_DIR: &str = "tmp";
 /// `vault.json` layout version, stored as `cacheFormat`. 2: ciphers keep the properties the
-/// models don't name (passkeys, `archivedDate`); a file without it predates that and lost them.
+/// models don't name (passkeys, future fields); a file without it predates that and lost them.
 pub(crate) const CACHE_FORMAT: u32 = 2;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
