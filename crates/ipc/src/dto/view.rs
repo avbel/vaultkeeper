@@ -11,7 +11,7 @@ use vk_vault::{
     TwoFactorProvider,
     model::{
         AccountView, AttachmentView, CollectionView, CopyField, Filter, FolderView, ItemCounts,
-        ItemKind, ItemSummary, LoginStep, OrganizationView, SessionState,
+        ItemKind, ItemSummary, LoginStep, OrganizationView, RecordKind, SessionState,
     },
 };
 
@@ -24,7 +24,35 @@ pub enum ItemKindDto {
     Card,
     Identity,
     SshKey,
+    Record(RecordKindDto),
     Unsupported(u8),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RecordKindDto {
+    BankAccount,
+    DriversLicense,
+    Passport,
+}
+
+impl From<RecordKind> for RecordKindDto {
+    fn from(kind: RecordKind) -> Self {
+        match kind {
+            RecordKind::BankAccount => Self::BankAccount,
+            RecordKind::DriversLicense => Self::DriversLicense,
+            RecordKind::Passport => Self::Passport,
+        }
+    }
+}
+
+impl From<RecordKindDto> for RecordKind {
+    fn from(kind: RecordKindDto) -> Self {
+        match kind {
+            RecordKindDto::BankAccount => Self::BankAccount,
+            RecordKindDto::DriversLicense => Self::DriversLicense,
+            RecordKindDto::Passport => Self::Passport,
+        }
+    }
 }
 
 impl From<ItemKind> for ItemKindDto {
@@ -35,6 +63,7 @@ impl From<ItemKind> for ItemKindDto {
             ItemKind::Card => Self::Card,
             ItemKind::Identity => Self::Identity,
             ItemKind::SshKey => Self::SshKey,
+            ItemKind::Record(kind) => Self::Record(kind.into()),
             ItemKind::Unsupported(raw) => Self::Unsupported(raw),
         }
     }
@@ -48,6 +77,7 @@ impl From<ItemKindDto> for ItemKind {
             ItemKindDto::Card => Self::Card,
             ItemKindDto::Identity => Self::Identity,
             ItemKindDto::SshKey => Self::SshKey,
+            ItemKindDto::Record(kind) => Self::Record(kind.into()),
             ItemKindDto::Unsupported(raw) => Self::Unsupported(raw),
         }
     }
@@ -202,6 +232,7 @@ pub enum CopyFieldDto {
     Phone,
     SshPublicKey,
     SshPrivateKey,
+    Record(RecordKindDto, u64),
     Custom(u64),
 }
 
@@ -219,6 +250,9 @@ impl From<CopyField> for CopyFieldDto {
             CopyField::Phone => Self::Phone,
             CopyField::SshPublicKey => Self::SshPublicKey,
             CopyField::SshPrivateKey => Self::SshPrivateKey,
+            CopyField::Record(kind, index) => {
+                Self::Record(kind.into(), u64::try_from(index).unwrap_or(u64::MAX))
+            }
             // usize is at most 64 bits on every supported target.
             CopyField::Custom(index) => Self::Custom(u64::try_from(index).unwrap_or(u64::MAX)),
         }
@@ -241,6 +275,10 @@ impl TryFrom<CopyFieldDto> for CopyField {
             CopyFieldDto::Phone => Self::Phone,
             CopyFieldDto::SshPublicKey => Self::SshPublicKey,
             CopyFieldDto::SshPrivateKey => Self::SshPrivateKey,
+            CopyFieldDto::Record(kind, index) => Self::Record(
+                kind.into(),
+                usize::try_from(index).map_err(|_| ConvertError::FieldIndex(index))?,
+            ),
             CopyFieldDto::Custom(index) => {
                 Self::Custom(usize::try_from(index).map_err(|_| ConvertError::FieldIndex(index))?)
             }
@@ -532,7 +570,10 @@ mod tests {
             ItemKind::Card,
             ItemKind::Identity,
             ItemKind::SshKey,
-            ItemKind::Unsupported(7),
+            ItemKind::Record(RecordKind::BankAccount),
+            ItemKind::Record(RecordKind::DriversLicense),
+            ItemKind::Record(RecordKind::Passport),
+            ItemKind::Unsupported(9),
         ];
         for kind in kinds {
             let back = ItemKind::from(over_the_wire(&ItemKindDto::from(kind)));
@@ -655,6 +696,7 @@ mod tests {
             CopyField::Phone,
             CopyField::SshPublicKey,
             CopyField::SshPrivateKey,
+            CopyField::Record(RecordKind::Passport, 6),
             CopyField::Custom(0),
             CopyField::Custom(41),
         ];

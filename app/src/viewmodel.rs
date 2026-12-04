@@ -1,24 +1,27 @@
 //! Pure mappings from vault types to what the Slint views display.
 
-use std::time::SystemTime;
+use std::{borrow::Cow, time::SystemTime};
 
 use chrono::{DateTime, Local, NaiveDateTime};
 use slint::SharedString;
 use url::Url;
 use vk_vault::{
     Error,
-    model::{AccountView, CopyField, ItemKind, ItemSummary, SessionState},
+    model::{AccountView, CopyField, ItemKind, ItemSummary, RecordKind, SessionState},
 };
 
 use crate::ui::{AccountRow, RowData};
 
-/// Order of the "+ New" menu and of ⌘1…⌘5.
-pub const NEW_KINDS: [ItemKind; 5] = [
+/// Order of the "+ New" menu in `manager.slint`, which lists "Send" after them.
+pub const NEW_KINDS: [ItemKind; 8] = [
     ItemKind::Login,
     ItemKind::SecureNote,
     ItemKind::Card,
     ItemKind::Identity,
     ItemKind::SshKey,
+    ItemKind::Record(RecordKind::BankAccount),
+    ItemKind::Record(RecordKind::DriversLicense),
+    ItemKind::Record(RecordKind::Passport),
 ];
 
 /// ⌘1…⌘5 per the keyboard spec: login, card, identity, note, SSH key.
@@ -39,6 +42,9 @@ pub const fn kind_code(kind: ItemKind) -> i32 {
         ItemKind::Identity => 3,
         ItemKind::SshKey => 4,
         ItemKind::Unsupported(_) => 5,
+        ItemKind::Record(RecordKind::BankAccount) => 7,
+        ItemKind::Record(RecordKind::DriversLicense) => 8,
+        ItemKind::Record(RecordKind::Passport) => 9,
     }
 }
 
@@ -50,11 +56,42 @@ pub const fn kind_label(kind: ItemKind) -> &'static str {
         ItemKind::Card => "Card",
         ItemKind::Identity => "Identity",
         ItemKind::SshKey => "SSH key",
+        ItemKind::Record(RecordKind::BankAccount) => "Bank account",
+        ItemKind::Record(RecordKind::DriversLicense) => "Driver's license",
+        ItemKind::Record(RecordKind::Passport) => "Passport",
         ItemKind::Unsupported(_) => "Unsupported item",
     }
 }
 
+/// Record fields take codes 20..80, a block of `RECORD_STRIDE` per kind; 11 is the Send link and
+/// 99 a detail field's own value.
+const RECORD_BASE: i32 = 20;
+const RECORD_STRIDE: i32 = 20;
 const CUSTOM_BASE: i32 = 100;
+
+const fn record_slot(kind: RecordKind) -> i32 {
+    match kind {
+        RecordKind::BankAccount => 0,
+        RecordKind::DriversLicense => 1,
+        RecordKind::Passport => 2,
+    }
+}
+
+fn record_code(kind: RecordKind, index: usize) -> i32 {
+    match i32::try_from(index) {
+        Ok(index) if index < RECORD_STRIDE => {
+            RECORD_BASE + record_slot(kind) * RECORD_STRIDE + index
+        }
+        _ => -1,
+    }
+}
+
+fn record_field(code: i32) -> Option<CopyField> {
+    let offset = code.checked_sub(RECORD_BASE)?;
+    let kind = *RecordKind::ALL.get(usize::try_from(offset / RECORD_STRIDE).ok()?)?;
+    let index = usize::try_from(offset % RECORD_STRIDE).ok()?;
+    (index < kind.fields().len()).then_some(CopyField::Record(kind, index))
+}
 
 #[must_use]
 pub fn copy_code(field: CopyField) -> i32 {
@@ -70,6 +107,7 @@ pub fn copy_code(field: CopyField) -> i32 {
         CopyField::Phone => 8,
         CopyField::SshPublicKey => 9,
         CopyField::SshPrivateKey => 10,
+        CopyField::Record(kind, index) => record_code(kind, index),
         CopyField::Custom(index) => {
             CUSTOM_BASE.saturating_add(i32::try_from(index).unwrap_or(i32::MAX - CUSTOM_BASE))
         }
@@ -90,14 +128,15 @@ pub fn copy_field(code: i32) -> Option<CopyField> {
         8 => CopyField::Phone,
         9 => CopyField::SshPublicKey,
         10 => CopyField::SshPrivateKey,
+        code if (RECORD_BASE..CUSTOM_BASE).contains(&code) => record_field(code)?,
         code if code >= CUSTOM_BASE => CopyField::Custom(usize::try_from(code - CUSTOM_BASE).ok()?),
         _ => return None,
     })
 }
 
 #[must_use]
-pub const fn copy_label(field: CopyField) -> &'static str {
-    match field {
+pub fn copy_label(field: CopyField) -> Cow<'static, str> {
+    let label = match field {
         CopyField::Username => "username",
         CopyField::Password => "password",
         CopyField::Totp => "TOTP",
@@ -110,7 +149,39 @@ pub const fn copy_label(field: CopyField) -> &'static str {
         CopyField::SshPublicKey => "public key",
         CopyField::SshPrivateKey => "private key",
         CopyField::Custom(_) => "field",
+        CopyField::Record(kind, index) => {
+            return kind
+                .fields()
+                .get(index)
+                .map_or(Cow::Borrowed("field"), |field| in_sentence(field.label));
+        }
+    };
+    Cow::Borrowed(label)
+}
+
+/// "Account number" → "account number"; an acronym such as "IBAN" or "PIN" keeps its case.
+fn in_sentence(label: &'static str) -> Cow<'static, str> {
+    let first_word = label.split(' ').next().unwrap_or_default();
+    if first_word.chars().all(|c| c.is_ascii_uppercase()) {
+        return Cow::Borrowed(label);
     }
+    let mut chars = label.chars();
+    chars.next().map_or(Cow::Borrowed(label), |first| {
+        Cow::Owned(first.to_lowercase().chain(chars).collect())
+    })
+}
+
+/// A record row's two copy buttons, by the official field names.
+fn record_buttons(kind: RecordKind) -> [Option<CopyField>; 2] {
+    let keys = match kind {
+        RecordKind::BankAccount => ["accountNumber", "routingNumber"],
+        RecordKind::DriversLicense => ["licenseNumber", "expirationDate"],
+        RecordKind::Passport => ["passportNumber", "expirationDate"],
+    };
+    keys.map(|key| {
+        kind.index_of(key)
+            .map(|index| CopyField::Record(kind, index))
+    })
 }
 
 /// The two always-visible copy buttons of a list row.
@@ -128,6 +199,7 @@ pub fn row_buttons(item: &ItemSummary) -> [Option<CopyField>; 2] {
             Some(CopyField::SshPrivateKey),
         ],
         ItemKind::SecureNote => [Some(CopyField::Notes), None],
+        ItemKind::Record(kind) => record_buttons(kind),
         ItemKind::Unsupported(_) => [None, None],
     }
 }
@@ -492,6 +564,9 @@ mod tests {
             (CopyField::Phone, 8),
             (CopyField::SshPublicKey, 9),
             (CopyField::SshPrivateKey, 10),
+            (CopyField::Record(RecordKind::BankAccount, 0), 20),
+            (CopyField::Record(RecordKind::DriversLicense, 3), 43),
+            (CopyField::Record(RecordKind::Passport, 12), 72),
             (CopyField::Custom(0), 100),
             (CopyField::Custom(3), 103),
         ];
@@ -502,6 +577,30 @@ mod tests {
         assert_eq!(copy_field(-1), None);
         assert_eq!(copy_field(11), None);
         assert_eq!(copy_field(99), None);
+        assert_eq!(copy_field(30), None, "past the bank account's fields");
+        assert_eq!(copy_field(80), None, "no fourth record kind");
+    }
+
+    #[test]
+    fn record_copy_labels_read_as_a_sentence() {
+        let bank = RecordKind::BankAccount;
+        let label = |key| {
+            copy_label(CopyField::Record(
+                bank,
+                bank.index_of(key).expect("a field"),
+            ))
+        };
+        assert_eq!(label("accountNumber"), "account number");
+        assert_eq!(label("iban"), "IBAN");
+        assert_eq!(label("swiftCode"), "SWIFT code");
+    }
+
+    #[test]
+    fn send_follows_the_item_kinds_in_the_new_menu() {
+        assert_eq!(
+            usize::try_from(crate::send_view::NEW_SEND_INDEX).ok(),
+            Some(NEW_KINDS.len())
+        );
     }
 
     #[test]
@@ -533,7 +632,31 @@ mod tests {
         );
         let note = item(ItemKind::SecureNote, "", false, false);
         assert_eq!(row_buttons(&note), [Some(CopyField::Notes), None]);
-        let other = item(ItemKind::Unsupported(7), "", false, false);
+        let bank = RecordKind::BankAccount;
+        assert_eq!(
+            row_buttons(&item(ItemKind::Record(bank), "First Bank", false, false)),
+            [
+                Some(CopyField::Record(bank, 3)),
+                Some(CopyField::Record(bank, 4))
+            ]
+        );
+        let license = RecordKind::DriversLicense;
+        assert_eq!(
+            row_buttons(&item(ItemKind::Record(license), "", false, false)),
+            [
+                Some(CopyField::Record(license, 3)),
+                Some(CopyField::Record(license, 9))
+            ]
+        );
+        let passport = RecordKind::Passport;
+        assert_eq!(
+            row_buttons(&item(ItemKind::Record(passport), "", false, false)),
+            [
+                Some(CopyField::Record(passport, 6)),
+                Some(CopyField::Record(passport, 12))
+            ]
+        );
+        let other = item(ItemKind::Unsupported(9), "", false, false);
         assert_eq!(row_buttons(&other), [None, None]);
     }
 

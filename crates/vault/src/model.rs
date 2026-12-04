@@ -7,7 +7,10 @@ use url::Url;
 use zeroize::Zeroizing;
 
 use crate::TwoFactorProvider;
-pub use crate::report::{PasswordReport, PasswordReportItem};
+pub use crate::{
+    record::{RecordData, RecordField, RecordKind, display_value as record_display_value},
+    report::{PasswordReport, PasswordReportItem},
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ItemId(pub Arc<str>);
@@ -19,6 +22,7 @@ pub enum ItemKind {
     Card,
     Identity,
     SshKey,
+    Record(RecordKind),
     Unsupported(u8),
 }
 
@@ -45,7 +49,8 @@ pub struct ItemSummary {
     pub id: ItemId,
     pub kind: ItemKind,
     pub name: Arc<str>,
-    /// Username, card brand + last 4, identity email, or SSH key fingerprint.
+    /// Username, card brand + last 4, identity email, SSH key fingerprint, bank name, or the
+    /// name on a license or passport.
     pub subtitle: Arc<str>,
     pub favorite: bool,
     pub folder_id: Option<Arc<str>>,
@@ -125,6 +130,8 @@ pub enum CopyField {
     Phone,
     SshPublicKey,
     SshPrivateKey,
+    /// Index into the kind's [`RecordKind::fields`].
+    Record(RecordKind, usize),
     /// Index into the item's custom fields.
     Custom(usize),
 }
@@ -268,6 +275,7 @@ pub enum ItemData {
         public_key: String,
         fingerprint: String,
     },
+    Record(RecordData),
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]

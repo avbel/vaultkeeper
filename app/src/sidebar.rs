@@ -2,7 +2,9 @@
 
 use std::sync::Arc;
 
-use vk_vault::model::{CollectionView, Filter, FolderView, ItemCounts, ItemKind, OrganizationView};
+use vk_vault::model::{
+    CollectionView, Filter, FolderView, ItemCounts, ItemKind, OrganizationView, RecordKind,
+};
 
 use crate::{
     reports::{ReportKind, ReportView},
@@ -40,6 +42,9 @@ const ICON_SEND: i32 = 11;
 const ICON_EXPOSED: i32 = 12;
 const ICON_REUSED: i32 = 13;
 const ICON_WEAK: i32 = 14;
+const ICON_BANK_ACCOUNT: i32 = 15;
+const ICON_DRIVERS_LICENSE: i32 = 16;
+const ICON_PASSPORT: i32 = 17;
 
 const REPORT_KINDS: [(ReportKind, i32); 3] = [
     (ReportKind::Exposed, ICON_EXPOSED),
@@ -62,6 +67,9 @@ const fn kind_icon(kind: ItemKind) -> i32 {
         ItemKind::Identity => 4,
         ItemKind::SecureNote => 5,
         ItemKind::SshKey => 6,
+        ItemKind::Record(RecordKind::BankAccount) => ICON_BANK_ACCOUNT,
+        ItemKind::Record(RecordKind::DriversLicense) => ICON_DRIVERS_LICENSE,
+        ItemKind::Record(RecordKind::Passport) => ICON_PASSPORT,
         ItemKind::Unsupported(_) => 0,
     }
 }
@@ -73,6 +81,9 @@ const fn kind_plural(kind: ItemKind) -> &'static str {
         ItemKind::Identity => "Identities",
         ItemKind::SecureNote => "Secure notes",
         ItemKind::SshKey => "SSH keys",
+        ItemKind::Record(RecordKind::BankAccount) => "Bank accounts",
+        ItemKind::Record(RecordKind::DriversLicense) => "Driver's licenses",
+        ItemKind::Record(RecordKind::Passport) => "Passports",
         ItemKind::Unsupported(_) => "Other",
     }
 }
@@ -132,7 +143,9 @@ pub fn build(
         ICON_FAVORITES,
     );
     data.header("Types");
-    for kind in SHORTCUT_KINDS {
+    // The kinds without a ⌘ shortcut follow the ones that have one.
+    let record_kinds = RecordKind::ALL.map(ItemKind::Record);
+    for kind in SHORTCUT_KINDS.into_iter().chain(record_kinds) {
         let count = counts.kinds.get(&kind).copied().unwrap_or(0);
         data.push(
             SidebarKey::Kind(kind),
@@ -326,6 +339,9 @@ mod tests {
                 "Identities",
                 "Secure notes",
                 "SSH keys",
+                "Bank accounts",
+                "Driver's licenses",
+                "Passports",
                 "Folders",
                 "No folder",
                 "Finance",

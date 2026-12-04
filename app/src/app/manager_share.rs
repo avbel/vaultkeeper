@@ -1,5 +1,6 @@
-//! Manager detail "Share": the shown login, card or SSH key goes out as a one-view Send that is
-//! deleted after a day, and its link stays on the clipboard.
+//! Manager detail "Share": the shown login, card, SSH key, bank account, driver's license or
+//! passport goes out as a one-view Send that is deleted after a day, and its link stays on the
+//! clipboard.
 
 use std::sync::Arc;
 

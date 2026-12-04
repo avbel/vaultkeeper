@@ -11,13 +11,16 @@ use url::Url;
 use vk_vault::{
     TotpCode,
     model::{
-        CustomField, IdentityData, ItemData, ItemDraft, LoginRequest, SshKeyMaterial,
+        CustomField, IdentityData, ItemData, ItemDraft, LoginRequest, RecordData, SshKeyMaterial,
         TwoFactorAnswer,
     },
 };
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
-use crate::{ConvertError, dto::view::provider_from_id};
+use crate::{
+    ConvertError,
+    dto::view::{RecordKindDto, provider_from_id},
+};
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
 pub struct ItemDraftDto {
@@ -74,6 +77,11 @@ pub enum ItemDataDto {
         private_key: Zeroizing<String>,
         public_key: String,
         fingerprint: String,
+    },
+    Record {
+        #[zeroize(skip)]
+        kind: RecordKindDto,
+        values: Vec<Zeroizing<String>>,
     },
 }
 
@@ -202,6 +210,10 @@ impl From<ItemData> for ItemDataDto {
                 public_key,
                 fingerprint,
             },
+            ItemData::Record(record) => Self::Record {
+                kind: record.kind().into(),
+                values: record.into_values(),
+            },
         }
     }
 }
@@ -248,6 +260,9 @@ impl From<ItemDataDto> for ItemData {
                 public_key: mem::take(public_key),
                 fingerprint: mem::take(fingerprint),
             },
+            ItemDataDto::Record { kind, values } => {
+                Self::Record(RecordData::from_values((*kind).into(), mem::take(values)))
+            }
         }
     }
 }
@@ -418,7 +433,7 @@ impl From<SshKeyDto> for SshKeyMaterial {
 #[cfg(test)]
 mod tests {
     use serde::de::DeserializeOwned;
-    use vk_vault::TwoFactorProvider;
+    use vk_vault::{TwoFactorProvider, model::RecordKind};
 
     use super::*;
     use crate::frame::{HEADER_LEN, decode, encode};
@@ -510,7 +525,15 @@ mod tests {
                 public_key: "ssh-ed25519 AAAAC3Nza alice".to_owned(),
                 fingerprint: "SHA256:abc".to_owned(),
             },
+            ItemData::Record(passport()),
         ]
+    }
+
+    fn passport() -> RecordData {
+        let mut passport = RecordData::new(RecordKind::Passport);
+        passport.set(0, "Ada");
+        passport.set(6, "P1234567");
+        passport
     }
 
     #[test]
@@ -564,6 +587,16 @@ mod tests {
             panic!("variant changed");
         };
         assert!(username.is_empty() && password.is_empty() && totp.is_empty() && uris.is_empty());
+    }
+
+    #[test]
+    fn zeroize_wipes_record_values() {
+        let mut dto = ItemDataDto::from(ItemData::Record(passport()));
+        dto.zeroize();
+        let ItemDataDto::Record { values, .. } = &dto else {
+            panic!("variant changed");
+        };
+        assert_eq!(values.as_slice(), []);
     }
 
     #[test]

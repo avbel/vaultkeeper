@@ -12,8 +12,8 @@ use crate::ui::{RowData, SendDetail};
 
 /// The row button and Return copy the link; the value is fixed by `row.slint`.
 pub const LINK_CODE: i32 = 11;
-/// Index of "Send" in the "+ New" menu, after the five item kinds.
-pub const NEW_SEND_INDEX: i32 = 5;
+/// Index of "Send" in the "+ New" menu, after the eight item kinds.
+pub const NEW_SEND_INDEX: i32 = 8;
 const KIND_CODE: i32 = 6;
 
 const HOUR: i64 = 3600;

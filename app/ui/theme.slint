@@ -52,8 +52,12 @@ export global Theme {
     out property <color> kind-card: dark ? #B795FF : #7C3AED;
     out property <color> kind-identity: dark ? #2DD4BF : #0F766E;
     out property <color> kind-ssh: dark ? #4ADE80 : #15803D;
+    out property <color> kind-bank: dark ? #F472B6 : #BE185D;
+    out property <color> kind-license: dark ? #FB923C : #C2410C;
+    out property <color> kind-passport: dark ? #38BDF8 : #0369A1;
 
-    // Kinds: 0 login, 1 note, 2 card, 3 identity, 4 SSH key, 5 other.
+    // Kinds: 0 login, 1 note, 2 card, 3 identity, 4 SSH key, 5 other, 6 Send, 7 bank account,
+    // 8 driver's license, 9 passport.
     public pure function kind-fg(kind: int) -> color {
         if kind == 0 { return kind-login; }
         if kind == 1 { return kind-note; }
@@ -61,6 +65,9 @@ export global Theme {
         if kind == 3 { return kind-identity; }
         if kind == 4 { return kind-ssh; }
         if kind == 6 { return accent; }
+        if kind == 7 { return kind-bank; }
+        if kind == 8 { return kind-license; }
+        if kind == 9 { return kind-passport; }
         return text-muted;
     }
 

@@ -1,5 +1,5 @@
-//! Manager detail "Share": a login, card or SSH key becomes a one-view Send deleted after a day,
-//! and its link is copied without the auto-clear.
+//! Manager detail "Share": a login, card, SSH key, bank account, driver's license or passport
+//! becomes a one-view Send deleted after a day, and its link is copied without the auto-clear.
 
 mod common;
 
@@ -8,7 +8,7 @@ use slint::Model;
 use vaultkeeper::{mock::MockCall, ui::ManagerWindow};
 use vk_vault::{
     VaultService,
-    model::{CopyField, Filter, ItemKind, ItemSummary, SendDraft},
+    model::{CopyField, Filter, ItemKind, ItemSummary, RecordKind, SendDraft},
 };
 
 fn open_with(setup: Setup) -> (Harness, ManagerWindow) {
@@ -138,6 +138,35 @@ fn a_card_and_an_ssh_key_share_their_secrets() {
     let text = share(&h, &manager, &ssh.name).text;
     assert!(text.contains(private_key.trim_end()));
     assert!(text.contains("Public key:\n"));
+}
+
+#[test]
+fn bank_accounts_licenses_and_passports_share_their_fields() {
+    let (h, manager) = open_with(Setup::default());
+    let cases = [
+        (RecordKind::BankAccount, "accountNumber", "Account number"),
+        (
+            RecordKind::DriversLicense,
+            "licenseNumber",
+            "License number",
+        ),
+        (RecordKind::Passport, "passportNumber", "Passport number"),
+    ];
+    for (kind, key, label) in cases {
+        let item = first_of(&h, ItemKind::Record(kind));
+        show(&manager, &item);
+        let index = kind.index_of(key).expect("a field of the kind");
+        let number = h
+            .vault
+            .reveal(&item.id, CopyField::Record(kind, index))
+            .expect("number");
+        let text = share(&h, &manager, &item.name).text;
+        assert!(
+            text.contains(&format!("{label}: {}\n", number.as_str())),
+            "{kind:?}: {}",
+            text.as_str()
+        );
+    }
 }
 
 #[test]

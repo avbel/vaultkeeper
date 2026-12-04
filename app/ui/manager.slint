@@ -32,8 +32,10 @@ component NewMenu inherits Rectangle {
         PopupPanel {
             VerticalLayout {
                 padding: Theme.s1;
-                // The last entry, index 5, is a Send rather than an item kind.
-                for kind[i] in ["Login", "Secure note", "Card", "Identity", "SSH key", "Send"]: MenuRow {
+                // Item kinds in `NEW_KINDS` order; the last entry, index 8 (`NEW_SEND_INDEX`), is a
+                // Send rather than an item kind.
+                for kind[i] in ["Login", "Secure note", "Card", "Identity", "SSH key", "Bank account",
+                        "Driver's license", "Passport", "Send"]: MenuRow {
                     text: kind;
                     // Report first: once closed, the popup's items are gone and nothing after
                     // `close()` in this handler would run.
@@ -461,7 +463,7 @@ export component ManagerWindow inherits Window {
                         body: "Share text through an encrypted link that deletes itself";
                         action: "+ New Send";
                         action-hint: Keys.cmd + "N";
-                        action-clicked => { root.new-item(5); }
+                        action-clicked => { root.new-item(8); }
                     }
                 }
                 Rectangle {

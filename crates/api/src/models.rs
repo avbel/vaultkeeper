@@ -109,13 +109,16 @@ pub struct Collection {
     pub hide_passwords: bool,
 }
 
-/// Cipher types 1..=5; anything else is kept and shown as unsupported.
+/// Cipher types 1..=8; anything else is kept and shown as unsupported.
 pub mod cipher_type {
     pub const LOGIN: u8 = 1;
     pub const SECURE_NOTE: u8 = 2;
     pub const CARD: u8 = 3;
     pub const IDENTITY: u8 = 4;
     pub const SSH_KEY: u8 = 5;
+    pub const BANK_ACCOUNT: u8 = 6;
+    pub const DRIVERS_LICENSE: u8 = 7;
+    pub const PASSPORT: u8 = 8;
 }
 
 /// Cipher as returned by sync. All `Option<String>` text fields except ids/dates are EncStrings,
@@ -153,6 +156,14 @@ pub struct Cipher {
     pub secure_note: Option<SecureNote>,
     #[serde(default)]
     pub ssh_key: Option<SshKey>,
+    /// Bank account, driver's license and passport data are flat objects of EncStrings under
+    /// camelCase keys; `vk_vault` names the keys it knows and carries the rest over as they are.
+    #[serde(default)]
+    pub bank_account: Option<Extra>,
+    #[serde(default)]
+    pub drivers_license: Option<Extra>,
+    #[serde(default)]
+    pub passport: Option<Extra>,
     #[serde(default)]
     pub fields: Option<Vec<Field>>,
     #[serde(default)]
@@ -365,6 +376,9 @@ pub struct CipherRequest {
     pub identity: Option<Identity>,
     pub secure_note: Option<SecureNote>,
     pub ssh_key: Option<SshKey>,
+    pub bank_account: Option<Extra>,
+    pub drivers_license: Option<Extra>,
+    pub passport: Option<Extra>,
     pub fields: Option<Vec<Field>>,
     pub password_history: Option<Vec<PasswordHistory>>,
     /// Optimistic concurrency on update: the `revisionDate` we last saw.

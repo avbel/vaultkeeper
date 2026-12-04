@@ -1,6 +1,7 @@
 //! Builders for encrypted server data in unit tests. Ciphertext comes straight from vk-crypto,
 //! never from this crate's encrypt module, so decrypt paths are checked independently.
 
+use serde_json::{Value, json};
 use vk_api::models::{
     Attachment, Card, Cipher, Field, Folder, Identity, Login, LoginUri, PasswordHistory, Profile,
     SecureNote, SshKey, SyncResponse,
@@ -167,6 +168,28 @@ pub(crate) fn ssh(id: &str, name: &str, ring: &KeyRing) -> Cipher {
         ..SshKey::default()
     });
     cipher
+}
+
+/// A bank account under the wire names the official clients write, with one property this client
+/// does not model.
+pub(crate) fn bank_account(id: &str, name: &str, ring: &KeyRing) -> (Cipher, SymmetricKey) {
+    let (mut cipher, item) = keyed(id, 6, name, ring);
+    let record = json!({
+        "bankName": enc("First Bank", &item),
+        "nameOnAccount": enc("Ada Lovelace", &item),
+        "accountType": enc("savings", &item),
+        "accountNumber": enc("000123456789", &item),
+        "routingNumber": enc("021000021", &item),
+        "branchNumber": null,
+        "pin": enc("2468", &item),
+        "iban": enc("GB33BUKB20201555555555", &item),
+        "futureBank": enc("kept", &item),
+    });
+    let Value::Object(record) = record else {
+        unreachable!("a JSON object literal");
+    };
+    cipher.bank_account = Some(record);
+    (cipher, item)
 }
 
 pub(crate) fn attachment(id: &str, file_name: &str, key: &SymmetricKey) -> Attachment {

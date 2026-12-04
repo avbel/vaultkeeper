@@ -23,6 +23,7 @@ use crate::{
         CollectionView, Filter, FolderView, ItemCounts, ItemId, ItemKind, ItemSummary,
         OrganizationView,
     },
+    record::{self, RecordKind},
     sends::SendList,
     store::CACHE_FORMAT,
 };
@@ -48,7 +49,8 @@ pub(crate) fn kind_of(raw: u8) -> ItemKind {
         cipher_type::CARD => ItemKind::Card,
         cipher_type::IDENTITY => ItemKind::Identity,
         cipher_type::SSH_KEY => ItemKind::SshKey,
-        other => ItemKind::Unsupported(other),
+        other => RecordKind::from_cipher_type(other)
+            .map_or(ItemKind::Unsupported(other), ItemKind::Record),
     }
 }
 
@@ -269,7 +271,10 @@ fn list_fields(cipher: &Cipher, keys: &KeyRing) -> Result<ListFields> {
             Some(ssh) => decrypt_text(ssh.key_fingerprint.as_deref(), &key)?,
             None => Zeroizing::default(),
         },
-        _ => Zeroizing::default(),
+        other => match RecordKind::from_cipher_type(other) {
+            Some(kind) => record::decrypt_subtitle(cipher, kind, &key)?,
+            None => Zeroizing::default(),
+        },
     };
     Ok(ListFields {
         name,

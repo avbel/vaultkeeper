@@ -27,7 +27,7 @@ impl<S: VaultService> App<S> {
             return false;
         }
         match self.vault.reveal(&item.id, field) {
-            Ok(value) => self.copy_text(copy_label(field), &value),
+            Ok(value) => self.copy_text(&copy_label(field), &value),
             Err(error) => {
                 self.toast(&viewmodel::error_text(&error), true);
                 false

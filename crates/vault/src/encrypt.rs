@@ -15,8 +15,9 @@ use zeroize::Zeroizing;
 use crate::{
     Error, Result,
     keys::{KeyRing, copy_key, decrypt_text, encrypt_opt, encrypt_text},
-    model::{CustomField, IdentityData, ItemData, ItemDraft},
+    model::{CustomField, IdentityData, ItemData, ItemDraft, RecordData, RecordKind},
     passthrough::{Rekey, carry, uri_checksum},
+    record,
     util::now_rfc3339,
 };
 
@@ -44,6 +45,7 @@ const fn type_of(data: &ItemData) -> u8 {
         ItemData::Card { .. } => cipher_type::CARD,
         ItemData::Identity(_) => cipher_type::IDENTITY,
         ItemData::SshKey { .. } => cipher_type::SSH_KEY,
+        ItemData::Record(record) => record.kind().cipher_type(),
     }
 }
 
@@ -352,8 +354,37 @@ fn fill_type_data(
                 extra: item.carry(stored.map(|ssh| &ssh.extra))?,
             });
         }
+        ItemData::Record(data) => {
+            let stored = base.and_then(|base| record::stored(base, data.kind()));
+            let encrypted = Some(record_request(data, stored, item)?);
+            match data.kind() {
+                RecordKind::BankAccount => request.bank_account = encrypted,
+                RecordKind::DriversLicense => request.drivers_license = encrypted,
+                RecordKind::Passport => request.passport = encrypted,
+            }
+        }
     }
     Ok(())
+}
+
+/// The stored object's other properties carried over, then every known field written anew; an
+/// empty value is left out, as the official clients do.
+fn record_request(data: &RecordData, stored: Option<&Extra>, item: &ItemKeys) -> Result<Extra> {
+    let fields = data.kind().fields();
+    let unknown: Option<Extra> = stored.map(|stored| {
+        stored
+            .iter()
+            .filter(|(name, _)| fields.iter().all(|field| field.key != name.as_str()))
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect()
+    });
+    let mut out = item.carry(unknown.as_ref())?;
+    for (field, value) in data.entries() {
+        if let Some(encrypted) = encrypt_opt(value, &item.key)? {
+            out.insert(field.key.to_owned(), encrypted.into());
+        }
+    }
+    Ok(out)
 }
 
 struct LoginParts<'a> {
@@ -626,6 +657,9 @@ mod tests {
             identity: request.identity.clone(),
             secure_note: request.secure_note.clone(),
             ssh_key: request.ssh_key.clone(),
+            bank_account: request.bank_account.clone(),
+            drivers_license: request.drivers_license.clone(),
+            passport: request.passport.clone(),
             fields: request.fields.clone(),
             password_history: request.password_history.clone(),
             revision_date: "2026-11-08T18:00:00.000Z".into(),

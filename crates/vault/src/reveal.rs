@@ -11,6 +11,7 @@ use crate::{
     Error, Result,
     keys::{KeyRing, decrypt_text},
     model::{CopyField, CustomField, IdentityData, ItemData, ItemDraft},
+    record::{self, RecordKind},
 };
 
 const FIELD_HIDDEN: u8 = 1;
@@ -64,6 +65,14 @@ pub(crate) fn reveal(
         CopyField::Phone => identity_field(cipher, &key, |identity| identity.phone.as_deref())?,
         CopyField::SshPublicKey => ssh_field(cipher, &key, |ssh| ssh.public_key.as_deref())?,
         CopyField::SshPrivateKey => ssh_field(cipher, &key, |ssh| ssh.private_key.as_deref())?,
+        CopyField::Record(kind, index) => {
+            let field = kind.fields().get(index).ok_or(Error::NoSuchField)?;
+            if cipher.r#type != kind.cipher_type() {
+                return Err(Error::NoSuchField);
+            }
+            let stored = record::stored(cipher, kind);
+            decrypt_text(record::stored_text(stored, field.key)?, &key)?
+        }
     };
     if value.is_empty() {
         return Err(Error::NoSuchField);
@@ -133,7 +142,10 @@ pub(crate) fn draft(cipher: &Cipher, keys: &KeyRing) -> Result<ItemDraft> {
         cipher_type::CARD => card_data(cipher, &key)?,
         cipher_type::IDENTITY => ItemData::Identity(Box::new(identity_data(cipher, &key)?)),
         cipher_type::SSH_KEY => ssh_data(cipher, &key)?,
-        _ => return Err(Error::ReadOnly),
+        other => match RecordKind::from_cipher_type(other) {
+            Some(kind) => ItemData::Record(record::decrypt_record(cipher, kind, &key)?),
+            None => return Err(Error::ReadOnly),
+        },
     };
     let fields = cipher
         .fields
@@ -442,7 +454,7 @@ mod tests {
         assert!(draft(&note("n1", "N", &keys), &keys).unwrap().data == ItemData::SecureNote);
 
         let unsupported = Cipher {
-            r#type: 7,
+            r#type: 9,
             ..note("x", "Passkey", &keys)
         };
         assert!(matches!(draft(&unsupported, &keys), Err(Error::ReadOnly)));

@@ -5,7 +5,8 @@ import { Field, Icon, IconBtn, InlineConfirm, KindChip, MenuRow, PopupPanel, Spi
 
 // Entry kinds: 0 section header, 1 filter, 2 folder (manageable), 3 organization, 4 collection.
 // Icons: 0 all, 1 favorites, 2 login, 3 card, 4 identity, 5 note, 6 SSH, 7 folder, 8 org,
-// 9 collection, 10 trash, 11 Send, 12 exposed, 13 reused, 14 weak.
+// 9 collection, 10 trash, 11 Send, 12 exposed, 13 reused, 14 weak, 15 bank account,
+// 16 driver's license, 17 passport.
 export struct SidebarEntry {
     kind: int,
     label: string,
@@ -20,11 +21,13 @@ component EntryIcon inherits Rectangle {
     width: 16px;
     height: 16px;
     // Type entries use the kind palette; the item kind order differs from the icon codes.
-    if root.code >= 2 && root.code <= 6: KindChip {
+    property <bool> type-entry: (root.code >= 2 && root.code <= 6) || root.code >= 15;
+    if root.type-entry: KindChip {
         size: 14px;
-        kind: root.code == 2 ? 0 : root.code == 3 ? 2 : root.code == 4 ? 3 : root.code == 5 ? 1 : 4;
+        kind: root.code == 2 ? 0 : root.code == 3 ? 2 : root.code == 4 ? 3 : root.code == 5 ? 1
+            : root.code == 6 ? 4 : root.code - 8;
     }
-    if root.code < 2 || root.code > 6: Icon {
+    if !root.type-entry: Icon {
         width: 14px;
         height: 14px;
         tint: root.selected ? Theme.accent : Theme.text-muted;
@@ -284,7 +287,7 @@ export component Sidebar inherits Rectangle {
                 height: 1px;
                 background: Theme.border;
             }
-            if entry.kind == 1 && (entry.icon <= 6 || entry.icon == 11): RailEntry {
+            if entry.kind == 1 && (entry.icon <= 6 || entry.icon == 11 || entry.icon >= 15): RailEntry {
                 entry: entry;
                 selected: i == root.selected;
                 clicked => {

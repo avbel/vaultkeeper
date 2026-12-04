@@ -1,6 +1,8 @@
 //! Detail pane: which fields an item shows, masked until revealed.
 
-use vk_vault::model::{CopyField, IdentityData, ItemData, ItemDraft};
+use vk_vault::model::{
+    CopyField, IdentityData, ItemData, ItemDraft, RecordData, record_display_value,
+};
 
 use crate::{ui::DetailField, viewmodel::copy_code};
 
@@ -37,6 +39,8 @@ pub enum Secret {
     Passport,
     License,
     PrivateKey,
+    /// Index into the record kind's fields.
+    Record(usize),
     /// Notes of an item that asks for the master password.
     Notes,
     Custom(usize),
@@ -115,6 +119,7 @@ pub fn secret_value(draft: &ItemDraft, secret: Secret) -> Option<&str> {
         (ItemData::Identity(identity), Secret::Passport) => identity.passport_number.as_str(),
         (ItemData::Identity(identity), Secret::License) => identity.license_number.as_str(),
         (ItemData::SshKey { private_key, .. }, Secret::PrivateKey) => private_key.as_str(),
+        (ItemData::Record(record), Secret::Record(index)) => record.get(index)?,
         (_, Secret::Notes) => draft.notes.as_str(),
         (_, Secret::Custom(index)) => draft.fields.get(index)?.value.as_str(),
         _ => return None,
@@ -204,6 +209,18 @@ fn identity_fields(out: &mut Vec<FieldSpec>, identity: &IdentityData) {
     );
 }
 
+fn record_fields(out: &mut Vec<FieldSpec>, record: &RecordData) {
+    let kind = record.kind();
+    for (index, (field, value)) in record.entries().enumerate() {
+        let copy = Some(CopyField::Record(kind, index));
+        if field.secret {
+            push_secret(out, field.label, value, Secret::Record(index), copy);
+        } else {
+            push_plain(out, field.label, record_display_value(field, value), copy);
+        }
+    }
+}
+
 fn data_fields(out: &mut Vec<FieldSpec>, data: &ItemData) {
     match data {
         ItemData::Login {
@@ -260,6 +277,7 @@ fn data_fields(out: &mut Vec<FieldSpec>, data: &ItemData) {
             );
         }
         ItemData::Identity(identity) => identity_fields(out, identity),
+        ItemData::Record(record) => record_fields(out, record),
         ItemData::SshKey {
             private_key,
             public_key,

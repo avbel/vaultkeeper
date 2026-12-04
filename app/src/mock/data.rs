@@ -4,7 +4,7 @@ use std::{collections::HashMap, sync::Arc};
 
 use vk_vault::model::{
     AttachmentView, CollectionView, CustomField, FolderView, IdentityData, ItemData, ItemDraft,
-    ItemId, ItemKind, ItemSummary, OrganizationView,
+    ItemId, ItemKind, ItemSummary, OrganizationView, RecordData, RecordKind,
 };
 use zeroize::Zeroizing;
 
@@ -70,6 +70,13 @@ pub fn summarize(id: &ItemId, draft: &ItemDraft, editable: bool, deleted: bool) 
         ItemData::SshKey { fingerprint, .. } => {
             (ItemKind::SshKey, fingerprint.clone(), None, false, false)
         }
+        ItemData::Record(record) => (
+            ItemKind::Record(record.kind()),
+            record_subtitle(record),
+            None,
+            false,
+            false,
+        ),
     };
     ItemSummary {
         id: id.clone(),
@@ -297,6 +304,7 @@ pub fn alice() -> AccountData {
     push_org_items(&mut data, &mut prng, &mut ids, &org);
     push_cards(&mut data, &mut prng, &mut ids);
     push_identities(&mut data, &mut ids);
+    push_records(&mut data, &mut ids);
     push_notes(&mut data, &mut prng, &mut ids);
     push_ssh_keys(&mut data, &mut ids);
     push_specials(&mut data, &mut ids);
@@ -470,6 +478,98 @@ fn push_notes(data: &mut AccountData, prng: &mut Prng, ids: &mut Ids) {
     }
 }
 
+fn record_subtitle(record: &RecordData) -> String {
+    let kind = record.kind();
+    kind.subtitle_keys()
+        .iter()
+        .filter_map(|key| record.get(kind.index_of(key)?))
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// An item name, its kind and `(field key, value)` pairs.
+type RecordSample = (
+    &'static str,
+    RecordKind,
+    &'static [(&'static str, &'static str)],
+);
+
+fn push_records(data: &mut AccountData, ids: &mut Ids) {
+    let samples: [RecordSample; 4] = [
+        (
+            "Everyday checking",
+            RecordKind::BankAccount,
+            &[
+                ("bankName", "Sparkasse Berlin"),
+                ("nameOnAccount", "Alice Smith"),
+                ("accountType", "checking"),
+                ("accountNumber", "0532013000"),
+                ("routingNumber", "10050000"),
+                ("pin", "4711"),
+                ("swiftCode", "BELADEBEXXX"),
+                ("iban", "DE89370400440532013000"),
+                ("bankContactPhone", "+49 30 869 869 69"),
+            ],
+        ),
+        (
+            "Savings",
+            RecordKind::BankAccount,
+            &[
+                ("bankName", "ING"),
+                ("nameOnAccount", "Alice Smith"),
+                ("accountType", "savings"),
+                ("accountNumber", "5390044100"),
+                ("iban", "DE02500105175390044100"),
+            ],
+        ),
+        (
+            "Driver's license",
+            RecordKind::DriversLicense,
+            &[
+                ("firstName", "Alice"),
+                ("lastName", "Smith"),
+                ("licenseNumber", "B072RRE2I55"),
+                ("dateOfBirth", "1990-04-12"),
+                ("issuingCountry", "DE"),
+                ("issuingAuthority", "Bürgeramt Berlin-Mitte"),
+                ("issueDate", "2019-06-03"),
+                ("expirationDate", "2034-06-02"),
+                ("licenseClass", "B"),
+            ],
+        ),
+        (
+            "Passport",
+            RecordKind::Passport,
+            &[
+                ("givenName", "Alice"),
+                ("surname", "Smith"),
+                ("dateOfBirth", "1990-04-12"),
+                ("sex", "F"),
+                ("birthPlace", "Hamburg"),
+                ("nationality", "German"),
+                ("passportNumber", "C01X00T47"),
+                ("passportType", "P"),
+                ("issuingCountry", "DE"),
+                ("issuingAuthority", "Stadt Berlin"),
+                ("issueDate", "2021-02-15"),
+                ("expirationDate", "2031-02-14"),
+            ],
+        ),
+    ];
+    for (name, kind, values) in samples {
+        let mut record = RecordData::new(kind);
+        for (key, value) in values {
+            if let Some(index) = kind.index_of(key) {
+                record.set(index, value);
+            }
+        }
+        let draft = empty_draft(name, ItemData::Record(record));
+        data.items
+            .push(MockItem::new(&ids.next(), draft, true, false));
+    }
+}
+
 fn push_ssh_keys(data: &mut AccountData, ids: &mut Ids) {
     const KEYS: [&str; 6] = [
         "deploy-ed25519",
@@ -532,7 +632,7 @@ fn push_specials(data: &mut AccountData, ids: &mut Ids) {
     let mut unsupported = empty_draft("Passkey placeholder", ItemData::SecureNote);
     unsupported.notes = secret("Item type not supported by Vaultkeeper");
     let mut item = MockItem::new(&ids.next(), unsupported, false, false);
-    item.summary.kind = ItemKind::Unsupported(6);
+    item.summary.kind = ItemKind::Unsupported(9);
     data.items.push(item);
     for (name, files) in [
         (
@@ -674,7 +774,10 @@ mod tests {
             ItemKind::Card,
             ItemKind::Identity,
             ItemKind::SshKey,
-            ItemKind::Unsupported(6),
+            ItemKind::Record(RecordKind::BankAccount),
+            ItemKind::Record(RecordKind::DriversLicense),
+            ItemKind::Record(RecordKind::Passport),
+            ItemKind::Unsupported(9),
         ] {
             assert!(
                 data.items.iter().any(|item| item.summary.kind == kind),

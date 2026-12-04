@@ -1,6 +1,6 @@
 //! Edit form: one generic field list per item kind, mapped back onto the draft on save.
 
-use vk_vault::model::{CLI_ACCESS_FIELD, IdentityData, ItemData, ItemDraft, ItemKind};
+use vk_vault::model::{CLI_ACCESS_FIELD, IdentityData, ItemData, ItemDraft, ItemKind, RecordData};
 use zeroize::Zeroizing;
 
 use crate::ui::EditField;
@@ -57,6 +57,8 @@ fn field(key: &str, label: &str, value: &str, spec: Spec) -> EditField {
         withheld: false,
     }
 }
+
+const RECORD_PREFIX: &str = "record:";
 
 const IDENTITY_KEYS: [(&str, &str); 18] = [
     ("title", "Title"),
@@ -213,6 +215,13 @@ fn data_fields(data: &ItemData, out: &mut Vec<EditField>) {
             out.push(field("public_key", "Public key", public_key, wrapped));
             out.push(field("fingerprint", "Fingerprint", fingerprint, MONO));
         }
+        ItemData::Record(record) => {
+            for (record_field, value) in record.entries() {
+                let spec = if record_field.secret { SECRET } else { TEXT };
+                let key = format!("{RECORD_PREFIX}{}", record_field.key);
+                out.push(field(&key, record_field.label, value, spec));
+            }
+        }
         ItemData::SecureNote => {}
     }
 }
@@ -325,6 +334,14 @@ fn apply_data(data: &mut ItemData, key: &str, value: &str) {
             "fingerprint" => value.trim().clone_into(fingerprint),
             _ => {}
         },
+        ItemData::Record(record) => {
+            let index = key
+                .strip_prefix(RECORD_PREFIX)
+                .and_then(|name| record.kind().index_of(name));
+            if let Some(index) = index {
+                record.set(index, value);
+            }
+        }
         ItemData::SecureNote => {}
     }
 }
@@ -383,6 +400,7 @@ pub fn new_draft(
             public_key: String::new(),
             fingerprint: String::new(),
         },
+        ItemKind::Record(kind) => ItemData::Record(RecordData::new(kind)),
         ItemKind::Unsupported(_) => return Err(EditError::Unsupported),
     };
     Ok(ItemDraft {
@@ -401,7 +419,7 @@ pub fn new_draft(
 
 #[cfg(test)]
 mod tests {
-    use vk_vault::model::CustomField;
+    use vk_vault::model::{CustomField, RecordKind};
 
     use super::*;
 
@@ -496,6 +514,17 @@ mod tests {
     }
 
     #[test]
+    fn a_record_form_masks_the_fields_the_official_clients_mask() {
+        let draft = new_draft(ItemKind::Record(RecordKind::BankAccount), None).expect("draft");
+        let masked: Vec<String> = edit_fields(&draft)
+            .iter()
+            .filter(|field| field.secret)
+            .map(|field| field.label.to_string())
+            .collect();
+        assert_eq!(masked, ["Account number", "PIN", "SWIFT code", "IBAN"]);
+    }
+
+    #[test]
     fn name_is_required() {
         let pairs = vec![("name".to_owned(), "   ".to_owned())];
         assert_eq!(
@@ -506,13 +535,7 @@ mod tests {
 
     #[test]
     fn every_kind_has_a_form_that_round_trips() {
-        for kind in [
-            ItemKind::Login,
-            ItemKind::SecureNote,
-            ItemKind::Card,
-            ItemKind::Identity,
-            ItemKind::SshKey,
-        ] {
+        for kind in crate::viewmodel::NEW_KINDS {
             let mut draft = new_draft(kind, Some(std::sync::Arc::from("f"))).expect("draft");
             draft.name = "x".to_owned();
             let mut pairs = values(&edit_fields(&draft));

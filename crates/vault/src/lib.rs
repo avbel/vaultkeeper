@@ -16,6 +16,7 @@ mod index;
 mod keys;
 pub mod model;
 mod passthrough;
+mod record;
 mod report;
 mod reveal;
 mod sealed_store;

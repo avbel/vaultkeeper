@@ -176,6 +176,9 @@ pub(super) fn field_value(
         (ItemData::Identity(identity), CopyField::Phone) => identity.phone.as_str(),
         (ItemData::SshKey { public_key, .. }, CopyField::SshPublicKey) => public_key.as_str(),
         (ItemData::SshKey { private_key, .. }, CopyField::SshPrivateKey) => private_key.as_str(),
+        (ItemData::Record(record), CopyField::Record(kind, index)) if record.kind() == kind => {
+            record.get(index)?
+        }
         _ => return None,
     };
     (!value.is_empty()).then(|| Zeroizing::new(value.to_owned()))

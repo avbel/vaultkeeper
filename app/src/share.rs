@@ -1,7 +1,11 @@
-//! "Share": a login, card or SSH key item as a one-view text Send that is deleted after a day.
+//! "Share": a login, card, SSH key, bank account, driver's license or passport as a one-view
+//! text Send that is deleted after a day.
 //! Pure parts only: whether an item can be shared, the text the recipient reads and the Send draft.
 
-use vk_vault::model::{CLI_ACCESS_FIELD, CustomField, ItemData, ItemDraft, ItemSummary, SendDraft};
+use vk_vault::model::{
+    CLI_ACCESS_FIELD, CustomField, ItemData, ItemDraft, ItemSummary, SendDraft,
+    record_display_value,
+};
 use zeroize::Zeroizing;
 
 /// The server deletes the Send this long after it is created.
@@ -14,8 +18,8 @@ const MAX_ENCRYPTED_TEXT_CHARS: usize = 1000;
 
 const LINKED_FIELD: u8 = 3;
 
-/// The text to share, or `None` when the item is not offered for sharing: a kind other than
-/// login, card or SSH key, an item that asks for the master password, one whose password the
+/// The text to share, or `None` when the item is not offered for sharing: a note or identity, an
+/// item that asks for the master password, one whose password the
 /// member may not see, or nothing to send or too much for a Send.
 #[must_use]
 pub fn share_text(summary: &ItemSummary, draft: &ItemDraft) -> Option<Zeroizing<String>> {
@@ -43,9 +47,13 @@ fn item_text(draft: &ItemDraft) -> Option<Zeroizing<String>> {
             for uri in uris {
                 lines.field("URL", uri);
             }
-            for field in draft.fields.iter().filter(|field| is_shared_field(field)) {
-                lines.field(&field.name, &field.value);
+            lines.custom_fields(&draft.fields);
+        }
+        ItemData::Record(record) => {
+            for (field, value) in record.entries() {
+                lines.field(field.label, record_display_value(field, value));
             }
+            lines.custom_fields(&draft.fields);
         }
         ItemData::Card {
             cardholder_name,
@@ -91,6 +99,12 @@ impl<'a> Lines<'a> {
     fn field(&mut self, label: &'a str, value: &'a str) {
         if !value.is_empty() {
             self.parts.push((label, value, false));
+        }
+    }
+
+    fn custom_fields(&mut self, fields: &'a [CustomField]) {
+        for field in fields.iter().filter(|field| is_shared_field(field)) {
+            self.field(&field.name, &field.value);
         }
     }
 
@@ -170,7 +184,7 @@ fn is_shared_field(field: &CustomField) -> bool {
 mod tests {
     use std::sync::Arc;
 
-    use vk_vault::model::{ItemId, ItemKind};
+    use vk_vault::model::{ItemId, ItemKind, RecordData, RecordKind};
 
     use super::*;
 
@@ -296,6 +310,69 @@ mod tests {
     fn the_text_never_reallocates() {
         let text = share_text(&summary(), &login("hunter2")).expect("shared");
         assert_eq!(text.capacity(), text.len());
+    }
+
+    fn record(kind: RecordKind, values: &[(&str, &str)]) -> ItemDraft {
+        let mut record = RecordData::new(kind);
+        for (key, value) in values {
+            record.set(kind.index_of(key).expect("known key"), value);
+        }
+        draft(ItemData::Record(record), Vec::new())
+    }
+
+    #[test]
+    fn a_bank_account_shares_its_fields_and_custom_fields_but_not_the_notes() {
+        let mut bank = record(
+            RecordKind::BankAccount,
+            &[
+                ("bankName", "First Bank"),
+                ("accountType", "savings"),
+                ("accountNumber", "000123456789"),
+                ("iban", "GB33BUKB20201555555555"),
+            ],
+        );
+        bank.fields = vec![
+            field("Online ID", "ada", 0, false),
+            field("Secret", "", 1, true),
+        ];
+        assert_eq!(
+            shared(&bank),
+            "Bank name: First Bank\nAccount type: Savings\nAccount number: 000123456789\n\
+             IBAN: GB33BUKB20201555555555\nOnline ID: ada\n"
+        );
+    }
+
+    #[test]
+    fn a_drivers_license_shares_every_filled_field() {
+        let license = record(
+            RecordKind::DriversLicense,
+            &[
+                ("firstName", "Ada"),
+                ("lastName", "Lovelace"),
+                ("licenseNumber", "D1234567"),
+                ("expirationDate", "2031-05-01"),
+            ],
+        );
+        assert_eq!(
+            shared(&license),
+            "First name: Ada\nLast name: Lovelace\nLicense number: D1234567\n\
+             Expiration date: 2031-05-01\n"
+        );
+    }
+
+    #[test]
+    fn a_fully_filled_passport_fits_in_a_send() {
+        let kind = RecordKind::Passport;
+        let values: Vec<(&str, &str)> = kind
+            .fields()
+            .iter()
+            .map(|field| (field.key, "Abcdefghijklmnopqrstuvwx"))
+            .collect();
+        let passport = record(kind, &values);
+        let text = shared(&passport);
+        assert!(text.starts_with("Given name: Abcdefghijklmnopqrstuvwx\n"));
+        assert!(text.contains("National ID number: Abcdefghijklmnopqrstuvwx\n"));
+        assert_eq!(text.lines().count(), kind.fields().len());
     }
 
     #[test]
