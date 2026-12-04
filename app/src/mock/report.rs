@@ -16,7 +16,9 @@ pub fn report<'a>(
     check_exposed: bool,
 ) -> PasswordReport {
     let logins: Vec<_> = items
-        .filter(|item| !item.summary.deleted && item.summary.view_password)
+        .filter(|item| {
+            !item.summary.deleted && !item.summary.archived && item.summary.view_password
+        })
         .filter_map(|item| match &item.draft.data {
             ItemData::Login { password, .. } if !password.is_empty() => {
                 Some((item.summary.id.clone(), password.as_str().to_owned()))

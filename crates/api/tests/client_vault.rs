@@ -514,6 +514,20 @@ async fn trash_restore_and_delete_use_the_documented_routes() {
         .expect(1)
         .mount(&server)
         .await;
+    let mut archived_json = fixture_json("cipher_restore.json");
+    archived_json["archivedDate"] = json!("2026-11-08T18:00:00.000000Z");
+    Mock::given(method("PUT"))
+        .and(path(format!("/api/ciphers/{LOGIN_ID}/archive")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(archived_json))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path(format!("/api/ciphers/{LOGIN_ID}/unarchive")))
+        .respond_with(json_response(200, "cipher_restore.json"))
+        .expect(1)
+        .mount(&server)
+        .await;
     Mock::given(method("DELETE"))
         .and(path(format!("/api/ciphers/{LOGIN_ID}")))
         .respond_with(ResponseTemplate::new(200))
@@ -522,6 +536,19 @@ async fn trash_restore_and_delete_use_the_documented_routes() {
         .await;
     let client = client(&server);
 
+    let archived = client
+        .archive_cipher(&access_token(), LOGIN_ID)
+        .await
+        .unwrap();
+    let unarchived = client
+        .unarchive_cipher(&access_token(), LOGIN_ID)
+        .await
+        .unwrap();
+    assert_eq!(
+        archived.archived_date.as_deref(),
+        Some("2026-11-08T18:00:00.000000Z")
+    );
+    assert!(unarchived.archived_date.is_none());
     client
         .trash_cipher(&access_token(), LOGIN_ID)
         .await

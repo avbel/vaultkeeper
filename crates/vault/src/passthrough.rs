@@ -1,6 +1,6 @@
 //! Server data this client doesn't model, carried from the stored cipher into an update.
 //!
-//! The update request starts from the stored cipher's `extra` maps (passkeys, `archivedDate`,
+//! The update request starts from the stored cipher's `extra` maps (passkeys,
 //! whatever a newer server adds). When the item key changes, every EncString in them is
 //! re-encrypted under the new key; one that can't be decrypted aborts the edit, because sending
 //! it on would leave the item readable only in part.

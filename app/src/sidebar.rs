@@ -25,6 +25,7 @@ pub enum SidebarKey {
         organization: Arc<str>,
         id: Arc<str>,
     },
+    Archive,
     Trash,
     /// Lists Sends instead of items.
     Send,
@@ -45,6 +46,7 @@ const ICON_WEAK: i32 = 14;
 const ICON_BANK_ACCOUNT: i32 = 15;
 const ICON_DRIVERS_LICENSE: i32 = 16;
 const ICON_PASSPORT: i32 = 17;
+const ICON_ARCHIVE: i32 = 18;
 
 const REPORT_KINDS: [(ReportKind, i32); 3] = [
     (ReportKind::Exposed, ICON_EXPOSED),
@@ -211,6 +213,13 @@ pub fn build(
     data.header("");
     data.push(SidebarKey::Send, 1, "Send", Some(counts.sends), ICON_SEND);
     data.push(
+        SidebarKey::Archive,
+        1,
+        "Archive",
+        Some(counts.archive),
+        ICON_ARCHIVE,
+    );
+    data.push(
         SidebarKey::Trash,
         1,
         "Trash",
@@ -251,6 +260,10 @@ pub fn filter_for(key: &SidebarKey) -> Option<Filter> {
             collection: Some(Arc::clone(id)),
             ..Filter::default()
         },
+        SidebarKey::Archive => Filter {
+            archive: true,
+            ..Filter::default()
+        },
         SidebarKey::Trash => Filter {
             trash: true,
             ..Filter::default()
@@ -284,6 +297,7 @@ mod tests {
             has_totp: false,
             reprompt: false,
             deleted: false,
+            archived: false,
             editable: true,
             view_password: true,
         }
@@ -354,6 +368,7 @@ mod tests {
                 "Weak",
                 "",
                 "Send",
+                "Archive",
                 "Trash",
             ]
         );

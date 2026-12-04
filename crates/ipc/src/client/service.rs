@@ -336,6 +336,14 @@ impl VaultService for RemoteVault {
         unit(&self.call(Call::Restore(Arc::clone(&id.0))).await?)
     }
 
+    async fn archive(&self, id: &ItemId) -> Result<()> {
+        unit(&self.call(Call::Archive(Arc::clone(&id.0))).await?)
+    }
+
+    async fn unarchive(&self, id: &ItemId) -> Result<()> {
+        unit(&self.call(Call::Unarchive(Arc::clone(&id.0))).await?)
+    }
+
     async fn delete_permanently(&self, id: &ItemId) -> Result<()> {
         unit(
             &self

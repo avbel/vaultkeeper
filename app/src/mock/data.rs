@@ -91,6 +91,7 @@ pub fn summarize(id: &ItemId, draft: &ItemDraft, editable: bool, deleted: bool) 
         has_totp,
         reprompt: draft.reprompt,
         deleted,
+        archived: false,
         editable,
         view_password: true,
     }

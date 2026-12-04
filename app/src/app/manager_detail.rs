@@ -172,6 +172,7 @@ fn detail_header(
         location: location.into(),
         favorite: summary.favorite,
         deleted: summary.deleted,
+        archived: summary.archived,
         editable: summary.editable,
         shareable: crate::share::share_text(summary, draft).is_some(),
         collections: assign::collection_names(&draft.collection_ids, collections).into(),
@@ -204,6 +205,8 @@ impl<S: VaultService> App<S> {
         window.on_share(handler!(self, |app| app.share_selected()));
         window.on_delete_confirmed(handler!(self, |app| app.delete_selected()));
         window.on_restore(handler!(self, |app| app.restore_selected()));
+        window.on_archive(handler!(self, |app| app.set_archived_selected(true)));
+        window.on_unarchive(handler!(self, |app| app.set_archived_selected(false)));
         window.on_move_to_folder(handler!(self, |app, index| app.move_to_folder(index)));
         window.on_attachment_save(handler!(self, |app, index| app.save_attachment(index)));
         window.on_attachment_delete(handler!(self, |app, index| app.delete_attachment(index)));
@@ -638,6 +641,26 @@ impl<S: VaultService> App<S> {
         let vault = Arc::clone(&self.vault);
         self.exec.spawn(
             async move { vault.restore(&id).await },
+            handler!(self, |app, result| app.after_write(result)),
+        );
+    }
+
+    fn set_archived_selected(&self, archived: bool) {
+        let Some((id, _)) = self.selected_draft() else {
+            return;
+        };
+        if !self.require_online() {
+            return;
+        }
+        let vault = Arc::clone(&self.vault);
+        self.exec.spawn(
+            async move {
+                if archived {
+                    vault.archive(&id).await
+                } else {
+                    vault.unarchive(&id).await
+                }
+            },
             handler!(self, |app, result| app.after_write(result)),
         );
     }

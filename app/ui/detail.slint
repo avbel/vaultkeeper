@@ -10,6 +10,7 @@ export struct DetailHeader {
     location: string,
     favorite: bool,
     deleted: bool,
+    archived: bool,
     editable: bool,
     // An item that can go out as a one-time Send (see share.rs).
     shareable: bool,
@@ -413,6 +414,8 @@ export component DetailView inherits Rectangle {
     callback share();
     callback delete-confirmed();
     callback restore();
+    callback archive();
+    callback unarchive();
     callback move-to-folder(int);
     callback assign-open();
     callback assign-org-selected(int);
@@ -582,6 +585,20 @@ export component DetailView inherits Rectangle {
                     text: "Restore";
                     enabled: root.online;
                     clicked => { root.restore(); }
+                }
+                if !root.header.deleted && root.header.editable: Btn {
+                    text: root.header.archived ? "Unarchive" : "Archive";
+                    label: root.header.archived ? "Unarchive item" : "Archive item";
+                    has-icon: true;
+                    icon: @image-url("icons/archive.svg");
+                    enabled: root.online;
+                    clicked => {
+                        if root.header.archived {
+                            root.unarchive();
+                        } else {
+                            root.archive();
+                        }
+                    }
                 }
                 if root.header.editable: Btn {
                     text: root.header.deleted ? "Delete permanently" : "Delete";

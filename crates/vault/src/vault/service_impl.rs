@@ -215,6 +215,14 @@ impl VaultService for Vault {
         self.inner.restore(id).await
     }
 
+    async fn archive(&self, id: &ItemId) -> Result<()> {
+        self.inner.archive(id).await
+    }
+
+    async fn unarchive(&self, id: &ItemId) -> Result<()> {
+        self.inner.unarchive(id).await
+    }
+
     async fn delete_permanently(&self, id: &ItemId) -> Result<()> {
         self.inner.delete_permanently(id).await
     }

@@ -106,6 +106,7 @@ impl Inner {
 pub(super) fn matches(item: &MockItem, filter: &Filter) -> bool {
     let summary = &item.summary;
     summary.deleted == filter.trash
+        && (filter.trash || summary.archived == filter.archive)
         && filter.kind.is_none_or(|kind| summary.kind == kind)
         && filter
             .folder
@@ -255,5 +256,14 @@ pub(super) fn set_deleted(inner: &mut Inner, id: &ItemId, deleted: bool) -> Resu
         return Err(Error::ReadOnly);
     }
     item.summary.deleted = deleted;
+    Ok(())
+}
+
+pub(super) fn set_archived(inner: &mut Inner, id: &ItemId, archived: bool) -> Result<()> {
+    let item = inner.item_mut(id)?;
+    if !item.summary.editable {
+        return Err(Error::ReadOnly);
+    }
+    item.summary.archived = archived;
     Ok(())
 }

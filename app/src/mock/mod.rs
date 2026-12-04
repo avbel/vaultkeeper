@@ -64,6 +64,8 @@ pub enum MockCall {
     },
     Trash(ItemId),
     Restore(ItemId),
+    Archive(ItemId),
+    Unarchive(ItemId),
     DeletePermanently(ItemId),
     Download {
         item: ItemId,

@@ -131,6 +131,7 @@ mod tests {
             has_totp: false,
             reprompt: false,
             deleted: false,
+            archived: false,
             editable: true,
             view_password: true,
         }

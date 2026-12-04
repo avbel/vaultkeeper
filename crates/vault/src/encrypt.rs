@@ -2,7 +2,7 @@
 //! by the user or org key; every field is encrypted with the item key.
 //!
 //! An update starts from the stored cipher: what the draft edits is replaced, everything else
-//! (passkeys, `archivedDate`, properties this client doesn't model) is carried over through
+//! (passkeys, properties this client doesn't model) is carried over through
 //! [`crate::passthrough`], re-encrypted when the item key changes.
 
 use vk_api::models::{
@@ -28,7 +28,7 @@ const FIELD_BOOLEAN: u8 = 2;
 const FIELD_LINKED: u8 = 3;
 /// Typed on the request; a copy from the stored cipher would be serialized after, and win over,
 /// the typed value.
-const REQUEST_OWNED: [&str; 2] = ["lastKnownRevisionDate", "encryptedFor"];
+const REQUEST_OWNED: [&str; 3] = ["lastKnownRevisionDate", "encryptedFor", "archivedDate"];
 /// Vaultwarden rewrites `login.uri` from `uris[0]` on every read and official clients send none;
 /// a carried copy would be a stale URI.
 const LEGACY_LOGIN_URI: &str = "uri";
@@ -269,6 +269,7 @@ fn build(
         key: item.wrapped.clone(),
         fields: fields(&draft.fields, base, item)?,
         last_known_revision_date: base.and(draft.revision_date.as_deref().map(str::to_owned)),
+        archived_date: base.and_then(|base| base.archived_date.clone()),
         extra: top_level_extra(base, item)?,
         ..CipherRequest::default()
     };

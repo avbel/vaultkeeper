@@ -426,6 +426,8 @@ async fn writes_attachments_folders_and_ssh_keys_round_trip() {
         .expect("assign collections");
     vault.trash(&id("item-002")).await.expect("trash");
     vault.restore(&id("item-002")).await.expect("restore");
+    vault.archive(&id("item-002")).await.expect("archive");
+    vault.unarchive(&id("item-002")).await.expect("unarchive");
     let refused = vault.delete_permanently(&id("item-002")).await;
     assert!(matches!(refused, Err(Error::ReadOnly)), "{refused:?}");
 
@@ -454,6 +456,8 @@ async fn writes_attachments_folders_and_ssh_keys_round_trip() {
             "assign_collections item-002 org-1 c1,c2",
             "trash item-002",
             "restore item-002",
+            "archive item-002",
+            "unarchive item-002",
             "delete_permanently item-002",
             "create_folder Taxes",
             "rename_folder f3 Tax 2026",

@@ -252,6 +252,8 @@ export component ManagerWindow inherits Window {
     callback share();
     callback delete-confirmed();
     callback restore();
+    callback archive();
+    callback unarchive();
     callback move-to-folder(int);
     callback assign-open();
     callback assign-org-selected(int);
@@ -557,6 +559,8 @@ export component ManagerWindow inherits Window {
                         share => { root.share(); }
                         delete-confirmed => { root.delete-confirmed(); }
                         restore => { root.restore(); }
+                        archive => { root.archive(); }
+                        unarchive => { root.unarchive(); }
                         move-to-folder(i) => { root.move-to-folder(i); }
                         assign-open => { root.assign-open(); }
                         assign-org-selected(i) => { root.assign-org-selected(i); }

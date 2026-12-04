@@ -307,3 +307,43 @@ fn cmd_e_on_a_reprompt_item_asks_for_the_master_password_first() {
     common::click(&manager, "Confirm master password");
     assert_eq!(manager.get_detail_mode(), 2);
 }
+
+#[test]
+fn archived_items_never_appear_in_quick_panel() {
+    let (h, _panel) = open(true);
+    let github = h
+        .vault
+        .search("GitHub", &Filter::default())
+        .expect("search")
+        .iter()
+        .find(|item| item.name.as_ref() == "GitHub")
+        .expect("GitHub")
+        .id
+        .clone();
+    common::block_on(h.vault.archive(&github)).expect("archive");
+    h.app.toggle_quick_panel();
+    h.app.toggle_quick_panel();
+    let panel = h.app.quick_panel().expect("quick panel");
+
+    let rows = panel.get_rows();
+    let mru_names: Vec<String> = (0..rows.row_count())
+        .filter_map(|row| rows.row_data(row))
+        .map(|row| row.name.to_string())
+        .collect();
+    assert!(
+        !mru_names.contains(&"GitHub".to_owned()),
+        "archived item must not appear in Quick Panel MRU list: {mru_names:?}"
+    );
+
+    type_into(&panel, "Quick search", "GitHub");
+    let rows = panel.get_rows();
+    let query_names: Vec<String> = (0..rows.row_count())
+        .filter_map(|row| rows.row_data(row))
+        .map(|row| row.name.to_string())
+        .collect();
+    assert!(
+        !query_names.contains(&"GitHub".to_owned()),
+        "archived item must not appear in Quick Panel search results: {query_names:?}"
+    );
+    drop(panel);
+}
