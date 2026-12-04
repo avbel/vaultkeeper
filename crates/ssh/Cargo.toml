@@ -15,7 +15,7 @@ async-trait = "0.1.89"
 p256 = "0.13.2"
 p384 = "0.13.1"
 pkcs8 = { version = "0.10.2", features = ["pem"] }
-rsa = "=0.9.6"
+rsa = "=0.9.10"
 ssh_agent.workspace = true
 ssh-key = { version = "=0.6.7", features = ["getrandom", "rand_core", "ed25519", "p256", "p384", "p521", "rsa", "encryption"] }
 thiserror.workspace = true

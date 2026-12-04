@@ -13,7 +13,7 @@ async-trait = "0.1.89"
 base64 = "0.22.1"
 mockall = "0.15.0"
 rkyv = "=0.8.17"
-rsa = "=0.9.6"
+rsa = "=0.9.10"
 secure_memory = { path = "../secure_memory" }
 sha2 = "0.10.9"
 signature = "2.2.0"
