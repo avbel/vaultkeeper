@@ -160,7 +160,19 @@ mod macos {
 
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
+    use std::sync::Mutex;
+
     use super::*;
+
+    /// Measured: run in parallel, a search could miss an item another thread had just written,
+    /// so `delete_all_for` counted 1 of 2.
+    static KEYCHAIN: Mutex<()> = Mutex::new(());
+
+    fn serial() -> std::sync::MutexGuard<'static, ()> {
+        KEYCHAIN
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
 
     /// Unique per run so a leftover from a crashed run (owned by an older binary, which would
     /// make the keychain prompt) is never touched.
@@ -174,6 +186,7 @@ mod tests {
 
     #[test]
     fn missing_items_read_as_none_and_delete_succeeds() {
+        let _guard = serial();
         let account = format!("{}missing", test_prefix());
         assert!(get(&account).expect("get").is_none());
         delete(&account).expect("delete missing");
@@ -184,6 +197,7 @@ mod tests {
     // removed again.
     #[test]
     fn set_get_replace_delete_round_trip() {
+        let _guard = serial();
         let account = format!("{}refresh_token", test_prefix());
         set(&account, b"first").expect("set");
         assert_eq!(
@@ -201,6 +215,7 @@ mod tests {
 
     #[test]
     fn delete_all_for_removes_only_matching_accounts() {
+        let _guard = serial();
         let user = test_prefix();
         let other = test_prefix();
         let mine = [format!("{user}refresh_token"), format!("{user}touchid")];
