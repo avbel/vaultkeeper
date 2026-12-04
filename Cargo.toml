@@ -39,48 +39,48 @@ ssh_agent = { path = "vendor/ssh_agent" }
 
 aes = "0.9.4"
 aes-gcm = "0.11.1"
-anyhow = "1.0.104"
+anyhow = "1.0.105"
 argon2 = { version = "0.6.0", features = ["parallel", "zeroize"] }
 arboard = "3.7.0"
-auto-launch = "0.6.0"
+auto-launch = "0.6.1"
 base64 = "0.23.1"
 cbc = "0.2.1"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 data-encoding = "2.11.1"
 directories = "6.0.0"
-global-hotkey = "0.9.0"
+global-hotkey = "0.11.0"
 hkdf = "0.13.0"
 hmac = "0.13.0"
 # Site icons: raster favicon formats only, decoded off the UI thread.
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "webp"] }
-interprocess = "2.4.8"
+interprocess = "2.4.11"
 objc2-local-authentication = "0.3.2"
-psl = "2.1.250"
-regex = "1.13.1"
+psl = "2.1.271"
+regex = "1.13.2"
 p256 = "0.14.0"
 pbkdf2 = "0.13.0"
-rand = "0.10.3"
+rand = "0.10.4"
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "form"] }
-rsa = "0.10.0-rc.22"
+rsa = "0.10.0"
 security-framework = "3.7.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha1 = "0.11.0"
-sha2 = "0.11.1"
+sha2 = "0.11.3"
 # Off here, not only in app/Cargo.toml: cargo-chef drops a member's `default-features = false` on
 # workspace dependencies, which re-enables femtovg and breaks `cook --locked` in cargo-cache.yml.
-slint = { version = "1.19.0", default-features = false }
+slint = { version = "1.19.1", default-features = false }
 subtle = "2.6.1"
 swift-rs = "1.0.9"
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "sync", "time", "net", "fs"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
-url = { version = "2.5.8", features = ["serde"] }
-uuid = { version = "1.29.1", features = ["v4", "serde"] }
+url = { version = "2.5.9", features = ["serde"] }
+uuid = { version = "1.29.3", features = ["v4", "serde"] }
 # The union of features the Windows plan needs, declared once: Cargo unifies them across the
 # workspace anyway, and a single list keeps parallel Windows steps out of each other's manifests.
-windows-sys = { version = "0.61.2", features = [
+windows-sys = { version = "0.101.0", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
@@ -115,7 +115,7 @@ windows-sys = { version = "0.61.2", features = [
 wiremock = "0.6.5"
 # Reused/weak password report: client-side strength scoring (a Vaultwarden server has no report API).
 zxcvbn = { version = "3.1.2", default-features = false }
-zeroize = { version = "1.9.1", features = ["derive"] }
+zeroize = { version = "1.9.2", features = ["derive"] }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

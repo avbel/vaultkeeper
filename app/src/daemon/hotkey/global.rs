@@ -178,7 +178,9 @@ mod tests {
     fn a_parse_failure_is_not_unavailable() {
         assert!(!is_unavailable(&classify(
             "Hyper+X",
-            Error::HotKeyParseError("bad".to_owned())
+            Error::HotKeyParseError(global_hotkey::hotkey::HotKeyParseError::InvalidFormat(
+                "bad".to_owned()
+            ))
         )));
     }
 }

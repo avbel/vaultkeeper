@@ -36,7 +36,7 @@ impl Subscription {
             NotifyNetworkConnectivityHintChange(
                 Some(on_change),
                 sender.as_ptr().cast(),
-                true,
+                u8::from(true),
                 &raw mut handle,
             )
         };

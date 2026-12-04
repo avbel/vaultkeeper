@@ -9,7 +9,7 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
-async-trait = "0.1.89"
+async-trait = "0.1.92"
 # The crypto crates below are pinned to the versions ssh-key 0.6.7 and the vendored agent use,
 # so parsed key types convert into ssh-key types without a second copy of the stack.
 p256 = "0.13.2"

@@ -60,11 +60,11 @@ function randomNonce(): string {
 // The page can shadow the `value` property of an element; the prototype setter writes the real value
 // and is what frameworks that track values (React) observe.
 export function setNativeValue(el: HTMLInputElement, value: string): void {
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-  if (!setter) {
+  const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+  if (!descriptor?.set) {
     return;
   }
-  setter.call(el, value);
+  descriptor.set.call(el, value);
   el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
   el.dispatchEvent(new Event("change", { bubbles: true }));
 }

@@ -1,7 +1,7 @@
 use std::ptr::NonNull;
 
 use aes_gcm::{aead::Aead, Aes256Gcm, KeyInit, Nonce};
-use rand::{rng, Rng};
+use rand::{rng, RngExt};
 use zeroize::Zeroizing;
 
 pub(super) const KEY_SIZE: usize = 32;

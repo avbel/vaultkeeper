@@ -28,7 +28,7 @@ jobs:
     steps:
       # Every later job checks out this commit, so a tag moved after the environment approval
       # cannot change what gets built or signed.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
 
@@ -49,7 +49,7 @@ jobs:
     # The signing key lives in this environment's secrets so it can be limited to tag builds.
     environment: release
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.version.outputs.sha }}
 
@@ -142,7 +142,7 @@ jobs:
         working-directory: browsers
     steps:
       # Full history and tags, to find the previous release tag.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.version.outputs.sha }}
           fetch-depth: 0
@@ -176,7 +176,7 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           package_json_file: browsers/package.json
 
@@ -279,7 +279,7 @@ jobs:
       # aws-lc-sys ships prebuilt NASM objects for x64; ARM64 uses no NASM (it needs clang-cl instead).
       AWS_LC_SYS_PREBUILT_NASM: ${{ matrix.prebuilt_nasm }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.version.outputs.sha }}
 
@@ -327,7 +327,7 @@ jobs:
     outputs:
       signed: ${{ steps.result.outputs.signed }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.version.outputs.sha }}
 
@@ -559,7 +559,7 @@ jobs:
           - {arch: x64, runner: ubuntu-latest, target: x86_64-unknown-linux-gnu}
           - {arch: arm64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.version.outputs.sha }}
 
@@ -795,13 +795,13 @@ jobs:
           fi
 
       - if: steps.gate.outputs.go == 'true'
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
           path: vaultkeeper
 
       - if: steps.gate.outputs.go == 'true'
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: avbel/homebrew-tap
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}

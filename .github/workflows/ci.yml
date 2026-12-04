@@ -28,7 +28,7 @@ jobs:
           # Clippy only: catches aarch64 cfg mistakes without a second full test run.
           - {arch: arm64, runner: ubuntu-24.04-arm, test: false}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Install system packages
         run: |
@@ -57,7 +57,7 @@ jobs:
     name: macOS
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Install toolchain
         run: |
@@ -89,7 +89,7 @@ jobs:
       # aws-lc-sys ships prebuilt NASM objects for x64; ARM64 uses no NASM (it needs clang-cl instead).
       AWS_LC_SYS_PREBUILT_NASM: ${{ matrix.prebuilt_nasm }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: ./.github/actions/ensure-clang-cl
         if: matrix.arch == 'arm64'
@@ -126,7 +126,7 @@ jobs:
       # aws-lc-sys ships prebuilt NASM objects for x64; ARM64 uses no NASM (it needs clang-cl instead).
       AWS_LC_SYS_PREBUILT_NASM: ${{ matrix.prebuilt_nasm }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: ./.github/actions/ensure-clang-cl
         if: matrix.arch == 'arm64'
@@ -176,7 +176,7 @@ jobs:
       # aws-lc-sys ships prebuilt NASM objects for x64; ARM64 uses no NASM (it needs clang-cl instead).
       AWS_LC_SYS_PREBUILT_NASM: ${{ matrix.prebuilt_nasm }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: ./.github/actions/ensure-clang-cl
         if: matrix.arch == 'arm64'

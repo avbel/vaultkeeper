@@ -259,7 +259,11 @@ fn on_tmpfs(path: &Path) -> Result<bool, String> {
     if unsafe { libc::statfs(c_path.as_ptr(), &raw mut stats) } != 0 {
         return Err(format!("statfs {}: {}", path.display(), last_error()));
     }
-    #[allow(clippy::useless_conversion, clippy::unnecessary_cast)] // f_type's width differs by arch
+    #[allow(
+        clippy::useless_conversion,
+        clippy::unnecessary_cast,
+        clippy::cast_possible_wrap
+    )] // f_type's width differs by arch
     Ok(i64::from(stats.f_type as i64) == TMPFS_MAGIC)
 }
 

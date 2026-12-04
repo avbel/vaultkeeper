@@ -30,7 +30,7 @@ landlock = "0.4.8"
 # Clipboard through ext-data-control-v1 with the secret hint.
 wl-clipboard-rs = "0.9.5"
 # System-bus calls: logind sessions and NetworkManager state.
-zbus = { version = "6.0.0", default-features = false, features = ["tokio"] }
+zbus = { version = "6.6.0", default-features = false, features = ["tokio"] }
 vk-linux.workspace = true
 # Async sleep on the shared zbus runtime in the power watcher.
 tokio.workspace = true
@@ -38,8 +38,8 @@ tokio.workspace = true
 [target.'cfg(windows)'.dependencies]
 vk-win.workspace = true
 # WinRT only, for the Hello presence check (biometric/consent.rs); Win32 goes through windows-sys.
-windows = { version = "0.62.2", default-features = false, features = ["Foundation", "Security_Credentials_UI", "Win32_Foundation", "Win32_System_WinRT"] }
-windows-future = "0.3.2"
+windows = { version = "0.101.0", default-features = false, features = ["Foundation", "Security_Credentials_UI", "Win32_Foundation", "Win32_System_WinRT"] }
+windows-future = "0.101.0"
 windows-sys.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]

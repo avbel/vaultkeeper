@@ -86,7 +86,7 @@ secure_memory.workspace = true
 vk-linux.workspace = true
 # Portals without GTK: app registration, GlobalShortcuts, OpenURI, RemoteDesktop + Clipboard
 # (auto-type), Settings, Background. tokio matches the workspace runtime.
-ashpd = { version = "0.14.1", default-features = false, features = [
+ashpd = { version = "0.14.3", default-features = false, features = [
     "tokio",
     "background",
     "clipboard",
@@ -102,11 +102,11 @@ ashpd = { version = "0.14.1", default-features = false, features = [
 # Tray. Slint's `system-tray` feature already builds ksni with `async-io`, and ksni rejects
 # both runtimes at once, so this follows it. ksni needs zbus 5, so the build carries two zbus
 # majors next to ashpd's zbus 6.
-ksni = { version = "0.3.7", default-features = false, features = ["async-io"] }
+ksni = { version = "0.3.8", default-features = false, features = ["async-io"] }
 # Signal streams from zbus (the portal restart watcher); already in the tree through ashpd.
 futures-util = { version = "0.3", default-features = false }
 # Same major as ashpd, for session-bus calls outside the portals (notifications).
-zbus = { version = "6.0.0", default-features = false, features = ["tokio"] }
+zbus = { version = "6.6.0", default-features = false, features = ["tokio"] }
 # Auto-type on wlroots compositors: zwp_virtual_keyboard_v1. Already in the tree through
 # Slint's Wayland backend. `system` (libwayland, which winit already uses) lets the portal route
 # read the keyboard layout on the window's own connection.
@@ -178,7 +178,7 @@ rfd = { version = "0.18.0", default-features = false }
 # Registers e2e accounts with the client's own crypto, as the vk-vault scenarios do.
 vk-crypto.workspace = true
 # Internal Slint crate without semver guarantees; must match the slint version exactly.
-i-slint-backend-testing = "=1.19.0"
+i-slint-backend-testing = "=1.19.1"
 reqwest.workspace = true
 tempfile = "3.27.0"
 wiremock.workspace = true
@@ -186,7 +186,7 @@ wiremock.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 
 [build-dependencies]
-slint-build = "1.19.0"
+slint-build = "1.19.1"
 embed-resource = "3"
 
 [lints]

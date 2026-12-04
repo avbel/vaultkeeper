@@ -98,11 +98,9 @@ pub(super) async fn dispatch<S: VaultService>(
         | Call::CreateFileSend { .. }
         | Call::DeleteSend(_)
         | Call::RemoveSendPassword(_)) => write_call(service.as_ref(), call).await,
-        Call::CreateFolder(name) => reply(service.create_folder(&name).await, |folder| {
-            Reply::Folder(folder.into())
-        }),
-        Call::RenameFolder { id, name } => unit(service.rename_folder(&id, &name).await),
-        Call::DeleteFolder(id) => unit(service.delete_folder(&id).await),
+        call @ (Call::CreateFolder(_) | Call::RenameFolder { .. } | Call::DeleteFolder(_)) => {
+            folder_call(service.as_ref(), call).await
+        }
         Call::Sends => reply(service.sends(), |list| Reply::Sends(convert_all(list))),
         Call::SendDraft(id) => reply(service.send_draft(&id), |draft| {
             Reply::SendDraft(Box::new(draft.into()))
@@ -121,6 +119,17 @@ pub(super) async fn dispatch<S: VaultService>(
         | Call::RevealGenerated(_)
         | Call::SaveGenerated(_)
         | Call::ForgetGenerated(_)) => generated_call(generated, call).await,
+    }
+}
+
+async fn folder_call<S: VaultService>(service: &S, call: Call) -> Result<Reply, WireError> {
+    match call {
+        Call::CreateFolder(name) => reply(service.create_folder(&name).await, |folder| {
+            Reply::Folder(folder.into())
+        }),
+        Call::RenameFolder { id, name } => unit(service.rename_folder(&id, &name).await),
+        Call::DeleteFolder(id) => unit(service.delete_folder(&id).await),
+        _ => Err(WireError::internal("not a folder call".to_owned())),
     }
 }
 
