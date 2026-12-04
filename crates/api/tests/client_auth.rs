@@ -546,11 +546,16 @@ async fn a_failed_tls_handshake_is_a_tls_error_not_offline() {
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move {
         let (mut socket, _) = listener.accept().await.unwrap();
-        let mut hello = [0; 512];
+        // A post-quantum ClientHello can exceed 512 bytes; draining until the client closes after
+        // our plain-HTTP reply keeps Windows from closing with unread bytes and sending a TCP RST
+        // (WSAECONNRESET) before rustls sees the reply.
+        let mut hello = [0; 4096];
         let _ = socket.read(&mut hello).await;
         let _ = socket
             .write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n")
             .await;
+        let _ = socket.shutdown().await;
+        while matches!(socket.read(&mut hello).await, Ok(n) if n > 0) {}
     });
 
     let error = client_for(&format!("https://{address}"))

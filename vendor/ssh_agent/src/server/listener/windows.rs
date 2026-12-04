@@ -7,10 +7,9 @@
 //! their client disconnects (same approach as `vk-ipc`'s transport).
 
 use std::{
-    future::Future as _,
     io,
     os::windows::io::AsRawHandle,
-    pin::{pin, Pin},
+    pin::Pin,
     sync::{
         atomic::{AtomicUsize, Ordering},
         Arc, Mutex, PoisonError,
@@ -71,10 +70,6 @@ const REBIND_WINDOW: std::time::Duration = std::time::Duration::from_millis(500)
 
 /// Pause between bind attempts inside `REBIND_WINDOW`.
 const REBIND_POLL: std::time::Duration = std::time::Duration::from_millis(20);
-
-/// Bounds each step of clearing an instance's stale I/O state; they normally finish in microseconds
-/// because every operation on a disconnected pipe fails at once.
-const RESET_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
 
 const SDDL_REVISION_1: u32 = 1;
 
@@ -410,7 +405,7 @@ impl Pool {
 
 /// A failed connect (a client that vanished early) must not shrink the fixed pool, so the instance
 /// is reset and armed again after a pause that keeps a persistent error from spinning.
-async fn wait_for_client(mut server: NamedPipeServer, pool: Arc<Pool>) {
+async fn wait_for_client(server: NamedPipeServer, pool: Arc<Pool>) {
     loop {
         match server.connect().await {
             Ok(()) => {
@@ -420,7 +415,7 @@ async fn wait_for_client(mut server: NamedPipeServer, pool: Arc<Pool>) {
             Err(error) => {
                 tracing::debug!(%error, "A named pipe connect failed; re-arming the instance");
                 tokio::time::sleep(RETRY_DELAY).await;
-                if let Err(error) = reset_with_retry(&mut server).await {
+                if let Err(error) = reset_with_retry(&server).await {
                     pool.lose(&error);
                     return;
                 }
@@ -429,13 +424,15 @@ async fn wait_for_client(mut server: NamedPipeServer, pool: Arc<Pool>) {
     }
 }
 
-/// A reset can fail transiently (a client mid-teardown); losing the instance is permanent, so
-/// retry with a growing pause first.
-async fn reset_with_retry(server: &mut NamedPipeServer) -> io::Result<()> {
+/// Detaches the instance from its previous client so the handle can be re-armed. mio 1.2.5+
+/// cancels in-flight I/O and resets its read/write slots inside `disconnect`, so nothing of the
+/// previous client can leak into the next. A reset can still fail transiently (a client
+/// mid-teardown); losing the instance is permanent, so retry with a growing pause first.
+async fn reset_with_retry(server: &NamedPipeServer) -> io::Result<()> {
     let mut pause = RETRY_DELAY;
     let mut attempt = 1;
     loop {
-        match reset_instance(server).await {
+        match server.disconnect() {
             Err(error) if attempt < RESET_ATTEMPTS => {
                 tracing::debug!(%error, attempt, "Resetting a named pipe instance failed; retrying");
                 tokio::time::sleep(pause).await;
@@ -445,89 +442,6 @@ async fn reset_with_retry(server: &mut NamedPipeServer) -> io::Result<()> {
             result => return result,
         }
     }
-}
-
-/// Detaches the instance from its previous client and clears the I/O state that tokio's pipe keeps
-/// across `disconnect`, then issues the `ConnectNamedPipe` for the next client.
-///
-/// mio drives a `NamedPipeServer` with one overlapped read slot that it refills on its own: when
-/// the client closes, or `DisconnectNamedPipe` cancels an in-flight read, the slot ends up holding
-/// that error, `disconnect` leaves it there, and after the next connect mio skips scheduling a read
-/// because the slot is not empty. The first read of the next client would then receive the previous
-/// client's `ERROR_BROKEN_PIPE` (an early EOF) or `ERROR_PIPE_NOT_CONNECTED`. The write slot keeps
-/// a failed or cancelled write's error the same way. The slot only empties when a read is refused
-/// with `ERROR_PIPE_LISTENING`, so the stale error is consumed after `ConnectNamedPipe` was issued
-/// but, because mio hands out the slot before refilling it, before any data of the new client can
-/// land in it.
-///
-/// Rewrapping a `DuplicateHandle` of the instance in a fresh `NamedPipeServer` would avoid relying
-/// on mio's slots, but cannot work: the completion-port association lives on the kernel file
-/// object, which the duplicate shares, so registering it again fails with `ERROR_INVALID_PARAMETER`
-/// (a file object joins one port until it is destroyed). The slot behaviour relied on here has been
-/// unchanged since mio took the pipe code over from `mio-named-pipes`.
-async fn reset_instance(server: &mut NamedPipeServer) -> io::Result<()> {
-    server.disconnect()?;
-    flush_stale_write(server).await;
-    if !settle_reads(server).await {
-        return Err(io::Error::new(
-            io::ErrorKind::TimedOut,
-            "a disconnected pipe instance kept a read in flight",
-        ));
-    }
-    issue_connect(server).await?;
-    if !flush_stale_read(server).await {
-        return Err(io::Error::new(
-            io::ErrorKind::TimedOut,
-            "a re-armed pipe instance did not surface its stale read error",
-        ));
-    }
-    Ok(())
-}
-
-/// With the pipe disconnected an empty write reaches no client: it either returns the stale error
-/// or is refused by the pipe without touching the slot, so the slot is clean either way.
-async fn flush_stale_write(server: &NamedPipeServer) {
-    let flush = async {
-        loop {
-            if server.writable().await.is_err() {
-                return;
-            }
-            if !matches!(server.try_write(&[]), Err(error) if error.kind() == io::ErrorKind::WouldBlock)
-            {
-                return;
-            }
-        }
-    };
-    let _ = tokio::time::timeout(RESET_TIMEOUT, flush).await;
-}
-
-/// Reads until the slot holds an error. Every read on a disconnected pipe is refused with
-/// `ERROR_PIPE_NOT_CONNECTED`, and `DisconnectNamedPipe` completes an in-flight read with the same
-/// error, so this ends with exactly one stale error in the slot; data still buffered from the old
-/// client is discarded on the way. Returns `false` if the pipe never settled.
-async fn settle_reads(server: &mut NamedPipeServer) -> bool {
-    let mut sink = [0_u8; 64];
-    let settled = async { while server.read(&mut sink).await.is_ok() {} };
-    tokio::time::timeout(RESET_TIMEOUT, settled).await.is_ok()
-}
-
-/// Polls `connect` once so `ConnectNamedPipe` is in flight, without waiting for a client. mio keeps
-/// the pending connect across the dropped future, and a later `connect` resumes waiting on it.
-async fn issue_connect(server: &NamedPipeServer) -> io::Result<()> {
-    let mut connect = pin!(server.connect());
-    match std::future::poll_fn(|context| Poll::Ready(connect.as_mut().poll(context))).await {
-        Poll::Ready(Err(error)) => Err(error),
-        Poll::Ready(Ok(())) | Poll::Pending => Ok(()),
-    }
-}
-
-/// Consumes the one stale error left by `settle_reads`, which lets mio schedule a fresh read for
-/// the next client. Returns `false` if nothing surfaced in time.
-async fn flush_stale_read(server: &mut NamedPipeServer) -> bool {
-    let mut sink = [0_u8; 64];
-    tokio::time::timeout(RESET_TIMEOUT, server.read(&mut sink))
-        .await
-        .is_ok()
 }
 
 /// DisconnectNamedPipe discards whatever the client has not read yet, so a reply written just
@@ -546,7 +460,7 @@ async fn recycle_instance(mut server: NamedPipeServer, pool: Arc<Pool>) {
         }
     };
     let _ = tokio::time::timeout(DRAIN_TIMEOUT, closed).await;
-    if let Err(error) = reset_with_retry(&mut server).await {
+    if let Err(error) = reset_with_retry(&server).await {
         pool.lose(&error);
         return;
     }
