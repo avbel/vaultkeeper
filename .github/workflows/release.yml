@@ -648,7 +648,13 @@ jobs:
         run: |
           cd out
           sha256sum * > SHA256SUMS
-          gh release create "$TAG" * --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "Vaultkeeper $TAG"
+          # A rerun after a failed job (e.g. .xpi signing) finds the release already published: add the
+          # missing assets to it instead of failing on create.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" * --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" * --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "Vaultkeeper $TAG"
+          fi
 
   # Store submissions wait for the GitHub release, so a store version never points users at an app
   # release that failed to build. A missing credential skips the store with a warning, and an
