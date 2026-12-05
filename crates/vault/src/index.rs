@@ -433,6 +433,14 @@ impl VaultData {
         })
     }
 
+    pub(crate) fn card_entries(&self) -> impl Iterator<Item = &Entry> {
+        self.entries.iter().filter(|entry| {
+            entry.summary.kind == ItemKind::Card
+                && !entry.summary.deleted
+                && !entry.summary.archived
+        })
+    }
+
     pub(crate) fn entry(&self, id: &str) -> Option<&Entry> {
         self.by_id.get(id).map(|&position| &self.entries[position])
     }

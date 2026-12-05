@@ -17,6 +17,9 @@ function setup(options: { tabId?: number | undefined; fill?: BeginFillResult } =
     async (_tabId: number, _choose: boolean) =>
       options.fill ?? ({ reached: true, found: true } as BeginFillResult),
   );
+  const beginCardFill = vi.fn(
+    async (_tabId: number) => options.fill ?? ({ reached: true, found: true } as BeginFillResult),
+  );
   const request = vi.fn(async () => ({}));
   const ensureReady = vi.fn(async () => undefined);
   const refresh = vi.fn(async () => undefined);
@@ -26,6 +29,7 @@ function setup(options: { tabId?: number | undefined; fill?: BeginFillResult } =
     popupUrl: POPUP_URL,
     activeTabId: async () => ("tabId" in options ? options.tabId : 7),
     beginFill,
+    beginCardFill,
     session: {
       status: STATUS,
       ensureReady,
@@ -37,6 +41,7 @@ function setup(options: { tabId?: number | undefined; fill?: BeginFillResult } =
   return {
     handle: createPopupHandler(deps),
     beginFill,
+    beginCardFill,
     request,
     ensureReady,
     refresh,
@@ -54,6 +59,15 @@ describe("popup handler", () => {
       found: true,
     });
     expect(beginFill).toHaveBeenCalledWith(7, true);
+  });
+
+  it("forwards popup_fill_card to beginCardFill", async () => {
+    const { handle, beginCardFill } = setup();
+    expect(await handle({ kind: "popup_fill_card" }, FROM_POPUP)).toEqual({
+      ok: true,
+      found: true,
+    });
+    expect(beginCardFill).toHaveBeenCalledWith(7);
   });
 
   it("replies found: false when the page has no login form", async () => {

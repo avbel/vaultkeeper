@@ -437,6 +437,59 @@ describe("begin_fill", () => {
     expect(injectContent).not.toHaveBeenCalled();
   });
 
+  it("sends begin_card_fill to frame 0", async () => {
+    const { router, sent, injectContent } = setup();
+    expect(await router.beginCardFill(9)).toEqual({ reached: true, found: true });
+    expect(sent).toEqual([{ tabId: 9, frameId: 0, message: { kind: "begin_card_fill" } }]);
+    expect(injectContent).not.toHaveBeenCalled();
+  });
+
+  it("routes card_fill_request to fill_card and delivers card_fill_result", async () => {
+    const { router, request, sent } = setup({
+      request: async () => ({
+        cardholder_name: "Ada Lovelace",
+        number: "4111111111114242",
+        exp_month: "12",
+        exp_year: "2031",
+        code: "123",
+      }),
+    });
+    const fields = {
+      cardholder_name: true,
+      number: true,
+      exp_month: true,
+      exp_year: true,
+      code: true,
+    };
+    const reply = await router.handleContentMessage(
+      { kind: "card_fill_request", nonce: "c1", fields, path: "/ignored" },
+      sender(),
+    );
+    expect(reply).toEqual({ accepted: true });
+    await router.idle();
+    expect(request).toHaveBeenCalledWith("fill_card", {
+      origin: "https://shop.example",
+      path: "/login",
+      fields,
+    });
+    expect(sent).toEqual([
+      {
+        tabId: 5,
+        frameId: 0,
+        message: {
+          kind: "card_fill_result",
+          nonce: "c1",
+          cardholder_name: "Ada Lovelace",
+          number: "4111111111114242",
+          exp_month: "12",
+          exp_year: "2031",
+          code: "123",
+          theme: "dark",
+        },
+      },
+    ]);
+  });
+
   it("targets the frame the context menu was opened in, without injecting there", async () => {
     const { router, sent } = setup();
     expect(await router.beginFill(9, false, 4)).toEqual({ reached: true, found: true });

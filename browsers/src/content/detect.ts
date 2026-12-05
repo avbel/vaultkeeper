@@ -51,8 +51,18 @@ export function autocompleteTokens(el: HTMLInputElement): Set<string> {
   return new Set(raw.toLowerCase().split(/\s+/).filter(Boolean));
 }
 
+const CARD_CODE_WORDS = /\bcvv\b|\bcvc\b|\bcsc\b|\bcvn\b|cvv2|cvc2|security.?code|card.?code/i;
+
 export function isPasswordField(el: HTMLInputElement): boolean {
-  return el.type === "password";
+  if (el.type !== "password") {
+    return false;
+  }
+  const tokens = autocompleteTokens(el);
+  if ([...tokens].some((token) => token.startsWith("cc-"))) {
+    return false;
+  }
+  const hints = `${labelText(el)} ${el.name} ${el.id}`.replace(/[_-]+/g, " ");
+  return !CARD_CODE_WORDS.test(hints);
 }
 
 function collectInputs(root: ParentNode, out: HTMLInputElement[]): void {

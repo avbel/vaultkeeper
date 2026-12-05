@@ -7,6 +7,7 @@ export interface PopupDeps {
   popupUrl: string;
   activeTabId(): Promise<number | undefined>;
   beginFill(tabId: number, choose: boolean): Promise<BeginFillResult>;
+  beginCardFill(tabId: number): Promise<BeginFillResult>;
   session: {
     readonly status: PopupStatus;
     ensureReady(): Promise<void>;
@@ -45,6 +46,16 @@ export function createPopupHandler(deps: PopupDeps) {
           return { ok: false, reason: "unreachable" };
         }
         const result = await deps.beginFill(tabId, message.choose);
+        return result.reached
+          ? { ok: true, found: result.found }
+          : { ok: false, reason: "unreachable" };
+      }
+      case "popup_fill_card": {
+        const tabId = await deps.activeTabId();
+        if (tabId === undefined) {
+          return { ok: false, reason: "unreachable" };
+        }
+        const result = await deps.beginCardFill(tabId);
         return result.reached
           ? { ok: true, found: result.found }
           : { ok: false, reason: "unreachable" };

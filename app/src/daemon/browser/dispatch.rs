@@ -20,8 +20,8 @@ use vk_ipc::{
     browser::{
         BrowserConnection,
         protocol::{
-            AppView, Caller, ErrorCode, Event, FieldLimits, FillFields, GeneratedPassword,
-            KnownBrowser, PasskeyResult, Request, SaveKind, State, Theme,
+            AppView, Caller, CardFillFields, ErrorCode, Event, FieldLimits, FillFields,
+            GeneratedPassword, KnownBrowser, PasskeyResult, Request, SaveKind, State, Theme,
         },
     },
 };
@@ -31,7 +31,7 @@ use zeroize::Zeroizing;
 use super::{
     auth::{authenticate, connection_browser},
     choices::ChoiceStore,
-    fill::{self, FillRequest, Filled, Via},
+    fill::{self, CardFillRequest, FillRequest, Filled, FilledCard, Via},
     limits::Limits,
     pairing::PairingStore,
     passkey::{self, PasskeyCeremony, PasskeyRequest},
@@ -59,6 +59,26 @@ pub trait FillFlow: Send + Sync {
         TFut: Future<Output = bool> + Send,
         A: FnOnce() -> AFut + Send,
         AFut: Future<Output = bool> + Send;
+
+    /// A page's card fill request; always asks the user to pick a card.
+    fn run_card<P, PFut, T, TFut, A, AFut>(
+        &self,
+        request: CardFillRequest,
+        prompt: P,
+        presence: T,
+        authorized: A,
+    ) -> impl Future<Output = Result<FilledCard, ErrorCode>> + Send
+    where
+        P: FnOnce(BrowserPrompt) -> PFut + Send,
+        PFut: Future<Output = BrowserReply> + Send,
+        T: FnOnce() -> TFut + Send,
+        TFut: Future<Output = bool> + Send,
+        A: FnOnce() -> AFut + Send,
+        AFut: Future<Output = bool> + Send,
+    {
+        let _ = (request, prompt, presence, authorized);
+        async { Err(ErrorCode::Cancelled) }
+    }
 
     /// A page's passkey request; returns the credential's JSON.
     fn passkey<P, PFut, T, TFut, A, AFut>(
@@ -102,6 +122,24 @@ impl FillFlow for RealFills {
         AFut: Future<Output = bool> + Send,
     {
         fill::fill(&self.vault, request, prompt, presence, authorized)
+    }
+
+    fn run_card<P, PFut, T, TFut, A, AFut>(
+        &self,
+        request: CardFillRequest,
+        prompt: P,
+        presence: T,
+        authorized: A,
+    ) -> impl Future<Output = Result<FilledCard, ErrorCode>> + Send
+    where
+        P: FnOnce(BrowserPrompt) -> PFut + Send,
+        PFut: Future<Output = BrowserReply> + Send,
+        T: FnOnce() -> TFut + Send,
+        TFut: Future<Output = bool> + Send,
+        A: FnOnce() -> AFut + Send,
+        AFut: Future<Output = bool> + Send,
+    {
+        fill::fill_card(&self.vault, request, prompt, presence, authorized)
     }
 
     fn passkey<P, PFut, T, TFut, A, AFut>(
@@ -189,6 +227,7 @@ pub struct Candidate {
 
 enum Answer {
     Fill(Result<Filled, ErrorCode>),
+    CardFill(Result<FilledCard, ErrorCode>),
     Passkey(Result<serde_json::Value, ErrorCode>),
 }
 
@@ -379,6 +418,12 @@ impl<H: BrowserHost + 'static, F: FillFlow + 'static> Dispatcher<H, F> {
                 auto,
                 ..
             } => self.fill(id, origin, path, (choose, auto), fields).await,
+            Request::FillCard {
+                origin,
+                path,
+                fields,
+                ..
+            } => self.fill_card(id, origin, path, fields).await,
             Request::SaveCandidate { .. } => self.save(id, &request).await,
             Request::GeneratePassword { .. } => self.generate(id, &request).await,
             Request::PasskeyCreate {
@@ -474,6 +519,36 @@ impl<H: BrowserHost + 'static, F: FillFlow + 'static> Dispatcher<H, F> {
             completions: self.completions.clone(),
         };
         self.inflight = Some(spawn_fill(&self.fills, &self.host, task));
+        Ok(())
+    }
+
+    async fn fill_card(
+        &mut self,
+        id: u64,
+        origin: String,
+        path: String,
+        fields: CardFillFields,
+    ) -> Result<(), Closed> {
+        if self.inflight.is_some() {
+            return self.respond::<()>(id, Err(ErrorCode::Busy)).await;
+        }
+        let key = canonical_origin(&origin);
+        if !self.limit(|limits| limits.fill(&key, Instant::now())) {
+            return self.respond::<()>(id, Err(ErrorCode::RateLimited)).await;
+        }
+        let epoch = self.host.approvals_epoch();
+        let task = CardFillTask {
+            id,
+            key,
+            origin,
+            path,
+            fields,
+            epoch,
+            browser: self.browser,
+            kind: self.kind,
+            completions: self.completions.clone(),
+        };
+        self.inflight = Some(spawn_fill_card(&self.fills, &self.host, task));
         Ok(())
     }
 
@@ -689,6 +764,29 @@ impl<H: BrowserHost + 'static, F: FillFlow + 'static> Dispatcher<H, F> {
                     .respond(id, answer.map(|credential| PasskeyResult { credential }))
                     .await;
             }
+            Answer::CardFill(answer) => {
+                let answer = match answer {
+                    Ok(filled) => {
+                        self.host.note_activity();
+                        self.host.filled(FillRecord {
+                            browser: self.browser.to_owned(),
+                            host: filled.host,
+                            item: filled.item,
+                            via: Via::Picker,
+                            unsaved_address: None,
+                            has_totp: false,
+                        });
+                        Ok(filled.result)
+                    }
+                    Err(code) => {
+                        if matches!(code, ErrorCode::Cancelled | ErrorCode::Timeout) && !abandoned {
+                            self.limit(|limits| limits.cancelled(&origin, Instant::now()));
+                        }
+                        Err(code)
+                    }
+                };
+                return self.respond(id, answer).await;
+            }
             Answer::Fill(answer) => answer,
         };
         let answer = match answer {
@@ -902,6 +1000,108 @@ fn spawn_fill<H: BrowserHost + 'static, F: FillFlow + 'static>(
         _cancel: cancel,
         task,
     }
+}
+
+struct CardFillTask {
+    id: u64,
+    key: String,
+    origin: String,
+    path: String,
+    fields: CardFillFields,
+    epoch: u64,
+    browser: &'static str,
+    kind: KnownBrowser,
+    completions: mpsc::Sender<Completion>,
+}
+
+fn spawn_fill_card<H: BrowserHost + 'static, F: FillFlow + 'static>(
+    fills: &Arc<F>,
+    host: &Arc<H>,
+    task: CardFillTask,
+) -> InFlight {
+    let CardFillTask {
+        id,
+        key,
+        origin,
+        path,
+        fields,
+        epoch,
+        browser,
+        kind,
+        completions,
+    } = task;
+    let (cancel, cancelled) = oneshot::channel::<()>();
+    let fills = Arc::clone(fills);
+    let host = Arc::clone(host);
+    let task = tokio::spawn(async move {
+        let abandoned = Arc::new(AtomicBool::new(false));
+        let answer = tokio::select! {
+            done = run_fill_card(&*fills, &host, browser, kind, origin, path, fields, &abandoned) => done,
+            _ = cancelled => return,
+        };
+        let _ = completions
+            .send(Completion {
+                id,
+                origin: key,
+                epoch,
+                answer: Answer::CardFill(answer),
+                abandoned: abandoned.load(Ordering::SeqCst),
+                declined: false,
+            })
+            .await;
+    });
+    InFlight {
+        id,
+        passkey_origin: None,
+        commit: None,
+        _cancel: cancel,
+        task,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn run_fill_card<H: BrowserHost, F: FillFlow>(
+    fills: &F,
+    host: &Arc<H>,
+    browser: &'static str,
+    kind: KnownBrowser,
+    origin: String,
+    path: String,
+    fields: CardFillFields,
+    abandoned: &Arc<AtomicBool>,
+) -> Result<FilledCard, ErrorCode> {
+    let return_to = host.return_to().await;
+    if host.status().0 == State::Locked {
+        let _ = tokio::time::timeout(UNLOCK_WAIT, host.unlock()).await;
+        if host.status().0 == State::Locked {
+            return Err(ErrorCode::Locked);
+        }
+    }
+    let touch_id = host.browser_touch_id();
+    let reason = format!("fill a card in {browser}");
+    fills
+        .run_card(
+            CardFillRequest {
+                browser: browser.to_owned(),
+                origin,
+                path,
+                fields,
+                touch_id,
+                return_to,
+            },
+            |prompt| async {
+                match host.prompt(prompt).await {
+                    BrowserReply::Abandoned => {
+                        abandoned.store(true, Ordering::SeqCst);
+                        BrowserReply::Dismissed
+                    }
+                    reply => reply,
+                }
+            },
+            || host.presence(&reason),
+            || async { host.enabled(kind) },
+        )
+        .await
 }
 
 struct PasskeyTask {
@@ -1148,6 +1348,7 @@ const fn id_of(request: &Request) -> u64 {
         | Request::Prove { id, .. }
         | Request::Status { id }
         | Request::Fill { id, .. }
+        | Request::FillCard { id, .. }
         | Request::SaveCandidate { id, .. }
         | Request::GeneratePassword { id, .. }
         | Request::Unlock { id }

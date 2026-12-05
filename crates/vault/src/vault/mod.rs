@@ -39,7 +39,9 @@ use vk_api::Client;
 use zeroize::Zeroizing;
 
 pub use self::background::BackgroundStatus;
-pub use self::browser::{BrowserCredentials, BrowserFields, BrowserSnapshot, LoginMatch};
+pub use self::browser::{
+    BrowserCard, BrowserCardFields, BrowserCredentials, BrowserFields, BrowserSnapshot, LoginMatch,
+};
 pub use self::passkeys::{
     NewPasskey, PasskeyMatch, PasskeySecret, PasskeyTarget, credential_id_text,
 };

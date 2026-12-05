@@ -180,6 +180,7 @@ fn id(request: &Request) -> u64 {
         | Request::Prove { id, .. }
         | Request::Status { id }
         | Request::Fill { id, .. }
+        | Request::FillCard { id, .. }
         | Request::SaveCandidate { id, .. }
         | Request::GeneratePassword { id, .. }
         | Request::Unlock { id }

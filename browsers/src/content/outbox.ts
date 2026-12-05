@@ -1,10 +1,12 @@
 import type { ToBackground } from "../shared/messages.ts";
+import type { CardFiller } from "./card-fill.ts";
 import type { Filler } from "./fill.ts";
 import type { Generator } from "./generate.ts";
 import { TOAST } from "./toast-text.ts";
 
 export interface RefusalDeps {
   filler: Pick<Filler, "cancel">;
+  cardFiller?: Pick<CardFiller, "cancel">;
   generator: Pick<Generator, "cancel">;
   toast: (text: string) => void;
 }
@@ -14,6 +16,11 @@ export function handleRefusal(message: ToBackground, deps: RefusalDeps): void {
   switch (message.kind) {
     case "fill_request":
       if (deps.filler.cancel(message.nonce) && !message.auto) {
+        deps.toast(TOAST.generic);
+      }
+      break;
+    case "card_fill_request":
+      if (deps.cardFiller?.cancel(message.nonce)) {
         deps.toast(TOAST.generic);
       }
       break;

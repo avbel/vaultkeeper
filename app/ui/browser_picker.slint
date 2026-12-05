@@ -6,7 +6,7 @@ import { Btn, BtnKind, EmptyState, Field, Icon, KindChip, PromptHeader } from "k
 export struct BrowserPickerRow { name: string, username: string, other-site: bool, icon: image }
 
 export component BrowserPicker inherits Window {
-    title: "Fill login";
+    title: root.card-mode ? "Fill card" : "Fill login";
     no-frame: true;
     always-on-top: true;
     width: 480px;
@@ -15,6 +15,7 @@ export component BrowserPicker inherits Window {
     out property <length> panel-height: self.height;
     background: Theme.surface;
     default-font-size: Theme.font-body;
+    in property <bool> card-mode: false;
     in property <string> browser;
     in property <string> host;
     in property <bool> insecure;
@@ -54,7 +55,7 @@ export component BrowserPicker inherits Window {
             }
             VerticalLayout {
                 padding: 18px; spacing: 8px;
-                PromptHeader { glyph: @image-url("icons/shield.svg"); title: "Fill login"; }
+                PromptHeader { glyph: @image-url("icons/shield.svg"); title: root.card-mode ? "Fill card" : "Fill login"; }
                 Text { text: root.browser + " · " + root.host; color: Theme.text-muted; }
                 if root.insecure: HorizontalLayout {
                     spacing: 6px;
@@ -86,8 +87,8 @@ export component BrowserPicker inherits Window {
                 }
                 if !root.confirm-other && !root.reprompt: VerticalLayout {
                     spacing: 8px;
-                    Field { init => { self.focus-input(); } placeholder: "Search vault"; label: "Search vault"; text <=> root.query; edited(text) => { root.search-edited(text); } }
-                    if root.rows.length == 0: EmptyState { title: root.query == "" ? "No login saved for " + root.host : "No matches"; body: root.query == "" ? "Type to search the vault" : ""; }
+                    Field { init => { self.focus-input(); } placeholder: root.card-mode ? "Search cards" : "Search vault"; label: root.card-mode ? "Search cards" : "Search vault"; text <=> root.query; edited(text) => { root.search-edited(text); } }
+                    if root.rows.length == 0: EmptyState { title: root.query != "" ? "No matches" : root.card-mode ? "No cards saved" : "No login saved for " + root.host; body: root.query != "" ? "" : root.card-mode ? "Add a card in Vaultkeeper" : "Type to search the vault"; }
                     if root.rows.length > 0: ScrollView {
                         height: root.list-height;
                         content-width: self.visible-width;
@@ -108,8 +109,8 @@ export component BrowserPicker inherits Window {
                                         y: (parent.height - self.height) / 2;
                                         width: 22px * Theme.scale;
                                         height: self.width;
-                                        property <bool> icon-shown: Theme.site-icons && row.icon.width > 0;
-                                        if !slot.icon-shown: KindChip { kind: 0; size: slot.width; }
+                                        property <bool> icon-shown: !root.card-mode && Theme.site-icons && row.icon.width > 0;
+                                        if !slot.icon-shown: KindChip { kind: root.card-mode ? 2 : 0; size: slot.width; }
                                         if slot.icon-shown: Image {
                                             width: slot.width;
                                             height: slot.height;

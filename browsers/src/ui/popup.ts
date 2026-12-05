@@ -196,6 +196,7 @@ function readyBody(current: PopupStatus): HTMLElement[] {
         "Choose another login…",
         () => void runBusy({ kind: "popup_fill", choose: true }, true),
       ),
+      button("Fill card…", () => void runBusy({ kind: "popup_fill_card" }, true)),
       button(
         "Open Vaultkeeper",
         () => void runBusy({ kind: "popup_open_app", view: "manager" }, true),

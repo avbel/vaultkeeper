@@ -2,6 +2,7 @@ use super::Vault;
 use crate::{
     Result,
     index::Entry,
+    keys::decrypt_text,
     model::{CopyField, ItemId, ItemSummary},
     reveal,
     uri_match::{self, DefaultMatch, PageUrl},
@@ -47,6 +48,24 @@ pub struct BrowserCredentials {
 pub struct LoginMatch {
     pub summary: ItemSummary,
     pub matched_uri: Arc<str>,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct BrowserCardFields {
+    pub cardholder_name: bool,
+    pub number: bool,
+    pub exp_month: bool,
+    pub exp_year: bool,
+    pub code: bool,
+}
+
+pub struct BrowserCard {
+    pub cardholder_name: Option<String>,
+    pub number: Option<Zeroizing<String>>,
+    pub exp_month: Option<String>,
+    pub exp_year: Option<String>,
+    pub code: Option<Zeroizing<String>>,
+    pub reprompt: bool,
 }
 fn matched_uri(entry: &Entry, page: &PageUrl, default: DefaultMatch) -> Option<Arc<str>> {
     entry
@@ -146,6 +165,60 @@ impl Vault {
                 return Err(crate::Error::Locked);
             }
             Ok(crate::keys::parse(sealed)?.decrypt(&unlocked.keys.user())?)
+        })
+    }
+
+    /// Non-deleted, non-archived cards, favourites first then by name. Requires an unlocked vault.
+    pub fn cards_for_browser(&self) -> Result<Vec<ItemSummary>> {
+        self.inner.read_unlocked(|_, unlocked| {
+            let mut found: Vec<_> = unlocked
+                .data
+                .card_entries()
+                .map(|entry| entry.summary.clone())
+                .collect();
+            // The index is already sorted by name; preserve that order within each group.
+            found.sort_by_key(|item| !item.favorite);
+            Ok(found)
+        })
+    }
+
+    /// Revalidate and reveal the requested card fields under one vault read lock.
+    pub fn browser_reveal_card(
+        &self,
+        snapshot: BrowserSnapshot,
+        id: &ItemId,
+        fields: BrowserCardFields,
+    ) -> Result<BrowserCard> {
+        let state = self.inner.read_state();
+        let active = state.active.as_ref().ok_or(crate::Error::LoggedOut)?;
+        let unlocked = active.unlocked.as_ref().ok_or(crate::Error::Locked)?;
+        if state.epoch != snapshot.epoch || unlocked.revision != snapshot.revision {
+            return Err(crate::Error::Conflict);
+        }
+        let entry = unlocked
+            .data
+            .card_entries()
+            .find(|entry| entry.summary.id == *id)
+            .ok_or(crate::Error::NotFound)?;
+        let card = entry.cipher.card.as_ref().ok_or(crate::Error::NotFound)?;
+        let key = unlocked.keys.cipher_key(&entry.cipher)?;
+        let secret = |requested: bool, raw: Option<&str>| -> Result<Option<Zeroizing<String>>> {
+            if !requested {
+                return Ok(None);
+            }
+            let value = decrypt_text(raw, &key)?;
+            Ok((!value.is_empty()).then_some(value))
+        };
+        let plain = |requested: bool, raw: Option<&str>| -> Result<Option<String>> {
+            Ok(secret(requested, raw)?.map(|value| value.as_str().to_owned()))
+        };
+        Ok(BrowserCard {
+            cardholder_name: plain(fields.cardholder_name, card.cardholder_name.as_deref())?,
+            number: secret(fields.number, card.number.as_deref())?,
+            exp_month: plain(fields.exp_month, card.exp_month.as_deref())?,
+            exp_year: plain(fields.exp_year, card.exp_year.as_deref())?,
+            code: secret(fields.code, card.code.as_deref())?,
+            reprompt: entry.summary.reprompt,
         })
     }
 
@@ -394,6 +467,126 @@ mod tests {
             vault.login_matches(&ItemId("a".into()), &page, DefaultMatch::Domain),
             Err(Error::Locked)
         ));
+        drop(vault);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn open_test_vault(prefix: &str) -> (std::path::PathBuf, Vault) {
+        let dir = std::env::temp_dir().join(format!("{prefix}-{}", uuid::Uuid::new_v4()));
+        let account_dir = dir.join("accounts").join(testutil::USER_ID);
+        std::fs::create_dir_all(&account_dir).unwrap();
+        std::fs::write(
+            dir.join("accounts.json"),
+            serde_json::json!({"accounts": [{
+                "id": testutil::USER_ID, "server": "https://example.com", "email": "a@example.com"
+            }]})
+            .to_string(),
+        )
+        .unwrap();
+        std::fs::write(
+            account_dir.join("account.json"),
+            serde_json::json!({
+                "id": testutil::USER_ID, "server": "https://example.com", "email": "a@example.com",
+                "kdf": {"kind": 0, "iterations": 600_000}, "key": "unused"
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let config = VaultConfig::new(
+            dir.clone(),
+            vk_api::DeviceInfo {
+                identifier: uuid::Uuid::new_v4(),
+                name: "test".into(),
+                device_type: 7,
+            },
+            tokio::runtime::Handle::current(),
+        );
+        let vault = Vault::open(config, Arc::new(MemorySecretStore::new())).unwrap();
+        (dir, vault)
+    }
+
+    #[tokio::test]
+    async fn browser_card_lookup_and_reveal_respect_filters_and_snapshots() {
+        let (dir, vault) = open_test_vault("vk-browser-card");
+        assert!(matches!(vault.cards_for_browser(), Err(Error::Locked)));
+
+        let keys = testutil::ring();
+        let c1 = testutil::card("c1", "Alpha Card", &keys);
+        let mut c2 = testutil::card("c2", "Beta Card", &keys);
+        c2.favorite = true;
+        let mut deleted = testutil::card("c3", "Deleted Card", &keys);
+        deleted.deleted_date = Some("2026-11-10".into());
+        let mut archived = testutil::card("c4", "Archived Card", &keys);
+        archived.archived_date = Some("2026-11-10".into());
+        let login = testutil::login("l1", "Login", "u", "p", &keys);
+        let data = VaultData::build(
+            testutil::sync(vec![c1, c2, deleted, archived, login], vec![]),
+            &keys,
+        );
+        vault.inner.write_state().active.as_mut().unwrap().unlocked =
+            Some(super::super::Unlocked::new(keys, data));
+
+        let cards = vault.cards_for_browser().unwrap();
+        assert_eq!(
+            cards.iter().map(|c| &*c.id.0).collect::<Vec<_>>(),
+            ["c2", "c1"]
+        );
+
+        let snapshot = vault.browser_snapshot().unwrap();
+        let full = vault
+            .browser_reveal_card(
+                snapshot,
+                &ItemId("c1".into()),
+                BrowserCardFields {
+                    cardholder_name: true,
+                    number: true,
+                    exp_month: true,
+                    exp_year: true,
+                    code: true,
+                },
+            )
+            .unwrap();
+        assert_eq!(full.cardholder_name.as_deref(), Some("Ada Lovelace"));
+        assert_eq!(
+            full.number.as_deref().map(String::as_str),
+            Some("4111111111114242")
+        );
+        assert_eq!(full.exp_month.as_deref(), Some("12"));
+        assert_eq!(full.exp_year.as_deref(), Some("2031"));
+        assert_eq!(full.code.as_deref().map(String::as_str), Some("123"));
+
+        let partial = vault
+            .browser_reveal_card(
+                snapshot,
+                &ItemId("c1".into()),
+                BrowserCardFields {
+                    number: true,
+                    ..BrowserCardFields::default()
+                },
+            )
+            .unwrap();
+        assert!(partial.cardholder_name.is_none());
+        assert!(partial.number.is_some());
+        assert!(partial.code.is_none());
+
+        assert!(matches!(
+            vault.browser_reveal_card(snapshot, &ItemId("l1".into()), BrowserCardFields::default()),
+            Err(Error::NotFound)
+        ));
+        assert!(matches!(
+            vault.browser_reveal_card(snapshot, &ItemId("c3".into()), BrowserCardFields::default()),
+            Err(Error::NotFound)
+        ));
+
+        let context = vault.inner.unlocked_ctx().unwrap();
+        vault.inner.apply(&context, |_, _| {});
+        assert!(matches!(
+            vault.browser_reveal_card(snapshot, &ItemId("c1".into()), BrowserCardFields::default()),
+            Err(Error::Conflict)
+        ));
+
+        vault.lock();
+        assert!(matches!(vault.cards_for_browser(), Err(Error::Locked)));
         drop(vault);
         std::fs::remove_dir_all(dir).unwrap();
     }

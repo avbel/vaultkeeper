@@ -28,6 +28,14 @@ export interface FillFields {
   password: boolean;
 }
 
+export interface CardFillFields {
+  cardholder_name: boolean;
+  number: boolean;
+  exp_month: boolean;
+  exp_year: boolean;
+  code: boolean;
+}
+
 /** The `minlength` and `maxlength` a page sets on its new-password fields. */
 export interface FieldLimits {
   min_length: number | null;
@@ -54,6 +62,12 @@ export type ToBackground =
       path: string;
     }
   | {
+      kind: "card_fill_request";
+      nonce: string;
+      fields: CardFillFields;
+      path: string;
+    }
+  | {
       kind: "save_candidate";
       username: string;
       password: string;
@@ -75,6 +89,17 @@ export type ToContent =
     }
   | { kind: "fill_error"; nonce: string; code: ErrorCode | "unavailable"; theme: Theme }
   | {
+      kind: "card_fill_result";
+      nonce: string;
+      cardholder_name: string | null;
+      number: string | null;
+      exp_month: string | null;
+      exp_year: string | null;
+      code: string | null;
+      theme: Theme;
+    }
+  | { kind: "card_fill_error"; nonce: string; code: ErrorCode | "unavailable"; theme: Theme }
+  | {
       kind: "generate_result";
       nonce: string;
       password: string;
@@ -85,4 +110,5 @@ export type ToContent =
   | { kind: "generate_error"; nonce: string; code: ErrorCode | "unavailable"; theme: Theme }
   | ({ kind: "passkey_result"; nonce: string } & PasskeyOutcome)
   | { kind: "begin_fill"; choose: boolean }
+  | { kind: "begin_card_fill" }
   | { kind: "theme"; theme: Theme };

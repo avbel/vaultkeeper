@@ -246,6 +246,47 @@ fn a_site_without_a_saved_address_suggests_logins_named_after_it() {
 }
 
 #[test]
+fn card_picker_confirms_selected_card_without_other_site_prompt() {
+    let h = harness(Setup::default());
+    let card = h
+        .vault
+        .search(
+            "",
+            &Filter {
+                kind: Some(vk_vault::model::ItemKind::Card),
+                ..Filter::default()
+            },
+        )
+        .expect("cards")
+        .iter()
+        .next()
+        .expect("a mock card")
+        .clone();
+    let (reply, mut answer) = oneshot::channel();
+    h.app.request_browser_prompt(BrowserPromptRequest {
+        prompt: BrowserPrompt::FillCard {
+            browser: "Firefox".into(),
+            host: "shop.example".into(),
+            insecure: false,
+            cards: vec![ItemSummaryDto::from(&card)],
+            touch_id: false,
+            return_to: None,
+        },
+        reply,
+    });
+    let picker = h.app.browser_picker().expect("picker");
+    assert!(picker.get_card_mode());
+    key(&picker, &special(Key::Return), Mods::default());
+    assert!(!picker.get_confirm_other());
+    assert_eq!(
+        answer.try_recv(),
+        Ok(BrowserReply::FillCard {
+            item_id: card.id.0.clone(),
+        })
+    );
+}
+
+#[test]
 fn save_prompt_returns_action_without_exposing_a_password() {
     let h = harness(Setup::default());
     let (reply, mut answer) = oneshot::channel();

@@ -16,7 +16,7 @@ use crate::dto::{
     TotpCodeDto, TwoFactorAnswerDto, WireError,
 };
 
-pub const PROTOCOL_VERSION: u32 = 25;
+pub const PROTOCOL_VERSION: u32 = 26;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Login waits on the KDF and the server, sync and attachments on transfers, a Touch ID unlock
@@ -330,6 +330,14 @@ pub enum BrowserPrompt {
         touch_id: bool,
         return_to: Option<TypingTarget>,
     },
+    FillCard {
+        browser: String,
+        host: String,
+        insecure: bool,
+        cards: Vec<ItemSummaryDto>,
+        touch_id: bool,
+        return_to: Option<TypingTarget>,
+    },
     Save {
         browser: String,
         host: String,
@@ -372,6 +380,9 @@ pub enum BrowserReply {
     Fill {
         item_id: Arc<str>,
         confirmed_other_site: bool,
+    },
+    FillCard {
+        item_id: Arc<str>,
     },
     Save {
         target: Option<Arc<str>>,

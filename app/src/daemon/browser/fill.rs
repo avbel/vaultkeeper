@@ -4,11 +4,12 @@ use std::{future::Future, time::Duration};
 
 use vk_ipc::{
     BrowserPrompt, BrowserReply, TypingTarget,
-    browser::protocol::{ErrorCode, FillFields, FillResult},
+    browser::protocol::{CardFillFields, CardFillResult, ErrorCode, FillFields, FillResult},
     dto::ItemSummaryDto,
 };
 use vk_vault::{
-    BrowserCredentials, BrowserFields, BrowserSnapshot, Error, LoginMatch, Vault,
+    BrowserCard, BrowserCardFields, BrowserCredentials, BrowserFields, BrowserSnapshot, Error,
+    LoginMatch, Vault,
     model::ItemId,
     uri_match::{DefaultMatch, PageUrl},
 };
@@ -303,6 +304,111 @@ fn filled(revealed: BrowserCredentials, item: ItemId, page: &PageUrl, via: Via) 
     }
 }
 
+pub struct CardFillRequest {
+    pub browser: String,
+    pub origin: String,
+    pub path: String,
+    pub fields: CardFillFields,
+    pub touch_id: bool,
+    pub return_to: Option<TypingTarget>,
+}
+
+pub struct FilledCard {
+    pub result: CardFillResult,
+    pub item: ItemId,
+    pub host: String,
+}
+
+/// One explicitly confirmed bank card fill. Always opens the native picker so the user chooses
+/// which card to use; never auto-fills, never skips the picker, and never remembers the choice.
+pub async fn fill_card<P, PFut, T, TFut, A, AFut>(
+    vault: &Vault,
+    request: CardFillRequest,
+    prompt: P,
+    presence: T,
+    authorized: A,
+) -> Result<FilledCard, ErrorCode>
+where
+    P: FnOnce(BrowserPrompt) -> PFut,
+    PFut: Future<Output = BrowserReply>,
+    T: FnOnce() -> TFut,
+    TFut: Future<Output = bool>,
+    A: FnOnce() -> AFut,
+    AFut: Future<Output = bool>,
+{
+    let page = validation::page(&request.origin, &request.path)?;
+    let snapshot = vault
+        .browser_snapshot()
+        .map_err(|error| vault_error(&error))?;
+    let cards = vault
+        .cards_for_browser()
+        .map_err(|error| vault_error(&error))?;
+    let reply = tokio::time::timeout(
+        Duration::from_secs(90),
+        prompt(BrowserPrompt::FillCard {
+            browser: request.browser,
+            host: page.host_ascii().to_owned(),
+            insecure: !page.is_https(),
+            cards: cards.iter().map(ItemSummaryDto::from).collect(),
+            touch_id: request.touch_id,
+            return_to: request.return_to,
+        }),
+    )
+    .await
+    .map_err(|_| ErrorCode::Timeout)?;
+    let BrowserReply::FillCard { item_id } = reply else {
+        return Err(ErrorCode::Cancelled);
+    };
+    if request.touch_id && !presence().await {
+        return Err(ErrorCode::Denied);
+    }
+    if !authorized().await {
+        return Err(ErrorCode::Denied);
+    }
+    let item = ItemId(item_id);
+    let fields = BrowserCardFields {
+        cardholder_name: request.fields.cardholder_name,
+        number: request.fields.number,
+        exp_month: request.fields.exp_month,
+        exp_year: request.fields.exp_year,
+        code: request.fields.code,
+    };
+    let revealed = reveal_card_retrying(vault, snapshot, &item, fields)?;
+    Ok(FilledCard {
+        result: CardFillResult {
+            cardholder_name: revealed.cardholder_name,
+            number: revealed.number,
+            exp_month: revealed.exp_month,
+            exp_year: revealed.exp_year,
+            code: revealed.code,
+        },
+        item,
+        host: page.host_ascii().to_owned(),
+    })
+}
+
+fn reveal_card_retrying(
+    vault: &Vault,
+    snapshot: BrowserSnapshot,
+    item: &ItemId,
+    fields: BrowserCardFields,
+) -> Result<BrowserCard, ErrorCode> {
+    let reveal = |snapshot| vault.browser_reveal_card(snapshot, item, fields);
+    match reveal(snapshot) {
+        Err(Error::Conflict) => {
+            let fresh = vault
+                .browser_snapshot()
+                .map_err(|error| vault_error(&error))?;
+            if !snapshot.same_session(fresh) {
+                return Err(ErrorCode::Denied);
+            }
+            reveal(fresh)
+        }
+        result => result,
+    }
+    .map_err(|error| vault_error(&error))
+}
+
 fn vault_error(error: &Error) -> ErrorCode {
     match error {
         Error::Locked => ErrorCode::Locked,
@@ -507,6 +613,48 @@ mod tests {
                 panic!("auto fill unexpectedly succeeded");
             };
             assert_eq!(serde_json::to_value(error).expect("serialize"), "no_auto");
+        }
+    }
+
+    #[tokio::test]
+    async fn card_fill_rejects_insecure_or_logged_out_without_prompting() {
+        let dir = tempfile::tempdir().expect("directory");
+        let config = VaultConfig::new(
+            dir.path().to_owned(),
+            vk_api::DeviceInfo {
+                identifier: uuid::Uuid::new_v4(),
+                name: "test".into(),
+                device_type: 7,
+            },
+            tokio::runtime::Handle::current(),
+        );
+        let vault = Vault::open(config, Arc::new(MemorySecretStore::new())).expect("vault");
+        for (origin, expected) in [
+            ("http://example.com", "insecure_page"),
+            ("https://example.com", "logged_out"),
+        ] {
+            let result = fill_card(
+                &vault,
+                CardFillRequest {
+                    browser: "Firefox".into(),
+                    origin: origin.into(),
+                    path: "/checkout".into(),
+                    fields: CardFillFields {
+                        number: true,
+                        ..CardFillFields::default()
+                    },
+                    touch_id: false,
+                    return_to: None,
+                },
+                |_| async { panic!("unexpected prompt") },
+                || async { panic!("unexpected presence check") },
+                || async { panic!("unexpected authorization check") },
+            )
+            .await;
+            let Err(error) = result else {
+                panic!("card fill unexpectedly succeeded");
+            };
+            assert_eq!(serde_json::to_value(error).expect("serialize"), expected);
         }
     }
 }

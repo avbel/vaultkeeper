@@ -103,6 +103,13 @@ pub enum Request {
         #[serde(default)]
         auto: bool,
     },
+    /// Explicit user-confirmed bank card fill. Never automatic, never remembered.
+    FillCard {
+        id: u64,
+        origin: String,
+        path: String,
+        fields: CardFillFields,
+    },
     SaveCandidate {
         id: u64,
         origin: String,
@@ -154,6 +161,20 @@ pub struct FillFields {
     pub password: bool,
 }
 
+#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize)]
+pub struct CardFillFields {
+    #[serde(default)]
+    pub cardholder_name: bool,
+    #[serde(default)]
+    pub number: bool,
+    #[serde(default)]
+    pub exp_month: bool,
+    #[serde(default)]
+    pub exp_year: bool,
+    #[serde(default)]
+    pub code: bool,
+}
+
 /// The `minlength` and `maxlength` of the page's new-password field, when it sets them.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
 pub struct FieldLimits {
@@ -197,6 +218,15 @@ pub struct GeneratedPassword {
 pub struct FillResult {
     pub username: Option<Zeroizing<String>>,
     pub password: Option<Zeroizing<String>>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct CardFillResult {
+    pub cardholder_name: Option<String>,
+    pub number: Option<Zeroizing<String>>,
+    pub exp_month: Option<String>,
+    pub exp_year: Option<String>,
+    pub code: Option<Zeroizing<String>>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]

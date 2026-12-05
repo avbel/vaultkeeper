@@ -1,4 +1,5 @@
 import type {
+  CardFillFields,
   FieldLimits,
   FillFields,
   PasskeyOutcome,
@@ -162,6 +163,39 @@ export function createRouter(deps: RouterDeps) {
     return { kind: "fill_error", nonce, code: "no_auto", theme: deps.session.theme };
   }
 
+  async function runCardFill(
+    from: VerifiedSender,
+    message: Extract<ToBackground, { kind: "card_fill_request" }>,
+  ): Promise<void> {
+    const { nonce } = message;
+    let reply: ToContent;
+    try {
+      const result = await deps.session.request("fill_card", {
+        origin: from.origin,
+        path: from.path,
+        fields: message.fields,
+      });
+      reply = {
+        kind: "card_fill_result",
+        nonce,
+        cardholder_name: result.cardholder_name,
+        number: result.number,
+        exp_month: result.exp_month,
+        exp_year: result.exp_year,
+        code: result.code,
+        theme: deps.session.theme,
+      };
+    } catch (error) {
+      const code = error instanceof NativeError ? error.code : "internal";
+      reply = { kind: "card_fill_error", nonce, code, theme: deps.session.theme };
+    }
+    const tab = await deps.getTab(from.tabId).catch(() => null);
+    if (webOrigin(tab?.url) !== from.origin) {
+      return;
+    }
+    await deps.sendToTab(from.tabId, reply, from.frameId).catch(() => undefined);
+  }
+
   async function runSave(
     from: VerifiedSender,
     message: Extract<ToBackground, { kind: "save_candidate" }>,
@@ -303,6 +337,9 @@ export function createRouter(deps: RouterDeps) {
         case "fill_request":
           track(runFill(from, parsed));
           break;
+        case "card_fill_request":
+          track(runCardFill(from, parsed));
+          break;
         case "save_candidate":
           track(runSave(from, parsed));
           break;
@@ -321,32 +358,44 @@ export function createRouter(deps: RouterDeps) {
     },
 
     async beginFill(tabId: number, choose: boolean, frameId = 0): Promise<BeginFillResult> {
-      const send = () => deps.sendToTab(tabId, { kind: "begin_fill", choose }, frameId);
-      try {
-        return toBeginFillResult(await send());
-      } catch (error) {
-        // Only a missing receiver justifies injecting; any other failure would double-load the
-        // script. Injection covers only the top frame.
-        if (frameId !== 0 || !NO_RECEIVER.test(messageOf(error))) {
-          return { reached: false };
-        }
-      }
-      const tab = await deps.getTab(tabId).catch(() => null);
-      if (!tab || webOrigin(tab.url) === null) {
-        return { reached: false };
-      }
-      try {
-        await deps.injectContent(tabId);
-        return toBeginFillResult(await send());
-      } catch {
-        return { reached: false };
-      }
+      return beginInTab(tabId, { kind: "begin_fill", choose }, frameId);
+    },
+
+    async beginCardFill(tabId: number, frameId = 0): Promise<BeginFillResult> {
+      return beginInTab(tabId, { kind: "begin_card_fill" }, frameId);
     },
 
     async idle(): Promise<void> {
       await Promise.all(inFlight);
     },
   };
+
+  async function beginInTab(
+    tabId: number,
+    message: Extract<ToContent, { kind: "begin_fill" | "begin_card_fill" }>,
+    frameId: number,
+  ): Promise<BeginFillResult> {
+    const send = () => deps.sendToTab(tabId, message, frameId);
+    try {
+      return toBeginFillResult(await send());
+    } catch (error) {
+      // Only a missing receiver justifies injecting; any other failure would double-load the
+      // script. Injection covers only the top frame.
+      if (frameId !== 0 || !NO_RECEIVER.test(messageOf(error))) {
+        return { reached: false };
+      }
+    }
+    const tab = await deps.getTab(tabId).catch(() => null);
+    if (!tab || webOrigin(tab.url) === null) {
+      return { reached: false };
+    }
+    try {
+      await deps.injectContent(tabId);
+      return toBeginFillResult(await send());
+    } catch {
+      return { reached: false };
+    }
+  }
 }
 
 function passkeyKey(from: VerifiedSender, nonce: string): string {
@@ -359,6 +408,20 @@ function isFillFields(value: unknown): value is FillFields {
   }
   const fields = value as Record<string, unknown>;
   return typeof fields.username === "boolean" && typeof fields.password === "boolean";
+}
+
+function isCardFillFields(value: unknown): value is CardFillFields {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const fields = value as Record<string, unknown>;
+  return (
+    typeof fields.cardholder_name === "boolean" &&
+    typeof fields.number === "boolean" &&
+    typeof fields.exp_month === "boolean" &&
+    typeof fields.exp_year === "boolean" &&
+    typeof fields.code === "boolean"
+  );
 }
 
 function fieldLength(value: unknown): number | null {
@@ -405,6 +468,23 @@ export function parseToBackground(message: unknown): ToBackground | null {
       choose: m.choose,
       auto: m.auto === true,
       fields: { username: m.fields.username, password: m.fields.password },
+      path: "",
+    };
+  }
+  if (m.kind === "card_fill_request") {
+    if (!validNonce(m.nonce) || !isCardFillFields(m.fields)) {
+      return null;
+    }
+    return {
+      kind: "card_fill_request",
+      nonce: m.nonce,
+      fields: {
+        cardholder_name: m.fields.cardholder_name,
+        number: m.fields.number,
+        exp_month: m.fields.exp_month,
+        exp_year: m.fields.exp_year,
+        code: m.fields.code,
+      },
       path: "",
     };
   }

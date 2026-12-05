@@ -1374,3 +1374,117 @@ async fn a_cancel_during_the_passkey_write_gets_the_real_outcome() {
     drop(incoming_tx);
     task.await.expect("serve ends");
 }
+
+struct PromptingCards;
+
+impl FillFlow for PromptingCards {
+    fn run<P, PFut, T, TFut, A, AFut>(
+        &self,
+        _request: FillRequest,
+        _prompt: P,
+        _presence: T,
+        _authorized: A,
+    ) -> impl Future<Output = Result<Filled, ErrorCode>> + Send
+    where
+        P: FnOnce(BrowserPrompt) -> PFut + Send,
+        PFut: Future<Output = BrowserReply> + Send,
+        T: FnOnce() -> TFut + Send,
+        TFut: Future<Output = bool> + Send,
+        A: FnOnce() -> AFut + Send,
+        AFut: Future<Output = bool> + Send,
+    {
+        std::future::ready(Err(ErrorCode::NoLogin))
+    }
+
+    async fn run_card<P, PFut, T, TFut, A, AFut>(
+        &self,
+        request: super::fill::CardFillRequest,
+        prompt: P,
+        _presence: T,
+        _authorized: A,
+    ) -> Result<super::fill::FilledCard, ErrorCode>
+    where
+        P: FnOnce(BrowserPrompt) -> PFut + Send,
+        PFut: Future<Output = BrowserReply> + Send,
+        T: FnOnce() -> TFut + Send,
+        TFut: Future<Output = bool> + Send,
+        A: FnOnce() -> AFut + Send,
+        AFut: Future<Output = bool> + Send,
+    {
+        let reply = prompt(BrowserPrompt::FillCard {
+            browser: request.browser,
+            host: "shop.test".into(),
+            insecure: false,
+            cards: vec![],
+            touch_id: false,
+            return_to: None,
+        })
+        .await;
+        let BrowserReply::FillCard { item_id } = reply else {
+            return Err(ErrorCode::Cancelled);
+        };
+        Ok(super::fill::FilledCard {
+            result: vk_ipc::browser::protocol::CardFillResult {
+                cardholder_name: Some("Ada Lovelace".into()),
+                number: Some(Zeroizing::new("4111111111114242".into())),
+                exp_month: Some("12".into()),
+                exp_year: Some("2031".into()),
+                code: Some(Zeroizing::new("123".into())),
+            },
+            item: vk_vault::model::ItemId(item_id),
+            host: "shop.test".into(),
+        })
+    }
+}
+
+#[tokio::test]
+async fn card_fill_always_prompts_and_never_remembers_a_choice() {
+    let (connection, incoming_tx, mut outgoing_rx) = connection();
+    let (host, _changes) = StubHost::new();
+    let pairing = store();
+    let key_b64 = STANDARD.encode(pairing.1.verifying_key().to_sec1_point(false).as_bytes());
+    host.reply(BrowserReply::FillCard {
+        item_id: "card-1".into(),
+    });
+    host.reply(BrowserReply::FillCard {
+        item_id: "card-1".into(),
+    });
+    let task = tokio::spawn(serve(
+        connection,
+        pairing.0,
+        Arc::new(PromptingCards),
+        Arc::clone(&host),
+    ));
+    authenticate(&incoming_tx, &mut outgoing_rx, &pairing.1).await;
+    for id in [10u64, 11] {
+        let frame = serde_json::to_vec(&serde_json::json!({
+            "id": id,
+            "type": "fill_card",
+            "origin": "https://shop.test",
+            "path": "/checkout",
+            "fields": {
+                "cardholder_name": true,
+                "number": true,
+                "exp_month": true,
+                "exp_year": true,
+                "code": true
+            }
+        }))
+        .expect("json");
+        incoming_tx.send(Zeroizing::new(frame)).await.expect("send");
+        let reply = next(&mut outgoing_rx).await;
+        assert_eq!(reply["id"], id, "{reply}");
+        assert_eq!(reply["ok"], true, "{reply}");
+        assert_eq!(reply["result"]["number"], "4111111111114242");
+    }
+    assert_eq!(host.prompts.load(Ordering::SeqCst), 2);
+    assert_eq!(
+        host.choices
+            .lock()
+            .expect("choices")
+            .get(&key_b64, "https://shop.test"),
+        None
+    );
+    drop(incoming_tx);
+    task.await.expect("serve ends");
+}

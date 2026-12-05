@@ -14,6 +14,7 @@ import { Session } from "./session.ts";
 
 const MENU_FILL = "vaultkeeper-fill";
 const MENU_CHOOSE = "vaultkeeper-choose";
+const MENU_FILL_CARD = "vaultkeeper-fill-card";
 
 let lastTheme: Theme | null = null;
 
@@ -72,6 +73,7 @@ const popup = createPopupHandler({
     return tab?.id;
   },
   beginFill: (tabId, choose) => router.beginFill(tabId, choose),
+  beginCardFill: (tabId) => router.beginCardFill(tabId),
   session,
 });
 
@@ -116,6 +118,8 @@ api.contextMenus.onClicked.addListener((info, tab) => {
     void fillActiveTab(tab?.id, false, frameId);
   } else if (info.menuItemId === MENU_CHOOSE) {
     void fillActiveTab(tab?.id, true, frameId);
+  } else if (info.menuItemId === MENU_FILL_CARD && tab?.id !== undefined) {
+    void router.beginCardFill(tab.id, frameId).catch(() => undefined);
   }
 });
 
@@ -138,6 +142,11 @@ api.runtime.onInstalled.addListener(() => {
     api.contextMenus.create({
       id: MENU_CHOOSE,
       title: "Choose another login…",
+      contexts: ["editable"],
+    });
+    api.contextMenus.create({
+      id: MENU_FILL_CARD,
+      title: "Fill card…",
       contexts: ["editable"],
     });
   });

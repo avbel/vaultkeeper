@@ -22,6 +22,7 @@ pub fn decode(body: &[u8]) -> Result<Request, (Option<u64>, ErrorCode)> {
             | "prove"
             | "status"
             | "fill"
+            | "fill_card"
             | "save_candidate"
             | "generate_password"
             | "unlock"
@@ -37,7 +38,7 @@ pub fn decode(body: &[u8]) -> Result<Request, (Option<u64>, ErrorCode)> {
 
 pub fn validate(request: &Request) -> Result<(), ErrorCode> {
     match request {
-        Request::Fill { origin, path, .. } => {
+        Request::Fill { origin, path, .. } | Request::FillCard { origin, path, .. } => {
             super::validation::page(origin, path)?;
         }
         Request::SaveCandidate {

@@ -1,5 +1,5 @@
 // Wire types of BROWSERS.md section 3.3 (extension <-> daemon, relayed by the native host).
-import type { ErrorCode, FieldLimits, Theme } from "./messages.ts";
+import type { CardFillFields, ErrorCode, FieldLimits, Theme } from "./messages.ts";
 
 export type { ErrorCode, Theme };
 
@@ -27,6 +27,20 @@ export interface RequestMap {
       fields: { username: boolean; password: boolean };
     };
     result: { username: string | null; password: string | null };
+  };
+  fill_card: {
+    fields: {
+      origin: string;
+      path: string;
+      fields: CardFillFields;
+    };
+    result: {
+      cardholder_name: string | null;
+      number: string | null;
+      exp_month: string | null;
+      exp_year: string | null;
+      code: string | null;
+    };
   };
   save_candidate: {
     fields: {

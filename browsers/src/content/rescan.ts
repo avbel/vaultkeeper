@@ -13,7 +13,12 @@ function mayHoldField(node: Node): boolean {
     return false;
   }
   const el = node as Element;
-  if (el.localName === "input" || hostsShadow(el) || el.querySelector("input") !== null) {
+  if (
+    el.localName === "input" ||
+    el.localName === "select" ||
+    hostsShadow(el) ||
+    el.querySelector("input, select") !== null
+  ) {
     return true;
   }
   const walker = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_ELEMENT);

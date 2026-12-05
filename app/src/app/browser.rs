@@ -52,8 +52,10 @@ impl<S: VaultService> App<S> {
         let mut queue = self.browser.borrow_mut();
         queue.next_id += 1;
         let id = queue.next_id;
-        let needs_unlock = matches!(request.prompt, BrowserPrompt::Fill { .. })
-            && matches!(self.vault.state(), SessionState::Locked { .. });
+        let needs_unlock = matches!(
+            request.prompt,
+            BrowserPrompt::Fill { .. } | BrowserPrompt::FillCard { .. }
+        ) && matches!(self.vault.state(), SessionState::Locked { .. });
         queue.pending.push_back(Queued { id, request });
         drop(queue);
         if needs_unlock {
@@ -68,13 +70,12 @@ impl<S: VaultService> App<S> {
         if self.browser.borrow().current.is_some() {
             return;
         }
-        if self
-            .browser
-            .borrow()
-            .pending
-            .front()
-            .is_some_and(|queued| matches!(queued.request.prompt, BrowserPrompt::Fill { .. }))
-            && !matches!(self.vault.state(), SessionState::Unlocked { .. })
+        if self.browser.borrow().pending.front().is_some_and(|queued| {
+            matches!(
+                queued.request.prompt,
+                BrowserPrompt::Fill { .. } | BrowserPrompt::FillCard { .. }
+            )
+        }) && !matches!(self.vault.state(), SessionState::Unlocked { .. })
         {
             if matches!(self.vault.state(), SessionState::LoggedOut) {
                 self.deny_all_browser();
@@ -84,7 +85,10 @@ impl<S: VaultService> App<S> {
         let Some(queued) = self.browser.borrow_mut().pending.pop_front() else {
             return;
         };
-        if matches!(&queued.request.prompt, BrowserPrompt::Fill { .. }) {
+        if matches!(
+            &queued.request.prompt,
+            BrowserPrompt::Fill { .. } | BrowserPrompt::FillCard { .. }
+        ) {
             self.show_browser_picker(queued);
             return;
         }
@@ -140,16 +144,24 @@ impl<S: VaultService> App<S> {
     }
 
     fn show_browser_picker(&self, queued: Queued) {
-        let BrowserPrompt::Fill {
-            browser,
-            host,
-            insecure,
-            matches,
-            touch_id,
-            ..
-        } = &queued.request.prompt
-        else {
-            return;
+        let (card_mode, browser, host, insecure, initial, touch_id) = match &queued.request.prompt {
+            BrowserPrompt::Fill {
+                browser,
+                host,
+                insecure,
+                matches,
+                touch_id,
+                ..
+            } => (false, browser, host, *insecure, matches, *touch_id),
+            BrowserPrompt::FillCard {
+                browser,
+                host,
+                insecure,
+                cards,
+                touch_id,
+                ..
+            } => (true, browser, host, *insecure, cards, *touch_id),
+            _ => return,
         };
         let window = match BrowserPicker::new() {
             Ok(window) => window,
@@ -161,13 +173,14 @@ impl<S: VaultService> App<S> {
             }
         };
         self.apply_theme(&window);
+        window.set_card_mode(card_mode);
         window.set_browser(browser.as_str().into());
         window.set_host(host.as_str().into());
-        window.set_insecure(*insecure);
-        window.set_biometric(*touch_id);
-        let mut rows: Vec<ItemSummary> = matches.iter().cloned().map(Into::into).collect();
+        window.set_insecure(insecure);
+        window.set_biometric(touch_id);
+        let mut rows: Vec<ItemSummary> = initial.iter().cloned().map(Into::into).collect();
         let matched = rows.iter().map(|item| Arc::clone(&item.id.0)).collect();
-        if rows.is_empty() {
+        if !card_mode && rows.is_empty() {
             rows = self.site_name_suggestions(host);
         }
         let id = queued.id;
@@ -209,6 +222,9 @@ impl<S: VaultService> App<S> {
 
     fn render_browser_rows(&self, window: &BrowserPicker) {
         let queue = self.browser.borrow();
+        let card_mode = queue.current.as_ref().is_some_and(|current| {
+            matches!(current.request.prompt, BrowserPrompt::FillCard { .. })
+        });
         let icons = &self.site_icons.cache;
         let rows: Vec<_> = queue
             .rows
@@ -216,16 +232,22 @@ impl<S: VaultService> App<S> {
             .map(|item| BrowserPickerRow {
                 name: item.name.as_ref().into(),
                 username: item.subtitle.as_ref().into(),
-                other_site: !queue.matched.contains(&item.id.0),
-                icon: item_host(item)
-                    .and_then(|host| icons.image(&host))
-                    .unwrap_or_default(),
+                other_site: !card_mode && !queue.matched.contains(&item.id.0),
+                icon: if card_mode {
+                    slint::Image::default()
+                } else {
+                    item_host(item)
+                        .and_then(|host| icons.image(&host))
+                        .unwrap_or_default()
+                },
             })
             .collect();
         drop(queue);
         window.set_rows(ModelRc::new(VecModel::from(rows)));
         window.set_selected(0);
-        self.schedule_site_icons();
+        if !card_mode {
+            self.schedule_site_icons();
+        }
     }
 
     /// Distinct icon hosts of the picker's rows on screen, top first.
@@ -277,15 +299,11 @@ impl<S: VaultService> App<S> {
     }
 
     fn search_browser(&self, id: u64, query: &str) {
-        let initial = {
+        let state = {
             let queue = self.browser.borrow();
             let Some(Queued {
                 id: current,
-                request:
-                    BrowserPromptRequest {
-                        prompt: BrowserPrompt::Fill { matches, host, .. },
-                        ..
-                    },
+                request: BrowserPromptRequest { prompt, .. },
             }) = queue.current.as_ref()
             else {
                 return;
@@ -293,22 +311,39 @@ impl<S: VaultService> App<S> {
             if *current != id {
                 return;
             }
-            let initial = matches
-                .iter()
-                .cloned()
-                .map(Into::into)
-                .collect::<Vec<ItemSummary>>();
-            (initial, host.clone())
+            match prompt {
+                BrowserPrompt::Fill { matches, host, .. } => (
+                    false,
+                    matches
+                        .iter()
+                        .cloned()
+                        .map(Into::into)
+                        .collect::<Vec<ItemSummary>>(),
+                    host.clone(),
+                ),
+                BrowserPrompt::FillCard { cards, host, .. } => (
+                    true,
+                    cards
+                        .iter()
+                        .cloned()
+                        .map(Into::into)
+                        .collect::<Vec<ItemSummary>>(),
+                    host.clone(),
+                ),
+                _ => return,
+            }
         };
-        let (initial, host) = initial;
+        let (card_mode, initial, host) = state;
         let rows = if query.is_empty() {
-            if initial.is_empty() {
+            if !card_mode && initial.is_empty() {
                 self.site_name_suggestions(&host)
             } else {
                 initial
             }
+        } else if card_mode {
+            self.search_kind(query, ItemKind::Card)
         } else {
-            self.matches_first(self.search_logins(query))
+            self.matches_first(self.search_kind(query, ItemKind::Login))
         };
         self.browser.borrow_mut().rows = rows;
         if let Some(window) = self.browser_picker.borrow().as_ref() {
@@ -316,15 +351,19 @@ impl<S: VaultService> App<S> {
         }
     }
 
-    fn search_logins(&self, query: &str) -> Vec<ItemSummary> {
+    fn search_kind(&self, query: &str, kind: ItemKind) -> Vec<ItemSummary> {
         match self.vault.search(
             query,
             &Filter {
-                kind: Some(ItemKind::Login),
+                kind: Some(kind),
                 ..Filter::default()
             },
         ) {
-            Ok(items) => items.iter().filter(|item| !item.deleted).cloned().collect(),
+            Ok(items) => items
+                .iter()
+                .filter(|item| !item.deleted && !item.archived)
+                .cloned()
+                .collect(),
             Err(_) => Vec::new(),
         }
     }
@@ -345,7 +384,7 @@ impl<S: VaultService> App<S> {
         let Some(label) = site_label(host) else {
             return Vec::new();
         };
-        let mut found = self.search_logins(&label);
+        let mut found = self.search_kind(&label, ItemKind::Login);
         found.truncate(SUGGESTIONS);
         found
     }
@@ -367,7 +406,10 @@ impl<S: VaultService> App<S> {
             else {
                 return;
             };
-            let other = !queue.matched.contains(&item.id.0);
+            let card_mode = queue.current.as_ref().is_some_and(|current| {
+                matches!(current.request.prompt, BrowserPrompt::FillCard { .. })
+            });
+            let other = !card_mode && !queue.matched.contains(&item.id.0);
             (item, other)
         };
         let confirmation = if other {
@@ -417,16 +459,16 @@ impl<S: VaultService> App<S> {
     }
 
     fn confirm_browser(&self, id: u64) {
-        let selected = {
+        let (selected, card_mode) = {
             let queue = self.browser.borrow();
-            if queue
-                .current
-                .as_ref()
-                .is_none_or(|current| current.id != id)
-            {
+            let Some(current) = queue.current.as_ref() else {
+                return;
+            };
+            if current.id != id {
                 return;
             }
-            queue.selected.clone()
+            let card_mode = matches!(current.request.prompt, BrowserPrompt::FillCard { .. });
+            (queue.selected.clone(), card_mode)
         };
         let Some((item, other)) = selected else {
             return;
@@ -437,13 +479,15 @@ impl<S: VaultService> App<S> {
                 window.set_reprompt(true);
             }
         } else {
-            self.finish_browser(
-                id,
+            let reply = if card_mode {
+                BrowserReply::FillCard { item_id: item.id.0 }
+            } else {
                 BrowserReply::Fill {
                     item_id: item.id.0,
                     confirmed_other_site: other,
-                },
-            );
+                }
+            };
+            self.finish_browser(id, reply);
         }
     }
 
@@ -472,9 +516,9 @@ impl<S: VaultService> App<S> {
         self.exec.spawn(
             async move { vault.verify_master_password(password).await },
             handler!(self, |app, result| {
-                let valid = {
+                let card_mode = {
                     let queue = app.browser.borrow();
-                    queue
+                    let valid = queue
                         .current
                         .as_ref()
                         .is_some_and(|current| current.id == id)
@@ -483,19 +527,24 @@ impl<S: VaultService> App<S> {
                             .as_ref()
                             .is_some_and(|(selected, selected_other)| {
                                 selected.id == item.id && *selected_other == other
-                            })
+                            });
+                    if !valid {
+                        return;
+                    }
+                    queue.current.as_ref().is_some_and(|current| {
+                        matches!(current.request.prompt, BrowserPrompt::FillCard { .. })
+                    })
                 };
-                if !valid {
-                    return;
-                }
                 if matches!(result, Ok(true)) {
-                    app.finish_browser(
-                        id,
+                    let reply = if card_mode {
+                        BrowserReply::FillCard { item_id: item.id.0 }
+                    } else {
                         BrowserReply::Fill {
                             item_id: item.id.0,
                             confirmed_other_site: other,
-                        },
-                    );
+                        }
+                    };
+                    app.finish_browser(id, reply);
                 } else if let Some(window) = app.browser_picker.borrow().as_ref() {
                     window.set_password("".into());
                     window.set_password_error("Wrong master password · try again".into());
@@ -560,7 +609,7 @@ impl<S: VaultService> App<S> {
                 Vec::new(),
                 Some(item.name.to_string()),
             ),
-            BrowserPrompt::Pair { .. } | BrowserPrompt::Fill { .. } => return,
+            _ => return,
         };
         let window = match BrowserSavePrompt::new() {
             Ok(window) => window,
@@ -651,7 +700,9 @@ impl<S: VaultService> App<S> {
                     self.finish_browser(id, BrowserReply::Save { target });
                     return;
                 }
-                BrowserPrompt::Pair { .. } | BrowserPrompt::Fill { .. } => return,
+                BrowserPrompt::Pair { .. }
+                | BrowserPrompt::Fill { .. }
+                | BrowserPrompt::FillCard { .. } => return,
             };
             if choices.is_empty() {
                 update_of.as_ref().map(|item| item.id.clone())
@@ -709,6 +760,7 @@ impl<S: VaultService> App<S> {
         let return_to = request.as_ref().and_then(|request| match &request.prompt {
             BrowserPrompt::Save { return_to, .. }
             | BrowserPrompt::Fill { return_to, .. }
+            | BrowserPrompt::FillCard { return_to, .. }
             | BrowserPrompt::Passkey { return_to, .. } => return_to.clone(),
             BrowserPrompt::Pair { .. } | BrowserPrompt::AddAddress { .. } => None,
         });
