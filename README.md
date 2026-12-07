@@ -113,21 +113,27 @@ For portable use, extract the matching ZIP and run `vaultkeeper.exe`.
 
 ### Linux
 
-With [Homebrew](https://brew.sh) on Linux:
+Download a native package for your distribution from [Releases](https://github.com/avbel/vaultkeeper/releases):
+
+- **Ubuntu / Debian** (`.deb`, `amd64` and `arm64`): `sudo apt install ./vaultkeeper_<version>_amd64.deb`
+- **Fedora** (`.rpm`, `x86_64` and `aarch64`): `sudo dnf install ./vaultkeeper-<version>-1.x86_64.rpm`
+- **Arch Linux** (`PKGBUILD` in Releases, not published to the AUR): download `PKGBUILD` and run `makepkg -si`
+
+Or install with [Homebrew](https://brew.sh) on Linux:
 
 ```sh
 brew install avbel/tap/vaultkeeper
 vaultkeeper   # once: writes the launcher entry
 ```
 
-Vaultkeeper links the desktop's own libraries; install them if they are missing:
+Homebrew installs link the desktop's own libraries; install them if they are missing:
 
 - Ubuntu: `sudo apt install libxkbcommon0 libwayland-client0 libegl1 libfontconfig1 libudev1`
 - Fedora: `sudo dnf install libxkbcommon libwayland-client mesa-libEGL fontconfig systemd-libs`
 
-Updates come from `brew upgrade vaultkeeper`; the app's own updater is off for a Homebrew install. Each release also
-has `vaultkeeper-v<version>-x86_64-unknown-linux-gnu.tar.gz` and `…-aarch64-unknown-linux-gnu.tar.gz`. Debian and RPM
-packages are planned.
+The app's built-in updater is off for `.deb`, `.rpm`, Arch (`pacman`), and Homebrew installs — updates come from your
+package manager. Each release also has `vaultkeeper-v<version>-x86_64-unknown-linux-gnu.tar.gz` and
+`…-aarch64-unknown-linux-gnu.tar.gz`.
 
 ### Browser extension
 
@@ -203,7 +209,7 @@ vaultkeeper --mock       demo vault
 
 1. Keep Vaultkeeper running and turn on **Enable CLI access** in Settings.
 2. Edit each login you want to share, check **Allow CLI access**, and save. Both controls are off by default.
-3. The Windows installer and Homebrew on Linux put Vaultkeeper on the `PATH`. On macOS, copy the terminal setup command
+3. The Windows installer and Linux packages (`.deb`, `.rpm`, Arch, Homebrew) put Vaultkeeper on the `PATH`. On macOS, copy the terminal setup command
    from Settings or run the following for a standard installation. If an AI agent uses a separate shell, add Vaultkeeper
    to that shell's `PATH`.
 
@@ -302,7 +308,7 @@ and the [Linux design](docs/solutions/linux-support.md).
 - **Auto-type:** the RemoteDesktop portal on GNOME and KDE, a virtual keyboard on Sway and Hyprland.
 - **Lock:** on screen lock, sleep and logout through logind and the desktop's screensaver service. On Sway and
   Hyprland, make the idle daemon lock through `loginctl lock-session`.
-- **Not yet:** fingerprint unlock (PIN unlock works) and Debian/RPM packages. The Landlock app sandbox is available but off by
+- **Not yet:** fingerprint unlock (PIN unlock works). The Landlock app sandbox is available but off by
   default.
 
 ## License

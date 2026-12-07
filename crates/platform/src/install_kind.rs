@@ -23,6 +23,7 @@ pub enum InstallKind {
     Homebrew,
     Deb,
     Rpm,
+    Pacman,
 }
 
 impl InstallKind {
@@ -34,6 +35,7 @@ impl InstallKind {
             Self::Homebrew => Some("Homebrew"),
             Self::Deb => Some("apt"),
             Self::Rpm => Some("dnf"),
+            Self::Pacman => Some("pacman"),
         }
     }
 
@@ -45,6 +47,7 @@ impl InstallKind {
             Self::Homebrew => Some("brew upgrade vaultkeeper"),
             Self::Deb => Some("sudo apt upgrade vaultkeeper"),
             Self::Rpm => Some("sudo dnf upgrade vaultkeeper"),
+            Self::Pacman => Some("makepkg -si"),
         }
     }
 
@@ -56,6 +59,7 @@ impl InstallKind {
             Self::Homebrew => "homebrew",
             Self::Deb => "deb",
             Self::Rpm => "rpm",
+            Self::Pacman => "pacman",
         }
     }
 
@@ -64,6 +68,7 @@ impl InstallKind {
             "homebrew" => Some(Self::Homebrew),
             "deb" => Some(Self::Deb),
             "rpm" => Some(Self::Rpm),
+            "pacman" => Some(Self::Pacman),
             _ => None,
         }
     }
@@ -307,8 +312,22 @@ mod tests {
     #[test]
     fn managers_and_commands() {
         assert_eq!(InstallKind::Homebrew.manager(), Some("Homebrew"));
+        assert_eq!(InstallKind::Deb.manager(), Some("apt"));
+        assert_eq!(InstallKind::Rpm.manager(), Some("dnf"));
+        assert_eq!(InstallKind::Pacman.manager(), Some("pacman"));
+        assert_eq!(InstallKind::Pacman.upgrade_command(), Some("makepkg -si"));
         assert_eq!(InstallKind::Direct.upgrade_command(), None);
         assert_eq!(InstallKind::Rpm.label(), "rpm");
+        assert_eq!(InstallKind::Pacman.label(), "pacman");
+    }
+
+    #[test]
+    fn pacman_marker_is_recognized() {
+        let probe = Probe {
+            marker: Some("pacman\n".to_owned()),
+            ..exe("/usr/bin/vaultkeeper")
+        };
+        assert_eq!(classify(&probe), InstallKind::Pacman);
     }
 
     #[cfg(unix)]

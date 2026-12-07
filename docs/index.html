@@ -432,23 +432,32 @@
                   </button>
                 </div>
                 <div class="action-row">
-                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="-x86_64-unknown-linux-gnu.tar.gz" target="_blank" rel="noopener noreferrer" class="btn btn--primary btn--compact">
+                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="_amd64.deb" target="_blank" rel="noopener noreferrer" class="btn btn--primary btn--compact">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                       <polyline points="7 10 12 15 17 10"></polyline>
                       <line x1="12" y1="15" x2="12" y2="3"></line>
                     </svg>
-                    <span>Download .tar.gz (x86_64)</span>
+                    <span>Download .deb (x86_64)</span>
                   </a>
-                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="-aarch64-unknown-linux-gnu.tar.gz" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--compact">
+                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset=".x86_64.rpm" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--compact">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                       <polyline points="7 10 12 15 17 10"></polyline>
                       <line x1="12" y1="15" x2="12" y2="3"></line>
                     </svg>
-                    <span>Download .tar.gz (ARM64)</span>
+                    <span>Download .rpm (x86_64)</span>
+                  </a>
+                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="PKGBUILD" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--compact">
+                    <span>Arch PKGBUILD</span>
+                  </a>
+                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--compact">
+                    <span>ARM64 &amp; .tar.gz</span>
                   </a>
                 </div>
+                <p class="body-md">
+                  Install with <code class="inline-code">sudo apt install ./vaultkeeper_*.deb</code>, <code class="inline-code">sudo dnf install ./vaultkeeper-*.rpm</code>, or download <code class="inline-code">PKGBUILD</code> on Arch Linux and run <code class="inline-code">makepkg -si</code> (not published to the AUR). Built-in auto-update is off for <code class="inline-code">.deb</code>, <code class="inline-code">.rpm</code>, Arch, and Homebrew installs — updates come from your package manager.
+                </p>
               </div>
 
               <!-- Browser Extension Panel -->

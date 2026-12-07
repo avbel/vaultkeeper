@@ -1,0 +1,22 @@
+[Desktop Entry]
+Type=Application
+Name=Vaultkeeper
+Comment=Bitwarden-compatible password manager
+Exec=/usr/bin/vaultkeeper
+TryExec=/usr/bin/vaultkeeper
+Icon=io.github.avbel.Vaultkeeper
+Terminal=false
+Categories=Utility;Security;
+Keywords=password;bitwarden;vault;
+StartupNotify=true
+SingleMainWindow=true
+X-GNOME-UsesNotifications=true
+Actions=Search;Generator;
+
+[Desktop Action Search]
+Name=Search Vault
+Exec=/usr/bin/vaultkeeper --search
+
+[Desktop Action Generator]
+Name=Password Generator
+Exec=/usr/bin/vaultkeeper --generator

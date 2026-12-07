@@ -546,7 +546,7 @@ jobs:
           if-no-files-found: error
 
   linux-build:
-    name: Linux tarball ${{ matrix.arch }}
+    name: Linux packages ${{ matrix.arch }}
     needs: version
     runs-on: ${{ matrix.runner }}
     # UPDATE_SIGNING_KEY lives in this environment, as for the Windows package.
@@ -567,7 +567,7 @@ jobs:
         run: |
           sudo apt-get -qq update
           sudo apt-get -qq install -y libfontconfig1-dev libxkbcommon-dev libwayland-dev \
-            libdbus-1-dev libudev-dev clang libelf-dev zlib1g-dev
+            libdbus-1-dev libudev-dev clang libelf-dev zlib1g-dev rpm
 
       - name: Install toolchain
         run: |
@@ -586,7 +586,10 @@ jobs:
           strip target/${{ matrix.target }}/release/vaultkeeper
 
       - name: Bundle
-        run: scripts/bundle-linux.sh ${{ matrix.target }}
+        run: |
+          scripts/bundle-linux.sh ${{ matrix.target }}
+          scripts/package-deb.sh ${{ matrix.target }}
+          scripts/package-rpm.sh ${{ matrix.target }}
 
       - name: Sign the tarball
         env:
@@ -604,15 +607,20 @@ jobs:
           path: |
             out/vaultkeeper-v*-${{ matrix.target }}.tar.gz
             out/vaultkeeper-v*-${{ matrix.target }}.tar.gz.minisig
+            out/vaultkeeper_*.deb
+            out/vaultkeeper-*.rpm
           if-no-files-found: error
 
   release:
     name: GitHub release
-    needs: [macos, extensions, firefox-xpi, windows-package, linux-build]
+    needs: [version, macos, extensions, firefox-xpi, windows-package, linux-build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.sha }}
       - uses: actions/download-artifact@v5
         with:
           name: macos
@@ -641,6 +649,11 @@ jobs:
           pattern: linux-*
           merge-multiple: true
           path: out
+
+      - name: Render Arch PKGBUILD
+        run: |
+          (cd out && sha256sum vaultkeeper-v*-unknown-linux-gnu.tar.gz) > "$RUNNER_TEMP/linux.sha256"
+          scripts/render-aur.sh "${TAG#v}" "$RUNNER_TEMP/linux.sha256" out/PKGBUILD
 
       - name: Publish
         env:

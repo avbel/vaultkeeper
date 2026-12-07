@@ -1,0 +1,67 @@
+# Maintainer: Vaultkeeper <https://github.com/avbel/vaultkeeper>
+# Unpublished AUR package definition. Download this PKGBUILD from a GitHub
+# release (which fills in pkgver and sha256sums) and run `makepkg -si`.
+pkgname=vaultkeeper-bin
+pkgver=0.0.0
+pkgrel=1
+pkgdesc="Lightweight desktop client for Vaultwarden"
+arch=('x86_64' 'aarch64')
+url="https://github.com/avbel/vaultkeeper"
+license=('GPL-3.0-only')
+depends=(
+    'libxkbcommon'
+    'wayland'
+    'libglvnd'
+    'fontconfig'
+    'systemd-libs'
+)
+provides=('vaultkeeper')
+conflicts=('vaultkeeper')
+options=('!strip' '!debug')
+source_x86_64=("https://github.com/avbel/vaultkeeper/releases/download/v${pkgver}/vaultkeeper-v${pkgver}-x86_64-unknown-linux-gnu.tar.gz")
+source_aarch64=("https://github.com/avbel/vaultkeeper/releases/download/v${pkgver}/vaultkeeper-v${pkgver}-aarch64-unknown-linux-gnu.tar.gz")
+sha256sums_x86_64=('0000000000000000000000000000000000000000000000000000000000000000')
+sha256sums_aarch64=('0000000000000000000000000000000000000000000000000000000000000000')
+
+package() {
+    local _dir="vaultkeeper-v${pkgver}-${CARCH}-unknown-linux-gnu"
+
+    install -Dm0755 "${srcdir}/${_dir}/bin/vaultkeeper" "${pkgdir}/usr/bin/vaultkeeper"
+
+    # Override the tarball's homebrew marker so Vaultkeeper knows pacman owns updates.
+    install -d -m0755 "${pkgdir}/usr/share/vaultkeeper"
+    printf 'pacman\n' > "${pkgdir}/usr/share/vaultkeeper/install-kind"
+    chmod 0644 "${pkgdir}/usr/share/vaultkeeper/install-kind"
+
+    install -Dm0644 "${srcdir}/${_dir}/share/vaultkeeper/icons/io.github.avbel.Vaultkeeper.svg" \
+        "${pkgdir}/usr/share/vaultkeeper/icons/io.github.avbel.Vaultkeeper.svg"
+    install -Dm0644 "${srcdir}/${_dir}/share/vaultkeeper/icons/io.github.avbel.Vaultkeeper.svg" \
+        "${pkgdir}/usr/share/icons/hicolor/scalable/apps/io.github.avbel.Vaultkeeper.svg"
+    install -Dm0644 "${srcdir}/${_dir}/LICENSE" \
+        "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+
+    install -Dm0644 /dev/stdin "${pkgdir}/usr/share/applications/io.github.avbel.Vaultkeeper.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Vaultkeeper
+Comment=Bitwarden-compatible password manager
+Exec=/usr/bin/vaultkeeper
+TryExec=/usr/bin/vaultkeeper
+Icon=io.github.avbel.Vaultkeeper
+Terminal=false
+Categories=Utility;Security;
+Keywords=password;bitwarden;vault;
+StartupNotify=true
+SingleMainWindow=true
+X-GNOME-UsesNotifications=true
+Actions=Search;Generator;
+
+[Desktop Action Search]
+Name=Search Vault
+Exec=/usr/bin/vaultkeeper --search
+
+[Desktop Action Generator]
+Name=Password Generator
+Exec=/usr/bin/vaultkeeper --generator
+EOF
+}
