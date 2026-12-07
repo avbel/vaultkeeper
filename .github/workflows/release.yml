@@ -789,7 +789,7 @@ jobs:
           identifier: avbel.Vaultkeeper
           version: ${{ steps.gate.outputs.version }}
           release-tag: ${{ env.TAG }}
-          installers-regex: '-${{ matrix.arch }}-setup\.exe$'
+          installers-regex: '-(x64|arm64)-setup\.exe$'
           token: ${{ secrets.WINGET_TOKEN }}
 
   # Rewrites the tap's Linux formula and macOS cask for the new release. Each is committed to
