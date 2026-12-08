@@ -316,28 +316,41 @@
   const positionDonateMenu = (trigger, menu) => {
     menu.classList.remove('donate-menu--above');
     menu.style.left = '';
+    menu.style.maxHeight = '';
 
     const pad = 16;
+    const gap = 8;
     const headerClearance = 76;
+    const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+    const viewportHeight = window.innerHeight;
     const triggerRect = trigger.getBoundingClientRect();
-    let menuRect = menu.getBoundingClientRect();
+    const menuWidth = menu.offsetWidth;
+    const menuHeight = menu.offsetHeight;
 
-    if (
-      menuRect.bottom > window.innerHeight - pad &&
-      triggerRect.top - 8 - menuRect.height >= headerClearance
-    ) {
+    const spaceBelow = viewportHeight - pad - triggerRect.bottom - gap;
+    const spaceAbove = triggerRect.top - headerClearance - gap;
+    const openAbove = spaceBelow < menuHeight && spaceAbove > spaceBelow;
+
+    if (openAbove) {
       menu.classList.add('donate-menu--above');
     }
 
-    menuRect = menu.getBoundingClientRect();
-    if (menuRect.right > window.innerWidth - pad) {
-      menu.style.left = `${-(menuRect.right - (window.innerWidth - pad))}px`;
+    const availableHeight = Math.max(140, Math.floor(openAbove ? spaceAbove : spaceBelow));
+    if (menuHeight > availableHeight) {
+      menu.style.maxHeight = `${availableHeight}px`;
     }
 
-    menuRect = menu.getBoundingClientRect();
-    if (menuRect.left < pad) {
-      const currentLeft = parseFloat(menu.style.left) || 0;
-      menu.style.left = `${currentLeft + (pad - menuRect.left)}px`;
+    const parentRect = menu.offsetParent ? menu.offsetParent.getBoundingClientRect() : triggerRect;
+    let leftOffset = 0;
+    const naturalRight = parentRect.left + menuWidth;
+    if (naturalRight > viewportWidth - pad) {
+      leftOffset -= naturalRight - (viewportWidth - pad);
+    }
+    if (parentRect.left + leftOffset < pad) {
+      leftOffset += pad - (parentRect.left + leftOffset);
+    }
+    if (leftOffset !== 0) {
+      menu.style.left = `${Math.round(leftOffset)}px`;
     }
   };
 
@@ -351,17 +364,46 @@
     });
   };
 
+  const setDonatePanelOpen = (open, { scroll = false } = {}) => {
+    if (!donateToggle || !donatePanel) return;
+    donatePanel.hidden = !open;
+    donateToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) {
+      if (scroll) {
+        donatePanel.scrollIntoView({
+          behavior: reducedMotionQuery.matches ? 'auto' : 'smooth',
+          block: 'nearest',
+        });
+      }
+    } else {
+      closeAllDonateMenus(null);
+    }
+  };
+
   if (donateToggle && donatePanel) {
     donateToggle.addEventListener('click', () => {
-      const willOpen = donatePanel.hidden;
-      donatePanel.hidden = !willOpen;
-      donateToggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-      if (willOpen) {
-        donatePanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      } else {
-        closeAllDonateMenus(null);
+      setDonatePanelOpen(donatePanel.hidden, { scroll: true });
+    });
+
+    document.querySelectorAll('a[href="#donate"]').forEach((link) => {
+      link.addEventListener('click', (event) => {
+        event.preventDefault();
+        setDonatePanelOpen(true, { scroll: true });
+        if (window.location.hash !== '#donate') {
+          window.history.replaceState(null, '', '#donate');
+        }
+      });
+    });
+
+    window.addEventListener('hashchange', () => {
+      if (window.location.hash === '#donate') {
+        setDonatePanelOpen(true, { scroll: true });
       }
     });
+
+    if (window.location.hash === '#donate') {
+      setDonatePanelOpen(true, { scroll: true });
+    }
   }
 
   donateItems.forEach((item) => {
@@ -454,10 +496,21 @@
       const menu = item.querySelector('.donate-menu');
       return menu && !menu.hidden;
     });
-    if (!openItem) return;
-    const trigger = openItem.querySelector('.donate-trigger');
-    closeAllDonateMenus(null);
-    if (trigger) trigger.focus();
+    if (openItem) {
+      const trigger = openItem.querySelector('.donate-trigger');
+      closeAllDonateMenus(null);
+      if (trigger) trigger.focus();
+      return;
+    }
+    if (
+      donateToggle &&
+      donatePanel &&
+      !donatePanel.hidden &&
+      (donatePanel.contains(document.activeElement) || document.activeElement === donateToggle)
+    ) {
+      setDonatePanelOpen(false);
+      donateToggle.focus();
+    }
   });
 
   window.addEventListener('resize', () => {

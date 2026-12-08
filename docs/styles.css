@@ -1281,6 +1281,9 @@ html[data-screenshot-theme="dark"] .themed-shot__img--dark {
   left: 0;
   z-index: 35;
   width: min(356px, calc(100vw - 32px));
+  max-height: calc(100dvh - 108px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 10px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-strong);
@@ -1416,6 +1419,8 @@ html[data-screenshot-theme="dark"] .themed-shot__img--dark {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .footer-logo {
@@ -1428,11 +1433,12 @@ html[data-screenshot-theme="dark"] .themed-shot__img--dark {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 20px;
+  gap: 12px 18px;
 }
 
 .footer-link {
   color: var(--text-secondary);
+  padding-block: 4px;
   transition: color var(--transition-fast);
 }
 
@@ -1524,6 +1530,19 @@ html.has-js [data-reveal].is-visible {
 }
 
 /* Responsive Breakpoints */
+@media (pointer: coarse) {
+  .donate-toggle {
+    min-height: 40px;
+    padding: 8px 15px;
+  }
+
+  .donate-trigger {
+    min-height: 40px;
+    height: auto;
+    padding: 7px 12px 7px 8px;
+  }
+}
+
 @media (min-width: 640px) {
   .github-btn-label {
     display: inline;
@@ -1531,11 +1550,6 @@ html.has-js [data-reveal].is-visible {
 
   .security-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .footer-inner {
-    flex-direction: row;
-    align-items: center;
   }
 }
 
@@ -1553,6 +1567,15 @@ html.has-js [data-reveal].is-visible {
   .cards-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 24px;
+  }
+
+  .footer-inner {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .footer-links {
+    justify-content: flex-end;
   }
 }
 
