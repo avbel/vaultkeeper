@@ -308,6 +308,8 @@
   });
 
   // Expandable crypto donation menus
+  const donateToggle = document.getElementById('donate-toggle');
+  const donatePanel = document.getElementById('donate-panel');
   const donateItems = Array.from(document.querySelectorAll('[data-donate-item]'));
   const donateStatus = document.getElementById('donate-status');
 
@@ -348,6 +350,17 @@
       if (menu) menu.hidden = true;
     });
   };
+
+  if (donateToggle && donatePanel) {
+    donateToggle.addEventListener('click', () => {
+      const willOpen = donatePanel.hidden;
+      donatePanel.hidden = !willOpen;
+      donateToggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      if (!willOpen) {
+        closeAllDonateMenus(null);
+      }
+    });
+  }
 
   donateItems.forEach((item) => {
     const trigger = item.querySelector('.donate-trigger');

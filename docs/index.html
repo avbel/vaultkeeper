@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
   <script>document.documentElement.classList.add('has-js');</script>
-  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
   <div class="page-shell">
@@ -582,15 +582,32 @@
       <!-- Donate (Compact) -->
       <section id="donate" class="section section--compact">
         <div class="container">
-          <div class="donate-card" data-reveal>
-            <div class="donate-intro">
-              <h2 class="title-lg">Support Vaultkeeper</h2>
-              <p class="body-sm">
-                I’m a solo developer building Vaultkeeper on my own. If it makes your day a little easier, a coffee means a lot — pick any coin below to copy an address.
-              </p>
-            </div>
+          <div class="donate-shell" data-reveal>
+            <button
+              type="button"
+              id="donate-toggle"
+              class="btn btn--secondary donate-toggle"
+              aria-expanded="false"
+              aria-controls="donate-panel"
+            >
+              <svg class="icon icon--sm donate-toggle__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+              </svg>
+              <span class="label-lg">Donate</span>
+              <svg class="icon icon--sm donate-toggle__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </button>
 
-            <div class="donate-list" data-donate-group>
+            <div id="donate-panel" class="donate-card" hidden>
+              <div class="donate-intro">
+                <h2 class="title-lg">Support Vaultkeeper</h2>
+                <p class="body-sm">
+                  I’m a solo developer building Vaultkeeper on my own. If it makes your day a little easier, a coffee means a lot — pick any coin below to copy an address.
+                </p>
+              </div>
+
+              <div class="donate-list" data-donate-group>
             <!-- USDT -->
             <div class="donate-item" data-donate-item>
               <button type="button" class="donate-trigger" aria-expanded="false" aria-haspopup="true" aria-controls="donate-menu-usdt" title="USDT (Tron, Ethereum, BNB Smart Chain)">
@@ -1174,6 +1191,7 @@
               </div>
             </div>
             </div>
+            </div>
           </div>
 
           <div id="donate-status" class="sr-only" aria-live="polite"></div>
@@ -1200,6 +1218,6 @@
     </footer>
   </div>
 
-  <script src="app.js?v=3" defer></script>
+  <script src="app.js?v=4" defer></script>
 </body>
 </html>
