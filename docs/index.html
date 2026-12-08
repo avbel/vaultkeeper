@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
   <script>document.documentElement.classList.add('has-js');</script>
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
   <div class="page-shell">
@@ -578,15 +578,26 @@
           </div>
         </div>
       </section>
+    </main>
 
-      <!-- Donate (Compact) -->
-      <section id="donate" class="section section--compact">
-        <div class="container">
-          <div class="donate-shell" data-reveal>
+    <!-- Footer -->
+    <footer id="donate" class="site-footer">
+      <div class="container">
+        <div class="footer-inner">
+          <div class="footer-brand">
+            <img src="vaultkeeper-icon.svg" alt="Vaultkeeper shield icon" width="20" height="20" class="footer-logo">
+            <span class="body-sm">Vaultkeeper · GPL-3.0</span>
+          </div>
+          <div class="footer-links">
+            <a href="https://github.com/avbel/vaultkeeper" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">Repository</a>
+            <a href="https://github.com/avbel/vaultkeeper/releases" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">Releases</a>
+            <a href="https://github.com/avbel/vaultkeeper/issues" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">Issues</a>
+            <a href="https://github.com/avbel/vaultkeeper/blob/main/docs/USAGE.md" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">User Guide</a>
+            <a href="https://github.com/avbel/vaultkeeper/blob/main/docs/solutions/vaultkeeper-architecture.md" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">Architecture</a>
             <button
               type="button"
               id="donate-toggle"
-              class="btn btn--secondary donate-toggle"
+              class="btn btn--secondary btn--compact donate-toggle"
               aria-expanded="false"
               aria-controls="donate-panel"
             >
@@ -598,8 +609,10 @@
                 <polyline points="6 9 12 15 18 9"></polyline>
               </svg>
             </button>
+          </div>
+        </div>
 
-            <div id="donate-panel" class="donate-card" hidden>
+        <div id="donate-panel" class="donate-card" hidden>
               <div class="donate-intro">
                 <h2 class="title-lg">Support Vaultkeeper</h2>
                 <p class="body-sm">
@@ -1191,33 +1204,13 @@
               </div>
             </div>
             </div>
-            </div>
-          </div>
+        </div>
 
-          <div id="donate-status" class="sr-only" aria-live="polite"></div>
-        </div>
-      </section>
-    </main>
-
-    <!-- Footer -->
-    <footer class="site-footer">
-      <div class="container footer-inner">
-        <div class="footer-brand">
-          <img src="vaultkeeper-icon.svg" alt="Vaultkeeper shield icon" width="20" height="20" class="footer-logo">
-          <span class="body-sm">Vaultkeeper · GPL-3.0</span>
-        </div>
-        <div class="footer-links">
-          <a href="https://github.com/avbel/vaultkeeper" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">Repository</a>
-          <a href="https://github.com/avbel/vaultkeeper/releases" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">Releases</a>
-          <a href="https://github.com/avbel/vaultkeeper/issues" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">Issues</a>
-          <a href="https://github.com/avbel/vaultkeeper/blob/main/docs/USAGE.md" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">User Guide</a>
-          <a href="https://github.com/avbel/vaultkeeper/blob/main/docs/solutions/vaultkeeper-architecture.md" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">Architecture</a>
-          <a href="#donate" class="footer-link label-lg">Donate</a>
-        </div>
+        <div id="donate-status" class="sr-only" aria-live="polite"></div>
       </div>
     </footer>
   </div>
 
-  <script src="app.js?v=4" defer></script>
+  <script src="app.js?v=5" defer></script>
 </body>
 </html>

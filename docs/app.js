@@ -356,7 +356,9 @@
       const willOpen = donatePanel.hidden;
       donatePanel.hidden = !willOpen;
       donateToggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-      if (!willOpen) {
+      if (willOpen) {
+        donatePanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      } else {
         closeAllDonateMenus(null);
       }
     });
