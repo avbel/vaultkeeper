@@ -45,7 +45,10 @@ jobs:
   macos:
     name: macOS app (dmg)
     needs: version
-    runs-on: macos-latest
+    # Pin macos-15 rather than macos-latest (macos-26-arm64), whose default arm64 pool regularly
+    # fails hosted-runner acquisition after ~15m (actions/runner#4833).
+    runs-on: macos-15
+    timeout-minutes: 60
     # The signing key lives in this environment's secrets so it can be limited to tag builds.
     environment: release
     steps:

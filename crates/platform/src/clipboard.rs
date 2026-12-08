@@ -399,8 +399,13 @@ impl<B: ClipboardBackend> SecretClipboard<B> {
         let Some(ours) = state.schedule.take_now() else {
             return Ok(false);
         };
-        let outcome = clear_or_retry(backend, &mut state.schedule, ours, self.shared.now())?;
-        Ok(outcome == ClearOutcome::Cleared)
+        let outcome = clear_or_retry(backend, &mut state.schedule, ours, self.shared.now());
+        let needs_wake = outcome.is_err() && state.schedule.next_deadline().is_some();
+        drop(guard);
+        if needs_wake {
+            self.shared.wake.notify_one();
+        }
+        Ok(outcome? == ClearOutcome::Cleared)
     }
 
     /// Makes the clearer look at the clocks again; call it after the system woke from sleep.
@@ -768,6 +773,8 @@ mod tests {
         let fake = FakeClipboard::default();
         let clipboard = SecretClipboard::with_backend(fake.clone()).expect("clipboard");
         clipboard.copy("hunter2", None).expect("copy");
+        // Let the clearer thread park so the retry depends on `clear_if_ours` waking it.
+        std::thread::sleep(Duration::from_millis(20));
         *fake.failing_reads.lock().expect("fake lock") = 1;
         assert!(clipboard.clear_if_ours().is_err());
         assert!(

@@ -1,0 +1,51 @@
+name: Retry dropped macOS jobs
+
+# GitHub's hosted macOS arm64 pool intermittently drops queued jobs after ~15 minutes without ever
+# assigning a runner (actions/runner#4833): the job ends `cancelled` with zero steps and no
+# `runner_name`, and the workflow ends `failure` even though every other job passed.
+#
+# When that exact signature occurs, wait briefly for pool capacity and rerun only the failed jobs
+# (at most twice per run). Real build/test failures and concurrency/manual cancellations are left
+# untouched.
+on:
+  workflow_run:
+    workflows: ["CI", "Cargo cache", "Release"]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: ci-retry-macos-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Rerun if only runner-dropped jobs failed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+          jobs=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs?per_page=100" --jq '.jobs' | jq -s 'add')
+          non_ok=$(jq '[.[] | select(.conclusion != "success" and .conclusion != "skipped")] | length' <<< "$jobs")
+          dropped=$(jq '[.[] | select(.conclusion == "cancelled" and ((.steps | length) == 0) and ((.runner_name // "") == ""))] | length' <<< "$jobs")
+
+          if [ "$non_ok" -eq 0 ] || [ "$non_ok" -ne "$dropped" ]; then
+            echo "run ${RUN_ID} (attempt ${RUN_ATTEMPT}): non_ok=${non_ok}, runner_dropped=${dropped} — not a pure runner-acquisition drop; skipping retry"
+            exit 0
+          fi
+
+          delay=$((RUN_ATTEMPT * 60))
+          echo "run ${RUN_ID} (attempt ${RUN_ATTEMPT}): ${dropped} job(s) dropped before runner acquisition; waiting ${delay}s then rerunning failed jobs"
+          sleep "$delay"
+          gh run rerun "$RUN_ID" --repo "$GITHUB_REPOSITORY" --failed

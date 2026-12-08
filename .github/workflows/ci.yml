@@ -3,11 +3,34 @@ name: CI
 on:
   push:
     branches: [main, windows-support, linux-support]
+    paths-ignore:
+      - 'docs/index.html'
+      - 'docs/app.js'
+      - 'docs/styles.css'
+      - 'docs/USAGE.md'
+      - 'docs/.nojekyll'
+      - 'docs/vaultkeeper-*'
+      - 'docs/screenshots/**'
+      - '*.md'
   pull_request:
+    paths-ignore:
+      - 'docs/index.html'
+      - 'docs/app.js'
+      - 'docs/styles.css'
+      - 'docs/USAGE.md'
+      - 'docs/.nojekyll'
+      - 'docs/vaultkeeper-*'
+      - 'docs/screenshots/**'
+      - '*.md'
   workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  # Dev/test debuginfo bloats Windows caches past the 10 GB repo limit (evicting macOS and release
+  # caches) and adds ~10 min of linking across app's integration test binaries on macOS.
+  CARGO_PROFILE_DEV_DEBUG: "0"
 
 # A new push supersedes the previous run's checks; only the tip matters.
 concurrency:
@@ -20,6 +43,7 @@ jobs:
   linux:
     name: Linux ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -29,6 +53,8 @@ jobs:
           - {arch: arm64, runner: ubuntu-24.04-arm, test: false}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Install system packages
         run: |
@@ -42,7 +68,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: linux-ci-${{ matrix.arch }}
+          shared-key: linux-ci-${{ matrix.arch }}-nodebug
 
       - name: Checks
         run: |
@@ -55,9 +81,14 @@ jobs:
 
   macos:
     name: macOS
-    runs-on: macos-latest
+    # Pin macos-15 rather than macos-latest (macos-26-arm64), whose default arm64 pool regularly
+    # fails hosted-runner acquisition after ~15m (actions/runner#4833).
+    runs-on: macos-15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Install toolchain
         run: |
@@ -65,7 +96,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: macos-ci
+          shared-key: macos-ci-nodebug
 
       - name: Checks
         run: scripts/check.sh
@@ -73,7 +104,7 @@ jobs:
       - name: Tests
         # --no-fail-fast runs every test so one failure doesn't hide the rest.
         # The skipped test needs a code-signing identity the GitHub macOS runner cannot trust.
-        run: cargo test --workspace --no-fail-fast -- --skip a_certificate_requirement_admits_every_build_signed_with_that_certificate
+        run: cargo test --workspace --locked --no-fail-fast -- --skip a_certificate_requirement_admits_every_build_signed_with_that_certificate
 
   windows:
     name: Windows ${{ matrix.arch }}
@@ -90,6 +121,8 @@ jobs:
       AWS_LC_SYS_PREBUILT_NASM: ${{ matrix.prebuilt_nasm }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/ensure-clang-cl
         if: matrix.arch == 'arm64'
@@ -100,15 +133,15 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: windows-ci-${{ matrix.arch }}
+          shared-key: windows-ci-${{ matrix.arch }}-nodebug
 
       - name: Checks
         shell: bash
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Tests
         shell: bash
-        run: cargo test --workspace --no-fail-fast
+        run: cargo test --workspace --locked --no-fail-fast
 
   # The named-pipe tests alone, so a hang or an access problem shows up in minutes, not after the
   # full Windows job.
@@ -127,6 +160,8 @@ jobs:
       AWS_LC_SYS_PREBUILT_NASM: ${{ matrix.prebuilt_nasm }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/ensure-clang-cl
         if: matrix.arch == 'arm64'
@@ -137,35 +172,37 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: windows-ci-${{ matrix.arch }}
+          shared-key: windows-ci-${{ matrix.arch }}-nodebug
+          save-if: false
 
       # vk-win has no windows_pipes target, so --test cannot span both packages.
       - name: vk-win
-        run: cargo test --no-fail-fast -p vk-win
+        run: cargo test --locked --no-fail-fast -p vk-win
 
       - name: IPC pipes
         if: ${{ !cancelled() }}
-        run: cargo test --no-fail-fast -p vk-ipc --test windows_pipes
+        run: cargo test --locked --no-fail-fast -p vk-ipc --test windows_pipes
 
       - name: SSH agent
         if: ${{ !cancelled() }}
-        run: cargo test --no-fail-fast -p ssh_agent
+        run: cargo test --locked --no-fail-fast -p ssh_agent
 
       - name: Single instance
         if: ${{ !cancelled() }}
-        run: cargo test --no-fail-fast -p vk-platform single_instance
+        run: cargo test --locked --no-fail-fast -p vk-platform single_instance
 
       # The real daemon spawns the real UI the way production does; the log files it prints on
       # failure say how far the UI got.
       - name: UI launch
         if: ${{ !cancelled() }}
-        run: cargo test --no-fail-fast -p vaultkeeper --test windows_ui_launch -- --nocapture
+        run: cargo test --locked --no-fail-fast -p vaultkeeper --test windows_ui_launch -- --nocapture
 
   # Test builds for manual testing on a Windows PC without a Rust toolchain. Both architectures
   # are built natively: the maintainer's test laptop is Windows on ARM64.
   windows-build:
     name: Windows Build ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -177,6 +214,8 @@ jobs:
       AWS_LC_SYS_PREBUILT_NASM: ${{ matrix.prebuilt_nasm }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/ensure-clang-cl
         if: matrix.arch == 'arm64'
