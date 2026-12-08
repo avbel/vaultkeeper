@@ -1,6 +1,6 @@
 //! Manager sidebar: entries, per-entry counts and the `Filter` each entry selects.
 
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use vk_vault::model::{
     CollectionView, Filter, FolderView, ItemCounts, ItemKind, OrganizationView, RecordKind,
@@ -98,10 +98,26 @@ pub struct SidebarData {
 
 impl SidebarData {
     fn push(&mut self, key: SidebarKey, kind: i32, label: &str, count: Option<usize>, icon: i32) {
+        self.push_entry(key, kind, label, label, 0, count, icon);
+    }
+
+    #[allow(clippy::too_many_arguments, reason = "one field each of SidebarEntry")]
+    fn push_entry(
+        &mut self,
+        key: SidebarKey,
+        kind: i32,
+        label: &str,
+        path: &str,
+        depth: usize,
+        count: Option<usize>,
+        icon: i32,
+    ) {
         self.keys.push(key);
         self.entries.push(SidebarEntry {
             kind,
             label: label.into(),
+            path: path.into(),
+            depth: i32::try_from(depth).unwrap_or(i32::MAX),
             count: count
                 .map(|count| count.to_string())
                 .unwrap_or_default()
@@ -119,6 +135,73 @@ impl SidebarData {
     pub fn index_of(&self, key: &SidebarKey) -> Option<usize> {
         self.keys.iter().position(|candidate| candidate == key)
     }
+}
+
+/// A folder placed in the folder tree, which Bitwarden derives from `/` in folder names.
+pub struct NestedFolder<'a> {
+    pub folder: &'a FolderView,
+    pub depth: usize,
+    /// The name below the parent folder; the whole name for a top-level folder.
+    pub label: &'a str,
+}
+
+/// Bitwarden's nesting: outer slashes don't count, and a folder sits under the folder whose name
+/// (matched case-sensitively, the first of duplicates) is the longest leading part of its path.
+/// "A/B/C" without an "A/B" folder sits under "A" as "B/C"; without "A" too it is top-level.
+/// Depth-first, siblings sorted by label.
+#[must_use]
+pub fn nest_folders(folders: &[FolderView]) -> Vec<NestedFolder<'_>> {
+    let paths: Vec<&str> = folders
+        .iter()
+        .map(|folder| folder.name.trim_matches('/'))
+        .collect();
+    let mut first_with_path: HashMap<&str, usize> = HashMap::new();
+    for (index, path) in paths.iter().copied().enumerate() {
+        first_with_path.entry(path).or_insert(index);
+    }
+    let mut children: Vec<Vec<usize>> = vec![Vec::new(); folders.len()];
+    let mut roots = Vec::new();
+    let mut labels = Vec::with_capacity(folders.len());
+    for (index, path) in paths.iter().copied().enumerate() {
+        let parent = path.rmatch_indices('/').find_map(|(slash, _)| {
+            let parent = *first_with_path.get(&path[..slash])?;
+            Some((parent, &path[slash + 1..]))
+        });
+        let label = if let Some((parent, label)) = parent {
+            children[parent].push(index);
+            label
+        } else {
+            roots.push(index);
+            path
+        };
+        labels.push(if label.is_empty() {
+            folders[index].name.as_ref()
+        } else {
+            label
+        });
+    }
+    let sort = |indices: &mut Vec<usize>| {
+        indices.sort_by_cached_key(|&index| (labels[index].to_lowercase(), index));
+    };
+    sort(&mut roots);
+    children.iter_mut().for_each(sort);
+
+    let mut nested = Vec::with_capacity(folders.len());
+    let mut stack: Vec<(usize, usize)> = roots.iter().rev().map(|&index| (index, 0)).collect();
+    while let Some((index, depth)) = stack.pop() {
+        nested.push(NestedFolder {
+            folder: &folders[index],
+            depth,
+            label: labels[index],
+        });
+        stack.extend(
+            children[index]
+                .iter()
+                .rev()
+                .map(|&child| (child, depth + 1)),
+        );
+    }
+    nested
 }
 
 fn sorted_by_name<T>(items: &[T], name: impl Fn(&T) -> &str) -> Vec<&T> {
@@ -165,12 +248,19 @@ pub fn build(
         Some(counts.no_folder),
         ICON_FOLDER,
     );
-    for folder in sorted_by_name(folders, |folder| &folder.name) {
+    for NestedFolder {
+        folder,
+        depth,
+        label,
+    } in nest_folders(folders)
+    {
         let count = counts.folders.get(&folder.id).copied().unwrap_or(0);
-        data.push(
+        data.push_entry(
             SidebarKey::Folder(Arc::clone(&folder.id)),
             2,
+            label,
             &folder.name,
+            depth,
             Some(count),
             ICON_FOLDER,
         );
@@ -464,6 +554,105 @@ mod tests {
         };
         assert_eq!(count(ReportKind::Exposed), "");
         assert_eq!(count(ReportKind::Weak), "1");
+    }
+
+    fn nested(folders: &[FolderView]) -> Vec<(String, usize, String)> {
+        nest_folders(folders)
+            .iter()
+            .map(|nested| {
+                (
+                    nested.folder.id.to_string(),
+                    nested.depth,
+                    nested.label.to_owned(),
+                )
+            })
+            .collect()
+    }
+
+    fn row(id: &str, depth: usize, label: &str) -> (String, usize, String) {
+        (id.to_owned(), depth, label.to_owned())
+    }
+
+    #[test]
+    fn folders_nest_by_slash_in_tree_order() {
+        let folders = [
+            folder("ab", "A B"),
+            folder("abc", "A/B/C"),
+            folder("ax", "A/x"),
+            folder("a", "A"),
+            folder("ab2", "A/B"),
+            folder("z", "Z"),
+        ];
+        assert_eq!(
+            nested(&folders),
+            [
+                row("a", 0, "A"),
+                row("ab2", 1, "B"),
+                row("abc", 2, "C"),
+                row("ax", 1, "x"),
+                row("ab", 0, "A B"),
+                row("z", 0, "Z"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_folder_without_its_parent_nests_under_the_nearest_ancestor_or_stays_top_level() {
+        let folders = [
+            folder("w", "Work"),
+            folder("deep", "Work/Clients/Acme"),
+            folder("orphan", "Home/Garden"),
+        ];
+        assert_eq!(
+            nested(&folders),
+            [
+                row("orphan", 0, "Home/Garden"),
+                row("w", 0, "Work"),
+                row("deep", 1, "Clients/Acme"),
+            ]
+        );
+    }
+
+    #[test]
+    fn nesting_ignores_outer_slashes_and_matches_names_case_sensitively() {
+        let folders = [
+            folder("a", "A/"),
+            folder("child", "/A/b/"),
+            folder("lower", "a/c"),
+            folder("slashes", "//"),
+            folder("a2", "A"),
+        ];
+        assert_eq!(
+            nested(&folders),
+            [
+                row("slashes", 0, "//"),
+                row("a", 0, "A"),
+                row("child", 1, "b"),
+                row("a2", 0, "A"),
+                row("lower", 0, "a/c"),
+            ],
+            "children go to the first of duplicate parents; \"a/c\" has no parent \"a\""
+        );
+    }
+
+    #[test]
+    fn nested_folders_show_their_leaf_indented_with_the_full_path() {
+        let data = build(
+            &[folder("w", "Work"), folder("i", "Work/Infra")],
+            &[],
+            &[],
+            &ItemCounts::default(),
+            NO_REPORTS,
+        );
+        let infra = data
+            .index_of(&SidebarKey::Folder(Arc::from("i")))
+            .expect("infra");
+        let entry = &data.entries[infra];
+        assert_eq!(
+            (entry.label.as_str(), entry.path.as_str(), entry.depth),
+            ("Infra", "Work/Infra", 1)
+        );
+        assert_eq!(data.entries[infra - 1].label, "Work");
     }
 
     #[test]

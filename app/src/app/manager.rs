@@ -669,8 +669,10 @@ impl<S: VaultService> App<S> {
 }
 
 pub(super) fn folder_options(folders: &[FolderView]) -> (Vec<SharedString>, Vec<Option<Arc<str>>>) {
-    let mut sorted: Vec<&FolderView> = folders.iter().collect();
-    sorted.sort_by_cached_key(|folder| folder.name.to_lowercase());
+    let sorted: Vec<&FolderView> = crate::sidebar::nest_folders(folders)
+        .into_iter()
+        .map(|nested| nested.folder)
+        .collect();
     let labels = std::iter::once(SharedString::from("No folder"))
         .chain(sorted.iter().map(|folder| folder.name.as_ref().into()))
         .collect();

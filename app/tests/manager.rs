@@ -1267,22 +1267,21 @@ fn a_long_hidden_custom_field_scrolls_inside_a_capped_editor() {
     );
 }
 
-#[test]
-fn the_folder_chevron_opens_its_menu_and_deletes_the_folder() {
+/// Hovers the folder's row and clicks its chevron, as a user opens the folder menu.
+fn open_folder_menu(manager: &ManagerWindow, path: &str) {
     use slint::{
         LogicalPosition,
         platform::{PointerEventButton, WindowEvent},
     };
-    let (h, manager) = open();
-    let row = ElementHandle::find_by_accessible_label(&manager, "Dev")
+    let row = ElementHandle::find_by_accessible_label(manager, path)
         .find(|element| element.accessible_role() == Some(AccessibleRole::ListItem))
-        .expect("Dev row");
+        .unwrap_or_else(|| panic!("no {path} row"));
     let (origin, height) = (row.absolute_position(), row.size().height);
     manager.window().dispatch_event(WindowEvent::PointerMoved {
         position: LogicalPosition::new(origin.x + 20.0, origin.y + height / 2.0),
     });
     pump();
-    let chevron = find(&manager, "Folder actions for Dev");
+    let chevron = find(manager, &format!("Folder actions for {path}"));
     let (at, extent) = (chevron.absolute_position(), chevron.size());
     let position = LogicalPosition::new(at.x + extent.width / 2.0, at.y + extent.height / 2.0);
     let window = manager.window();
@@ -1297,6 +1296,12 @@ fn the_folder_chevron_opens_its_menu_and_deletes_the_folder() {
     });
     pump();
     elapse(Duration::from_millis(300));
+}
+
+#[test]
+fn the_folder_chevron_opens_its_menu_and_deletes_the_folder() {
+    let (h, manager) = open();
+    open_folder_menu(&manager, "Dev");
     assert!(
         control_exists(&manager, "Delete"),
         "the folder menu stays open"
@@ -1307,6 +1312,62 @@ fn the_folder_chevron_opens_its_menu_and_deletes_the_folder() {
         h.vault
             .calls()
             .contains(&MockCall::DeleteFolder("f-dev".to_owned()))
+    );
+}
+
+#[test]
+fn new_subfolder_starts_with_the_parent_path_and_nests_under_it() {
+    let (h, manager) = open();
+    let typed = |text: &str| {
+        for char in text.chars() {
+            key(&manager, &char.to_string(), common::Mods::default());
+        }
+    };
+    click(&manager, "New folder");
+    typed("X");
+    open_folder_menu(&manager, "Dev");
+    click(&manager, "New subfolder");
+    assert!(manager.get_sidebar_adding());
+    assert_eq!(
+        value_of(&manager, "New folder name"),
+        "Dev/",
+        "the open field restarts with the parent path"
+    );
+    key(&manager, &special(Key::Return), common::Mods::default());
+    assert!(
+        manager.get_sidebar_adding(),
+        "the parent path alone creates nothing"
+    );
+    typed("CI");
+    assert_eq!(value_of(&manager, "New folder name"), "Dev/CI");
+    key(&manager, &special(Key::Return), common::Mods::default());
+    assert!(
+        h.vault
+            .calls()
+            .contains(&MockCall::CreateFolder("Dev/CI".to_owned()))
+    );
+    let ci = usize::try_from(sidebar_index(&manager, "CI")).expect("index");
+    let entries = manager.get_sidebar_entries();
+    let entry = entries.row_data(ci).expect("CI");
+    assert_eq!((entry.path.as_str(), entry.depth), ("Dev/CI", 1));
+    assert_eq!(entries.row_data(ci - 1).expect("parent").label, "Dev");
+    assert!(
+        control_exists(&manager, "Dev/CI"),
+        "the row is announced by its path"
+    );
+    let options: Vec<String> = manager
+        .get_folder_options()
+        .iter()
+        .map(|option| option.to_string())
+        .collect();
+    let dev = options
+        .iter()
+        .position(|option| option == "Dev")
+        .expect("Dev");
+    assert_eq!(
+        options[dev + 1],
+        "Dev/CI",
+        "pickers list the path under its parent"
     );
 }
 

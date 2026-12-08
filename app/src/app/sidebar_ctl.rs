@@ -145,7 +145,8 @@ impl<S: VaultService> App<S> {
 
     fn create_folder(&self, name: &str) {
         let name = name.trim().to_owned();
-        if name.is_empty() || !self.folders_online() {
+        // "Parent/" with nothing after it names no subfolder.
+        if name.is_empty() || name.ends_with('/') || !self.folders_online() {
             return;
         }
         if let Some(manager) = self.manager.borrow().as_ref() {

@@ -30,6 +30,11 @@ export component Field inherits Rectangle {
         input.select-all();
     }
 
+    // Offsets past the end are clamped to it.
+    public function cursor-to-end() {
+        input.set-selection-offsets(2147483647, 2147483647);
+    }
+
     forward-focus: input;
     min-height: Theme.field-height;
     border-radius: Theme.radius-control;
