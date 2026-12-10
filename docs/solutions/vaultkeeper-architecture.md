@@ -64,7 +64,7 @@ The repo `vaultkeeper` is empty (no commits yet). Step 1 copies this document to
   - EncString formats: type 2 (AES-CBC + HMAC) for read and write; type 0 decrypt only; type 4 (RSA-OAEP-SHA1)
     for org keys.
   - Cipher types 1–8 (login, note, card, identity, SSH key, bank account, driver's license, passport). Other types are shown as "unsupported".
-  - 2FA providers: 0 (authenticator), 1 (email), 5 (remember), 7 (WebAuthn security key), 8 (recovery code). Duo (2, 6) and YubiKey OTP (3) are parsed but not offered.
+  - 2FA providers: 0 (authenticator), 1 (email), 2 and 6 (Duo Universal Prompt: the pasted final page address becomes `code|state`), 3 (YubiKey OTP), 5 (remember), 7 (WebAuthn security key over USB, NFC or Bluetooth), 8 (recovery code).
   - TOTP formats: bare base32, `otpauth://` and `steam://`.
   - Generator: the EFF long wordlist (copy from `libs/tools/generator/core/src/metadata/password/eff-word-list.ts`).
 - **RAM:** the only benchmark found was a stress test. It measured Slint at about 92–130 MB, egui 94–157, iced 86–177

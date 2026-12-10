@@ -619,8 +619,8 @@ To uninstall:
 
 Compared with the official Bitwarden clients, Vaultkeeper does not do the following.
 
-- **Two-step login:** authenticator app, email, recovery code and a USB security key (FIDO2/WebAuthn) work.
-  Duo, organization Duo and YubiKey OTP are not offered at login. NFC and Bluetooth security keys are not supported.
+- **Two-step login:** the older Duo prompt shown inside the page (Duo's iframe, before the Universal Prompt) is
+  not supported; every other method works (see *Log in* above).
 - **Account management:** creating an account, changing the master password or KDF settings, and setting up or
   changing two-step login. Do these in the web vault.
 - **Import and export** of the vault. Use the web vault or another Bitwarden client.
