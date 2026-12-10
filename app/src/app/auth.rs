@@ -5,13 +5,13 @@ use std::{sync::Arc, time::Duration};
 use slint::{CloseRequestResponse, ComponentHandle, ModelRc, SharedString, Timer, VecModel};
 use url::Url;
 use vk_vault::{
-    TwoFactorProvider, VaultService,
+    DuoPrompt, TwoFactorProvider, VaultService,
     model::{AccountView, LoginRequest, LoginStep, SessionState, TwoFactorAnswer},
 };
 use zeroize::Zeroizing;
 
 use super::{
-    App, handler, hide, retire,
+    App, duo, handler, hide, retire,
     security_key::{KEY_LABEL, KeyLogin},
     show,
 };
@@ -31,6 +31,10 @@ pub(super) struct LoginState {
     /// Kept between the credential step and the 2FA / device steps.
     pub(super) pending: Option<(Url, String, Zeroizing<String>)>,
     pub(super) providers: Vec<TwoFactorProvider>,
+    /// The current round's Duo prompts.
+    pub(super) duo: Vec<DuoPrompt>,
+    /// "Open Duo" asked for a fresh round; its prompt goes to the browser.
+    pub(super) open_duo_on_next_round: bool,
     pub(super) key: KeyLogin,
     /// "Log in with device" runs: the two-step and new-device answers go to `device_login`.
     pub(super) device: bool,
@@ -56,7 +60,23 @@ const fn provider_label(provider: TwoFactorProvider) -> Option<&'static str> {
         TwoFactorProvider::Email => Some("Email"),
         TwoFactorProvider::RecoveryCode => Some("Recovery code"),
         TwoFactorProvider::WebAuthn => Some(KEY_LABEL),
-        _ => None,
+        TwoFactorProvider::YubiKey => Some("YubiKey OTP"),
+        TwoFactorProvider::Duo => Some("Duo"),
+        TwoFactorProvider::OrganizationDuo => Some("Duo (organization)"),
+        TwoFactorProvider::Remember => None,
+    }
+}
+
+const fn provider_hint(provider: TwoFactorProvider) -> &'static str {
+    match provider {
+        TwoFactorProvider::YubiKey => {
+            "Click the field, then plug in your YubiKey and touch it: it types the code."
+        }
+        TwoFactorProvider::Duo | TwoFactorProvider::OrganizationDuo => {
+            "Approve the login in Duo, then copy the address of the page your browser ends on and \
+             paste it here. If your browser offers to open Bitwarden, decline."
+        }
+        _ => "",
     }
 }
 
@@ -480,6 +500,8 @@ impl<S: VaultService> App<S> {
             probe_timer: Timer::default(),
             pending: None,
             providers: Vec::new(),
+            duo: Vec::new(),
+            open_duo_on_next_round: false,
             key: KeyLogin::default(),
             device: false,
             device_poll: Timer::default(),
@@ -566,7 +588,9 @@ impl<S: VaultService> App<S> {
         window.on_submit_new_device(handler!(self, |app| app.submit_second_step(false)));
         window.on_send_email_code(handler!(self, |app| app.send_email_code()));
         window.on_provider_selected(handler!(self, |app, _index| app.update_provider_hint()));
-        window.on_use_key(handler!(self, |app| app.retry_key()));
+        window.on_use_key(handler!(self, |app| app.retry_key(false)));
+        window.on_use_bluetooth_key(handler!(self, |app| app.retry_key(true)));
+        window.on_open_duo(handler!(self, |app| app.open_duo()));
         window.on_submit_key_pin(handler!(self, |app| app.submit_key_pin()));
         window.on_login_with_device(handler!(self, |app| app.start_device_login()));
         window.on_back(handler!(self, |app| {
@@ -574,6 +598,8 @@ impl<S: VaultService> App<S> {
             app.cancel_device_login();
             if let Some(login) = app.login.borrow_mut().as_mut() {
                 login.pending = None;
+                login.open_duo_on_next_round = false;
+                login.key.bluetooth_on_next_challenge = false;
                 login.window.set_step(0);
                 login.window.set_error_text(SharedString::new());
             }
@@ -623,6 +649,17 @@ impl<S: VaultService> App<S> {
             });
             let Some(provider) = provider else {
                 return;
+            };
+            let code = if duo::is_duo(provider) {
+                let Some(token) = duo::answer_token(&code) else {
+                    window.set_error_text(
+                        "Paste the whole address of the page Duo sent your browser to".into(),
+                    );
+                    return;
+                };
+                token
+            } else {
+                code
             };
             let answer = TwoFactorAnswer {
                 provider,
@@ -713,13 +750,19 @@ impl<S: VaultService> App<S> {
             Ok(LoginStep::TwoFactorRequired {
                 providers,
                 webauthn,
-            }) => self.show_two_factor(&window, providers, webauthn),
+                duo,
+            }) => self.show_two_factor(&window, providers, webauthn, duo),
             Ok(LoginStep::NewDeviceOtpRequired) => {
                 window.set_code(SharedString::new());
                 window.set_step(2);
             }
             Err(error) => {
                 show_login_error(&window, &error);
+                // What was asked of the failed round must not happen on a later one.
+                if let Some(login) = self.login.borrow_mut().as_mut() {
+                    login.open_duo_on_next_round = false;
+                    login.key.bluetooth_on_next_challenge = false;
+                }
                 let polling = window.get_step() == super::device_login::DEVICE_STEP;
                 let fatal = !matches!(error, vk_vault::Error::Api(_)) || window.get_step() == 0;
                 if fatal {
@@ -736,12 +779,14 @@ impl<S: VaultService> App<S> {
         }
     }
 
-    /// The security key goes first when offered, as in the Bitwarden clients.
+    /// The security key goes first when offered, as in the Bitwarden clients. A later round of
+    /// the same login (a key retry, "Open Duo") keeps the provider the user is on.
     fn show_two_factor(
         &self,
         window: &LoginWindow,
         providers: Vec<TwoFactorProvider>,
         webauthn: Option<String>,
+        duo: Vec<DuoPrompt>,
     ) {
         let first_round = matches!(window.get_step(), 0 | super::device_login::DEVICE_STEP);
         let key_usable = KeyLogin::accepts(webauthn.as_deref());
@@ -749,6 +794,9 @@ impl<S: VaultService> App<S> {
             .into_iter()
             .filter(|provider| provider_label(*provider).is_some())
             .filter(|provider| *provider != TwoFactorProvider::WebAuthn || key_usable)
+            .filter(|provider| {
+                !duo::is_duo(*provider) || duo::prompt_url(&duo, *provider).is_some()
+            })
             .collect();
         supported.sort_by_key(|provider| *provider != TwoFactorProvider::WebAuthn);
         if supported.is_empty() {
@@ -763,15 +811,29 @@ impl<S: VaultService> App<S> {
             .filter_map(|provider| provider_label(*provider))
             .map(SharedString::from)
             .collect();
+        let kept = if first_round {
+            None
+        } else {
+            self.login.borrow().as_ref().and_then(|login| {
+                let index = usize::try_from(window.get_provider_index()).ok()?;
+                let previous = login.providers.get(index)?;
+                supported.iter().position(|provider| provider == previous)
+            })
+        };
         window.set_providers(ModelRc::new(VecModel::from(labels)));
-        window.set_provider_index(0);
+        window.set_provider_index(
+            kept.and_then(|index| i32::try_from(index).ok())
+                .unwrap_or(0),
+        );
         window.set_code(SharedString::new());
         window.set_step(1);
         if let Some(login) = self.login.borrow_mut().as_mut() {
             login.providers = supported;
+            login.duo = duo;
         }
         self.update_provider_hint();
         self.key_challenge_received(webauthn, first_round);
+        self.duo_round_received();
     }
 
     fn update_provider_hint(&self) {
@@ -779,11 +841,18 @@ impl<S: VaultService> App<S> {
         let Some(login) = guard.as_ref() else {
             return;
         };
-        let email = usize::try_from(login.window.get_provider_index())
+        let selected = usize::try_from(login.window.get_provider_index())
             .ok()
-            .and_then(|index| login.providers.get(index))
-            .is_some_and(|provider| *provider == TwoFactorProvider::Email);
-        login.window.set_email_provider_selected(email);
+            .and_then(|index| login.providers.get(index).copied());
+        login
+            .window
+            .set_email_provider_selected(selected == Some(TwoFactorProvider::Email));
+        login
+            .window
+            .set_duo_selected(selected.is_some_and(duo::is_duo));
+        login
+            .window
+            .set_provider_hint(selected.map_or("", provider_hint).into());
         drop(guard);
         self.key_provider_changed();
     }

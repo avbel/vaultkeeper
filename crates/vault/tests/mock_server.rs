@@ -151,6 +151,7 @@ async fn two_factor_rounds_reuse_the_derived_key_and_store_the_remember_token() 
         LoginStep::TwoFactorRequired {
             providers: vec![TwoFactorProvider::Authenticator, TwoFactorProvider::Email],
             webauthn: None,
+            duo: Vec::new(),
         }
     );
     vault.send_email_code().await.unwrap();

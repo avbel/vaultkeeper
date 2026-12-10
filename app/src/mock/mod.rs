@@ -41,6 +41,10 @@ pub fn mock_user_key(account_id: &str) -> zeroize::Zeroizing<Vec<u8>> {
     zeroize::Zeroizing::new(format!("mock-user-key:{account_id}").into_bytes())
 }
 pub const MOCK_2FA_CODE: &str = "123456";
+/// The Duo prompt the mock offers to emails with "duo", and the `code|state` it accepts.
+pub const MOCK_DUO_AUTH_URL: &str =
+    "https://api-mock.duosecurity.com/oauth/v1/authorize?client_id=mock&request=mock";
+pub const MOCK_DUO_ANSWER: &str = "mock-duo-code|mock-duo-state";
 /// What the mock's server probe reports, like Vaultwarden's `/api/version`.
 pub const MOCK_SERVER_VERSION: &str = "1.37.5";
 pub const MOCK_DEVICE_CODE: &str = "654321";

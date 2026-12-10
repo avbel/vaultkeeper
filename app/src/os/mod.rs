@@ -116,7 +116,7 @@ impl Hooks {
             site_icons: Arc::new(DaemonSiteIcons(Arc::clone(daemon))),
             generated: Arc::new(DaemonGenerated(Arc::clone(daemon))),
             security: Arc::new(DaemonSecurity(Arc::clone(daemon))),
-            security_keys: Arc::new(security_key::UsbSecurityKeys),
+            security_keys: Arc::new(security_key::HardwareSecurityKeys),
         }
     }
 }

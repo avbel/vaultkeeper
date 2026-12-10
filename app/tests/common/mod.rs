@@ -24,7 +24,7 @@ use vaultkeeper::{
     hooks::{
         AutoType, AutoTypeDone, Biometrics, Clipboard, Clock, CopyStart, DockIcon, FileDialogs,
         GlobalHotkey, HookError, HookResult, Hooks, KeyCeremony, KeyEvent, KeyEvents, SecurityKeys,
-        SettingsStore, SiteIconSource, SshKeyTool, TypingTarget, WindowPlacement,
+        SettingsStore, SiteIconSource, SshKeyTool, TypingTarget, UrlOpener, WindowPlacement,
     },
     mock::{MOCK_KEY_ID, MockConfig, MockSecurityKey, MockVault},
     settings::Settings,
@@ -208,6 +208,8 @@ pub fn during_next_prompt(probe: impl FnOnce() + 'static) {
 #[derive(Default)]
 pub struct ScriptedSecurityKey {
     pub requests: Mutex<Vec<(vk_webauthn::RequestOptions, String)>>,
+    /// Whether each request also looked for Bluetooth keys.
+    pub bluetooth: Mutex<Vec<bool>>,
     pub pins: Mutex<Vec<String>>,
     pub cancels: std::sync::atomic::AtomicUsize,
     events: Mutex<Option<KeyEvents>>,
@@ -281,6 +283,7 @@ impl SecurityKeys for ScriptedKeys {
         options: vk_webauthn::RequestOptions,
         origin: String,
         _parent: Option<u64>,
+        bluetooth: bool,
         events: KeyEvents,
     ) -> HookResult<Box<dyn KeyCeremony>> {
         self.0
@@ -288,8 +291,30 @@ impl SecurityKeys for ScriptedKeys {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push((options, origin));
+        self.0
+            .bluetooth
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(bluetooth);
         *self.0.events.lock().unwrap_or_else(PoisonError::into_inner) = Some(events);
         Ok(Box::new(ScriptedCeremony(Arc::clone(&self.0))))
+    }
+
+    fn bluetooth_on_request(&self) -> bool {
+        true
+    }
+}
+
+/// Records the URLs the app opens in the browser.
+#[derive(Default)]
+pub struct RecordingOpener {
+    pub opened: Mutex<Vec<String>>,
+}
+
+impl UrlOpener for RecordingOpener {
+    fn open(&self, url: &str) -> HookResult<()> {
+        self.opened.lock().expect("opened").push(url.to_owned());
+        Ok(())
     }
 }
 
@@ -522,6 +547,7 @@ pub struct Harness {
     pub autotype: Arc<FakeAutoType>,
     pub dock: Arc<RecordingDock>,
     pub hotkey: Arc<RecordingHotkey>,
+    pub opener: Arc<RecordingOpener>,
 }
 
 pub struct Setup {
@@ -576,6 +602,7 @@ pub fn harness(setup: Setup) -> Harness {
     let autotype = Arc::new(FakeAutoType::default());
     let dock = Arc::new(RecordingDock::default());
     let hotkey = Arc::new(RecordingHotkey::default());
+    let opener = Arc::new(RecordingOpener::default());
     let defaults = Hooks::mock(&vault, &[]);
     let touch_id = setup.scripted_touch_id.then(|| {
         Arc::new(ScriptedTouchId {
@@ -600,6 +627,7 @@ pub fn harness(setup: Setup) -> Harness {
         autotype: Arc::clone(&autotype) as Arc<dyn AutoType>,
         dock: Arc::clone(&dock) as Arc<dyn DockIcon>,
         hotkey: Arc::clone(&hotkey) as Arc<dyn GlobalHotkey>,
+        opener: Arc::clone(&opener) as Arc<dyn UrlOpener>,
         ssh_keys: setup
             .ssh_keys
             .unwrap_or_else(|| Arc::clone(&defaults.ssh_keys)),
@@ -636,6 +664,7 @@ pub fn harness(setup: Setup) -> Harness {
         autotype,
         dock,
         hotkey,
+        opener,
     }
 }
 
@@ -683,6 +712,11 @@ pub fn control_exists(root: &impl ElementRoot, label: &str) -> bool {
             .accessible_role()
             .is_some_and(|role| role != AccessibleRole::Text)
     })
+}
+
+pub fn has_role(root: &impl ElementRoot, label: &str, role: AccessibleRole) -> bool {
+    ElementHandle::find_by_accessible_label(root, &localised(label))
+        .any(|element| element.accessible_role() == Some(role))
 }
 
 pub fn click(root: &impl ElementRoot, label: &str) {

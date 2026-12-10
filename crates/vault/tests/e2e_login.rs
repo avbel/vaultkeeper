@@ -141,6 +141,7 @@ async fn email_two_factor_with_a_mailed_code_and_remember_device() {
         LoginStep::TwoFactorRequired {
             providers: vec![TwoFactorProvider::Email],
             webauthn: None,
+            duo: Vec::new(),
         }
     );
 
@@ -214,6 +215,7 @@ async fn authenticator_two_factor_smoke_test() {
         LoginStep::TwoFactorRequired {
             providers: vec![TwoFactorProvider::Authenticator],
             webauthn: None,
+            duo: Vec::new(),
         }
     );
     // The activation used the current step and the server rejects replays; the next step is
@@ -246,6 +248,7 @@ async fn security_key_two_factor_logs_in_and_a_challenge_is_single_use() {
     let LoginStep::TwoFactorRequired {
         providers,
         webauthn: Some(first),
+        ..
     } = test
         .vault
         .login(account.login_request(&env.vw), None, None)

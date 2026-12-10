@@ -236,16 +236,24 @@ pub type KeyEvents = tokio::sync::mpsc::UnboundedSender<KeyEvent>;
 
 /// FIDO2 / U2F security keys answering a WebAuthn 2FA challenge (provider 7).
 pub trait SecurityKeys: Send + Sync {
-    /// Asks the plugged-in keys to sign `options` for `origin` (the server's origin) and returns
-    /// at once; progress and the outcome arrive on `events`. `parent` is the native handle of
-    /// the window Windows parents its own prompt to; other platforms ignore it.
+    /// Asks the keys to sign `options` for `origin` (the server's origin) and returns at once;
+    /// progress and the outcome arrive on `events`. `parent` is the native handle of the window
+    /// Windows parents its own prompt to; other platforms ignore it. `bluetooth` also looks for
+    /// paired Bluetooth keys, where [`SecurityKeys::bluetooth_on_request`] says that is separate.
     fn sign(
         &self,
         options: vk_webauthn::RequestOptions,
         origin: String,
         parent: Option<u64>,
+        bluetooth: bool,
         events: KeyEvents,
     ) -> HookResult<Box<dyn KeyCeremony>>;
+
+    /// Bluetooth keys are only looked for when asked (a Bluetooth search can raise a system
+    /// permission prompt); `false` where every transport is always used.
+    fn bluetooth_on_request(&self) -> bool {
+        false
+    }
 }
 
 /// One running security-key request.

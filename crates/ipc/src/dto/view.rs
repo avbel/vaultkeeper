@@ -8,7 +8,7 @@ use std::{collections::HashMap, hash::Hash, sync::Arc};
 use serde::{Deserialize, Serialize};
 use url::Url;
 use vk_vault::{
-    TwoFactorProvider,
+    DuoPrompt, TwoFactorProvider,
     model::{
         AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, Filter,
         FolderView, ItemCounts, ItemKind, ItemSummary, LoginStep, OrganizationView, RecordKind,
@@ -554,13 +554,14 @@ impl From<AttachmentDto> for AttachmentView {
 }
 
 /// Two-factor providers travel as their server wire ids, the security-key challenge as the
-/// server's JSON text.
+/// server's JSON text, each Duo prompt as its provider id and `AuthUrl`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LoginStepDto {
     Done,
     TwoFactorRequired {
         providers: Vec<u8>,
         webauthn: Option<String>,
+        duo: Vec<(u8, String)>,
     },
     NewDeviceOtpRequired,
     DeviceApprovalPending,
@@ -573,9 +574,14 @@ impl From<LoginStep> for LoginStepDto {
             LoginStep::TwoFactorRequired {
                 providers,
                 webauthn,
+                duo,
             } => Self::TwoFactorRequired {
                 providers: providers.into_iter().map(TwoFactorProvider::id).collect(),
                 webauthn,
+                duo: duo
+                    .into_iter()
+                    .map(|prompt| (prompt.provider.id(), prompt.auth_url))
+                    .collect(),
             },
             LoginStep::NewDeviceOtpRequired => Self::NewDeviceOtpRequired,
             LoginStep::DeviceApprovalPending => Self::DeviceApprovalPending,
@@ -592,12 +598,22 @@ impl TryFrom<LoginStepDto> for LoginStep {
             LoginStepDto::TwoFactorRequired {
                 providers,
                 webauthn,
+                duo,
             } => Self::TwoFactorRequired {
                 providers: providers
                     .into_iter()
                     .map(provider_from_id)
                     .collect::<Result<_, _>>()?,
                 webauthn,
+                duo: duo
+                    .into_iter()
+                    .map(|(id, auth_url)| {
+                        Ok(DuoPrompt {
+                            provider: provider_from_id(id)?,
+                            auth_url,
+                        })
+                    })
+                    .collect::<Result<_, ConvertError>>()?,
             },
             LoginStepDto::NewDeviceOtpRequired => Self::NewDeviceOtpRequired,
             LoginStepDto::DeviceApprovalPending => Self::DeviceApprovalPending,
@@ -849,10 +865,21 @@ mod tests {
                     TwoFactorProvider::RecoveryCode,
                 ],
                 webauthn: None,
+                duo: Vec::new(),
             },
             LoginStep::TwoFactorRequired {
                 providers: vec![TwoFactorProvider::WebAuthn],
                 webauthn: Some(r#"{"challenge":"AQID"}"#.to_owned()),
+                duo: Vec::new(),
+            },
+            LoginStep::TwoFactorRequired {
+                providers: vec![TwoFactorProvider::Duo, TwoFactorProvider::YubiKey],
+                webauthn: None,
+                duo: vec![DuoPrompt {
+                    provider: TwoFactorProvider::Duo,
+                    auth_url: "https://api-1.duosecurity.com/oauth/v1/authorize?request=x"
+                        .to_owned(),
+                }],
             },
         ];
         for step in steps {
@@ -861,12 +888,17 @@ mod tests {
         }
         assert_eq!(
             LoginStepDto::from(LoginStep::TwoFactorRequired {
-                providers: vec![TwoFactorProvider::Email, TwoFactorProvider::RecoveryCode],
+                providers: vec![TwoFactorProvider::Email, TwoFactorProvider::OrganizationDuo],
                 webauthn: None,
+                duo: vec![DuoPrompt {
+                    provider: TwoFactorProvider::OrganizationDuo,
+                    auth_url: "https://api-2.duosecurity.com/".to_owned(),
+                }],
             }),
             LoginStepDto::TwoFactorRequired {
-                providers: vec![1, 8],
+                providers: vec![1, 6],
                 webauthn: None,
+                duo: vec![(6, "https://api-2.duosecurity.com/".to_owned())],
             }
         );
     }
@@ -878,6 +910,15 @@ mod tests {
             LoginStep::try_from(LoginStepDto::TwoFactorRequired {
                 providers: vec![1, 4],
                 webauthn: None,
+                duo: Vec::new(),
+            }),
+            Err(ConvertError::UnknownProvider(4))
+        );
+        assert_eq!(
+            LoginStep::try_from(LoginStepDto::TwoFactorRequired {
+                providers: vec![2],
+                webauthn: None,
+                duo: vec![(4, "https://api-1.duosecurity.com/".to_owned())],
             }),
             Err(ConvertError::UnknownProvider(4))
         );

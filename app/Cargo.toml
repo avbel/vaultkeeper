@@ -78,6 +78,9 @@ zeroize.workspace = true
 # implementation. Pure-Rust crypto for the PIN protocol instead of the default NSS. Fails to build
 # on Windows (libc vs winapi c_void); there the webauthn.dll backend takes over (step 5c).
 authenticator = { version = "0.5.0", default-features = false, features = ["crypto_rust"] }
+# PC/SC for NFC security keys, opened at run time so the binary links no libpcsclite
+# (os/security_key/nfc.rs); already in the tree through xkbcommon-dl.
+libloading = "0.8.9"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # fcntl in the UI spawn's pre-exec hook (daemon/launcher/linux.rs).
@@ -166,10 +169,29 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "NSData",
     "NSDictionary",
     "NSEnumerator",
+    "NSError",
     "NSGeometry",
     "NSKeyValueObserving",
     "NSObject",
     "NSString",
+    "NSUUID",
+    "NSValue",
+] }
+# Bluetooth security keys (os/security_key/ble/macos.rs); dispatch2 is already in the tree
+# through objc2-core-bluetooth's siblings.
+dispatch2 = { version = "0.3.1", default-features = false, features = ["std", "objc2"] }
+objc2-core-bluetooth = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "dispatch2",
+    "objc2-core-foundation",
+    "CBAttribute",
+    "CBCentralManager",
+    "CBCharacteristic",
+    "CBManager",
+    "CBPeer",
+    "CBPeripheral",
+    "CBService",
+    "CBUUID",
 ] }
 # Native open/save panels for attachments; no portal or Wayland backends on macOS.
 rfd = { version = "0.18.0", default-features = false }

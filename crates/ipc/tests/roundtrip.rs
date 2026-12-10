@@ -54,6 +54,7 @@ async fn login_rounds_carry_every_argument_and_step() {
         LoginStep::TwoFactorRequired {
             providers: vec![TwoFactorProvider::Authenticator, TwoFactorProvider::Email],
             webauthn: None,
+            duo: Vec::new(),
         }
     );
     let answer = TwoFactorAnswer {

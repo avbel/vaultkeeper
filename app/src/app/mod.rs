@@ -10,6 +10,7 @@ mod browser;
 mod commands;
 mod copy;
 mod device_login;
+mod duo;
 mod file_pick;
 mod generated_list;
 mod generator;

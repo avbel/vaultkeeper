@@ -18,8 +18,10 @@ pub(super) const KEY_LABEL: &str = "Security key";
 const KEY_PROMPT: &str = if cfg!(windows) {
     "Follow the Windows prompt"
 } else {
-    "Plug in your security key and touch it"
+    "Plug in your security key and touch it, or hold it to the NFC reader"
 };
+const BLUETOOTH_PROMPT: &str = "Turn on your Bluetooth key and press its button. Pair it in the \
+                                system's Bluetooth settings first.";
 
 /// The security-key part of the login state.
 #[derive(Default)]
@@ -31,6 +33,8 @@ pub(super) struct KeyLogin {
     round: u64,
     /// The next challenge comes from a retry and starts the key at once.
     start_on_next_challenge: bool,
+    /// That retry was "Use a Bluetooth key".
+    pub(super) bluetooth_on_next_challenge: bool,
 }
 
 impl KeyLogin {
@@ -65,7 +69,7 @@ impl<S: VaultService> App<S> {
 
     /// A 2FA round arrived with `challenge`. `first` is the round right after the password.
     pub(super) fn key_challenge_received(&self, challenge: Option<String>, first: bool) {
-        let start = {
+        let (start, bluetooth) = {
             let mut guard = self.login.borrow_mut();
             let Some(login) = guard.as_mut() else {
                 return;
@@ -73,12 +77,13 @@ impl<S: VaultService> App<S> {
             login.key.cancel();
             login.key.challenge = challenge;
             let start = first || login.key.start_on_next_challenge;
+            let bluetooth = std::mem::take(&mut login.key.bluetooth_on_next_challenge);
             login.key.start_on_next_challenge = false;
-            start
+            (start, bluetooth)
         };
         self.reset_key_prompt();
         if start && self.key_selected() {
-            self.start_key();
+            self.start_key(bluetooth);
         }
     }
 
@@ -87,6 +92,7 @@ impl<S: VaultService> App<S> {
         let selected = self.key_selected();
         if let Some(window) = self.login_window() {
             window.set_key_selected(selected);
+            window.set_bluetooth_available(self.hooks.security_keys.bluetooth_on_request());
         }
         if !selected {
             self.cancel_key();
@@ -100,11 +106,12 @@ impl<S: VaultService> App<S> {
         self.reset_key_prompt();
     }
 
-    /// "Use security key": a fresh challenge, then the key.
-    pub(super) fn retry_key(&self) {
+    /// "Use security key" or "Use a Bluetooth key": a fresh challenge, then the key.
+    pub(super) fn retry_key(&self, bluetooth: bool) {
         if let Some(login) = self.login.borrow_mut().as_mut() {
             login.key.cancel();
             login.key.start_on_next_challenge = true;
+            login.key.bluetooth_on_next_challenge = bluetooth;
         }
         self.run_login(None, None);
     }
@@ -132,7 +139,7 @@ impl<S: VaultService> App<S> {
         }
     }
 
-    fn start_key(&self) {
+    fn start_key(&self, bluetooth: bool) {
         let Some(window) = self.login_window() else {
             return;
         };
@@ -156,11 +163,19 @@ impl<S: VaultService> App<S> {
         };
         window.set_error_text(SharedString::new());
         window.set_key_waiting(true);
-        window.set_key_status(KEY_PROMPT.into());
+        window.set_key_status(
+            if bluetooth {
+                BLUETOOTH_PROMPT
+            } else {
+                KEY_PROMPT
+            }
+            .into(),
+        );
         match self.hooks.security_keys.sign(
             options,
             origin,
             crate::os::ui_window::window_handle(window.window()),
+            bluetooth,
             events,
         ) {
             Ok(running) => {

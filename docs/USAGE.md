@@ -44,10 +44,24 @@ a running old version refuses the new one's windows until it is quit.
 
 **Security key (FIDO2 / U2F, e.g. YubiKey).** Add the key once in the web vault (Settings →
 Security → Two-step login → Passkey). When it is one of your two-step methods,
-the login window starts with it: plug the key in over USB and touch it, and enter its PIN if it
-asks. *Use security key* tries again; the other methods stay available above. The server URL must
-have the same scheme, host and port as the server's `DOMAIN` setting, or the server refuses the
-key's answer. NFC and Bluetooth keys are not supported.
+the login window starts with it: plug the key in over USB and touch it, or hold it to an NFC reader,
+and enter its PIN if it asks. *Use security key* tries again; the other methods stay available
+above. The server URL must have the same scheme, host and port as the server's `DOMAIN` setting,
+or the server refuses the key's answer. Notes:
+- NFC on Linux needs pcsc-lite (`pcscd` running, e.g. the `pcscd` package); macOS has PC/SC
+  built in; Windows handles NFC and Bluetooth keys in its own security key dialog.
+- **Bluetooth keys** (Linux and macOS): pair the key once in the system's Bluetooth settings, then
+  click *Use a Bluetooth key* in the login window and press the key's button. macOS asks once for
+  permission to use Bluetooth.
+
+**YubiKey OTP.** Choose *YubiKey OTP*, click the code field and touch the YubiKey: it types the
+44-character code and submits it.
+
+**Duo and organization Duo.** Choose *Duo* (or *Duo (organization)*); Vaultkeeper opens Duo's
+Universal Prompt in your browser. Approve the login there. The browser ends on the server's Duo
+page and may offer to open Bitwarden: decline, copy the address of that page from the address bar,
+paste it into the login window and press *Continue*. *Open Duo in your browser* starts over with a
+fresh prompt (each one is valid for 5 minutes). The older Duo iframe prompt is not supported.
 
 **Log in with device.** Instead of the master password, enter the server URL and email and click
 *Log in with device*. The window shows a fingerprint phrase; approve the request on a device where

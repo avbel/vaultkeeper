@@ -6,7 +6,7 @@ use std::{
 
 use tokio::sync::watch;
 use vk_vault::{
-    Error, Result, TotpCode, TwoFactorProvider, VaultService,
+    DuoPrompt, Error, Result, TotpCode, TwoFactorProvider, VaultService,
     model::{
         AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, Filter,
         FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
@@ -17,8 +17,9 @@ use vk_vault::{
 use zeroize::Zeroizing;
 
 use super::{
-    Account, DeviceLogin, Inner, MOCK_2FA_CODE, MOCK_DEVICE_CODE, MOCK_FINGERPRINT, MOCK_KEY_ID,
-    MOCK_MASTER_PASSWORD, MOCK_SERVER_VERSION, MockCall, MockVault,
+    Account, DeviceLogin, Inner, MOCK_2FA_CODE, MOCK_DEVICE_CODE, MOCK_DUO_ANSWER,
+    MOCK_DUO_AUTH_URL, MOCK_FINGERPRINT, MOCK_KEY_ID, MOCK_MASTER_PASSWORD, MOCK_SERVER_VERSION,
+    MockCall, MockVault,
     data::{self, AccountData, MockItem},
     sends::{MockSend, summarize as summarize_send},
     state::{
@@ -121,8 +122,24 @@ impl MockVault {
             return Err(Error::InvalidPassword);
         }
         let security_key = request.email.contains("key");
-        if request.email.contains("2fa") || security_key {
+        let duo = request.email.contains("duo");
+        if request.email.contains("2fa") || security_key || duo {
             match two_factor {
+                None if duo => {
+                    return Ok(Some(LoginStep::TwoFactorRequired {
+                        providers: vec![
+                            TwoFactorProvider::Authenticator,
+                            TwoFactorProvider::Duo,
+                            TwoFactorProvider::YubiKey,
+                            TwoFactorProvider::RecoveryCode,
+                        ],
+                        webauthn: None,
+                        duo: vec![DuoPrompt {
+                            provider: TwoFactorProvider::Duo,
+                            auth_url: MOCK_DUO_AUTH_URL.to_owned(),
+                        }],
+                    }));
+                }
                 None if security_key => {
                     return Ok(Some(LoginStep::TwoFactorRequired {
                         providers: vec![
@@ -131,6 +148,7 @@ impl MockVault {
                             TwoFactorProvider::RecoveryCode,
                         ],
                         webauthn: Some(mock_key_challenge(&request.server)),
+                        duo: Vec::new(),
                     }));
                 }
                 None => {
@@ -141,11 +159,15 @@ impl MockVault {
                             TwoFactorProvider::RecoveryCode,
                         ],
                         webauthn: None,
+                        duo: Vec::new(),
                     }));
                 }
                 Some(answer)
                     if answer.provider == TwoFactorProvider::WebAuthn
                         && is_mock_key_answer(&answer.code) => {}
+                Some(answer)
+                    if answer.provider == TwoFactorProvider::Duo
+                        && answer.code == MOCK_DUO_ANSWER => {}
                 Some(answer) if answer.code.trim() != MOCK_2FA_CODE => {
                     return Err(Error::Api(vk_api::Error::Server {
                         status: 400,
@@ -1124,7 +1146,7 @@ mod tests {
         let first =
             rt.block_on(vault.login(request(server, "dave+2fa@example.com", "mock"), None, None));
         assert!(
-            matches!(first, Ok(LoginStep::TwoFactorRequired { ref providers, webauthn: None }) if providers.len() == 3)
+            matches!(first, Ok(LoginStep::TwoFactorRequired { ref providers, webauthn: None, .. }) if providers.len() == 3)
         );
         let answer = |code: &str| TwoFactorAnswer {
             provider: TwoFactorProvider::Authenticator,

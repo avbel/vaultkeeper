@@ -1,7 +1,7 @@
 use serde_json::Value;
 
 use crate::{
-    LoginOutcome, Result, TwoFactorProvider,
+    DuoPrompt, LoginOutcome, Result, TwoFactorProvider,
     http::{Reply, message_candidates},
     normalize::normalize_keys,
 };
@@ -19,6 +19,7 @@ pub(crate) fn classify_bad_request(reply: &Reply) -> Result<LoginOutcome> {
     if let Some(providers) = two_factor_providers(&value) {
         return Ok(LoginOutcome::TwoFactorRequired {
             webauthn: webauthn_challenge(&value, &providers),
+            duo: duo_prompts(&value, &providers),
             providers,
         });
     }
@@ -65,6 +66,33 @@ fn webauthn_challenge(value: &Value, providers: &[TwoFactorProvider]) -> Option<
         .map(Value::to_string)
 }
 
+/// The `AuthUrl` under provider 2 (Duo) or 6 (organization Duo); a provider without one (the
+/// retired iframe prompt sends `Host` and `Signature` instead) gets none.
+fn duo_prompts(value: &Value, providers: &[TwoFactorProvider]) -> Vec<DuoPrompt> {
+    let Some(details) = value.get("twoFactorProviders2") else {
+        return Vec::new();
+    };
+    providers
+        .iter()
+        .filter(|provider| {
+            matches!(
+                provider,
+                TwoFactorProvider::Duo | TwoFactorProvider::OrganizationDuo
+            )
+        })
+        .filter_map(|provider| {
+            let auth_url = details
+                .get(provider.id().to_string())?
+                .get("authUrl")?
+                .as_str()?;
+            Some(DuoPrompt {
+                provider: *provider,
+                auth_url: auth_url.to_owned(),
+            })
+        })
+        .collect()
+}
+
 fn parse_ids(ids: impl Iterator<Item = Option<u64>>) -> Vec<TwoFactorProvider> {
     ids.flatten()
         .filter_map(|id| u8::try_from(id).ok())
@@ -94,10 +122,12 @@ mod tests {
         let Ok(LoginOutcome::TwoFactorRequired {
             providers,
             webauthn,
+            duo,
         }) = classify_bad_request(&reply)
         else {
             panic!("expected a two-factor challenge");
         };
+        assert_eq!(duo, Vec::new());
         assert_eq!(
             providers,
             vec![
@@ -136,6 +166,7 @@ mod tests {
         let Ok(LoginOutcome::TwoFactorRequired {
             providers,
             webauthn: Some(webauthn),
+            ..
         }) = classify_bad_request(&reply)
         else {
             panic!("expected a security-key challenge");
@@ -164,6 +195,52 @@ mod tests {
             panic!("expected a two-factor challenge");
         };
         assert_eq!(webauthn, None);
+    }
+
+    /// Vaultwarden's `json_err_twofactor` with Duo and a YubiKey; organization Duo as the
+    /// Bitwarden server sends it.
+    #[test]
+    fn duo_auth_urls_are_kept_per_provider() {
+        let reply = bad_request(
+            r#"{"error":"invalid_grant","TwoFactorProviders":["2","3","6"],"TwoFactorProviders2":{"2":{"AuthUrl":"https://api-1a2b3c.duosecurity.com/oauth/v1/authorize?client_id=DI&request=jwt"},"3":{"Nfc":true},"6":{"AuthUrl":"https://api-9f.duofederal.com/oauth/v1/authorize?request=org"}}}"#,
+        );
+        let Ok(LoginOutcome::TwoFactorRequired { providers, duo, .. }) =
+            classify_bad_request(&reply)
+        else {
+            panic!("expected a two-factor challenge");
+        };
+        assert_eq!(
+            providers,
+            vec![
+                TwoFactorProvider::Duo,
+                TwoFactorProvider::YubiKey,
+                TwoFactorProvider::OrganizationDuo
+            ]
+        );
+        assert_eq!(
+            duo,
+            vec![
+                DuoPrompt {
+                    provider: TwoFactorProvider::Duo,
+                    auth_url: "https://api-1a2b3c.duosecurity.com/oauth/v1/authorize?client_id=DI&request=jwt".to_owned(),
+                },
+                DuoPrompt {
+                    provider: TwoFactorProvider::OrganizationDuo,
+                    auth_url: "https://api-9f.duofederal.com/oauth/v1/authorize?request=org".to_owned(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn duo_iframe_prompt_has_no_auth_url() {
+        let reply = bad_request(
+            r#"{"TwoFactorProviders2":{"2":{"Host":"api-1.duosecurity.com","Signature":"TX|a|b:APP|c|d"}}}"#,
+        );
+        let Ok(LoginOutcome::TwoFactorRequired { duo, .. }) = classify_bad_request(&reply) else {
+            panic!("expected a two-factor challenge");
+        };
+        assert_eq!(duo, Vec::new());
     }
 
     #[test]

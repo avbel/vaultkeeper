@@ -28,6 +28,8 @@
 	<true/>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Vaultkeeper uses Bluetooth only when you choose to log in with a Bluetooth security key.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>GPL-3.0-only</string>
 </dict>

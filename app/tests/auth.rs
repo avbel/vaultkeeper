@@ -2,11 +2,15 @@
 
 mod common;
 
-use common::{Setup, click, control_exists, enabled, exists, harness, pump, type_into, value_of};
+use common::{
+    Setup, click, control_exists, enabled, exists, harness, has_role, pump, type_into, value_of,
+};
 use slint::{ComponentHandle as _, Model};
 use vaultkeeper::hooks::{HookError, KeyEvent};
 use vaultkeeper::last_login::{self, LastLogin};
-use vaultkeeper::mock::{MOCK_2FA_CODE, MOCK_DEVICE_CODE, MOCK_MASTER_PASSWORD, MockCall};
+use vaultkeeper::mock::{
+    MOCK_2FA_CODE, MOCK_DEVICE_CODE, MOCK_DUO_AUTH_URL, MOCK_MASTER_PASSWORD, MockCall,
+};
 use vaultkeeper::settings::Settings;
 use vk_vault::{VaultService, model::SessionState};
 
@@ -216,7 +220,7 @@ fn security_key_prompts_follow_the_key_and_the_pin_reaches_it() {
         if cfg!(windows) {
             "Follow the Windows prompt"
         } else {
-            "Plug in your security key and touch it"
+            "Plug in your security key and touch it, or hold it to the NFC reader"
         }
     );
     assert!(!enabled(&login, "Waiting for key…"));
@@ -295,6 +299,120 @@ fn another_provider_cancels_the_key_and_a_retry_fetches_a_fresh_challenge() {
 
     click(&login, "Back");
     assert_eq!(login.get_step(), 0);
+}
+
+#[test]
+fn a_bluetooth_key_is_looked_for_only_when_asked() {
+    let (h, login) = key_login();
+    let key = h.security_key.clone().expect("scripted key");
+    assert_eq!(*key.bluetooth.lock().expect("bluetooth"), [false]);
+
+    click(&login, "Use a Bluetooth key");
+    assert_eq!(key.cancels(), 1, "the running request stops first");
+    assert_eq!(
+        *key.bluetooth.lock().expect("bluetooth"),
+        [false, true],
+        "a fresh challenge goes to a request that includes Bluetooth"
+    );
+    assert!(value_of(&login, "Security key status").starts_with("Turn on your Bluetooth key"));
+    key.touch();
+    assert!(
+        matches!(h.vault.state(), SessionState::Unlocked { ref email, .. } if email == "frank+key@example.com")
+    );
+}
+
+fn duo_login() -> (common::Harness, vaultkeeper::ui::LoginWindow) {
+    let h = harness(Setup::default());
+    let login = open_login_for_new_account(&h);
+    type_into(&login, "Email", "gina+duo@example.com");
+    type_into(&login, "Master password", MOCK_MASTER_PASSWORD);
+    click(&login, "Log in");
+    assert_eq!(login.get_step(), 1);
+    (h, login)
+}
+
+fn choose_provider(login: &vaultkeeper::ui::LoginWindow, label: &str) {
+    let index = login
+        .get_providers()
+        .iter()
+        .position(|provider| provider == label)
+        .expect("offered");
+    let index = i32::try_from(index).expect("index");
+    login.set_provider_index(index);
+    login.invoke_provider_selected(index);
+    pump();
+    assert_eq!(value_of(login, "Two-step provider"), label);
+}
+
+#[test]
+fn duo_opens_a_fresh_prompt_and_logs_in_with_the_pasted_address() {
+    let (h, login) = duo_login();
+    let providers: Vec<String> = login
+        .get_providers()
+        .iter()
+        .map(|p| p.to_string())
+        .collect();
+    assert_eq!(
+        providers,
+        ["Authenticator", "Duo", "YubiKey OTP", "Recovery code"]
+    );
+    assert!(
+        has_role(
+            &login,
+            "Two-step provider",
+            i_slint_backend_testing::AccessibleRole::Combobox
+        ),
+        "four methods are offered in a list"
+    );
+    choose_provider(&login, "Duo");
+    assert!(value_of(&login, "Two-step hint").contains("copy the address"));
+    assert!(h.opener.opened.lock().expect("opened").is_empty());
+
+    click(&login, "Open Duo in your browser");
+    assert_eq!(
+        *h.opener.opened.lock().expect("opened"),
+        [MOCK_DUO_AUTH_URL]
+    );
+    let login_calls = h
+        .vault
+        .calls()
+        .iter()
+        .filter(|call| matches!(call, MockCall::Login { .. }))
+        .count();
+    assert_eq!(login_calls, 2, "the prompt came from a fresh round");
+    assert_eq!(
+        value_of(&login, "Two-step provider"),
+        "Duo",
+        "the fresh round keeps Duo selected"
+    );
+
+    type_into(&login, "Duo page address", "123456");
+    click(&login, "Continue");
+    assert!(value_of(&login, "Login error").starts_with("Paste the whole address"));
+    assert_eq!(login.get_step(), 1);
+
+    type_into(
+        &login,
+        "Duo page address",
+        "https://vault.example.com/duo-redirect-connector.html?client=desktop&code=mock-duo-code&state=mock-duo-state",
+    );
+    click(&login, "Continue");
+    assert!(
+        matches!(h.vault.state(), SessionState::Unlocked { ref email, .. } if email == "gina+duo@example.com")
+    );
+}
+
+#[test]
+fn yubikey_otp_is_typed_into_the_code_field() {
+    let (h, login) = duo_login();
+    choose_provider(&login, "YubiKey OTP");
+    assert!(value_of(&login, "Two-step hint").contains("YubiKey"));
+    assert!(!exists(&login, "Open Duo in your browser"));
+    type_into(&login, "Verification code", MOCK_2FA_CODE);
+    click(&login, "Continue");
+    assert!(
+        matches!(h.vault.state(), SessionState::Unlocked { ref email, .. } if email == "gina+duo@example.com")
+    );
 }
 
 #[test]

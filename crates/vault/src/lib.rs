@@ -43,5 +43,5 @@ pub use vault::{
     BrowserSnapshot, LoginMatch, NewPasskey, PasskeyMatch, PasskeySecret, PasskeyTarget, Vault,
     credential_id_text,
 };
-pub use vk_api::{DeviceInfo, TwoFactorProvider};
+pub use vk_api::{DeviceInfo, DuoPrompt, TwoFactorProvider};
 pub use vk_gen::totp::TotpCode;

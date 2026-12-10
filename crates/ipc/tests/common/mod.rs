@@ -410,6 +410,7 @@ impl VaultService for FakeVault {
             (None, None) => Ok(LoginStep::TwoFactorRequired {
                 providers: vec![TwoFactorProvider::Authenticator, TwoFactorProvider::Email],
                 webauthn: None,
+                duo: Vec::new(),
             }),
             (Some(_), None) => Ok(LoginStep::NewDeviceOtpRequired),
             (_, Some(_)) => {

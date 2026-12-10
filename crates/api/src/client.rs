@@ -72,6 +72,14 @@ impl TwoFactorProvider {
     }
 }
 
+/// Where the browser goes for one Duo provider's Universal Prompt. Duo sends it back to the web
+/// vault's `duo-redirect-connector.html` with `code` and `state`; the answer is `code|state`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DuoPrompt {
+    pub provider: TwoFactorProvider,
+    pub auth_url: String,
+}
+
 #[derive(Clone)]
 pub struct TwoFactorToken {
     pub provider: TwoFactorProvider,
@@ -94,9 +102,11 @@ pub enum LoginOutcome {
     Success(Box<TokenResponse>),
     /// HTTP 400 with `TwoFactorProviders2`; unknown provider ids are dropped. `webauthn` is the
     /// security-key challenge (the JSON value of provider 7), present when that provider is.
+    /// `duo` holds the Duo Universal Prompt of providers 2 and 6 that came with an `AuthUrl`.
     TwoFactorRequired {
         providers: Vec<TwoFactorProvider>,
         webauthn: Option<String>,
+        duo: Vec<DuoPrompt>,
     },
     /// HTTP 400 "new device verification required": resend with an emailed OTP.
     NewDeviceOtpRequired,

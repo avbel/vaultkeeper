@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 use zeroize::Zeroizing;
 
-use crate::TwoFactorProvider;
+use crate::{DuoPrompt, TwoFactorProvider};
 pub use crate::{
     record::{RecordData, RecordField, RecordKind, display_value as record_display_value},
     report::{PasswordReport, PasswordReportItem},
@@ -327,10 +327,12 @@ pub enum LoginStep {
     Done,
     /// `webauthn` is the security-key challenge as JSON text, see
     /// [`vk_api::LoginOutcome::TwoFactorRequired`]; it is single-use, so a failed attempt asks
-    /// the server for a new one by logging in again without an answer.
+    /// the server for a new one by logging in again without an answer. `duo` is the Duo prompt of
+    /// each Duo provider offered; a new round brings new ones.
     TwoFactorRequired {
         providers: Vec<TwoFactorProvider>,
         webauthn: Option<String>,
+        duo: Vec<DuoPrompt>,
     },
     NewDeviceOtpRequired,
     /// Login with device: no other device has approved the request yet; ask again shortly.

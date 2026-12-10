@@ -21,7 +21,8 @@ mod server_url;
 mod token;
 
 pub use client::{
-    AuthRequestLogin, Client, DeviceInfo, LoginOutcome, TwoFactorProvider, TwoFactorToken,
+    AuthRequestLogin, Client, DeviceInfo, DuoPrompt, LoginOutcome, TwoFactorProvider,
+    TwoFactorToken,
 };
 pub use error::{Error, Result};
 pub use http::HttpTimeouts;

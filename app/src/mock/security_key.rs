@@ -37,6 +37,7 @@ impl SecurityKeys for MockSecurityKey {
         options: RequestOptions,
         origin: String,
         _parent: Option<u64>,
+        _bluetooth: bool,
         events: KeyEvents,
     ) -> HookResult<Box<dyn KeyCeremony>> {
         let cancelled = Arc::new(AtomicBool::new(false));
@@ -60,6 +61,11 @@ impl SecurityKeys for MockSecurityKey {
             thread::spawn(run);
         }
         Ok(Box::new(ceremony))
+    }
+
+    /// Like the real keys, where a Bluetooth search is a separate request.
+    fn bluetooth_on_request(&self) -> bool {
+        !cfg!(windows)
     }
 }
 

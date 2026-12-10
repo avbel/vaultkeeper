@@ -285,6 +285,7 @@ impl Inner {
             LoginOutcome::TwoFactorRequired {
                 providers,
                 webauthn,
+                duo,
             } => {
                 if used_remembered && let Some(id) = known_id {
                     // The server no longer honours it; asking again would loop.
@@ -300,6 +301,7 @@ impl Inner {
                 Ok(Grant::Step(LoginStep::TwoFactorRequired {
                     providers: offered,
                     webauthn,
+                    duo,
                 }))
             }
             LoginOutcome::NewDeviceOtpRequired => Ok(Grant::Step(LoginStep::NewDeviceOtpRequired)),
