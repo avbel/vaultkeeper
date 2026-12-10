@@ -47,6 +47,9 @@ pub enum Error {
     Io(#[from] std::io::Error),
     #[error("corrupt cache: {0}")]
     Cache(#[from] serde_json::Error),
+    /// Emergency access refused before or after a server call, with a message for the user.
+    #[error("{0}")]
+    Emergency(String),
     /// Every step of a log out that failed; the other steps still ran.
     #[error(transparent)]
     Logout(LogoutErrors),

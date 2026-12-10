@@ -6,10 +6,10 @@ use zeroize::Zeroizing;
 use crate::{
     Result, TotpCode,
     model::{
-        AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, Filter,
-        FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
-        OrganizationView, PasswordHistoryEntry, PasswordReport, SendDraft, SendSummary,
-        ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
+        AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, EmergencyReply,
+        EmergencyRequest, Filter, FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary,
+        LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport, SendDraft,
+        SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 
@@ -237,6 +237,13 @@ pub trait VaultService: Send + Sync + 'static {
         id: &str,
         approve: bool,
     ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Emergency access, both as the grantor (trusted contacts) and as the grantee. Each request
+    /// is answered by the matching [`EmergencyReply`]; the server decides what is allowed.
+    fn emergency(
+        &self,
+        request: EmergencyRequest,
+    ) -> impl Future<Output = Result<EmergencyReply>> + Send;
 
     /// All non-deleted SSH key items, for the agent.
     fn ssh_keys(&self) -> Result<Vec<SshKeyMaterial>>;

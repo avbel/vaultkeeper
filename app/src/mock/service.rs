@@ -8,10 +8,10 @@ use tokio::sync::watch;
 use vk_vault::{
     DuoPrompt, Error, Result, TotpCode, TwoFactorProvider, VaultService,
     model::{
-        AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, Filter,
-        FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
-        OrganizationView, PasswordHistoryEntry, PasswordReport, SendDraft, SendKind, SendSummary,
-        ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
+        AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, EmergencyReply,
+        EmergencyRequest, Filter, FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemSummary,
+        LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport, SendDraft,
+        SendKind, SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -21,6 +21,7 @@ use super::{
     MOCK_DUO_AUTH_URL, MOCK_FINGERPRINT, MOCK_KEY_ID, MOCK_MASTER_PASSWORD, MOCK_SERVER_VERSION,
     MockCall, MockVault,
     data::{self, AccountData, MockItem},
+    emergency::MockEmergency,
     sends::{MockSend, summarize as summarize_send},
     state::{
         assign_collections, fake_totp, field_value, matches, not_bitwarden, rank, set_archived,
@@ -352,6 +353,21 @@ impl VaultService for MockVault {
         } else {
             Vec::new()
         }
+    }
+
+    async fn emergency(&self, request: EmergencyRequest) -> Result<EmergencyReply> {
+        self.delay().await;
+        self.online()?;
+        let (action, target) = MockEmergency::describe(&request);
+        let mut inner = self.guard();
+        inner.data()?;
+        let reply = inner.emergency.apply(request);
+        drop(inner);
+        self.record(MockCall::Emergency { action, target });
+        if reply.is_ok() {
+            self.bump();
+        }
+        reply
     }
 
     async fn answer_auth_request(&self, id: &str, approve: bool) -> Result<()> {

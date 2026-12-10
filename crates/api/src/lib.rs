@@ -8,6 +8,7 @@
 //! [`notifications`] adds the websocket live-sync channel.
 
 mod client;
+pub mod emergency;
 mod error;
 mod http;
 mod icons;

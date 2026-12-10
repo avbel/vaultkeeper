@@ -17,6 +17,7 @@ use crate::{
 /// Sync service methods run inline when they only read in-memory views, and on the blocking
 /// pool when they touch the disk, decrypt in bulk or wait on Touch ID (unlock, account switch),
 /// so they cannot stall the daemon's async workers.
+#[allow(clippy::too_many_lines, reason = "one flat arm per Call variant")]
 pub(super) async fn dispatch<S: VaultService>(
     service: &Arc<S>,
     backends: Backends,
@@ -115,6 +116,7 @@ pub(super) async fn dispatch<S: VaultService>(
         call @ (Call::PasswordReport { .. } | Call::CancelPasswordReport) => {
             report_call(service.as_ref(), call).await
         }
+        Call::Emergency(request) => emergency_call(service.as_ref(), request).await,
         call @ (Call::GeneratedPasswords
         | Call::RevealGenerated(_)
         | Call::SaveGenerated(_)
@@ -183,6 +185,15 @@ async fn site_icon(site_icons: Option<Arc<dyn crate::SiteIconHost>>, host: Strin
     Reply::SiteIcon(match site_icons {
         Some(site_icons) => site_icons.icon(host).await,
         None => crate::SiteIcon::Missing,
+    })
+}
+
+async fn emergency_call<S: VaultService>(
+    service: &S,
+    request: crate::dto::EmergencyRequestDto,
+) -> Result<Reply, WireError> {
+    reply(service.emergency(request.into()).await, |answer| {
+        Reply::Emergency(answer.into())
     })
 }
 

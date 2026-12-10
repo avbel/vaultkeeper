@@ -122,6 +122,51 @@ async fn device_login_polls_until_approved_and_reports_the_fingerprint() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn emergency_requests_cross_the_socket() {
+    use vk_vault::model::{EmergencyAccessType, EmergencyReply, EmergencyRequest, EmergencyStatus};
+
+    let daemon = Daemon::start(FakeVault::new(unlocked(), 0)).await;
+    let (vault, _events) = daemon.connect().await;
+
+    let reply = vault
+        .emergency(EmergencyRequest::Overview)
+        .await
+        .expect("overview");
+    let EmergencyReply::Overview(overview) = reply else {
+        panic!("expected an overview");
+    };
+    assert_eq!(overview.trusted, []);
+    assert_eq!(overview.granted.len(), 1);
+    assert_eq!(
+        overview.granted[0].status,
+        EmergencyStatus::RecoveryApproved
+    );
+    assert_eq!(overview.granted[0].access, EmergencyAccessType::Takeover);
+    assert_eq!(overview.granted[0].wait_time_days, 7);
+
+    let reply = vault
+        .emergency(EmergencyRequest::Takeover {
+            id: "grant-1".into(),
+            new_password: secret("n3w pass"),
+        })
+        .await
+        .expect("takeover");
+    assert!(matches!(reply, EmergencyReply::Done));
+
+    let refused = vault
+        .emergency(EmergencyRequest::Remove { id: "x".into() })
+        .await;
+    assert!(matches!(refused, Err(Error::Emergency(_))));
+
+    let log = daemon.fake.log();
+    assert!(log.contains(&"emergency overview".to_owned()), "{log:?}");
+    assert!(
+        log.contains(&"emergency takeover grant-1 n3w pass".to_owned()),
+        "{log:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn pin_calls_and_login_requests_cross_the_socket() {
     let daemon = Daemon::start(FakeVault::new(locked(), 0)).await;
     let (vault, _events) = daemon.connect().await;

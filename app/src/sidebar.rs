@@ -29,6 +29,8 @@ pub enum SidebarKey {
     Trash,
     /// Lists Sends instead of items.
     Send,
+    /// Replaces the item list and detail with the emergency access panes.
+    Emergency,
     /// Items the password report flags; the list is narrowed to them after the usual search.
     Report(ReportKind),
 }
@@ -43,6 +45,7 @@ const ICON_SEND: i32 = 11;
 const ICON_EXPOSED: i32 = 12;
 const ICON_REUSED: i32 = 13;
 const ICON_WEAK: i32 = 14;
+const ICON_EMERGENCY: i32 = ICON_WEAK;
 const ICON_BANK_ACCOUNT: i32 = 15;
 const ICON_DRIVERS_LICENSE: i32 = 16;
 const ICON_PASSPORT: i32 = 17;
@@ -210,6 +213,38 @@ fn sorted_by_name<T>(items: &[T], name: impl Fn(&T) -> &str) -> Vec<&T> {
     sorted
 }
 
+fn push_organizations(
+    data: &mut SidebarData,
+    organizations: &[OrganizationView],
+    collections: &[CollectionView],
+    counts: &ItemCounts,
+) {
+    if !organizations.is_empty() {
+        data.header("Collections");
+    }
+    for organization in sorted_by_name(organizations, |organization| &organization.name) {
+        let count = counts
+            .organizations
+            .get(&organization.id)
+            .copied()
+            .unwrap_or(0);
+        let key = SidebarKey::Organization(Arc::clone(&organization.id));
+        data.push(key, 3, &organization.name, Some(count), ICON_ORG);
+        let own = collections
+            .iter()
+            .filter(|collection| collection.organization_id == organization.id)
+            .cloned()
+            .collect::<Vec<_>>();
+        for collection in sorted_by_name(&own, |collection| &collection.name) {
+            let key = SidebarKey::Collection {
+                organization: Arc::clone(&organization.id),
+                id: Arc::clone(&collection.id),
+            };
+            data.push(key, 4, &collection.name, None, ICON_COLLECTION);
+        }
+    }
+}
+
 #[must_use]
 pub fn build(
     folders: &[FolderView],
@@ -265,30 +300,7 @@ pub fn build(
             ICON_FOLDER,
         );
     }
-    if !organizations.is_empty() {
-        data.header("Collections");
-    }
-    for organization in sorted_by_name(organizations, |organization| &organization.name) {
-        let count = counts
-            .organizations
-            .get(&organization.id)
-            .copied()
-            .unwrap_or(0);
-        let key = SidebarKey::Organization(Arc::clone(&organization.id));
-        data.push(key, 3, &organization.name, Some(count), ICON_ORG);
-        let own = collections
-            .iter()
-            .filter(|collection| collection.organization_id == organization.id)
-            .cloned()
-            .collect::<Vec<_>>();
-        for collection in sorted_by_name(&own, |collection| &collection.name) {
-            let key = SidebarKey::Collection {
-                organization: Arc::clone(&organization.id),
-                id: Arc::clone(&collection.id),
-            };
-            data.push(key, 4, &collection.name, None, ICON_COLLECTION);
-        }
-    }
+    push_organizations(&mut data, organizations, collections, counts);
     data.header("Reports");
     for (kind, icon) in REPORT_KINDS {
         if kind == ReportKind::Exposed && !reports.exposed_enabled {
@@ -302,6 +314,13 @@ pub fn build(
     }
     data.header("");
     data.push(SidebarKey::Send, 1, "Send", Some(counts.sends), ICON_SEND);
+    data.push(
+        SidebarKey::Emergency,
+        1,
+        "Emergency access",
+        None,
+        ICON_EMERGENCY,
+    );
     data.push(
         SidebarKey::Archive,
         1,
@@ -323,8 +342,10 @@ pub fn build(
 pub fn filter_for(key: &SidebarKey) -> Option<Filter> {
     let filter = match key {
         SidebarKey::Header => return None,
-        // The item filter is unused while Sends are listed.
-        SidebarKey::All | SidebarKey::Send | SidebarKey::Report(_) => Filter::default(),
+        // The item filter is unused while Sends or emergency grants are shown.
+        SidebarKey::All | SidebarKey::Send | SidebarKey::Emergency | SidebarKey::Report(_) => {
+            Filter::default()
+        }
         SidebarKey::Favorites => Filter {
             favorites_only: true,
             ..Filter::default()
@@ -458,6 +479,7 @@ mod tests {
                 "Weak",
                 "",
                 "Send",
+                "Emergency access",
                 "Archive",
                 "Trash",
             ]
@@ -705,5 +727,6 @@ mod tests {
         );
         assert!(filter_for(&SidebarKey::Trash).expect("t").trash);
         assert_eq!(filter_for(&SidebarKey::Send), Some(Filter::default()));
+        assert_eq!(filter_for(&SidebarKey::Emergency), Some(Filter::default()));
     }
 }

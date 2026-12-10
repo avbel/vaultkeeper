@@ -8,6 +8,10 @@ use zeroize::Zeroizing;
 
 use crate::{DuoPrompt, TwoFactorProvider};
 pub use crate::{
+    emergency::{
+        EmergencyAccessType, EmergencyGrant, EmergencyItem, EmergencyOverview, EmergencyReply,
+        EmergencyRequest, EmergencyStatus, EmergencyVault,
+    },
     record::{RecordData, RecordField, RecordKind, display_value as record_display_value},
     report::{PasswordReport, PasswordReportItem},
 };

@@ -7,6 +7,8 @@ import { AssignChoice, AttachmentRow, DetailField, DetailHeader, DetailView, Edi
 import { GeneratorView, GeneratorState } from "generator.slint";
 import { Sidebar, SidebarEntry } from "sidebar.slint";
 import { SendDetail, SendDetailView, SendEditForm } from "send.slint";
+import { EmergencyList } from "emergency_list.slint";
+import { EmergencyDetail } from "emergency_detail.slint";
 import { AccountRow, AccountSwitcher } from "accounts.slint";
 import { SecurityBadge, SecurityNotice } from "security_badge.slint";
 
@@ -158,6 +160,8 @@ export component ManagerWindow inherits Window {
     in-out property <int> detail-mode: 0;
     // The sidebar's Send entry is selected: the list holds Sends instead of items.
     in property <bool> send-mode: false;
+    // The sidebar's Emergency access entry is selected: its own panes replace the list and detail.
+    in property <bool> emergency-mode: false;
     in property <SendDetail> send-detail;
     in-out property <bool> send-confirm-delete;
     in-out property <bool> send-confirm-remove-password;
@@ -475,6 +479,7 @@ export component ManagerWindow inherits Window {
                         action-hint: Keys.cmd + "N";
                         action-clicked => { root.new-item(8); }
                     }
+                    if root.emergency-mode: EmergencyList { online: root.online; }
                 }
                 Rectangle {
                     width: 1px;
@@ -484,7 +489,7 @@ export component ManagerWindow inherits Window {
                     horizontal-stretch: 1;
                     min-width: 380px;
                     background: Theme.surface;
-                    if root.detail-mode == 0 && !root.send-mode: EmptyState {
+                    if root.detail-mode == 0 && !root.send-mode && !root.emergency-mode: EmptyState {
                         icon: @image-url("icons/kind-note.svg");
                         title: "Select an item";
                         body: "↑↓ move · Return copies the password · " + Keys.cmd + "E edit";
@@ -615,6 +620,7 @@ export component ManagerWindow inherits Window {
                         closable: true;
                         close => { root.close-generator(); }
                     }
+                    if root.emergency-mode: EmergencyDetail { online: root.online; }
                 }
             }
             Divider { }

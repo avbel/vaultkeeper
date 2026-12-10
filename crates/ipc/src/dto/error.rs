@@ -68,6 +68,7 @@ pub enum WireError {
     InvalidPin { attempts_left: u8 },
     PinUnavailable,
     DeviceLogin(String),
+    Emergency(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -164,6 +165,7 @@ impl From<&Error> for WireError {
             },
             Error::PinUnavailable => Self::PinUnavailable,
             Error::DeviceLogin(message) => Self::DeviceLogin(message.clone()),
+            Error::Emergency(message) => Self::Emergency(message.clone()),
         }
     }
 }
@@ -182,6 +184,7 @@ impl From<WireError> for Error {
             WireError::InvalidPin { attempts_left } => Self::InvalidPin { attempts_left },
             WireError::PinUnavailable => Self::PinUnavailable,
             WireError::DeviceLogin(message) => Self::DeviceLogin(message),
+            WireError::Emergency(message) => Self::Emergency(message),
             WireError::Offline | WireError::Api(ApiErrorDto::Http { offline: true, .. }) => {
                 Self::Offline
             }
@@ -443,6 +446,7 @@ mod tests {
             Error::InvalidPin { attempts_left: 3 },
             Error::PinUnavailable,
             Error::DeviceLogin("The login request was denied".to_owned()),
+            Error::Emergency("No grant".to_owned()),
         ] {
             let back = proxied(&error);
             assert_eq!(

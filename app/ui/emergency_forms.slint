@@ -1,0 +1,192 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Btn, BtnKind, Field, MultiField, Segmented, Select, Spinner } from "kit.slint";
+import { EmergencyState } from "emergency_state.slint";
+import { EmHint, EmLabel, EmError } from "emergency_parts.slint";
+
+component FormTitle inherits Text {
+    color: Theme.text;
+    font-size: Theme.font-title;
+    font-weight: 600;
+    letter-spacing: -0.2px;
+}
+
+export component InviteForm inherits Rectangle {
+    in property <bool> online: true;
+    background: Theme.surface;
+    ScrollView {
+        content-width: self.visible-width;
+        VerticalLayout {
+            padding: Theme.s4;
+            spacing: Theme.s2;
+            FormTitle { text: "Invite emergency contact"; }
+            EmLabel { text: "Email"; }
+            Field {
+                label: "Contact email";
+                placeholder: "name@example.com";
+                text <=> EmergencyState.invite-email;
+                enabled: !EmergencyState.busy;
+                accepted(text) => { EmergencyState.invite-submit(); }
+                init => { self.focus-input(); }
+            }
+            EmLabel { text: "Access"; }
+            HorizontalLayout {
+                alignment: start;
+                Segmented {
+                    width: 200px * Theme.scale;
+                    label: "Access type";
+                    options: ["View", "Takeover"];
+                    index <=> EmergencyState.invite-access;
+                    enabled: !EmergencyState.busy;
+                }
+            }
+            EmHint { text: "View: can read your vault items once access opens, and cannot change anything."; }
+            EmHint { text: "Takeover: can set a new master password and take over your account."; }
+            EmLabel { text: "Wait time"; }
+            HorizontalLayout {
+                alignment: start;
+                Select {
+                    width: 200px;
+                    label: "Wait time";
+                    options: EmergencyState.wait-options;
+                    index <=> EmergencyState.invite-wait-index;
+                    enabled: !EmergencyState.busy;
+                }
+            }
+            EmHint { text: "How long you have to reject a request before access opens on its own."; }
+            if EmergencyState.error != "": EmError { text: EmergencyState.error; }
+            HorizontalLayout {
+                spacing: Theme.s2;
+                alignment: start;
+                Btn {
+                    text: "Send invite";
+                    kind: BtnKind.primary;
+                    enabled: root.online && !EmergencyState.busy;
+                    clicked => { EmergencyState.invite-submit(); }
+                }
+                Btn {
+                    text: "Cancel";
+                    enabled: !EmergencyState.busy;
+                    clicked => { EmergencyState.back(); }
+                }
+                if EmergencyState.busy: Spinner {
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+            if !root.online: EmHint { text: "Offline · changes need the server; they are disabled until it is reachable"; }
+            Rectangle { vertical-stretch: 1; }
+        }
+    }
+}
+
+export component AcceptForm inherits Rectangle {
+    in property <bool> online: true;
+    background: Theme.surface;
+    ScrollView {
+        content-width: self.visible-width;
+        VerticalLayout {
+            padding: Theme.s4;
+            spacing: Theme.s2;
+            FormTitle { text: "Accept invitation"; }
+            EmHint { text: "Someone invited you as their emergency contact. Open the email and paste the link of its button here."; }
+            EmLabel { text: "Paste the invitation link from the email"; }
+            Field {
+                label: "Invitation link";
+                placeholder: "https://…/#/accept-emergency?id=…&token=…";
+                text <=> EmergencyState.accept-link;
+                enabled: !EmergencyState.busy;
+                accepted(text) => { EmergencyState.accept-submit(); }
+                init => { self.focus-input(); }
+            }
+            if EmergencyState.error != "": EmError { text: EmergencyState.error; }
+            HorizontalLayout {
+                spacing: Theme.s2;
+                alignment: start;
+                Btn {
+                    text: "Accept";
+                    kind: BtnKind.primary;
+                    enabled: root.online && !EmergencyState.busy;
+                    clicked => { EmergencyState.accept-submit(); }
+                }
+                Btn {
+                    text: "Cancel";
+                    enabled: !EmergencyState.busy;
+                    clicked => { EmergencyState.back(); }
+                }
+                if EmergencyState.busy: Spinner {
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+            if !root.online: EmHint { text: "Offline · changes need the server; they are disabled until it is reachable"; }
+            Rectangle { vertical-stretch: 1; }
+        }
+    }
+}
+
+export component TakeoverForm inherits Rectangle {
+    in property <bool> online: true;
+    background: Theme.surface;
+    ScrollView {
+        content-width: self.visible-width;
+        VerticalLayout {
+            padding: Theme.s4;
+            spacing: Theme.s2;
+            FormTitle { text: "Take over " + EmergencyState.grant.email; }
+            Rectangle {
+                border-radius: Theme.radius-control;
+                background: Theme.danger.with-alpha(0.10);
+                Text {
+                    x: Theme.s3;
+                    y: Theme.s2;
+                    width: parent.width - 2 * Theme.s3;
+                    text: "This cannot be undone. This changes " + EmergencyState.grant.email + "'s master password. They will be locked out until they use the new one.";
+                    color: Theme.danger-small;
+                    font-size: Theme.font-body;
+                    font-weight: 500;
+                    wrap: word-wrap;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: "Warning";
+                    accessible-value: self.text;
+                }
+                min-height: 64px * Theme.scale;
+            }
+            EmLabel { text: "New master password"; }
+            Field {
+                label: "New master password";
+                password: true;
+                text <=> EmergencyState.takeover-password;
+                enabled: !EmergencyState.busy;
+                init => { self.focus-input(); }
+            }
+            EmLabel { text: "Repeat new master password"; }
+            Field {
+                label: "Repeat new master password";
+                password: true;
+                text <=> EmergencyState.takeover-repeat;
+                enabled: !EmergencyState.busy;
+                accepted(text) => { EmergencyState.takeover-submit(); }
+            }
+            if EmergencyState.error != "": EmError { text: EmergencyState.error; }
+            HorizontalLayout {
+                spacing: Theme.s2;
+                alignment: start;
+                Btn {
+                    text: "Change master password";
+                    kind: BtnKind.danger-filled;
+                    enabled: root.online && !EmergencyState.busy;
+                    clicked => { EmergencyState.takeover-submit(); }
+                }
+                Btn {
+                    text: "Cancel";
+                    enabled: !EmergencyState.busy;
+                    clicked => { EmergencyState.back(); }
+                }
+                if EmergencyState.busy: Spinner {
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+            if !root.online: EmHint { text: "Offline · changes need the server; they are disabled until it is reachable"; }
+            Rectangle { vertical-stretch: 1; }
+        }
+    }
+}

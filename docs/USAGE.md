@@ -615,6 +615,50 @@ To uninstall:
 1. Log out of each account in the app, then quit it.
 2. `rm -rf /Applications/Vaultkeeper.app "$HOME/Library/Application Support/vaultkeeper" ~/Library/LaunchAgents/vaultkeeper.plist ~/Library/Logs/vaultkeeper`.
 
+## Not supported
+
+Compared with the official Bitwarden clients, Vaultkeeper does not do the following.
+
+- **Two-step login:** authenticator app, email, recovery code and a USB security key (FIDO2/WebAuthn) work.
+  Duo, organization Duo and YubiKey OTP are not offered at login. NFC and Bluetooth security keys are not supported.
+- **Account management:** creating an account, changing the master password or KDF settings, and setting up or
+  changing two-step login. Do these in the web vault.
+- **Import and export** of the vault. Use the web vault or another Bitwarden client.
+- **Organization administration:** policies, members, groups and the admin console. Vaultkeeper only reads
+  organizations and assigns items to their collections.
+- **Other sign-in methods:** SSO and API-key login. Use the master password or *Log in with device*.
+- **Equivalent domains** for autofill: a login matches its own domain only.
+- **Log in with device** works only from a device that has logged in to the account before, because
+  Vaultwarden takes a request only from such a device.
+
+## Emergency access
+
+*Emergency access* (sidebar, below Send) lets someone you trust recover your vault, and lets you be that
+person for others. It works with Vaultwarden's emergency access: invitations are sent by the server, so it needs
+its mail settings.
+
+**Trusted contacts (you are the grantor).**
+1. *+ Invite contact*: enter their email, choose *View* (they read your vault) or *Takeover* (they set a new master
+   password for your account), and a wait time. They must already have an account on the server.
+2. When they accept, the contact shows *Accepted*. Choose *Confirm…*, and compare the five words with what they see in
+   their own app before confirming. Confirming sends them your vault key, encrypted to their key; if the key changed
+   since you looked, nothing is sent.
+3. When they ask for access the contact shows *Recovery requested*. You can *Approve* at once or *Reject*. Without an
+   answer the server approves after the wait time.
+
+**You are trusted by (you are the grantee).**
+1. Open the invitation email and copy its link. *Accept invitation…* takes that link. A grant only appears in your list
+   after you accept.
+2. After the grantor confirms, *Request access* starts the wait time.
+3. Once approved, a *View* contact can *View vault*: a read-only list of the grantor's personal items, with copy
+   buttons and the usual clipboard clearing. A *Takeover* contact can *Take over account…*, which sets a new master
+   password for the grantor's account. The new password needs at least 12 characters. This cannot be undone; the grantor is locked out until they use the new
+   password. Its encryption settings (KDF) are the ones the server reports for the grantor's account, within the app's
+   usual limits. A contact has one of the two powers, not both.
+
+Decrypted items from *View vault* stay in memory only while the viewer is open; leaving it, switching sections or
+locking drops them. Organization items of the grantor are not included. Changes need the server to be reachable.
+
 ## Command line
 
 ```

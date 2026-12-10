@@ -92,7 +92,9 @@ impl<S: VaultService> App<S> {
             self.new_send();
             return;
         }
-        if self.in_send_mode() && !self.select_sidebar_key(&SidebarKey::All) {
+        if (self.in_send_mode() || self.in_emergency_mode())
+            && !self.select_sidebar_key(&SidebarKey::All)
+        {
             return;
         }
         let Some(kind) = usize::try_from(kind)

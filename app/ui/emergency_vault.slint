@@ -1,0 +1,140 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Btn, CopyBtn, Divider, IconBtn } from "kit.slint";
+import { ItemRow } from "row.slint";
+import { DetailField } from "detail.slint";
+import { EmergencyState } from "emergency_state.slint";
+
+component ViewerField inherits Rectangle {
+    in property <DetailField> field;
+    callback reveal();
+    callback copy() -> bool;
+
+    property <bool> stacked: root.field.kind == 3;
+    min-height: root.stacked ? 48px * Theme.scale : 32px * Theme.scale;
+    HorizontalLayout {
+        spacing: Theme.s2;
+        Text {
+            width: 96px;
+            text: root.field.label;
+            color: Theme.text-muted;
+            font-size: Theme.font-hint;
+            font-weight: 500;
+            vertical-alignment: root.stacked ? top : center;
+            overflow: elide;
+        }
+        Text {
+            text: root.field.value;
+            color: root.field.kind == 1 ? Theme.accent : Theme.text;
+            font-size: Theme.font-body;
+            font-family: root.field.mono || (root.field.secret && !root.field.revealed) ? Theme.mono : "";
+            vertical-alignment: root.stacked ? top : center;
+            wrap: root.stacked ? word-wrap : root.field.mono && !root.field.secret ? char-wrap : no-wrap;
+            overflow: elide;
+            horizontal-stretch: 1;
+            accessible-role: AccessibleRole.text;
+            accessible-label: root.field.label;
+            accessible-value: self.text;
+        }
+        if root.field.secret: IconBtn {
+            y: root.stacked ? 0px : (parent.height - self.height) / 2;
+            icon: root.field.revealed ? @image-url("icons/eye-off.svg") : @image-url("icons/eye.svg");
+            label: (root.field.revealed ? "Hide " : "Reveal ") + root.field.label;
+            clicked => { root.reveal(); }
+        }
+        if root.field.copy >= 0: CopyBtn {
+            y: root.stacked ? 0px : (parent.height - self.height) / 2;
+            code: root.field.copy;
+            label: "Copy " + root.field.label;
+            emphasized: true;
+            copy => { return root.copy(); }
+        }
+    }
+}
+
+export component VaultViewer inherits Rectangle {
+    background: Theme.surface;
+    VerticalLayout {
+        HorizontalLayout {
+            padding: Theme.s3;
+            spacing: Theme.s2;
+            Btn {
+                y: (parent.height - self.height) / 2;
+                text: "Back";
+                label: "Back to contact";
+                clicked => { EmergencyState.back(); }
+            }
+            Text {
+                text: EmergencyState.viewer-title;
+                color: Theme.text;
+                font-size: Theme.font-title;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+                accessible-role: AccessibleRole.text;
+                accessible-label: "Vault owner";
+                accessible-value: self.text;
+            }
+        }
+        if EmergencyState.viewer-notice != "": HorizontalLayout {
+            padding-left: Theme.s3;
+            padding-right: Theme.s3;
+            padding-bottom: Theme.s2;
+            Text {
+                text: EmergencyState.viewer-notice;
+                color: Theme.warn-text;
+                font-size: Theme.font-hint;
+                wrap: word-wrap;
+                accessible-role: AccessibleRole.text;
+                accessible-label: "Unreadable items";
+                accessible-value: self.text;
+            }
+        }
+        Divider { }
+        ScrollView {
+            height: min(EmergencyState.items.length * Theme.row-height, 200px * Theme.scale);
+            content-width: self.visible-width;
+            VerticalLayout {
+                alignment: start;
+                for row[i] in EmergencyState.items: ItemRow {
+                    data: row;
+                    selected: i == EmergencyState.item-selected;
+                    clicked => { EmergencyState.item-select(i); }
+                }
+            }
+        }
+        Divider { }
+        if EmergencyState.item-selected >= 0: ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            VerticalLayout {
+                padding: Theme.s4;
+                spacing: Theme.s1;
+                Text {
+                    text: EmergencyState.item-title;
+                    color: Theme.text;
+                    font-size: Theme.font-title;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                for field[i] in EmergencyState.item-fields: ViewerField {
+                    field: field;
+                    reveal => { EmergencyState.item-reveal(i); }
+                    copy => { return EmergencyState.item-copy(i); }
+                }
+                Rectangle { vertical-stretch: 1; }
+            }
+        }
+        if EmergencyState.item-selected < 0: Rectangle {
+            vertical-stretch: 1;
+            Text {
+                text: EmergencyState.items.length == 0 ? "No readable items" : "Select an item";
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

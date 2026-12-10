@@ -8,10 +8,10 @@ use crate::{
     Error, Result, TotpCode, VaultService,
     index::record_recent,
     model::{
-        AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, Filter,
-        FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
-        OrganizationView, PasswordHistoryEntry, PasswordReport, SendDraft, SendSummary,
-        ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
+        AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, EmergencyReply,
+        EmergencyRequest, Filter, FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary,
+        LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport, SendDraft,
+        SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
     reveal,
     util::unix_now,
@@ -288,6 +288,10 @@ impl VaultService for Vault {
 
     async fn answer_auth_request(&self, id: &str, approve: bool) -> Result<()> {
         self.inner.answer_auth_request(id, approve).await
+    }
+
+    async fn emergency(&self, request: EmergencyRequest) -> Result<EmergencyReply> {
+        self.inner.emergency(request).await
     }
 
     /// Empty while locked or logged out: the agent serves only the unlocked account's keys.

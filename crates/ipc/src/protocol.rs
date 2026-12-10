@@ -10,10 +10,10 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::dto::{
-    AccountDto, AttachmentDto, AuthRequestDto, CollectionDto, CopyFieldDto, FilterDto, FolderDto,
-    ItemCountsDto, ItemDraftDto, ItemSummaryDto, LoginRequestDto, LoginStepDto, OrganizationDto,
-    PasswordHistoryEntryDto, PasswordReportDto, SendDraftDto, SendSummaryDto, SessionStateDto,
-    TotpCodeDto, TwoFactorAnswerDto, WireError,
+    AccountDto, AttachmentDto, AuthRequestDto, CollectionDto, CopyFieldDto, EmergencyReplyDto,
+    EmergencyRequestDto, FilterDto, FolderDto, ItemCountsDto, ItemDraftDto, ItemSummaryDto,
+    LoginRequestDto, LoginStepDto, OrganizationDto, PasswordHistoryEntryDto, PasswordReportDto,
+    SendDraftDto, SendSummaryDto, SessionStateDto, TotpCodeDto, TwoFactorAnswerDto, WireError,
 };
 
 pub const PROTOCOL_VERSION: u32 = 27;
@@ -557,6 +557,7 @@ pub enum Call {
     /// Ends the breach lookups of the password report in flight.
     CancelPasswordReport,
     PasswordHistory(Arc<str>),
+    Emergency(EmergencyRequestDto),
 }
 
 impl Call {
@@ -578,7 +579,8 @@ impl Call {
             | Self::DownloadAttachment { .. }
             | Self::UploadAttachment { .. }
             | Self::CreateFileSend { .. }
-            | Self::DeleteAttachment { .. } => LONG_TIMEOUT,
+            | Self::DeleteAttachment { .. }
+            | Self::Emergency(_) => LONG_TIMEOUT,
             Self::CopyToClipboard { .. } => CLIPBOARD_TIMEOUT,
             _ => DEFAULT_TIMEOUT,
         }
@@ -663,6 +665,7 @@ pub enum Reply {
     Text(String),
     AuthRequests(Vec<AuthRequestDto>),
     PasswordHistory(Vec<PasswordHistoryEntryDto>),
+    Emergency(EmergencyReplyDto),
 }
 
 #[cfg(test)]

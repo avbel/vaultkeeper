@@ -10,6 +10,7 @@
 //! [`Vault::on_network_change`].
 
 mod config;
+mod emergency;
 mod encrypt;
 mod error;
 mod index;

@@ -1,0 +1,92 @@
+import { RowData } from "row.slint";
+import { DetailField } from "detail.slint";
+
+// kind: 0 group header, 1 grant, 2 note. tone: 0 neutral, 1 accent, 2 success, 3 warning, 4 danger.
+export struct EmergencyRow {
+    kind: int,
+    name: string,
+    subtitle: string,
+    badge: string,
+    tone: int,
+    accepts: bool,
+}
+
+export struct EmergencyGrantView {
+    name: string,
+    email: string,
+    role-label: string,
+    status-label: string,
+    tone: int,
+    access-label: string,
+    wait-label: string,
+    notice: string,
+    info: string,
+    can-resend: bool,
+    can-confirm: bool,
+    can-update: bool,
+    can-approve: bool,
+    can-reject: bool,
+    can-initiate: bool,
+    can-view: bool,
+    can-takeover: bool,
+    can-remove: bool,
+    remove-label: string,
+}
+
+// The Manager's Emergency access section. Rust owns the data and the requests; the pane only
+// shows them. Every Manager window gets its own copy.
+export global EmergencyState {
+    in-out property <[EmergencyRow]> rows;
+    in-out property <int> selected: -1;
+    in-out property <bool> loading: false;
+    in-out property <bool> busy: false;
+    // 0 nothing, 1 grant, 2 invite form, 3 takeover form, 4 vault viewer, 5 accept form.
+    in-out property <int> view: 0;
+    in-out property <EmergencyGrantView> grant;
+    // The contact's key phrase while the user decides whether to confirm.
+    in-out property <string> fingerprint;
+    // 0 none, 1 asking before removing, 2 asking before rejecting.
+    in-out property <int> confirm: 0;
+    in-out property <string> error;
+
+    in-out property <[string]> wait-options;
+    in-out property <[string]> update-wait-options;
+    in-out property <int> update-access: 0;
+    in-out property <int> update-wait-index: 0;
+
+    in-out property <string> invite-email;
+    in-out property <int> invite-access: 0;
+    in-out property <int> invite-wait-index: 2;
+    in-out property <string> accept-link;
+    in-out property <string> takeover-password;
+    in-out property <string> takeover-repeat;
+
+    in-out property <string> viewer-title;
+    in-out property <string> viewer-notice;
+    in-out property <[RowData]> items;
+    in-out property <int> item-selected: -1;
+    in-out property <string> item-title;
+    in-out property <[DetailField]> item-fields;
+
+    callback refresh();
+    callback invite-open();
+    callback accept-open();
+    callback select(int);
+    callback reinvite();
+    callback confirm-open();
+    callback confirm-submit();
+    callback update-submit();
+    callback remove();
+    callback approve();
+    callback reject();
+    callback initiate();
+    callback view-vault();
+    callback takeover-open();
+    callback invite-submit();
+    callback accept-submit();
+    callback takeover-submit();
+    callback back();
+    callback item-select(int);
+    callback item-reveal(int);
+    callback item-copy(int) -> bool;
+}

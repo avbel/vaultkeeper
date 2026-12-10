@@ -23,6 +23,8 @@ use crate::{
     token,
 };
 
+mod emergency;
+
 const CLIENT_ID: &str = "desktop";
 const SCOPE: &str = "api offline_access";
 

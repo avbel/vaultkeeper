@@ -29,10 +29,11 @@ use vk_vault::{
     Error, Result, TotpCode, TwoFactorProvider, VaultService,
     model::{
         AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, CustomField,
-        Filter, FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemKind, ItemSummary,
-        LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport,
-        PasswordReportItem, SendDraft, SendKind, SendSummary, ServerProbe, SessionState,
-        SshKeyMaterial, TwoFactorAnswer,
+        EmergencyAccessType, EmergencyGrant, EmergencyOverview, EmergencyReply, EmergencyRequest,
+        EmergencyStatus, Filter, FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemKind,
+        ItemSummary, LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry,
+        PasswordReport, PasswordReportItem, SendDraft, SendKind, SendSummary, ServerProbe,
+        SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -486,6 +487,35 @@ impl VaultService for FakeVault {
             created: "2026-12-04T10:00:00Z".to_owned(),
             fingerprint: FINGERPRINT.to_owned(),
         }]
+    }
+
+    async fn emergency(&self, request: EmergencyRequest) -> Result<EmergencyReply> {
+        match request {
+            EmergencyRequest::Overview => {
+                self.record("emergency overview".to_owned());
+                Ok(EmergencyReply::Overview(EmergencyOverview {
+                    trusted: Vec::new(),
+                    granted: vec![EmergencyGrant {
+                        id: "grant-1".into(),
+                        user_id: "user-9".into(),
+                        email: OTHER_EMAIL.to_owned(),
+                        name: "Bob".to_owned(),
+                        status: EmergencyStatus::RecoveryApproved,
+                        access: EmergencyAccessType::Takeover,
+                        wait_time_days: 7,
+                    }],
+                }))
+            }
+            EmergencyRequest::Takeover { id, new_password } => {
+                self.record(format!("emergency takeover {id} {}", new_password.as_str()));
+                Ok(EmergencyReply::Done)
+            }
+            EmergencyRequest::Accept { id, token } => {
+                self.record(format!("emergency accept {id} {token}"));
+                Ok(EmergencyReply::Done)
+            }
+            _ => Err(Error::Emergency("not supported by the fake".to_owned())),
+        }
     }
 
     async fn answer_auth_request(&self, id: &str, approve: bool) -> Result<()> {
