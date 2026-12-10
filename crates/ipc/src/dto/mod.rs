@@ -15,7 +15,7 @@ pub use emergency::{
 pub use error::{
     ApiErrorDto, CryptoErrorDto, GenErrorDto, IoErrorDto, IoKind, UNKNOWN_DETAIL, WireError,
 };
-pub use report::{PasswordReportDto, PasswordReportItemDto};
+pub use report::{PasswordReportDto, PasswordReportItemDto, SiteBreachHitDto};
 pub use secret::{
     CustomFieldDto, IdentityDto, ItemDataDto, ItemDraftDto, LoginRequestDto,
     PasswordHistoryEntryDto, SshKeyDto, TotpCodeDto, TwoFactorAnswerDto,

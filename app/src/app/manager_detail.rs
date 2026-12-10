@@ -296,6 +296,7 @@ impl<S: VaultService> App<S> {
             &organizations,
         ));
         window.set_detail_fields(ModelRc::from(Rc::clone(&fields_model)));
+        window.set_detail_notice(manager.breach_notice(&summary.id).into());
         window.set_attachments(ModelRc::new(VecModel::from(attachment_rows(&attachments))));
         let folder_index = manager
             .folder_choices

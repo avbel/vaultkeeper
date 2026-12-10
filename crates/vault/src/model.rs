@@ -13,7 +13,8 @@ pub use crate::{
         EmergencyRequest, EmergencyStatus, EmergencyVault,
     },
     record::{RecordData, RecordField, RecordKind, display_value as record_display_value},
-    report::{PasswordReport, PasswordReportItem},
+    report::{PasswordReport, PasswordReportItem, ReportChecks},
+    site_breaches::SiteBreachHit,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

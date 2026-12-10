@@ -4,7 +4,7 @@ use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use vk_vault::{
     VaultService,
-    model::{ItemId, LoginRequest, TwoFactorAnswer},
+    model::{ItemId, LoginRequest, ReportChecks, TwoFactorAnswer},
 };
 
 use super::Backends;
@@ -198,8 +198,16 @@ async fn emergency_call<S: VaultService>(
 }
 
 async fn report_call<S: VaultService>(service: &S, call: Call) -> Result<Reply, WireError> {
-    if let Call::PasswordReport { exposed } = call {
-        reply(service.password_report(exposed).await, |report| {
+    if let Call::PasswordReport {
+        exposed,
+        site_breaches,
+    } = call
+    {
+        let checks = ReportChecks {
+            exposed,
+            site_breaches,
+        };
+        reply(service.password_report(checks).await, |report| {
             Reply::PasswordReport(report.into())
         })
     } else {

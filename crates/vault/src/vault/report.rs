@@ -13,7 +13,7 @@ use super::{
 };
 use crate::{
     Error, Result,
-    model::PasswordReport,
+    model::{PasswordReport, ReportChecks},
     report::{self, Scored},
 };
 
@@ -22,7 +22,7 @@ impl Inner {
     /// the cache the first one filled.
     pub(crate) async fn password_report(
         self: &Arc<Self>,
-        check_exposed: bool,
+        checks: ReportChecks,
     ) -> Result<PasswordReport> {
         // Read before waiting for the lock, so a cancel also ends a run that was still queued.
         let generation = self.report_cancel.load(Ordering::SeqCst);
@@ -45,8 +45,18 @@ impl Inner {
             .map_err(Error::task)?;
         self.ensure_current(epoch)?;
 
-        let exposure = if check_exposed && !self.is_offline() {
-            self.exposure(epoch, generation, &scored).await
+        let inner = Arc::clone(self);
+        let stop: StopCheck = Arc::new(move || {
+            !inner.is_current(epoch) || inner.report_cancel.load(Ordering::SeqCst) != generation
+        });
+        let exposure = if checks.exposed && !self.is_offline() {
+            self.exposure(epoch, &scored, Arc::clone(&stop)).await
+        } else {
+            None
+        };
+        self.ensure_current(epoch)?;
+        let site_breaches = if checks.site_breaches {
+            self.site_breach_list(stop).await
         } else {
             None
         };
@@ -56,13 +66,17 @@ impl Inner {
             .map(|exposure| exposure.counts);
         let exposed_checked = counts.is_some();
         let counts = counts.unwrap_or_default();
+        let catalog = site_breaches.as_ref().map(|list| &*list.catalog);
         Ok(PasswordReport {
-            items: report::build(&scored, &counts),
+            items: report::build(&scored, &counts, catalog),
             exposed_checked,
+            site_breaches_checked: site_breaches.is_some(),
+            site_breaches_as_of: site_breaches.and_then(|list| list.as_of),
         })
     }
 
-    /// Ends the breach lookups of the run in flight; its report comes back unchecked.
+    /// Ends the network checks of the run in flight: its exposed part comes back unchecked and
+    /// its breached-sites part uses the copy it already had, if any.
     pub(crate) fn cancel_password_report(&self) {
         self.report_cancel.fetch_add(1, Ordering::SeqCst);
     }
@@ -79,8 +93,8 @@ impl Inner {
     async fn exposure(
         self: &Arc<Self>,
         epoch: u64,
-        generation: u64,
         scored: &[Scored],
+        stop: StopCheck,
     ) -> Option<Exposure> {
         let client = match self.pwned_client() {
             Ok(client) => client,
@@ -90,10 +104,6 @@ impl Inner {
             }
         };
         let cached = self.cached_exposure(epoch, scored);
-        let inner = Arc::clone(self);
-        let stop: StopCheck = Arc::new(move || {
-            !inner.is_current(epoch) || inner.report_cancel.load(Ordering::SeqCst) != generation
-        });
         let deadline = self.config.timings.pwned_deadline;
         let exposure = exposed::lookup(&client, scored, &cached, deadline, stop).await;
         self.remember_exposure(epoch, &exposure.fresh);

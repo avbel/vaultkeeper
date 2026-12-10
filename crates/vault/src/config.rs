@@ -13,6 +13,9 @@ pub struct VaultConfig {
     pub timings: Timings,
     /// Where the breach check asks; `None` is api.pwnedpasswords.com. Tests point it at a mock.
     pub pwned_base: Option<url::Url>,
+    /// Where the breached-sites list comes from; `None` is haveibeenpwned.com. Tests point it at
+    /// a mock.
+    pub site_breaches_base: Option<url::Url>,
 }
 
 impl VaultConfig {
@@ -24,6 +27,7 @@ impl VaultConfig {
             runtime,
             timings: Timings::default(),
             pwned_base: None,
+            site_breaches_base: None,
         }
     }
 }
@@ -48,6 +52,13 @@ pub struct Timings {
     pub pwned_request: Duration,
     /// The breach check as a whole; past it the report comes back marked unchecked.
     pub pwned_deadline: Duration,
+    /// The whole fetch of the breached-sites list; past it the report uses what it has.
+    pub site_breaches_request: Duration,
+    /// A copy of the breached-sites list younger than this is used without asking again.
+    pub site_breaches_fresh_for: Duration,
+    /// After a failed fetch, reports use what they have until this much time passed, so a
+    /// report that reruns on every vault change does not ask the service each time.
+    pub site_breaches_retry_after: Duration,
 }
 
 impl Default for Timings {
@@ -63,6 +74,9 @@ impl Default for Timings {
             http: HttpTimeouts::default(),
             pwned_request: Duration::from_secs(10),
             pwned_deadline: Duration::from_mins(1),
+            site_breaches_request: Duration::from_secs(45),
+            site_breaches_fresh_for: Duration::from_hours(24),
+            site_breaches_retry_after: Duration::from_mins(15),
         }
     }
 }
@@ -77,6 +91,8 @@ mod tests {
         assert_eq!(timings.sync_interval, Duration::from_mins(30));
         assert_eq!(timings.probe_initial, Duration::from_secs(5));
         assert_eq!(timings.probe_max, Duration::from_secs(60));
+        assert_eq!(timings.site_breaches_fresh_for, Duration::from_hours(24));
+        assert_eq!(timings.site_breaches_retry_after, Duration::from_mins(15));
         assert_eq!(
             timings.notifications.listen.ping_interval,
             Duration::from_secs(15)

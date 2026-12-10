@@ -10,8 +10,9 @@ use crate::{
     model::{
         AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, EmergencyReply,
         EmergencyRequest, Filter, FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary,
-        LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport, SendDraft,
-        SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
+        LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport,
+        ReportChecks, SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial,
+        TwoFactorAnswer,
     },
     reveal,
     util::unix_now,
@@ -274,8 +275,8 @@ impl VaultService for Vault {
         self.inner.remove_send_password(id).await
     }
 
-    async fn password_report(&self, check_exposed: bool) -> Result<PasswordReport> {
-        self.inner.password_report(check_exposed).await
+    async fn password_report(&self, checks: ReportChecks) -> Result<PasswordReport> {
+        self.inner.password_report(checks).await
     }
 
     fn cancel_password_report(&self) {

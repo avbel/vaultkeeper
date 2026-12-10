@@ -6,8 +6,9 @@ use vk_vault::{
     model::{
         AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, EmergencyReply,
         EmergencyRequest, Filter, FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary,
-        LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport, SendDraft,
-        SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
+        LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport,
+        ReportChecks, SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial,
+        TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -431,10 +432,11 @@ impl VaultService for RemoteVault {
         unit(&self.call(Call::RemoveSendPassword(Arc::from(id))).await?)
     }
 
-    async fn password_report(&self, check_exposed: bool) -> Result<PasswordReport> {
+    async fn password_report(&self, checks: ReportChecks) -> Result<PasswordReport> {
         match self
             .call(Call::PasswordReport {
-                exposed: check_exposed,
+                exposed: checks.exposed,
+                site_breaches: checks.site_breaches,
             })
             .await?
         {

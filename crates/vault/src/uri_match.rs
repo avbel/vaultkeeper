@@ -84,6 +84,27 @@ pub fn saved_site_label(saved_uri: &str) -> Option<String> {
     web_url(&parsed).then(|| site_label_of(&parsed)).flatten()
 }
 
+/// The lower-case registrable domain of a stored address or a bare domain name, the key breached
+/// sites are matched by. The scheme may be missing, as for `matches`. `None` for anything but a
+/// web address on a domain with a known public suffix (an IP address, `localhost`, an app URI),
+/// as no breached site can be named that way. Private suffixes stay apart: `bob.github.io` is
+/// not `github.io`.
+#[must_use]
+pub fn saved_registrable_domain(saved: &str) -> Option<String> {
+    let parsed = if saved.contains("://") {
+        Url::parse(saved)
+    } else {
+        Url::parse(&format!("https://{saved}"))
+    }
+    .ok()?;
+    let known = matches!(parsed.host(), Some(Host::Domain(_)))
+        && parsed.host_str().is_some_and(|host| {
+            psl::suffix(host.trim_end_matches('.').as_bytes())
+                .is_some_and(|suffix| suffix.is_known())
+        });
+    (web_url(&parsed) && known).then(|| domain_key(&parsed).to_ascii_lowercase())
+}
+
 fn site_label_of(url: &Url) -> Option<String> {
     if !matches!(url.host(), Some(Host::Domain(_))) {
         return None;
@@ -416,6 +437,32 @@ mod downgrade_tests {
             let page = page(origin);
             let same = page.site_label().is_some() && saved_site_label(saved) == page.site_label();
             assert_eq!(same, linked, "{saved} vs {origin}");
+        }
+    }
+
+    #[test]
+    fn registrable_domains_of_stored_addresses() {
+        for (saved, domain) in [
+            ("https://accounts.adobe.com/login?x=1", Some("adobe.com")),
+            ("adobe.com", Some("adobe.com")),
+            ("HTTP://WWW.Adobe.COM./", Some("adobe.com")),
+            ("https://shop.example.co.uk", Some("example.co.uk")),
+            ("https://bücher.de", Some("xn--bcher-kva.de")),
+            ("https://bob.github.io", Some("bob.github.io")),
+            ("github.io", Some("github.io")),
+            ("https://192.168.1.2", None),
+            ("https://localhost", None),
+            ("https://nas.internal-name", None),
+            ("androidapp://com.adobe.app", None),
+            ("ftp://adobe.com", None),
+            ("^https://.*\\.adobe\\.com", None),
+            ("", None),
+        ] {
+            assert_eq!(
+                saved_registrable_domain(saved).as_deref(),
+                domain,
+                "{saved}"
+            );
         }
     }
 }

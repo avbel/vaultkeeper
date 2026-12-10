@@ -59,7 +59,13 @@ async fn the_password_report_finds_reused_weak_and_exposed_logins_on_a_real_serv
         .await
         .unwrap();
 
-    let report = vault.password_report(true).await.unwrap();
+    let report = vault
+        .password_report(vk_vault::model::ReportChecks {
+            exposed: true,
+            site_breaches: false,
+        })
+        .await
+        .unwrap();
     assert!(report.exposed_checked);
     let find = |id: &ItemId| report.items.iter().find(|item| item.id == *id);
     let hit = find(&leaked).unwrap();

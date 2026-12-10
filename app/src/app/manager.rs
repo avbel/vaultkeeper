@@ -43,8 +43,6 @@ pub(super) struct Manager {
     /// The last password report; it lives as long as this window, so a lock or an account
     /// switch drops it.
     pub(super) report: Option<ReportView>,
-    /// The loaded report asked for the breach check.
-    pub(super) report_exposed: bool,
     pub(super) report_loading: bool,
     /// The vault changed while a report ran, so its result is already out of date.
     pub(super) report_stale: bool,
@@ -83,6 +81,17 @@ impl Manager {
         self.report_kind().is_some()
     }
 
+    /// The detail pane's breach line: only while the Breached entry lists the item.
+    pub(super) fn breach_notice(&self, id: &ItemId) -> String {
+        if self.sidebar_key != SidebarKey::Report(ReportKind::Breached) {
+            return String::new();
+        }
+        self.report
+            .as_ref()
+            .and_then(|report| report.breach_notice(&id.0))
+            .unwrap_or_default()
+    }
+
     /// A Reports entry lists the search result cut down to the report's ids; before the first
     /// report arrives it lists nothing.
     fn narrow_to_report(&self, items: Arc<[ItemSummary]>) -> Arc<[ItemSummary]> {
@@ -102,9 +111,17 @@ impl Manager {
                 if self
                     .report
                     .as_ref()
-                    .is_some_and(|report| !report.exposed_checked()) =>
+                    .is_some_and(|report| !report.checked(ReportKind::Exposed)) =>
             {
                 "Not checked against known breaches"
+            }
+            SidebarKey::Report(ReportKind::Breached)
+                if self
+                    .report
+                    .as_ref()
+                    .is_some_and(|report| !report.checked(ReportKind::Breached)) =>
+            {
+                "The list of breached sites is not available"
             }
             SidebarKey::Report(_) => "Nothing found",
             _ => empty_text(query, filter),
@@ -171,7 +188,6 @@ impl<S: VaultService> App<S> {
             send: SendPane::default(),
             emergency: EmergencyPane::default(),
             report: None,
-            report_exposed: false,
             report_loading: false,
             report_stale: false,
         });
@@ -348,6 +364,12 @@ impl<S: VaultService> App<S> {
                     .as_ref()
                     .and_then(|id| manager.rows.position(id));
                 manager.window.set_selected(row.map_or(-1, to_i32));
+                let notice = manager
+                    .selected
+                    .as_ref()
+                    .map(|id| manager.breach_notice(id))
+                    .unwrap_or_default();
+                manager.window.set_detail_notice(notice.into());
                 manager
                     .window
                     .set_empty_text(manager.empty_text(&query, &filter).into());

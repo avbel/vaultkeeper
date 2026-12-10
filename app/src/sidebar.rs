@@ -50,18 +50,21 @@ const ICON_BANK_ACCOUNT: i32 = 15;
 const ICON_DRIVERS_LICENSE: i32 = 16;
 const ICON_PASSPORT: i32 = 17;
 const ICON_ARCHIVE: i32 = 18;
+const ICON_BREACHED: i32 = 19;
 
-const REPORT_KINDS: [(ReportKind, i32); 3] = [
+const REPORT_KINDS: [(ReportKind, i32); 4] = [
     (ReportKind::Exposed, ICON_EXPOSED),
+    (ReportKind::Breached, ICON_BREACHED),
     (ReportKind::Reused, ICON_REUSED),
     (ReportKind::Weak, ICON_WEAK),
 ];
 
-/// What the Reports group shows: the breach entry only once the user opted in, and counts once a
-/// report has run.
+/// What the Reports group shows: the Exposed and Breached entries only once the user opted in to
+/// their check, and counts once a report has run.
 #[derive(Clone, Copy)]
 pub struct ReportsPane<'a> {
     pub exposed_enabled: bool,
+    pub site_breaches_enabled: bool,
     pub view: Option<&'a ReportView>,
 }
 
@@ -303,12 +306,17 @@ pub fn build(
     push_organizations(&mut data, organizations, collections, counts);
     data.header("Reports");
     for (kind, icon) in REPORT_KINDS {
-        if kind == ReportKind::Exposed && !reports.exposed_enabled {
+        let enabled = match kind {
+            ReportKind::Exposed => reports.exposed_enabled,
+            ReportKind::Breached => reports.site_breaches_enabled,
+            ReportKind::Reused | ReportKind::Weak => true,
+        };
+        if !enabled {
             continue;
         }
         let count = reports
             .view
-            .filter(|view| kind != ReportKind::Exposed || view.exposed_checked())
+            .filter(|view| view.covers(kind) && view.checked(kind))
             .map(|view| view.count(kind));
         data.push(SidebarKey::Report(kind), 1, kind.label(), count, icon);
     }
@@ -385,7 +393,9 @@ pub fn filter_for(key: &SidebarKey) -> Option<Filter> {
 
 #[cfg(test)]
 mod tests {
-    use vk_vault::model::{ItemId, ItemSummary, PasswordReport, PasswordReportItem};
+    use vk_vault::model::{
+        ItemId, ItemSummary, PasswordReport, PasswordReportItem, ReportChecks, SiteBreachHit,
+    };
 
     use super::*;
 
@@ -416,7 +426,12 @@ mod tests {
 
     const NO_REPORTS: ReportsPane<'static> = ReportsPane {
         exposed_enabled: false,
+        site_breaches_enabled: false,
         view: None,
+    };
+    const BOTH: ReportChecks = ReportChecks {
+        exposed: true,
+        site_breaches: true,
     };
 
     fn folder(id: &str, name: &str) -> FolderView {
@@ -443,10 +458,7 @@ mod tests {
                 read_only: false,
             }],
             &counts,
-            ReportsPane {
-                exposed_enabled: false,
-                view: None,
-            },
+            NO_REPORTS,
         );
         let labels: Vec<String> = data
             .entries
@@ -517,15 +529,30 @@ mod tests {
             "no count before a report ran"
         );
 
-        let view = ReportView::new(&PasswordReport {
-            items: vec![PasswordReportItem {
-                id: ItemId(Arc::from("a")),
-                weak: Some(1),
-                reused_group: None,
-                exposed: Some(9),
-            }],
-            exposed_checked: true,
-        });
+        assert!(
+            off.index_of(&SidebarKey::Report(ReportKind::Breached))
+                .is_none()
+        );
+
+        let view = ReportView::new(
+            &PasswordReport {
+                items: vec![PasswordReportItem {
+                    id: ItemId(Arc::from("a")),
+                    weak: Some(1),
+                    reused_group: None,
+                    exposed: Some(9),
+                    site_breach: Some(SiteBreachHit {
+                        title: Arc::from("Adobe"),
+                        breach_date: Arc::from("2013-10-04"),
+                        password_date: None,
+                    }),
+                }],
+                exposed_checked: true,
+                site_breaches_checked: true,
+                site_breaches_as_of: None,
+            },
+            BOTH,
+        );
         let on = build(
             &[],
             &[],
@@ -533,6 +560,7 @@ mod tests {
             &ItemCounts::default(),
             ReportsPane {
                 exposed_enabled: true,
+                site_breaches_enabled: true,
                 view: Some(&view),
             },
         );
@@ -541,6 +569,11 @@ mod tests {
             on.entries[index].count.to_string()
         };
         assert_eq!(count(ReportKind::Exposed), "1");
+        assert_eq!(count(ReportKind::Breached), "1");
+        let breached = on
+            .index_of(&SidebarKey::Report(ReportKind::Breached))
+            .expect("breached");
+        assert_eq!(on.entries[breached].icon, ICON_BREACHED);
         assert_eq!(count(ReportKind::Weak), "1");
         assert_eq!(count(ReportKind::Reused), "0");
         assert_eq!(
@@ -551,15 +584,21 @@ mod tests {
 
     #[test]
     fn an_unchecked_breach_report_shows_no_exposed_count() {
-        let view = ReportView::new(&PasswordReport {
-            items: vec![PasswordReportItem {
-                id: ItemId(Arc::from("a")),
-                weak: Some(0),
-                reused_group: None,
-                exposed: Some(3),
-            }],
-            exposed_checked: false,
-        });
+        let view = ReportView::new(
+            &PasswordReport {
+                items: vec![PasswordReportItem {
+                    id: ItemId(Arc::from("a")),
+                    weak: Some(0),
+                    reused_group: None,
+                    exposed: Some(3),
+                    site_breach: None,
+                }],
+                exposed_checked: false,
+                site_breaches_checked: false,
+                site_breaches_as_of: None,
+            },
+            BOTH,
+        );
         let data = build(
             &[],
             &[],
@@ -567,6 +606,7 @@ mod tests {
             &ItemCounts::default(),
             ReportsPane {
                 exposed_enabled: true,
+                site_breaches_enabled: true,
                 view: Some(&view),
             },
         );
@@ -575,6 +615,7 @@ mod tests {
             data.entries[index].count.to_string()
         };
         assert_eq!(count(ReportKind::Exposed), "");
+        assert_eq!(count(ReportKind::Breached), "");
         assert_eq!(count(ReportKind::Weak), "1");
     }
 

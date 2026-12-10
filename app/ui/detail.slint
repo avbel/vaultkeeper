@@ -476,6 +476,7 @@ component AttachmentsSection inherits VerticalLayout {
 
 export component DetailView inherits Rectangle {
     in property <DetailHeader> header;
+    in property <string> notice;
     in property <[DetailField]> fields;
     in property <string> totp-code;
     in property <int> totp-expires;
@@ -576,6 +577,15 @@ export component DetailView inherits Rectangle {
                     enabled: root.header.editable && root.online;
                     clicked => { root.toggle-favorite(); }
                 }
+            }
+            if root.notice != "": Text {
+                text: root.notice;
+                color: Theme.warn;
+                font-size: Theme.font-body;
+                wrap: word-wrap;
+                accessible-role: AccessibleRole.text;
+                accessible-label: "Breach warning";
+                accessible-value: self.text;
             }
             if !root.header.deleted && root.header.editable: HorizontalLayout {
                 spacing: Theme.s2;

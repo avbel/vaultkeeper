@@ -24,6 +24,7 @@ mod sealed_store;
 mod secrets;
 mod sends;
 mod service;
+mod site_breaches;
 mod store;
 #[cfg(test)]
 mod testutil;

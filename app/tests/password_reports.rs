@@ -7,7 +7,11 @@ use std::time::Duration;
 
 use common::{Harness, Setup, block_on, click, elapse, harness, pump, set_size};
 use slint::{ComponentHandle, Model};
-use vaultkeeper::{mock::MockCall, settings::Settings, ui::ManagerWindow};
+use vaultkeeper::{
+    mock::{MockCall, MockSiteList},
+    settings::Settings,
+    ui::ManagerWindow,
+};
 use vk_vault::{VaultService, model::ItemData};
 
 fn open_with(settings: Settings) -> (Harness, ManagerWindow) {
@@ -59,8 +63,37 @@ fn report_calls(h: &Harness) -> Vec<MockCall> {
         .collect()
 }
 
-const LOCAL: MockCall = MockCall::PasswordReport { exposed: false };
-const BREACH: MockCall = MockCall::PasswordReport { exposed: true };
+const LOCAL: MockCall = MockCall::PasswordReport {
+    exposed: false,
+    site_breaches: false,
+};
+const BREACH: MockCall = MockCall::PasswordReport {
+    exposed: true,
+    site_breaches: false,
+};
+const SITES: MockCall = MockCall::PasswordReport {
+    exposed: false,
+    site_breaches: true,
+};
+const BOTH: MockCall = MockCall::PasswordReport {
+    exposed: true,
+    site_breaches: true,
+};
+
+fn sites_opted_in() -> Settings {
+    Settings {
+        check_site_breaches: true,
+        ..Settings::default()
+    }
+}
+
+fn row_of(manager: &ManagerWindow, name: &str) -> i32 {
+    let index = row_names(manager)
+        .iter()
+        .position(|row| row == name)
+        .unwrap_or_else(|| panic!("no row {name}"));
+    i32::try_from(index).expect("row")
+}
 
 fn save_login(h: &Harness, name: &str, password: &str) {
     let draft = vk_vault::model::ItemDraft {
@@ -121,16 +154,8 @@ fn reports_list_weak_and_reused_logins_and_hide_the_exposed_entry_until_opted_in
     click(&manager, "Reused");
     assert_eq!(sorted_row_names(&manager), ["Twin A", "Twin B"]);
     assert_eq!(sidebar_count(&manager, "Reused"), "2");
-    assert!(
-        h.vault
-            .calls()
-            .contains(&MockCall::PasswordReport { exposed: false })
-    );
-    assert!(
-        !h.vault
-            .calls()
-            .contains(&MockCall::PasswordReport { exposed: true })
-    );
+    assert!(h.vault.calls().contains(&LOCAL));
+    assert!(!h.vault.calls().contains(&BREACH));
 
     click(&manager, "All items");
     assert!(
@@ -147,11 +172,7 @@ fn the_exposed_entry_appears_with_the_opt_in_and_asks_for_the_breach_check() {
     click(&manager, "Exposed");
     assert_eq!(row_names(&manager), ["Leaked"]);
     assert_eq!(sidebar_count(&manager, "Exposed"), "1");
-    assert!(
-        h.vault
-            .calls()
-            .contains(&MockCall::PasswordReport { exposed: true })
-    );
+    assert!(h.vault.calls().contains(&BREACH));
 }
 
 #[test]
@@ -252,4 +273,115 @@ fn turning_the_breach_check_off_runs_a_shown_report_again_without_it() {
             .filter_map(|row| entries.row_data(row))
             .all(|entry| entry.label != "Exposed")
     );
+}
+
+#[test]
+fn the_breached_entry_appears_with_its_opt_in_and_asks_only_for_the_site_list() {
+    let (h, manager) = open();
+    assert!(!has_sidebar_entry(&manager, "Breached"));
+    drop((h, manager));
+
+    let (h, manager) = open_with(sites_opted_in());
+    save_login(&h, "Forum (old)", "a-long-unique-Passphrase-77");
+    save_login(&h, "Forum", "another-long-unique-Passphrase-78");
+    assert!(!has_sidebar_entry(&manager, "Exposed"));
+    click(&manager, "Breached");
+    assert_eq!(report_calls(&h), [SITES]);
+    assert!(row_names(&manager).contains(&"Forum (old)".to_owned()));
+    assert!(!row_names(&manager).contains(&"Forum".to_owned()));
+    assert_ne!(sidebar_count(&manager, "Breached"), "");
+    click(&manager, "Weak");
+    assert_eq!(report_calls(&h), [SITES], "the site report covers Weak");
+}
+
+#[test]
+fn the_detail_pane_names_the_breach_only_under_the_breached_entry() {
+    let (h, manager) = open_with(sites_opted_in());
+    save_login(&h, "Forum (old)", "a-long-unique-Passphrase-77");
+    click(&manager, "Breached");
+    manager.invoke_row_clicked(row_of(&manager, "Forum (old)"));
+    pump();
+    assert_eq!(
+        manager.get_detail_notice().as_str(),
+        "Forum breach on 2025-03-14 · password last set 2024-01-10. Change this password."
+    );
+
+    click(&manager, "All items");
+    manager.invoke_row_clicked(row_of(&manager, "Forum (old)"));
+    pump();
+    assert_eq!(manager.get_detail_notice().as_str(), "");
+    drop(h);
+}
+
+#[test]
+fn switching_between_exposed_and_breached_keeps_both_counts() {
+    let (h, manager) = open_with(Settings {
+        check_exposed_passwords: true,
+        check_site_breaches: true,
+        ..Settings::default()
+    });
+    save_login(&h, "Leaked", "password");
+    save_login(&h, "Forum (old)", "a-long-unique-Passphrase-77");
+    click(&manager, "Exposed");
+    click(&manager, "Breached");
+    assert_eq!(report_calls(&h), [BREACH, BOTH]);
+    assert_eq!(sidebar_count(&manager, "Exposed"), "1");
+    assert_ne!(sidebar_count(&manager, "Breached"), "");
+    click(&manager, "Exposed");
+    assert_eq!(report_calls(&h), [BREACH, BOTH], "both entries are covered");
+}
+
+#[test]
+fn turning_the_site_check_off_drops_the_entry_and_runs_without_it() {
+    let (h, manager) = open_with(Settings {
+        check_exposed_passwords: true,
+        check_site_breaches: true,
+        ..Settings::default()
+    });
+    save_login(&h, "Leaked", "password");
+    click(&manager, "Breached");
+    click(&manager, "Exposed");
+    assert_eq!(report_calls(&h), [SITES, BOTH]);
+
+    h.app.open_settings();
+    let settings = h.app.settings_window().expect("settings");
+    settings
+        .window()
+        .set_size(slint::LogicalSize::new(520.0, 1600.0));
+    pump();
+    click(&settings, "Check my sites against known breaches");
+    assert_eq!(report_calls(&h), [SITES, BOTH, BREACH]);
+    assert!(!has_sidebar_entry(&manager, "Breached"));
+    assert_eq!(row_names(&manager), ["Leaked"], "Exposed is still listed");
+}
+
+#[test]
+fn a_missing_list_says_so_and_shows_no_count() {
+    let (h, manager) = open_with(sites_opted_in());
+    h.vault.set_site_list(MockSiteList::Missing);
+    save_login(&h, "Forum (old)", "a-long-unique-Passphrase-77");
+    click(&manager, "Breached");
+    assert_eq!(
+        manager.get_toast_text().as_str(),
+        "The list of breached sites could not be loaded"
+    );
+    assert_eq!(row_names(&manager), Vec::<String>::new());
+    assert_eq!(
+        manager.get_empty_text().as_str(),
+        "The list of breached sites is not available"
+    );
+    assert_eq!(sidebar_count(&manager, "Breached"), "");
+}
+
+#[test]
+fn an_old_list_is_used_and_its_day_is_named() {
+    let (h, manager) = open_with(sites_opted_in());
+    h.vault.set_site_list(MockSiteList::Stale("2026-12-01"));
+    save_login(&h, "Forum (old)", "a-long-unique-Passphrase-77");
+    click(&manager, "Breached");
+    assert_eq!(
+        manager.get_toast_text().as_str(),
+        "The list of breached sites could not be updated; using the one from 2026-12-01"
+    );
+    assert!(row_names(&manager).contains(&"Forum (old)".to_owned()));
 }

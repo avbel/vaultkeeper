@@ -117,6 +117,7 @@ pub enum MockCall {
     Sync,
     PasswordReport {
         exposed: bool,
+        site_breaches: bool,
     },
     Login {
         server: String,
@@ -184,6 +185,18 @@ pub struct MockVault {
     last_saved: Mutex<Option<ItemDraft>>,
     last_sync: Mutex<Option<std::time::SystemTime>>,
     searches: AtomicUsize,
+    site_list: Mutex<MockSiteList>,
+}
+
+/// What the mock's breached-sites list looks like to a report.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum MockSiteList {
+    #[default]
+    Fresh,
+    /// A refresh failed and the copy of that day was used.
+    Stale(&'static str),
+    /// No copy could be had.
+    Missing,
 }
 
 fn account(id: &str, server: &str, email: &str, logged_in: bool, data: AccountData) -> Account {
@@ -250,6 +263,7 @@ impl MockVault {
             last_saved: Mutex::new(None),
             last_sync: Mutex::new(None),
             searches: AtomicUsize::new(0),
+            site_list: Mutex::new(MockSiteList::default()),
         }
     }
 
@@ -257,6 +271,20 @@ impl MockVault {
     pub fn add_auth_request(&self, request: vk_vault::model::AuthRequestView) {
         self.guard().auth_requests.push(request);
         self.bump();
+    }
+
+    pub fn set_site_list(&self, list: MockSiteList) {
+        *self
+            .site_list
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = list;
+    }
+
+    fn site_list(&self) -> MockSiteList {
+        *self
+            .site_list
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn set_offline(&self, offline: bool) {

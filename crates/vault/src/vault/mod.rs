@@ -23,6 +23,7 @@ mod report;
 mod sends;
 mod service_impl;
 mod session;
+mod site_breaches;
 mod sync;
 mod writes;
 
@@ -98,6 +99,8 @@ pub(crate) struct Inner {
     report_lock: tokio::sync::Mutex<()>,
     /// Bumped to end the breach lookups of the report in flight.
     report_cancel: AtomicU64,
+    /// The breached-sites list, shared by every account: it is public data.
+    site_breaches: Mutex<site_breaches::SiteBreachMemory>,
     /// One PIN attempt at a time, so concurrent tries cannot dodge the failure count.
     pin_lock: tokio::sync::Mutex<()>,
 }
@@ -194,6 +197,7 @@ impl Vault {
             last_sync: Mutex::new(HashMap::new()),
             report_lock: tokio::sync::Mutex::new(()),
             report_cancel: AtomicU64::new(0),
+            site_breaches: Mutex::new(site_breaches::SiteBreachMemory::default()),
             pin_lock: tokio::sync::Mutex::new(()),
             config,
         };

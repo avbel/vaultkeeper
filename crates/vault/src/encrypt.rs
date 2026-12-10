@@ -410,7 +410,13 @@ fn login_request(login: &LoginParts<'_>, base: Option<&Cipher>, item: &ItemKeys)
         let changed = old
             .as_ref()
             .is_some_and(|old| !old.is_empty() && **old != **login.password);
-        let revision = if changed {
+        // Also a first password on a saved login, so the breached-sites report does not fall
+        // back to the item's creation date for it.
+        let had_password = base_login
+            .and_then(|login| login.password.as_deref())
+            .is_some_and(|stored| !stored.is_empty());
+        let first_set = base.is_some() && !had_password && !login.password.is_empty();
+        let revision = if changed || first_set {
             Some(now_rfc3339())
         } else {
             base_login.and_then(|login| login.password_revision_date.clone())
@@ -838,6 +844,32 @@ mod tests {
                 .unwrap()
                 .password_revision_date
                 .is_none()
+        );
+    }
+
+    #[test]
+    fn a_first_password_on_a_saved_login_is_dated_and_a_new_item_is_not() {
+        let keys = ring();
+        let mut base = login("l1", "GitHub", "octocat", "unused", &keys);
+        base.login = base.login.map(|login| Login {
+            password: None,
+            password_revision_date: None,
+            ..login
+        });
+        let mut draft = reveal::draft(&base, &keys).unwrap();
+        set_password(&mut draft, "first-pass");
+        let first = prepare(&draft, Some(&base), &keys).unwrap().request;
+        assert!(first.login.unwrap().password_revision_date.is_some());
+
+        let still_empty = prepare(&reveal::draft(&base, &keys).unwrap(), Some(&base), &keys)
+            .unwrap()
+            .request;
+        assert!(still_empty.login.unwrap().password_revision_date.is_none());
+
+        let created = prepare(&draft, None, &keys).unwrap().request;
+        assert!(
+            created.login.unwrap().password_revision_date.is_none(),
+            "a new item is dated by its creation"
         );
     }
 

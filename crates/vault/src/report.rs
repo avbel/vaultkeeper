@@ -1,4 +1,5 @@
-//! Password report: which logins reuse a password or have a weak one.
+//! Password report: which logins reuse a password, have a weak one, or belong to a breached site
+//! since the password was set.
 //!
 //! One pass over the live logins reduces each decrypted password to a SHA-1 digest and a zxcvbn
 //! score and drops the plaintext. The digest also yields the k-anonymity range prefix of the
@@ -7,6 +8,7 @@
 
 use std::{collections::HashMap, sync::Arc};
 
+use chrono::NaiveDate;
 use sha1::{Digest, Sha1};
 use vk_api::models::Cipher;
 use zeroize::Zeroizing;
@@ -16,7 +18,21 @@ use crate::{
     keys::KeyRing,
     model::{CopyField, ItemId},
     reveal::reveal,
+    site_breaches::{Catalog, SiteBreachHit, utc_day},
+    uri_match::saved_registrable_domain,
 };
+
+/// Bitwarden's regular-expression match rule: the address is a pattern, not a site.
+const REGEX_RULE: u8 = 4;
+
+/// What a report run checks over the network beyond the local reused and weak findings.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ReportChecks {
+    /// Each password against Pwned Passwords (a hash prefix per password).
+    pub exposed: bool,
+    /// Each login's site against the public list of breached sites (fetched whole).
+    pub site_breaches: bool,
+}
 
 /// zxcvbn grades 0 to 4; the Bitwarden clients call 0 to 2 weak.
 const WEAK_SCORE_MAX: u8 = 2;
@@ -32,6 +48,8 @@ pub struct PasswordReportItem {
     pub reused_group: Option<u32>,
     /// How many times the password appears in known breaches.
     pub exposed: Option<u32>,
+    /// The site was breached after the password was set.
+    pub site_breach: Option<SiteBreachHit>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +58,18 @@ pub struct PasswordReport {
     /// False when the exposed check was not asked for, or did not finish (a failed lookup, the
     /// deadline, offline, a cancel); `exposed` is then missing on every item.
     pub exposed_checked: bool,
+    /// False when the breached-sites check was not asked for, or no list could be had;
+    /// `site_breach` is then missing on every item.
+    pub site_breaches_checked: bool,
+    /// `YYYY-MM-DD` of the list used when it is older than a day because a refresh failed.
+    pub site_breaches_as_of: Option<Arc<str>>,
+}
+
+/// A live login as the report scans it.
+pub(crate) struct Candidate {
+    cipher: Cipher,
+    /// The registrable domains of its web addresses.
+    domains: Box<[String]>,
 }
 
 /// What survives of a decrypted password.
@@ -48,6 +78,9 @@ pub(crate) struct Scored {
     pub revision_date: String,
     digest: Zeroizing<[u8; 20]>,
     score: u8,
+    domains: Box<[String]>,
+    /// The UTC day the password was last set: its own revision date, else the item's creation.
+    password_date: Option<NaiveDate>,
 }
 
 impl Scored {
@@ -79,27 +112,41 @@ pub(crate) fn is_weak(score: u8) -> bool {
 
 /// The live logins whose password the member may see. Cloned so that scoring, which is slow,
 /// runs without holding the session lock.
-pub(crate) fn candidates(data: &VaultData) -> Vec<Cipher> {
+pub(crate) fn candidates(data: &VaultData) -> Vec<Candidate> {
     data.login_entries()
         .filter(|entry| entry.summary.has_password && entry.summary.view_password)
-        .map(|entry| entry.cipher.clone())
+        .map(|entry| {
+            let mut domains: Vec<String> = entry
+                .match_uris
+                .iter()
+                .filter(|(_, rule)| *rule != Some(REGEX_RULE))
+                .filter_map(|(uri, _)| saved_registrable_domain(uri))
+                .collect();
+            domains.sort_unstable();
+            domains.dedup();
+            Candidate {
+                cipher: entry.cipher.clone(),
+                domains: domains.into_boxed_slice(),
+            }
+        })
         .collect()
 }
 
-pub(crate) fn scan(keys: &KeyRing, ciphers: &[Cipher]) -> Vec<Scored> {
-    ciphers
+pub(crate) fn scan(keys: &KeyRing, candidates: &[Candidate]) -> Vec<Scored> {
+    candidates
         .iter()
-        .filter_map(|cipher| match score_one(keys, cipher) {
+        .filter_map(|candidate| match score_one(keys, candidate) {
             Ok(scored) => scored,
             Err(error) => {
-                tracing::warn!(%error, item = %cipher.id, "item skipped in the password report");
+                tracing::warn!(%error, item = %candidate.cipher.id, "item skipped in the password report");
                 None
             }
         })
         .collect()
 }
 
-fn score_one(keys: &KeyRing, cipher: &Cipher) -> crate::Result<Option<Scored>> {
+fn score_one(keys: &KeyRing, candidate: &Candidate) -> crate::Result<Option<Scored>> {
+    let cipher = &candidate.cipher;
     let password = reveal(cipher, keys, CopyField::Password, 0)?;
     if password.is_empty() {
         return Ok(None);
@@ -114,13 +161,27 @@ fn score_one(keys: &KeyRing, cipher: &Cipher) -> crate::Result<Option<Scored>> {
         revision_date: cipher.revision_date.clone(),
         digest: Zeroizing::new(Sha1::digest(password.as_bytes()).into()),
         score,
+        domains: candidate.domains.clone(),
+        password_date: password_date(cipher),
     }))
 }
 
-/// Folds the scan and the exposed counts (by item id) into the report's item list.
+fn password_date(cipher: &Cipher) -> Option<NaiveDate> {
+    let revised = cipher
+        .login
+        .as_ref()
+        .and_then(|login| login.password_revision_date.as_deref());
+    revised
+        .and_then(utc_day)
+        .or_else(|| cipher.creation_date.as_deref().and_then(utc_day))
+}
+
+/// Folds the scan, the exposed counts (by item id) and the breached sites into the report's
+/// item list.
 pub(crate) fn build(
     scored: &[Scored],
     exposed: &HashMap<Arc<str>, u32>,
+    site_breaches: Option<&Catalog>,
 ) -> Vec<PasswordReportItem> {
     let groups = reuse_groups(scored);
     scored
@@ -129,13 +190,18 @@ pub(crate) fn build(
         .filter_map(|(item, reused_group)| {
             let weak = is_weak(item.score).then_some(item.score);
             let exposed = exposed.get(&item.id).copied().filter(|count| *count > 0);
-            (weak.is_some() || reused_group.is_some() || exposed.is_some()).then(|| {
-                PasswordReportItem {
-                    id: ItemId(Arc::clone(&item.id)),
-                    weak,
-                    reused_group,
-                    exposed,
-                }
+            let site_breach =
+                site_breaches.and_then(|catalog| catalog.hit(&item.domains, item.password_date));
+            let found = weak.is_some()
+                || reused_group.is_some()
+                || exposed.is_some()
+                || site_breach.is_some();
+            found.then(|| PasswordReportItem {
+                id: ItemId(Arc::clone(&item.id)),
+                weak,
+                reused_group,
+                exposed,
+                site_breach,
             })
         })
         .collect()
@@ -179,7 +245,7 @@ mod tests {
 
     fn report_of(ciphers: Vec<Cipher>, keys: &KeyRing) -> Vec<PasswordReportItem> {
         let data = data(ciphers, keys);
-        build(&scan(keys, &candidates(&data)), &HashMap::new())
+        build(&scan(keys, &candidates(&data)), &HashMap::new(), None)
     }
 
     fn find<'a>(items: &'a [PasswordReportItem], id: &str) -> Option<&'a PasswordReportItem> {
@@ -311,7 +377,7 @@ mod tests {
         );
         let scored = scan(&keys, &candidates(&data));
         let exposed = HashMap::from([(Arc::from("a"), 7), (Arc::from("b"), 0)]);
-        let items = build(&scored, &exposed);
+        let items = build(&scored, &exposed, None);
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].exposed, Some(7));
     }

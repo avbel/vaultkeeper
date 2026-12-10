@@ -49,6 +49,7 @@ export component SettingsWindow inherits Window {
     in-out property <bool> ask-unlock-on-start;
     in-out property <bool> lock-on-sleep: true;
     in-out property <bool> check-exposed-passwords: false;
+    in-out property <bool> check-site-breaches: false;
     in-out property <bool> require-master-password;
     // PIN unlock for the active account; the form below it sets or changes the PIN.
     in property <bool> pin-enabled;
@@ -153,6 +154,7 @@ export component SettingsWindow inherits Window {
     callback ask-unlock-toggled(bool);
     callback lock-on-sleep-toggled(bool);
     callback check-exposed-passwords-toggled(bool);
+    callback check-site-breaches-toggled(bool);
     callback require-master-password-toggled(bool);
     callback biometric-enroll();
     callback biometric-remove();
@@ -312,6 +314,12 @@ export component SettingsWindow inherits Window {
                     description: "The Exposed report then sends the first 5 characters of each password's SHA-1 hash to api.pwnedpasswords.com; never the password itself";
                     checked <=> root.check-exposed-passwords;
                     toggled(v) => { root.check-exposed-passwords-toggled(v); }
+                }
+                Toggle {
+                    text: "Check my sites against known breaches";
+                    description: "The Breached report downloads the public list of breached sites from haveibeenpwned.com and compares it on this computer; nothing from the vault is sent";
+                    checked <=> root.check-site-breaches;
+                    toggled(v) => { root.check-site-breaches-toggled(v); }
                 }
                 SettingRow {
                     text: "Clear clipboard";

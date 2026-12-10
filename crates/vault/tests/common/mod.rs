@@ -99,6 +99,17 @@ impl Fake {
     }
 
     pub fn login(&self, id: &str, name: &str, password: &str) -> Cipher {
+        self.login_with_uris(id, name, password, &[])
+    }
+
+    /// `uris` are (address, match rule) pairs, encrypted with the item key like the rest.
+    pub fn login_with_uris(
+        &self,
+        id: &str,
+        name: &str,
+        password: &str,
+        uris: &[(&str, Option<u8>)],
+    ) -> Cipher {
         let item = SymmetricKey::generate();
         let enc = |plain: &str| {
             Some(
@@ -119,6 +130,15 @@ impl Fake {
             login: Some(Login {
                 username: enc("someone"),
                 password: enc(password),
+                uris: (!uris.is_empty()).then(|| {
+                    uris.iter()
+                        .map(|(uri, rule)| vk_api::models::LoginUri {
+                            uri: enc(uri),
+                            r#match: *rule,
+                            ..vk_api::models::LoginUri::default()
+                        })
+                        .collect()
+                }),
                 ..Login::default()
             }),
             edit: true,
@@ -262,6 +282,17 @@ pub fn harness_in_with(
     secrets: Option<Arc<dyn SecretStore>>,
     pwned_base: Option<Url>,
 ) -> Harness {
+    harness_in_with_bases(dir, timings, secrets, pwned_base, None)
+}
+
+/// `site_breaches_base` replaces haveibeenpwned.com for the breached-sites list.
+pub fn harness_in_with_bases(
+    dir: PathBuf,
+    timings: Timings,
+    secrets: Option<Arc<dyn SecretStore>>,
+    pwned_base: Option<Url>,
+    site_breaches_base: Option<Url>,
+) -> Harness {
     let device = DeviceInfo {
         identifier: Uuid::new_v4(),
         name: "test".into(),
@@ -270,6 +301,7 @@ pub fn harness_in_with(
     let mut config = VaultConfig::new(dir.clone(), device, tokio::runtime::Handle::current());
     config.timings = timings;
     config.pwned_base = pwned_base;
+    config.site_breaches_base = site_breaches_base;
     let memory = Arc::new(MemorySecretStore::new());
     let (secrets, memory) = match secrets {
         Some(custom) => (custom, None),

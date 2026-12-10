@@ -10,8 +10,9 @@ use vk_vault::{
     model::{
         AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, EmergencyReply,
         EmergencyRequest, Filter, FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemSummary,
-        LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport, SendDraft,
-        SendKind, SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
+        LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport,
+        ReportChecks, SendDraft, SendKind, SendSummary, ServerProbe, SessionState, SshKeyMaterial,
+        TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -975,11 +976,13 @@ impl VaultService for MockVault {
         })
     }
 
-    async fn password_report(&self, check_exposed: bool) -> Result<PasswordReport> {
+    async fn password_report(&self, checks: ReportChecks) -> Result<PasswordReport> {
         self.delay().await;
-        let report = super::report::report(self.guard().data()?.items.iter(), check_exposed);
+        let site_list = self.site_list();
+        let report = super::report::report(self.guard().data()?.items.iter(), checks, site_list);
         self.record(MockCall::PasswordReport {
-            exposed: check_exposed,
+            exposed: checks.exposed,
+            site_breaches: checks.site_breaches,
         });
         Ok(report)
     }

@@ -7,16 +7,19 @@
 
 use std::{collections::HashMap, time::Duration};
 
-use reqwest::StatusCode;
 use url::Url;
 
-use crate::{Error, Result, http::client_builder};
+use crate::{
+    Error, Result,
+    http::{client_builder, read_capped},
+};
 
 pub const PWNED_BASE_URL: &str = "https://api.pwnedpasswords.com";
 pub const PREFIX_LEN: usize = 5;
 /// A padded range holds about a thousand 40-byte lines; this is a generous bound.
 const MAX_BODY_BYTES: usize = 1 << 20;
-const USER_AGENT: &str = "vaultkeeper";
+/// Without the version, so the request says nothing about this install beyond its address.
+pub(crate) const USER_AGENT: &str = "vaultkeeper";
 
 #[derive(Clone)]
 pub struct PwnedClient {
@@ -44,34 +47,14 @@ impl PwnedClient {
     /// "not checked".
     pub async fn range(&self, prefix: &str) -> Result<HashMap<String, u32>> {
         let url = range_url(&self.base, prefix)?;
-        let mut response = self
+        let response = self
             .http
             .get(url)
             .header("Add-Padding", "true")
             .send()
             .await
             .map_err(reqwest::Error::without_url)?;
-        let status = response.status();
-        if status != StatusCode::OK {
-            return Err(Error::Server {
-                status: status.as_u16(),
-                message: format!("{status} from the breach lookup"),
-            });
-        }
-        let mut body = Vec::new();
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(reqwest::Error::without_url)?
-        {
-            if body.len() + chunk.len() > MAX_BODY_BYTES {
-                return Err(Error::Server {
-                    status: status.as_u16(),
-                    message: "oversized reply from the breach lookup".to_owned(),
-                });
-            }
-            body.extend_from_slice(&chunk);
-        }
+        let body = read_capped(response, MAX_BODY_BYTES, "the breach lookup").await?;
         Ok(parse_range(&String::from_utf8_lossy(&body)))
     }
 }

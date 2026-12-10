@@ -8,7 +8,23 @@ mod common;
 use std::{sync::Arc, time::Duration};
 
 use common::{Daemon, FakeVault, locked, unlocked};
-use vk_vault::{Error, VaultService, model::SessionState};
+use vk_vault::{
+    Error, VaultService,
+    model::{ReportChecks, SessionState, SiteBreachHit},
+};
+
+const LOCAL: ReportChecks = ReportChecks {
+    exposed: false,
+    site_breaches: false,
+};
+const EXPOSED: ReportChecks = ReportChecks {
+    exposed: true,
+    site_breaches: false,
+};
+const SITES: ReportChecks = ReportChecks {
+    exposed: false,
+    site_breaches: true,
+};
 
 async fn unlocked_pair() -> (Daemon, vk_ipc::RemoteVault) {
     let daemon = Daemon::start(FakeVault::new(unlocked(), 20)).await;
@@ -19,7 +35,7 @@ async fn unlocked_pair() -> (Daemon, vk_ipc::RemoteVault) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_password_report_round_trips_with_and_without_the_exposed_check() {
     let (daemon, vault) = unlocked_pair().await;
-    let local = vault.password_report(false).await.expect("report");
+    let local = vault.password_report(LOCAL).await.expect("report");
     assert!(!local.exposed_checked);
     assert_eq!(local.items.len(), 1);
     assert_eq!(
@@ -30,17 +46,34 @@ async fn the_password_report_round_trips_with_and_without_the_exposed_check() {
         ),
         (Some(1), Some(0), None)
     );
-    let full = vault.password_report(true).await.expect("report");
+    let full = vault.password_report(EXPOSED).await.expect("report");
     assert!(full.exposed_checked);
     assert_eq!(full.items[0].exposed, Some(42));
+    assert!(!full.site_breaches_checked);
+    assert_eq!(full.items[0].site_breach, None);
+    let sites = vault.password_report(SITES).await.expect("report");
+    assert!(sites.site_breaches_checked);
+    assert_eq!(sites.site_breaches_as_of.as_deref(), Some("2026-12-01"));
+    assert_eq!(
+        sites.items[0].site_breach,
+        Some(SiteBreachHit {
+            title: "Adobe".into(),
+            breach_date: "2013-10-04".into(),
+            password_date: None,
+        })
+    );
     assert_eq!(
         daemon.fake.log(),
-        ["password_report false", "password_report true"]
+        [
+            "password_report false false",
+            "password_report true false",
+            "password_report false true"
+        ]
     );
 
     daemon.fake.set_state(locked());
     assert!(matches!(
-        vault.password_report(false).await,
+        vault.password_report(LOCAL).await,
         Err(Error::Locked)
     ));
 }
@@ -64,7 +97,7 @@ async fn a_lock_is_not_held_up_by_slow_reports_filling_every_slot() {
     let mut reports = tokio::task::JoinSet::new();
     for _ in 0..12 {
         let vault = Arc::clone(&vault);
-        reports.spawn(async move { vault.password_report(true).await });
+        reports.spawn(async move { vault.password_report(EXPOSED).await });
     }
     tokio::time::sleep(Duration::from_millis(200)).await;
 

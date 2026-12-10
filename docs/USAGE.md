@@ -98,7 +98,8 @@ clipboard if it holds a copied secret.
   and narrows the list to what it found; switching to another entry reuses that report, selecting the shown entry
   again refreshes it, and a report on screen runs again shortly after the vault changes. Both are computed in the daemon from the
   decrypted vault, with no network use; logins in the trash, without a password, or whose password you may not view
-  are left out. *Exposed* appears only with the opt-in below.
+  are left out. *Exposed* and *Breached* appear only with their opt-ins below. While *Breached* is selected, the detail
+  pane names the breach and the day the password was last set.
 - **Collections:** the detail pane's *Move to organization…* moves a personal item into an
   organization's collections, as the official clients' *Assign collections* does. This can't be
   undone: the item can't go back to your personal vault or to another organization. On an
@@ -582,12 +583,26 @@ typing pauses, and stay in memory only: the daemon keeps them until the vault lo
 **Check passwords against known breaches** (Security, off by default) adds the *Exposed* report. Vaultkeeper then
 also contacts api.pwnedpasswords.com (Have I Been Pwned's Pwned Passwords range API) when you open a report: for each
 password it sends only the first 5 characters of the password's SHA-1 hash, with padding enabled, and compares the
-returned list itself, so neither the password nor its full hash leaves the app. Only the *Exposed* entry does this;
-*Reused* and *Weak* stay local even with the setting on. The request carries no token or account detail; lookups for
+returned list itself, so neither the password nor its full hash leaves the app. The *Exposed* entry does this, and so
+does *Breached* once *Exposed* has been opened in the same window while both checks are on (one run then keeps both
+counts); *Reused* and *Weak* stay local even with the setting on. The request carries no token or account detail; lookups for
 different prefixes run a few at a time in random order. The check is all or nothing: a failed lookup (rate limit,
 outage), a minute without finishing, or being offline stops it, and *Exposed* then shows no count and says the
 passwords were not checked, while *Reused* and *Weak* are unaffected. Turning the setting off stops lookups still
 running. Counts stay in memory, by item and revision, until the vault locks, and nothing is written to disk.
+
+**Check my sites against known breaches** (Security, off by default) adds the *Breached* report. Opening it, or
+*Exposed* after *Breached* was opened in the same window with both checks on, downloads the whole public list of breached sites from haveibeenpwned.com (`/api/v3/breaches`, no key) and
+matches it on this computer: no address, domain or other vault data is sent, and the request carries no token. A login
+is listed when a breach of its site (by registrable domain, so `accounts.example.com` matches a breach of
+`example.com`) happened on or after the day its password was last set, as the server's password revision date says,
+or the item's creation date when the password never changed. Only breaches that leaked passwords count; lists marked
+fabricated, spam, malware or stealer logs are ignored, and so are addresses saved as regular expressions. The list is
+kept in `site-breaches.json` in the data directory (it is public data, not encrypted) and fetched again once it is a
+day old. When that fails or the app is offline, the older copy is used and a notice gives its date; after a failure
+the app waits 15 minutes before asking again, while a download cut short by locking or by turning the setting off is
+retried by the next report. With no copy at all, *Breached* shows no count. While *Breached* is shown, a warning about
+its list comes before one about the password lookups.
 
 Settings → Shortcuts → *Quick Panel hotkey* / *Generator hotkey* are shortcut recorders: click one,
 it shows *Press a shortcut…*, then press the combination. It needs ⌘, ⌥ or ⌃ (⇧ can be added, but

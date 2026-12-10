@@ -8,8 +8,9 @@ use crate::{
     model::{
         AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, EmergencyReply,
         EmergencyRequest, Filter, FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary,
-        LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport, SendDraft,
-        SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
+        LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport,
+        ReportChecks, SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial,
+        TwoFactorAnswer,
     },
 };
 
@@ -216,16 +217,19 @@ pub trait VaultService: Send + Sync + 'static {
     fn remove_send_password(&self, id: &str) -> impl Future<Output = Result<()>> + Send;
 
     /// Reused and weak passwords among the live logins, computed from the decrypted vault; with
-    /// `check_exposed` also how often each appears in known breaches (see
-    /// [`PasswordReport::exposed_checked`]). The findings themselves are not kept, but breach
-    /// counts stay in memory, by item id and revision, until the vault locks. A lock during the
-    /// run is [`crate::Error::Locked`].
+    /// `checks.exposed` also how often each appears in known breaches (see
+    /// [`PasswordReport::exposed_checked`]), and with `checks.site_breaches` which logins'
+    /// sites were breached since the password was set (see
+    /// [`PasswordReport::site_breaches_checked`]). The findings themselves are not kept, but
+    /// breach counts stay in memory, by item id and revision, until the vault locks. A lock
+    /// during the run is [`crate::Error::Locked`].
     fn password_report(
         &self,
-        check_exposed: bool,
+        checks: ReportChecks,
     ) -> impl Future<Output = Result<PasswordReport>> + Send;
 
-    /// Ends the breach lookups of a report in flight, which then comes back unchecked.
+    /// Ends the network checks of a report in flight: its Pwned Passwords part comes back
+    /// unchecked, and its breached-sites part uses whatever copy of the list it already had.
     fn cancel_password_report(&self) {}
 
     /// Other devices' login requests waiting for an answer; empty while locked.

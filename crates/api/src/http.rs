@@ -78,6 +78,33 @@ pub(crate) fn client_builder() -> reqwest::ClientBuilder {
         .redirect(redirect::Policy::none())
 }
 
+/// Reads a whole 200 reply of at most `cap` bytes. Any other status, and a body past the cap,
+/// is an `Error::Server` naming `what`; errors never carry the URL.
+pub(crate) async fn read_capped(mut response: Response, cap: usize, what: &str) -> Result<Vec<u8>> {
+    let status = response.status();
+    if status != StatusCode::OK {
+        return Err(Error::Server {
+            status: status.as_u16(),
+            message: format!("{status} from {what}"),
+        });
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(reqwest::Error::without_url)?
+    {
+        if body.len() + chunk.len() > cap {
+            return Err(Error::Server {
+                status: status.as_u16(),
+                message: format!("oversized reply from {what}"),
+            });
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
 impl Transport {
     pub(crate) fn new(mut base: Url, device_type: u8, timeouts: HttpTimeouts) -> Result<Self> {
         if base.cannot_be_a_base() {

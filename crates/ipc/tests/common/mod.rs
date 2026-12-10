@@ -32,8 +32,8 @@ use vk_vault::{
         EmergencyAccessType, EmergencyGrant, EmergencyOverview, EmergencyReply, EmergencyRequest,
         EmergencyStatus, Filter, FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemKind,
         ItemSummary, LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry,
-        PasswordReport, PasswordReportItem, SendDraft, SendKind, SendSummary, ServerProbe,
-        SessionState, SshKeyMaterial, TwoFactorAnswer,
+        PasswordReport, PasswordReportItem, ReportChecks, SendDraft, SendKind, SendSummary,
+        ServerProbe, SessionState, SiteBreachHit, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -860,20 +860,31 @@ impl VaultService for FakeVault {
         Ok(())
     }
 
-    async fn password_report(&self, check_exposed: bool) -> Result<PasswordReport> {
+    async fn password_report(&self, checks: ReportChecks) -> Result<PasswordReport> {
+        let check_exposed = checks.exposed;
         if self.hold_reports.load(Ordering::SeqCst) {
             let _ = tokio::time::timeout(SLOW_SAVE_LIMIT, self.report_gate.acquire()).await;
         }
         self.require_unlocked()?;
-        self.record(format!("password_report {check_exposed}"));
+        self.record(format!(
+            "password_report {check_exposed} {}",
+            checks.site_breaches
+        ));
         Ok(PasswordReport {
             items: vec![PasswordReportItem {
                 id: ItemId("l1".into()),
                 weak: Some(1),
                 reused_group: Some(0),
                 exposed: check_exposed.then_some(42),
+                site_breach: checks.site_breaches.then(|| SiteBreachHit {
+                    title: "Adobe".into(),
+                    breach_date: "2013-10-04".into(),
+                    password_date: None,
+                }),
             }],
             exposed_checked: check_exposed,
+            site_breaches_checked: checks.site_breaches,
+            site_breaches_as_of: checks.site_breaches.then(|| "2026-12-01".into()),
         })
     }
 

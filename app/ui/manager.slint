@@ -184,6 +184,8 @@ export component ManagerWindow inherits Window {
     in-out property <string> send-edit-error;
     in property <bool> send-saving;
     in property <DetailHeader> detail-header;
+    // The Breached report's line for the item shown; empty elsewhere.
+    in property <string> detail-notice;
     in property <[DetailField]> detail-fields;
     in property <string> detail-totp-code;
     in property <int> detail-totp-expires;
@@ -538,6 +540,7 @@ export component ManagerWindow inherits Window {
                     }
                     if root.detail-mode == 1: DetailView {
                         header: root.detail-header;
+                        notice: root.detail-notice;
                         fields: root.detail-fields;
                         totp-code: root.detail-totp-code;
                         totp-expires: root.detail-totp-expires;

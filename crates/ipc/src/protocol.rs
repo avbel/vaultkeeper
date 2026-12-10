@@ -16,7 +16,7 @@ use crate::dto::{
     SendDraftDto, SendSummaryDto, SessionStateDto, TotpCodeDto, TwoFactorAnswerDto, WireError,
 };
 
-pub const PROTOCOL_VERSION: u32 = 28;
+pub const PROTOCOL_VERSION: u32 = 29;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Login waits on the KDF and the server, sync and attachments on transfers, a Touch ID unlock
@@ -550,9 +550,11 @@ pub enum Call {
     ForgetGenerated(u64),
     /// The daemon's protection chains, probed again.
     SecurityStatus,
-    /// Reused and weak passwords, and with `exposed` the breach lookup of each password.
+    /// Reused and weak passwords; with `exposed` the breach lookup of each password, with
+    /// `site_breaches` the breached sites of each login.
     PasswordReport {
         exposed: bool,
+        site_breaches: bool,
     },
     /// Ends the breach lookups of the password report in flight.
     CancelPasswordReport,
@@ -687,8 +689,11 @@ mod tests {
 
     #[test]
     fn the_password_report_gets_the_long_timeout_and_leaves_the_snapshot_alone() {
-        for exposed in [false, true] {
-            let call = Call::PasswordReport { exposed };
+        for (exposed, site_breaches) in [(false, false), (true, false), (false, true)] {
+            let call = Call::PasswordReport {
+                exposed,
+                site_breaches,
+            };
             assert_eq!(call.timeout(), LONG_TIMEOUT);
             assert!(!call.changes_state());
             assert!(!call.skips_call_limits());

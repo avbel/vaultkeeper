@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use common::{Fake, PASSWORD, harness_in_with, harness_with_pwned, timings};
 use vk_vault::{
     Error, Timings, VaultService,
-    model::{LoginStep, PasswordReport},
+    model::{LoginStep, PasswordReport, ReportChecks},
 };
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
@@ -21,6 +21,14 @@ use zeroize::Zeroizing;
 const LEAKED_PREFIX: &str = "5BAA6";
 const LEAKED_SUFFIX: &str = "1E4C9B93F3F0682250B6CF8331B7EE68FD8";
 const LEAKED_COUNT: u32 = 3_861_493;
+const LOCAL: ReportChecks = ReportChecks {
+    exposed: false,
+    site_breaches: false,
+};
+const EXPOSED: ReportChecks = ReportChecks {
+    exposed: true,
+    site_breaches: false,
+};
 const UNIQUE: &str = "a-long-unique-Passphrase-77-zeta";
 const SHARED: &str = "shared-Passphrase-for-two-accounts-9";
 
@@ -100,7 +108,7 @@ async fn without_the_opt_in_nothing_is_sent_and_reuse_and_weakness_are_reported(
     let pwned = pwned_service().await;
     let harness = signed_in(&fake, &pwned).await;
 
-    let report = harness.vault.password_report(false).await.unwrap();
+    let report = harness.vault.password_report(LOCAL).await.unwrap();
     assert!(!report.exposed_checked);
     assert!(item(&report, "leaked").is_some_and(|i| i.weak.is_some() && i.exposed.is_none()));
     assert!(item(&report, "unique").is_none());
@@ -116,7 +124,7 @@ async fn the_breach_check_sends_only_deduplicated_prefixes_and_caches_until_lock
     let pwned = pwned_service().await;
     let harness = signed_in(&fake, &pwned).await;
 
-    let report = harness.vault.password_report(true).await.unwrap();
+    let report = harness.vault.password_report(EXPOSED).await.unwrap();
     assert!(report.exposed_checked);
     assert_eq!(item(&report, "leaked").unwrap().exposed, Some(LEAKED_COUNT));
     assert!(
@@ -152,7 +160,7 @@ async fn the_breach_check_sends_only_deduplicated_prefixes_and_caches_until_lock
     prefixes.dedup();
     assert_eq!(prefixes.len(), 3);
 
-    let again = harness.vault.password_report(true).await.unwrap();
+    let again = harness.vault.password_report(EXPOSED).await.unwrap();
     assert_eq!(again, report);
     assert_eq!(
         pwned.received_requests().await.unwrap().len(),
@@ -166,7 +174,7 @@ async fn the_breach_check_sends_only_deduplicated_prefixes_and_caches_until_lock
         .unlock_with_password(Zeroizing::new(PASSWORD.to_owned()))
         .await
         .unwrap();
-    harness.vault.password_report(true).await.unwrap();
+    harness.vault.password_report(EXPOSED).await.unwrap();
     assert_eq!(
         pwned.received_requests().await.unwrap().len(),
         6,
@@ -185,7 +193,7 @@ async fn a_failing_service_leaves_the_local_findings_and_marks_the_check_unfinis
         .await;
     let harness = signed_in(&fake, &pwned).await;
 
-    let report = harness.vault.password_report(true).await.unwrap();
+    let report = harness.vault.password_report(EXPOSED).await.unwrap();
     assert!(!report.exposed_checked);
     assert!(item(&report, "leaked").is_some_and(|i| i.weak.is_some() && i.exposed.is_none()));
     assert!(item(&report, "twin1").is_some_and(|i| i.reused_group.is_some()));
@@ -198,7 +206,7 @@ async fn a_locked_vault_has_no_report() {
     let harness = signed_in(&fake, &pwned).await;
     harness.vault.lock();
     assert!(matches!(
-        harness.vault.password_report(true).await,
+        harness.vault.password_report(EXPOSED).await,
         Err(Error::Locked)
     ));
     assert!(pwned.received_requests().await.unwrap().is_empty());
@@ -242,7 +250,7 @@ async fn a_lock_during_the_lookups_ends_the_report_and_sends_nothing_more() {
     )
     .await;
 
-    let (report, ()) = tokio::join!(harness.vault.password_report(true), async {
+    let (report, ()) = tokio::join!(harness.vault.password_report(EXPOSED), async {
         while pwned.received_requests().await.unwrap().is_empty() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -261,7 +269,7 @@ async fn a_lock_during_the_lookups_ends_the_report_and_sends_nothing_more() {
         .unlock_with_password(Zeroizing::new(PASSWORD.to_owned()))
         .await
         .unwrap();
-    let report = harness.vault.password_report(true).await.unwrap();
+    let report = harness.vault.password_report(EXPOSED).await.unwrap();
     assert!(report.exposed_checked);
     assert_eq!(
         paths(&pwned).await.len(),
@@ -275,7 +283,7 @@ async fn an_item_with_a_new_revision_is_looked_up_again() {
     let fake = Fake::start().await;
     let pwned = pwned_service().await;
     let harness = signed_in(&fake, &pwned).await;
-    harness.vault.password_report(true).await.unwrap();
+    harness.vault.password_report(EXPOSED).await.unwrap();
     assert_eq!(paths(&pwned).await.len(), 3);
 
     let mut ciphers = four_logins(&fake);
@@ -288,7 +296,7 @@ async fn an_item_with_a_new_revision_is_looked_up_again() {
         .await;
     harness.vault.sync().await.unwrap();
 
-    let report = harness.vault.password_report(true).await.unwrap();
+    let report = harness.vault.password_report(EXPOSED).await.unwrap();
     assert_eq!(item(&report, "leaked").unwrap().exposed, Some(LEAKED_COUNT));
     let sent = paths(&pwned).await;
     assert_eq!(sent.len(), 4, "only the changed item is looked up again");
@@ -320,7 +328,7 @@ async fn a_throttled_lookup_stops_the_check_and_keeps_the_local_findings() {
     )
     .await;
 
-    let report = harness.vault.password_report(true).await.unwrap();
+    let report = harness.vault.password_report(EXPOSED).await.unwrap();
     assert!(!report.exposed_checked);
     assert!(
         item(&report, "leaked").is_some_and(|i| i.weak.is_some() && i.exposed.is_none()),
@@ -358,7 +366,7 @@ async fn the_check_gives_up_at_its_deadline_and_keeps_the_local_findings() {
     .await;
 
     let started = Instant::now();
-    let report = harness.vault.password_report(true).await.unwrap();
+    let report = harness.vault.password_report(EXPOSED).await.unwrap();
     assert!(
         started.elapsed() < Duration::from_secs(3),
         "{:?}",
@@ -385,7 +393,7 @@ async fn a_cancel_ends_the_lookups_and_returns_the_report_unchecked() {
     .await;
 
     let started = Instant::now();
-    let (report, ()) = tokio::join!(harness.vault.password_report(true), async {
+    let (report, ()) = tokio::join!(harness.vault.password_report(EXPOSED), async {
         while pwned.received_requests().await.unwrap().is_empty() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -415,10 +423,10 @@ async fn a_cancel_also_ends_a_run_still_waiting_for_its_turn() {
 
     let started = Instant::now();
     let (first, second, ()) = tokio::join!(
-        harness.vault.password_report(true),
+        harness.vault.password_report(EXPOSED),
         async {
             tokio::time::sleep(Duration::from_millis(20)).await;
-            harness.vault.password_report(true).await
+            harness.vault.password_report(EXPOSED).await
         },
         async {
             while pwned.received_requests().await.unwrap().is_empty() {

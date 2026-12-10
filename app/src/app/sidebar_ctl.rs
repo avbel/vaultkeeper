@@ -29,13 +29,20 @@ impl<S: VaultService> App<S> {
         let (Ok(counts), Ok(folders)) = (counts, folders) else {
             return;
         };
-        let exposed_enabled = self.settings.borrow().check_exposed_passwords;
+        let (exposed_enabled, site_breaches_enabled) = {
+            let settings = self.settings.borrow();
+            (
+                settings.check_exposed_passwords,
+                settings.check_site_breaches,
+            )
+        };
         let mut guard = self.manager.borrow_mut();
         let Some(manager) = guard.as_mut() else {
             return;
         };
         let reports = ReportsPane {
             exposed_enabled,
+            site_breaches_enabled,
             view: manager.report.as_ref(),
         };
         let data = sidebar::build(&folders, &organizations, &collections, &counts, reports);

@@ -175,6 +175,9 @@ pub struct Settings {
     /// The Exposed report asks api.pwnedpasswords.com about each password, sending only the
     /// first five characters of its SHA-1 hash. Off until the user agrees.
     pub check_exposed_passwords: bool,
+    /// The Breached report downloads the public list of breached sites from haveibeenpwned.com
+    /// and matches it locally; nothing from the vault is sent. Off until the user agrees.
+    pub check_site_breaches: bool,
     pub clipboard_clear: ClipboardClear,
     pub start_at_login: bool,
     pub ask_unlock_on_start: bool,
@@ -236,6 +239,7 @@ impl Default for Settings {
             lock_timeout: LockTimeout::Minutes(15),
             lock_on_sleep: true,
             check_exposed_passwords: false,
+            check_site_breaches: false,
             clipboard_clear: ClipboardClear::Seconds(30),
             start_at_login: false,
             ask_unlock_on_start: false,
@@ -807,6 +811,7 @@ mod tests {
             lock_timeout: LockTimeout::Never,
             lock_on_sleep: false,
             check_exposed_passwords: true,
+            check_site_breaches: true,
             clipboard_clear: ClipboardClear::Never,
             start_at_login: true,
             ask_unlock_on_start: true,
@@ -878,6 +883,19 @@ mod tests {
         let json = serde_json::to_string(&on_sleep).expect("encode");
         assert!(json.contains(r#""lock_timeout":"never""#), "{json}");
         assert!(json.contains(r#""lock_on_sleep":true"#), "{json}");
+    }
+
+    #[test]
+    fn both_breach_checks_stay_off_for_new_installs_and_older_files() {
+        let fresh = Settings::default();
+        assert!(!fresh.check_exposed_passwords && !fresh.check_site_breaches);
+        let old: Settings =
+            serde_json::from_str(r#"{"check_exposed_passwords":true}"#).expect("decode");
+        assert!(old.check_exposed_passwords);
+        assert!(
+            !old.check_site_breaches,
+            "the new check needs its own opt-in"
+        );
     }
 
     #[test]
