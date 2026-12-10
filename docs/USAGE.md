@@ -601,6 +601,23 @@ To uninstall:
 1. Log out of each account in the app, then quit it.
 2. `rm -rf /Applications/Vaultkeeper.app "$HOME/Library/Application Support/vaultkeeper" ~/Library/LaunchAgents/vaultkeeper.plist ~/Library/Logs/vaultkeeper`.
 
+## Not supported
+
+Compared with the official Bitwarden clients, Vaultkeeper does not do the following.
+
+- **Two-step login:** authenticator app, email, recovery code and a USB security key (FIDO2/WebAuthn) work.
+  Duo, organization Duo and YubiKey OTP are not offered at login. NFC and Bluetooth security keys are not supported.
+- **Account management:** creating an account, changing the master password or KDF settings, and setting up or
+  changing two-step login. Do these in the web vault.
+- **Import and export** of the vault. Use the web vault or another Bitwarden client.
+- **Organization administration:** policies, members, groups and the admin console. Vaultkeeper only reads
+  organizations and assigns items to their collections.
+- **Other sign-in methods:** SSO and API-key login. Use the master password or *Log in with device*.
+- **Emergency access.**
+- **Equivalent domains** for autofill: a login matches its own domain only.
+- **Log in with device** works only from a device that has logged in to the account before, because
+  Vaultwarden takes a request only from such a device.
+
 ## Command line
 
 ```
