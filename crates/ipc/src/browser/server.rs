@@ -1,5 +1,5 @@
 use std::{
-    fs, io,
+    io,
     path::Path,
     sync::{
         Arc,
@@ -51,8 +51,7 @@ impl Drop for BrowserServerHandle {
     fn drop(&mut self) {
         self.task.abort();
         if let Some(path) = self.endpoint.as_path()
-            && let Err(error) = fs::remove_file(path)
-            && error.kind() != io::ErrorKind::NotFound
+            && let Err(error) = server::remove_socket_file(path)
         {
             tracing::warn!(%error, path = %path.display(), "cannot remove browser socket");
         }
@@ -231,4 +230,57 @@ async fn write_json<W: AsyncWrite + Unpin>(
 ) -> io::Result<()> {
     let body = Zeroizing::new(serde_json::to_vec(value)?);
     write_body(writer, &body).await
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    fn real_peer() -> PeerCredentials {
+        let (ours, _theirs) = tokio::net::UnixStream::pair().expect("pair");
+        crate::transport::unix::credentials(&ours).expect("credentials")
+    }
+
+    fn options(verdict: bool) -> BrowserServeOptions {
+        BrowserServeOptions {
+            verifier: Arc::new(move |_: &PeerCredentials| verdict),
+            require_verified_parent: false,
+            max_connections: 1,
+        }
+    }
+
+    #[tokio::test]
+    async fn only_a_same_user_peer_the_verifier_accepts_is_trusted() {
+        let own = real_peer();
+        assert_eq!(own.uid, peer::own_uid());
+        assert!(trusted(&own, &options(true)));
+        assert!(!trusted(&own, &options(false)));
+        let stranger = PeerCredentials {
+            uid: own.uid.wrapping_add(1),
+            ..own
+        };
+        assert!(!trusted(&stranger, &options(true)));
+    }
+
+    #[tokio::test]
+    async fn a_frame_may_be_exactly_the_limit_but_not_one_byte_more() {
+        let mut written = Vec::new();
+        write_body(&mut written, &vec![7; BROWSER_MAX_FRAME])
+            .await
+            .expect("a frame at the limit");
+        assert_eq!(written.len(), 4 + BROWSER_MAX_FRAME);
+        assert_eq!(
+            written[..4],
+            u32::try_from(BROWSER_MAX_FRAME)
+                .expect("fits")
+                .to_le_bytes()
+        );
+
+        let mut refused = Vec::new();
+        let error = write_body(&mut refused, &vec![7; BROWSER_MAX_FRAME + 1])
+            .await
+            .expect_err("over the limit");
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(refused, Vec::<u8>::new());
+    }
 }

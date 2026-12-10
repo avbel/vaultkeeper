@@ -47,6 +47,8 @@ fn path_bytes(path: &std::path::Path) -> Vec<u8> {
 }
 
 /// Windows has no byte view of a path; the daemon rebuilds it from UTF-8 (steps 1g, 1o).
+// Not compiled on Linux, where the weekly mutants job runs, so every mutant would survive there.
+#[cfg_attr(test, mutants::skip)]
 #[cfg(not(unix))]
 fn path_bytes(path: &std::path::Path) -> Vec<u8> {
     path.to_string_lossy().into_owned().into_bytes()
@@ -578,5 +580,25 @@ fn touch_id(reply: &Reply) -> Result<Result<(), TouchIdFailure>> {
     match reply {
         Reply::TouchId(outcome) => Ok(outcome.clone()),
         _ => Err(unexpected()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_unit_reply_answers_a_call_that_returns_nothing() {
+        assert!(unit(&Reply::Unit).is_ok());
+        assert!(unit(&Reply::Secret(Zeroizing::new("x".to_owned()))).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_path_crosses_the_wire_as_its_raw_bytes() {
+        assert_eq!(
+            path_bytes(std::path::Path::new("/tmp/r\u{e9}sum\u{e9}.pdf")),
+            b"/tmp/r\xc3\xa9sum\xc3\xa9.pdf"
+        );
     }
 }

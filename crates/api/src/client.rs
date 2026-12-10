@@ -771,3 +771,58 @@ fn cipher_body(cipher: &CipherRequest, access_token: &str) -> Result<Value> {
     }
     Ok(body)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn provider_ids_round_trip_for_every_known_provider() {
+        let known = [
+            (0, TwoFactorProvider::Authenticator),
+            (1, TwoFactorProvider::Email),
+            (2, TwoFactorProvider::Duo),
+            (3, TwoFactorProvider::YubiKey),
+            (5, TwoFactorProvider::Remember),
+            (6, TwoFactorProvider::OrganizationDuo),
+            (7, TwoFactorProvider::WebAuthn),
+            (8, TwoFactorProvider::RecoveryCode),
+        ];
+        for (id, provider) in known {
+            assert_eq!(TwoFactorProvider::from_id(id), Some(provider), "{id}");
+            assert_eq!(provider.id(), id);
+        }
+    }
+
+    #[test]
+    fn retired_and_unknown_provider_ids_are_none() {
+        for id in [4, 9, 255] {
+            assert_eq!(TwoFactorProvider::from_id(id), None, "{id}");
+        }
+    }
+
+    #[test]
+    fn debug_of_a_two_factor_token_hides_the_code() {
+        let token = TwoFactorToken {
+            provider: TwoFactorProvider::Email,
+            token: "123456".into(),
+            remember: true,
+        };
+        let shown = format!("{token:?}");
+        assert!(shown.starts_with("TwoFactorToken"), "{shown}");
+        assert!(shown.contains("Email"), "{shown}");
+        assert!(!shown.contains("123456"), "{shown}");
+    }
+
+    #[test]
+    fn debug_of_an_auth_request_login_hides_the_access_code() {
+        let login = AuthRequestLogin {
+            id: "request-id",
+            access_code: "ACCESS-CODE",
+        };
+        let shown = format!("{login:?}");
+        assert!(shown.starts_with("AuthRequestLogin"), "{shown}");
+        assert!(shown.contains("request-id"), "{shown}");
+        assert!(!shown.contains("ACCESS-CODE"), "{shown}");
+    }
+}

@@ -179,4 +179,27 @@ mod tests {
         ));
         assert!(matches!(decode::<UiMessage>(&[]), Err(IpcError::Decode(_))));
     }
+
+    struct FailingReader(io::ErrorKind);
+
+    impl tokio::io::AsyncRead for FailingReader {
+        fn poll_read(
+            self: std::pin::Pin<&mut Self>,
+            _: &mut std::task::Context<'_>,
+            _: &mut tokio::io::ReadBuf<'_>,
+        ) -> std::task::Poll<io::Result<()>> {
+            std::task::Poll::Ready(Err(io::Error::from(self.0)))
+        }
+    }
+
+    #[tokio::test]
+    async fn a_read_error_other_than_eof_is_not_a_clean_close() {
+        let error = read_frame(&mut FailingReader(io::ErrorKind::ConnectionReset))
+            .await
+            .expect_err("must fail");
+        assert!(
+            matches!(&error, IpcError::Io(io) if io.kind() == io::ErrorKind::ConnectionReset),
+            "{error:?}"
+        );
+    }
 }

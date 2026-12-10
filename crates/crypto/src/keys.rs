@@ -462,6 +462,12 @@ mod tests {
     }
 
     #[test]
+    fn private_key_debug_output_is_redacted() {
+        let key = PrivateKey::generate().expect("generates");
+        assert_eq!(format!("{key:?}"), "PrivateKey(..)");
+    }
+
+    #[test]
     fn a_generated_key_pair_round_trips_a_type_4_enc_string() {
         let private = PrivateKey::generate().expect("key generation");
         let der = private.public_key().to_spki_der().expect("SPKI");

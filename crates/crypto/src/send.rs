@@ -128,6 +128,12 @@ mod tests {
     }
 
     #[test]
+    fn debug_output_hides_the_seed() {
+        let send = SendKey::from_seed(&SEED).expect("a 16-byte seed");
+        assert_eq!(format!("{send:?}"), "SendKey(..)");
+    }
+
+    #[test]
     fn seeds_of_another_length_are_refused() {
         assert!(matches!(
             SendKey::from_seed(&[0; 32]),

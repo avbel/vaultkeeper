@@ -195,6 +195,8 @@ impl OtpauthParams {
     }
 }
 
+// Zeroizing a value that is dropped right after leaves nothing observable.
+#[cfg_attr(test, mutants::skip)]
 fn scrub(value: Cow<'_, str>) {
     if let Cow::Owned(mut owned) = value {
         owned.zeroize();

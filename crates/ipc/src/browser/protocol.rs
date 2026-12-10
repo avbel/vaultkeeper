@@ -277,3 +277,37 @@ pub enum Theme {
     Dark,
     System,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chromium() -> Caller {
+        Caller::Chromium {
+            origin: "chrome-extension://abc/".to_owned(),
+        }
+    }
+
+    fn firefox() -> Caller {
+        Caller::Firefox {
+            extension_id: "vaultkeeper@example".to_owned(),
+        }
+    }
+
+    #[test]
+    fn browsers_are_named_as_their_vendors_do() {
+        assert_eq!(KnownBrowser::Chrome.display_name(), "Google Chrome");
+        assert_eq!(KnownBrowser::Edge.display_name(), "Microsoft Edge");
+        assert_eq!(KnownBrowser::Firefox.display_name(), "Firefox");
+    }
+
+    #[test]
+    fn a_browser_serves_only_the_extension_family_it_runs() {
+        assert!(KnownBrowser::Chrome.serves(&chromium()));
+        assert!(KnownBrowser::Edge.serves(&chromium()));
+        assert!(KnownBrowser::Firefox.serves(&firefox()));
+        assert!(!KnownBrowser::Chrome.serves(&firefox()));
+        assert!(!KnownBrowser::Edge.serves(&firefox()));
+        assert!(!KnownBrowser::Firefox.serves(&chromium()));
+    }
+}

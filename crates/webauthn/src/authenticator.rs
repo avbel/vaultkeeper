@@ -23,7 +23,7 @@ pub const FLAG_BACKED_UP: u8 = 0x10;
 pub const FLAG_ATTESTED_DATA: u8 = 0x40;
 
 /// Flags of a synced vault passkey: always backup eligible and backed up.
-pub const PASSKEY_FLAGS: u8 = FLAG_USER_PRESENT | FLAG_BACKUP_ELIGIBLE | FLAG_BACKED_UP;
+pub const PASSKEY_FLAGS: u8 = FLAG_USER_PRESENT + FLAG_BACKUP_ELIGIBLE + FLAG_BACKED_UP;
 
 /// Vaultkeeper's own authenticator model id (5168fedb-cda8-451b-9975-f6fb9e667cbd), so sites
 /// that name the provider of a passkey do not attribute ours to another product.
@@ -130,7 +130,7 @@ pub fn attestation_object_none(authenticator_data: &[u8]) -> Vec<u8> {
     object.push(0x68);
     object.extend_from_slice(b"authData");
     match u8::try_from(authenticator_data.len()) {
-        Ok(length) if length < 24 => object.push(0x40 | length),
+        Ok(length) if length < 24 => object.push(0x40 + length),
         Ok(length) => object.extend_from_slice(&[0x58, length]),
         Err(_) => {
             let length = u16::try_from(authenticator_data.len()).unwrap_or(u16::MAX);
@@ -255,6 +255,50 @@ mod tests {
         );
         assert_eq!(object[28..30], [0x58, 148]);
         assert_eq!(&object[30..], data.as_slice());
+    }
+
+    #[test]
+    fn debug_output_hides_the_private_key() {
+        let key = PasskeyKey::generate().expect("key");
+        assert_eq!(format!("{key:?}"), "PasskeyKey(..)");
+    }
+
+    #[test]
+    fn passkey_flags_are_up_be_bs() {
+        assert_eq!(PASSKEY_FLAGS, 0x19);
+    }
+
+    #[test]
+    fn the_attested_data_flag_is_set_only_when_credential_data_follows() {
+        let key = PasskeyKey::generate().expect("key");
+        let with = authenticator_data(
+            "a.example",
+            0x01 | FLAG_ATTESTED_DATA,
+            0,
+            Some((&[1], &key)),
+        );
+        assert_eq!(with[32], 0x41);
+        let without = authenticator_data("a.example", 0x01 | FLAG_ATTESTED_DATA, 0, None);
+        assert_eq!(without[32], 0x01);
+    }
+
+    #[test]
+    fn attestation_object_encodes_the_auth_data_length_as_cbor() {
+        let header = b"\xa3\x63fmt\x64none\x67attStmt\xa0\x68authData";
+        let short = attestation_object_none(&[7; 5]);
+        assert_eq!(short[..28], header[..]);
+        assert_eq!(short[28], 0x45);
+        assert_eq!(short.len(), 28 + 1 + 5);
+
+        let boundary = attestation_object_none(&[7; 23]);
+        assert_eq!(boundary[28], 0x57);
+
+        let one_byte = attestation_object_none(&[7; 24]);
+        assert_eq!(one_byte[28..30], [0x58, 24]);
+        assert_eq!(one_byte.len(), 28 + 2 + 24);
+
+        let two_byte = attestation_object_none(&vec![7; 300]);
+        assert_eq!(two_byte[28..31], [0x59, 0x01, 0x2c]);
     }
 
     #[test]

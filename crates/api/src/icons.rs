@@ -79,17 +79,20 @@ impl IconFetcher {
 /// Follows a hop only to `https` on a public DNS name, so a redirect can neither downgrade the
 /// request to plain text nor point it at this machine or the local network.
 fn follow(attempt: redirect::Attempt<'_>) -> redirect::Action {
-    let url = attempt.url();
+    if may_follow(attempt.url(), attempt.previous().len()) {
+        attempt.follow()
+    } else {
+        attempt.stop()
+    }
+}
+
+fn may_follow(url: &Url, previous_hops: usize) -> bool {
     let public_https = url.scheme() == "https"
         && matches!(url.host(), Some(Host::Domain(_)))
         && url
             .host()
             .is_some_and(|host| !is_local_host(&host.to_owned()));
-    if public_https && attempt.previous().len() <= MAX_REDIRECTS {
-        attempt.follow()
-    } else {
-        attempt.stop()
-    }
+    public_https && previous_hops <= MAX_REDIRECTS
 }
 
 /// `{server}/icons/{host}/icon.png`, keeping a path prefix such as `/vw`.
@@ -279,5 +282,35 @@ mod tests {
             fetcher().fetch(&base, "big.example").await.expect("fetch"),
             None
         );
+    }
+
+    #[test]
+    fn a_redirect_chain_is_followed_for_at_most_three_previous_hops() {
+        let target = Url::parse("https://icons.example.net/x.ico").expect("url");
+        assert!(may_follow(&target, 0));
+        assert!(may_follow(&target, MAX_REDIRECTS));
+        assert!(!may_follow(&target, MAX_REDIRECTS + 1));
+        let plain = Url::parse("http://icons.example.net/x.ico").expect("url");
+        assert!(!may_follow(&plain, 0));
+    }
+
+    async fn fetch_body(len: usize) -> Option<Vec<u8>> {
+        let server = MockServer::start().await;
+        let mut body = PNG.to_vec();
+        body.resize(len, 0);
+        Mock::given(method("GET"))
+            .and(path("/icons/edge.example/icon.png"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(body))
+            .mount(&server)
+            .await;
+        let base = Url::parse(&server.uri()).expect("url");
+        fetcher().fetch(&base, "edge.example").await.expect("fetch")
+    }
+
+    #[tokio::test]
+    async fn a_body_of_exactly_the_cap_is_kept() {
+        let kept = fetch_body(MAX_ICON_BYTES).await.expect("kept");
+        assert_eq!(kept.len(), 512 * 1024);
+        assert!(fetch_body(MAX_ICON_BYTES + 1).await.is_none());
     }
 }

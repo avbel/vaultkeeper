@@ -32,7 +32,7 @@ pub fn fingerprint_phrase(material: &str, public_key: &[u8]) -> String {
 fn divide_in_place(number: &mut [u8], divisor: u32) -> usize {
     let mut remainder = 0_u32;
     for byte in number.iter_mut() {
-        let value = (remainder << 8) | u32::from(*byte);
+        let value = (remainder << 8) + u32::from(*byte);
         *byte = u8::try_from(value / divisor).expect("the quotient digit fits a byte");
         remainder = value % divisor;
     }

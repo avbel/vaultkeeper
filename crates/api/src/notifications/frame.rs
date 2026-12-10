@@ -315,4 +315,29 @@ mod tests {
     fn empty_frame_has_no_messages() {
         assert_eq!(decode(&[]), Ok(vec![]));
     }
+
+    fn padded_ping(varint: [u8; 3], len: usize) -> Vec<u8> {
+        let mut frame = varint.to_vec();
+        frame.extend([0x91, 0x06]);
+        frame.resize(3 + len, 0);
+        frame
+    }
+
+    #[test]
+    fn a_message_of_exactly_sixty_four_kibibytes_is_accepted_and_one_more_byte_is_not() {
+        assert_eq!(
+            decode(&padded_ping([0x80, 0x80, 0x04], 65_536)),
+            Ok(vec![Incoming::Ping])
+        );
+        assert_eq!(
+            decode(&padded_ping([0x81, 0x80, 0x04], 65_537)),
+            Err(FrameError::MessageTooLong(65_537))
+        );
+    }
+
+    #[test]
+    fn five_continuation_bytes_are_too_long_but_four_are_only_truncated() {
+        assert_eq!(decode(&[0x80; 5]), Err(FrameError::VarIntTooLong));
+        assert_eq!(decode(&[0x80; 4]), Err(FrameError::Truncated));
+    }
 }

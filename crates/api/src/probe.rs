@@ -99,6 +99,10 @@ mod tests {
         // Body of `GET /api/version` on vaultwarden/server 1.37.5.
         assert_eq!(parse_version(br#""1.37.5""#).as_deref(), Some("1.37.5"));
         assert_eq!(parse_version(br#"" 1.37.5 ""#).as_deref(), Some("1.37.5"));
+        assert_eq!(
+            parse_version(br#""1.38 beta""#).as_deref(),
+            Some("1.38 beta")
+        );
     }
 
     #[test]
@@ -107,6 +111,11 @@ mod tests {
         assert_eq!(parse_version(br#"{"version":"1"}"#), None);
         assert_eq!(parse_version(br#""""#), None);
         assert_eq!(parse_version("\"1.0\u{7}\"".as_bytes()), None);
+        assert_eq!(
+            parse_version(br#""1.0\u0007""#),
+            None,
+            "escaped control character"
+        );
         let long = format!("\"{}\"", "9".repeat(MAX_VERSION_LEN + 1));
         assert_eq!(parse_version(long.as_bytes()), None);
     }
@@ -127,5 +136,68 @@ mod tests {
             server_url(&prefixed, "api/version").unwrap().as_str(),
             "https://host.example/vw/api/version"
         );
+    }
+
+    use wiremock::{
+        Mock, MockServer, ResponseTemplate,
+        matchers::{method, path},
+    };
+
+    fn prober(server: &MockServer) -> Prober {
+        let base = Url::parse(&server.uri()).unwrap();
+        Prober::new(&base, Duration::from_secs(5)).unwrap()
+    }
+
+    async fn serve(server: &MockServer, route: &str, status: u16, body: Vec<u8>) {
+        Mock::given(method("GET"))
+            .and(path(route))
+            .respond_with(ResponseTemplate::new(status).set_body_bytes(body))
+            .mount(server)
+            .await;
+    }
+
+    #[tokio::test]
+    async fn alive_accepts_2xx_and_reports_other_statuses() {
+        let server = MockServer::start().await;
+        serve(&server, "/alive", 200, Vec::new()).await;
+        prober(&server).alive().await.unwrap();
+
+        let broken = MockServer::start().await;
+        serve(&broken, "/alive", 500, Vec::new()).await;
+        let error = prober(&broken).alive().await.unwrap_err();
+        assert!(
+            matches!(error, Error::Server { status: 500, .. }),
+            "{error:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn version_is_read_from_a_successful_json_string_reply() {
+        let server = MockServer::start().await;
+        serve(&server, "/api/version", 200, br#""1.37.5""#.to_vec()).await;
+        assert_eq!(prober(&server).version().await.as_deref(), Some("1.37.5"));
+    }
+
+    #[tokio::test]
+    async fn version_is_none_for_an_error_status_even_with_a_valid_body() {
+        let server = MockServer::start().await;
+        serve(&server, "/api/version", 404, br#""1.37.5""#.to_vec()).await;
+        assert_eq!(prober(&server).version().await, None);
+    }
+
+    #[tokio::test]
+    async fn version_body_is_capped_at_exactly_the_limit() {
+        let padded = |len: usize| {
+            let mut body = br#""1.37.5""#.to_vec();
+            body.resize(len, b' ');
+            body
+        };
+        let server = MockServer::start().await;
+        serve(&server, "/api/version", 200, padded(MAX_VERSION_BODY)).await;
+        assert_eq!(prober(&server).version().await.as_deref(), Some("1.37.5"));
+
+        let over = MockServer::start().await;
+        serve(&over, "/api/version", 200, padded(MAX_VERSION_BODY + 1)).await;
+        assert_eq!(prober(&over).version().await, None);
     }
 }

@@ -3973,6 +3973,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "mutants"
+version = "0.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "add0ac067452ff1aca8c5002111bd6b1c895baee6e45fcbc44e0193aea17be56"
+
+[[package]]
 name = "naga"
 version = "30.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7743,6 +7749,7 @@ dependencies = [
  "data-encoding",
  "hkdf 0.13.0",
  "hmac 0.13.0",
+ "mutants",
  "rand 0.10.4",
  "sha1",
  "sha2 0.11.3",
@@ -7757,6 +7764,7 @@ version = "0.2.2"
 dependencies = [
  "core-foundation 0.10.1",
  "libc",
+ "mutants",
  "postcard",
  "rcgen",
  "reqwest",

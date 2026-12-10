@@ -71,3 +71,16 @@ pub trait SecurityHost: Send + Sync + 'static {
     /// Probes every chain again and returns the result.
     fn report(&self) -> SecurityFuture;
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_state_has_its_own_label() {
+        assert_eq!(ChainState::Full.label(), "Full");
+        assert_eq!(ChainState::Standard.label(), "Standard");
+        assert_eq!(ChainState::Reduced.label(), "Reduced");
+        assert_eq!(ChainState::Off.label(), "Off");
+    }
+}

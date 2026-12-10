@@ -449,6 +449,8 @@ fn os_path(bytes: Vec<u8>) -> PathBuf {
 }
 
 /// Windows has no byte view of a path; the client sends UTF-8 (see `service.rs::path_bytes`).
+// Not compiled on Linux, where the weekly mutants job runs, so every mutant would survive there.
+#[cfg_attr(test, mutants::skip)]
 #[cfg(not(unix))]
 fn os_path(bytes: Vec<u8>) -> PathBuf {
     match String::from_utf8(bytes) {

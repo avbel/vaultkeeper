@@ -155,6 +155,52 @@ mod tests {
     }
 
     #[test]
+    fn a_path_the_filesystem_rejects_is_an_io_error_not_a_free_path() {
+        let dir = temp();
+        let path = dir.path().join("a".repeat(300));
+
+        let error = prepare(&path).expect_err("name too long");
+
+        assert!(matches!(error, AgentError::Io { .. }));
+    }
+
+    #[derive(Default)]
+    struct CountEvents(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+    impl tracing::Subscriber for CountEvents {
+        fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+            true
+        }
+        fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+            tracing::span::Id::from_u64(1)
+        }
+        fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+        fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+        fn event(&self, _: &tracing::Event<'_>) {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        fn enter(&self, _: &tracing::span::Id) {}
+        fn exit(&self, _: &tracing::span::Id) {}
+    }
+
+    fn warnings_from_remove(path: &Path) -> usize {
+        let counter = CountEvents::default();
+        let seen = std::sync::Arc::clone(&counter.0);
+        tracing::subscriber::with_default(counter, || remove(path));
+        seen.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    #[test]
+    fn remove_warns_about_failures_but_not_about_a_missing_file() {
+        let dir = temp();
+        assert_eq!(warnings_from_remove(&dir.path().join("gone.sock")), 0);
+
+        let not_removable = dir.path().join("directory");
+        fs::create_dir(&not_removable).expect("mkdir");
+        assert_eq!(warnings_from_remove(&not_removable), 1);
+    }
+
+    #[test]
     fn remove_ignores_missing_file() {
         let dir = temp();
         let path = dir.path().join("gone.sock");

@@ -47,6 +47,7 @@ tempfile = "3.27.0"
 # A real transport failure for the offline-error round trip; already in the build via vk-api.
 reqwest.workspace = true
 tokio = { workspace = true, features = ["io-util", "test-util"] }
+mutants = "0.0.4"
 
 [lints]
 workspace = true

@@ -492,4 +492,35 @@ mod tests {
         let message = error_message(StatusCode::MOVED_PERMANENTLY, b"");
         assert!(message.contains("redirected"), "{message}");
     }
+
+    #[tokio::test]
+    async fn a_success_body_of_exactly_the_cap_is_read_and_one_more_byte_is_refused() {
+        use wiremock::{
+            Mock, MockServer, ResponseTemplate,
+            matchers::{method, path},
+        };
+
+        let server = MockServer::start().await;
+        for (route, len) in [("/at", 1000), ("/over", 1001)] {
+            Mock::given(method("GET"))
+                .and(path(route))
+                .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![b'x'; len]))
+                .mount(&server)
+                .await;
+        }
+        let t = transport(&server.uri());
+
+        let at = t.endpoint(&["at"]).unwrap();
+        let reply = t.execute_capped(t.get(at), 1000).await.unwrap();
+        assert_eq!(reply.body.len(), 1000);
+
+        let over = t.endpoint(&["over"]).unwrap();
+        let Err(error) = t.execute_capped(t.get(over), 1000).await else {
+            panic!("an oversized body was accepted");
+        };
+        assert!(
+            matches!(&error, Error::Server { status: 200, message } if message.contains("too large")),
+            "{error:?}"
+        );
+    }
 }

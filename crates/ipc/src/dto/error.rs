@@ -761,4 +761,31 @@ mod tests {
             })
         );
     }
+
+    #[test]
+    fn every_io_kind_maps_to_its_own_variant_and_back() {
+        use io::ErrorKind as K;
+        for (kind, wire) in [
+            (K::NotFound, IoKind::NotFound),
+            (K::PermissionDenied, IoKind::PermissionDenied),
+            (K::AlreadyExists, IoKind::AlreadyExists),
+            (K::InvalidInput, IoKind::InvalidInput),
+            (K::InvalidData, IoKind::InvalidData),
+            (K::TimedOut, IoKind::TimedOut),
+            (K::UnexpectedEof, IoKind::UnexpectedEof),
+            (K::Interrupted, IoKind::Interrupted),
+            (K::Unsupported, IoKind::Unsupported),
+            (K::OutOfMemory, IoKind::OutOfMemory),
+            (K::StorageFull, IoKind::StorageFull),
+            (K::ConnectionRefused, IoKind::ConnectionRefused),
+            (K::ConnectionReset, IoKind::ConnectionReset),
+            (K::ConnectionAborted, IoKind::ConnectionAborted),
+            (K::NotConnected, IoKind::NotConnected),
+            (K::BrokenPipe, IoKind::BrokenPipe),
+        ] {
+            assert_eq!(IoKind::from(kind), wire, "{kind:?}");
+            assert_eq!(io::ErrorKind::from(wire), kind, "{wire:?}");
+        }
+        assert_eq!(IoKind::from(K::AddrInUse), IoKind::Other);
+    }
 }

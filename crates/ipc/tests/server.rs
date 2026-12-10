@@ -1002,3 +1002,28 @@ async fn a_connection_handed_in_by_its_owner_skips_the_peer_check() {
     ));
     assert!(server.is_ui_connected());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_browser_prompt_that_expired_before_the_ui_connected_is_skipped() {
+    let daemon = Daemon::start(FakeVault::new(unlocked(), 0)).await;
+    let (reply, expired) = oneshot::channel();
+    drop(expired);
+    daemon
+        .events
+        .send(DaemonEvent::BrowserPrompt {
+            seq: 1,
+            prompt: BrowserPrompt::Pair {
+                browser: "Firefox".into(),
+                fingerprint: "A1B2-C3D4-E5F6-0718".into(),
+            },
+            reply,
+        })
+        .await
+        .expect("queue");
+    let (_vault, mut events) = daemon.connect().await;
+    let skipped = next_event(&mut events).await;
+    assert!(
+        matches!(skipped, Some(UiEvent::Skipped(1))),
+        "no prompt for the expired request: {skipped:?}"
+    );
+}

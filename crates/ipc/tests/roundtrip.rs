@@ -899,3 +899,83 @@ async fn the_ui_window_handle_reaches_the_touch_id_backend() {
     );
     assert_eq!(touch_id.parents(), vec![Some(0x1234), None]);
 }
+
+#[derive(Default)]
+struct FakeGenerated {
+    forgotten: std::sync::Mutex<Vec<u64>>,
+}
+
+impl vk_ipc::GeneratedHost for FakeGenerated {
+    fn list(&self) -> Vec<vk_ipc::GeneratedDto> {
+        vec![vk_ipc::GeneratedDto {
+            id: 7,
+            host: "example.com".to_owned(),
+            created_unix: 1_762_603_200,
+        }]
+    }
+
+    fn reveal(&self, id: u64) -> Result<Zeroizing<String>, WireError> {
+        if id == 7 {
+            Ok(secret("generated-pw"))
+        } else {
+            Err(WireError::NotFound)
+        }
+    }
+
+    fn save(&self, id: u64) -> vk_ipc::SaveFuture {
+        Box::pin(async move {
+            if id == 7 {
+                Ok(Arc::from("item-generated"))
+            } else {
+                Err(WireError::NotFound)
+            }
+        })
+    }
+
+    fn forget(&self, id: u64) {
+        self.forgotten.lock().expect("log").push(id);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn generated_passwords_are_served_by_the_daemon_host() {
+    let host = Arc::new(FakeGenerated::default());
+    let options = ServeOptions::new()
+        .expect("options")
+        .with_generated(Arc::clone(&host) as Arc<dyn vk_ipc::GeneratedHost>);
+    let daemon = Daemon::start_with(FakeVault::new(unlocked(), 0), options).await;
+    let (vault, _events) = daemon.connect().await;
+
+    assert_eq!(
+        vault.generated_passwords().await.expect("list"),
+        [vk_ipc::GeneratedDto {
+            id: 7,
+            host: "example.com".to_owned(),
+            created_unix: 1_762_603_200,
+        }]
+    );
+    assert_eq!(
+        vault.reveal_generated(7).await.expect("reveal").as_str(),
+        "generated-pw"
+    );
+    assert!(vault.reveal_generated(8).await.is_err());
+    assert_eq!(
+        vault.save_generated(7).await.expect("save").as_ref(),
+        "item-generated"
+    );
+    assert!(vault.save_generated(8).await.is_err());
+    vault.forget_generated(7).await.expect("forget");
+    assert_eq!(*host.forgotten.lock().expect("log"), [7]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_daemon_without_a_generated_host_keeps_nothing() {
+    let (_daemon, vault) = unlocked_pair().await;
+    assert_eq!(
+        vault.generated_passwords().await.expect("list"),
+        [] as [vk_ipc::GeneratedDto; 0]
+    );
+    assert!(vault.reveal_generated(7).await.is_err());
+    assert!(vault.save_generated(7).await.is_err());
+    assert!(vault.forget_generated(7).await.is_err());
+}

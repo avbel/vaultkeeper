@@ -222,8 +222,7 @@ impl Drop for ServerHandle {
             task.abort();
         }
         if let Some(path) = self.endpoint.as_ref().and_then(Endpoint::as_path)
-            && let Err(error) = fs::remove_file(path)
-            && error.kind() != io::ErrorKind::NotFound
+            && let Err(error) = remove_socket_file(path)
         {
             tracing::warn!(%error, path = %path.display(), "cannot remove the IPC socket");
         }
@@ -502,6 +501,16 @@ async fn stopped(stop: &mut watch::Receiver<bool>) {
     }
 }
 
+/// Removes a socket file this process created; one that is already gone is not a failure.
+pub(crate) fn remove_socket_file(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+// Equivalent: the only effect is a log line.
+#[cfg_attr(test, mutants::skip)]
 fn log_join(what: &str, joined: Result<(), JoinError>) {
     if let Err(error) = joined
         && error.is_panic()
@@ -516,5 +525,120 @@ struct TaskGuard<T>(JoinHandle<T>);
 impl<T> Drop for TaskGuard<T> {
     fn drop(&mut self) {
         self.0.abort();
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::net::UnixListener;
+
+    use super::*;
+
+    #[test]
+    fn a_missing_socket_file_is_not_a_removal_failure() {
+        let dir = tempfile::tempdir().expect("dir");
+        let path = dir.path().join("gone.sock");
+        assert!(remove_socket_file(&path).is_ok());
+        fs::write(&path, b"").expect("file");
+        assert!(remove_socket_file(&path).is_ok());
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_removed_is_a_removal_failure() {
+        let dir = tempfile::tempdir().expect("dir");
+        let error = remove_socket_file(dir.path()).expect_err("a directory is not a socket file");
+        assert_ne!(error.kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn an_existing_socket_directory_keeps_its_special_mode_bits() {
+        let dir = tempfile::tempdir().expect("dir");
+        let socket_dir = dir.path().join("run");
+        fs::create_dir(&socket_dir).expect("create");
+        fs::set_permissions(&socket_dir, Permissions::from_mode(0o1700)).expect("sticky");
+        prepare_directory(&socket_dir.join("ui.sock")).expect("prepare");
+        let mode = fs::metadata(&socket_dir).expect("metadata").mode() & 0o7777;
+        assert_eq!(mode, 0o1700);
+    }
+
+    #[test]
+    fn a_loose_socket_directory_is_tightened_to_owner_only() {
+        let dir = tempfile::tempdir().expect("dir");
+        let socket_dir = dir.path().join("run");
+        fs::create_dir(&socket_dir).expect("create");
+        fs::set_permissions(&socket_dir, Permissions::from_mode(0o755)).expect("loosen");
+        prepare_directory(&socket_dir.join("ui.sock")).expect("prepare");
+        let mode = fs::metadata(&socket_dir).expect("metadata").mode() & 0o7777;
+        assert_eq!(mode, 0o700);
+    }
+
+    #[test]
+    fn a_socket_nobody_listens_on_is_replaced_and_a_live_one_is_not() {
+        let dir = tempfile::tempdir().expect("dir");
+        let path = dir.path().join("ui.sock");
+        let listener = UnixListener::bind(&path).expect("bind");
+        let error = remove_stale_socket(&path).expect_err("a live daemon owns it");
+        assert_eq!(error.kind(), io::ErrorKind::AddrInUse);
+        drop(listener);
+        remove_stale_socket(&path).expect("stale");
+        assert!(!path.exists());
+        remove_stale_socket(&path).expect("nothing to remove");
+    }
+
+    #[test]
+    fn a_path_that_cannot_be_inspected_is_an_error_not_an_absent_socket() {
+        let dir = tempfile::tempdir().expect("dir");
+        let file = dir.path().join("file");
+        fs::write(&file, b"").expect("file");
+        let error = remove_stale_socket(&file.join("ui.sock")).expect_err("not a directory");
+        assert_ne!(error.kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn a_socket_that_cannot_be_probed_is_left_alone() {
+        let dir = tempfile::tempdir().expect("dir");
+        let path = dir.path().join("ui.sock");
+        let listener = UnixListener::bind(&path).expect("bind");
+        drop(listener);
+        fs::set_permissions(&path, Permissions::from_mode(0o000)).expect("lock");
+        let error = remove_stale_socket(&path).expect_err("connect is denied");
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert!(path.exists());
+    }
+
+    #[test]
+    fn a_regular_file_is_never_taken_for_a_stale_socket() {
+        let dir = tempfile::tempdir().expect("dir");
+        let path = dir.path().join("ui.sock");
+        fs::write(&path, b"").expect("file");
+        let error = remove_stale_socket(&path).expect_err("not a socket");
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert!(path.exists());
+    }
+
+    #[test]
+    fn with_generated_installs_the_host() {
+        struct Nobody;
+
+        impl GeneratedHost for Nobody {
+            fn list(&self) -> Vec<crate::GeneratedDto> {
+                Vec::new()
+            }
+
+            fn reveal(&self, _: u64) -> Result<zeroize::Zeroizing<String>, crate::dto::WireError> {
+                Err(crate::dto::WireError::NotFound)
+            }
+
+            fn save(&self, _: u64) -> crate::SaveFuture {
+                Box::pin(async { Err(crate::dto::WireError::NotFound) })
+            }
+
+            fn forget(&self, _: u64) {}
+        }
+
+        let options = ServeOptions::with_verifier(|_: &PeerCredentials| true);
+        assert!(options.generated.is_none());
+        assert!(options.with_generated(Arc::new(Nobody)).generated.is_some());
     }
 }

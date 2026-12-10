@@ -324,7 +324,7 @@ impl MacGatt {
         // SAFETY: the manager is powered on; the scan is stopped below on every path.
         unsafe {
             self.manager
-                .scanForPeripheralsWithServices_options(Some(&services), None)
+                .scanForPeripheralsWithServices_options(Some(&services), None);
         };
         let found = self.wait(wanted, None, |event| match event {
             Event::Discovered(identifier) => Some(Ok(identifier)),

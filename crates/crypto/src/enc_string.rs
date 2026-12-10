@@ -173,8 +173,8 @@ fn split_header(s: &str) -> Result<(u8, &str)> {
         };
         return Ok((legacy_type, s));
     };
-    // `u8::from_str` also takes a leading '+', which is not a valid header.
-    if header.is_empty() || !header.bytes().all(|byte| byte.is_ascii_digit()) {
+    // `u8::from_str` also takes a leading '+', which is not a valid header; an empty one fails to parse.
+    if !header.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err(Error::MalformedEncString(details::INVALID_TYPE_HEADER));
     }
     let enc_type = header

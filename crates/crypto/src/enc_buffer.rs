@@ -31,7 +31,7 @@ const MAC_LEN: usize = 32;
 const MAC_OFFSET: usize = 1 + IV_LEN;
 /// Length of `type | IV | MAC` in front of the ciphertext.
 pub const HEADER_LEN: usize = MAC_OFFSET + MAC_LEN;
-const CHUNK_LEN: usize = 64 * 1024;
+const CHUNK_LEN: usize = 65_536;
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -291,6 +291,76 @@ mod tests {
         let written = decrypt_stream(key, buffer, &mut out)?;
         assert_eq!(written, len_u64(out.len()));
         Ok(out)
+    }
+
+    struct Recording<'a> {
+        data: &'a [u8],
+        requests: Vec<usize>,
+    }
+
+    impl Read for Recording<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            self.requests.push(buf.len());
+            let n = buf.len().min(self.data.len());
+            buf[..n].copy_from_slice(&self.data[..n]);
+            self.data = &self.data[n..];
+            Ok(n)
+        }
+    }
+
+    struct InterruptedOnce<'a> {
+        data: &'a [u8],
+        interrupted: bool,
+    }
+
+    impl Read for InterruptedOnce<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            if !self.interrupted {
+                self.interrupted = true;
+                return Err(io::Error::from(io::ErrorKind::Interrupted));
+            }
+            let n = buf.len().min(self.data.len());
+            buf[..n].copy_from_slice(&self.data[..n]);
+            self.data = &self.data[n..];
+            Ok(n)
+        }
+    }
+
+    #[test]
+    fn encrypt_stream_reads_one_block_short_of_the_chunk() {
+        let key = SymmetricKey::from_bytes(&[7; 64]).expect("64-byte key");
+        let mut reader = Recording {
+            data: &[1, 2, 3],
+            requests: Vec::new(),
+        };
+        encrypt_stream(&key, &mut reader, Cursor::new(Vec::new())).expect("encrypts");
+        assert_eq!(reader.requests.first(), Some(&(64 * 1024 - 16)));
+    }
+
+    #[test]
+    fn read_full_never_issues_an_empty_read() {
+        struct NoEmptyReads;
+        impl Read for NoEmptyReads {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                assert!(!buf.is_empty(), "read called with an empty buffer");
+                buf.fill(9);
+                Ok(buf.len())
+            }
+        }
+        let mut buf = [0u8; 8];
+        assert_eq!(read_full(&mut NoEmptyReads, &mut buf).expect("reads"), 8);
+        assert_eq!(buf, [9; 8]);
+    }
+
+    #[test]
+    fn read_full_retries_interrupted_reads() {
+        let mut reader = InterruptedOnce {
+            data: &[1, 2, 3, 4],
+            interrupted: false,
+        };
+        let mut buf = [0u8; 4];
+        assert_eq!(read_full(&mut reader, &mut buf).expect("retries"), 4);
+        assert_eq!(buf, [1, 2, 3, 4]);
     }
 
     fn padded_len(plaintext_len: usize) -> usize {

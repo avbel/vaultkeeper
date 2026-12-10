@@ -318,6 +318,48 @@ async fn create_cipher_for_an_organization_wraps_the_cipher_with_its_collections
 }
 
 #[tokio::test]
+async fn an_organization_cipher_without_collections_still_uses_the_create_endpoint() {
+    let server = MockServer::start().await;
+    let org = "0a1b2c3d-0000-4000-8000-000000000001";
+    Mock::given(method("POST"))
+        .and(path("/api/ciphers/create"))
+        .and(body_partial_json(json!({
+            "cipher": { "organizationId": org },
+            "collectionIds": [],
+        })))
+        .respond_with(json_response(200, "cipher_create_type1.json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let cipher = CipherRequest {
+        organization_id: Some(org.into()),
+        ..request(1)
+    };
+
+    client(&server)
+        .create_cipher(&access_token(), &cipher, &[])
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_personal_cipher_with_collections_uses_the_create_endpoint() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/ciphers/create"))
+        .and(body_partial_json(json!({ "collectionIds": ["c1"] })))
+        .respond_with(json_response(200, "cipher_create_type1.json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    client(&server)
+        .create_cipher(&access_token(), &request(1), &["c1".into()])
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn write_with_an_opaque_token_fails_before_any_request_is_sent() {
     let server = MockServer::start().await;
 

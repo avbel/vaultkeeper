@@ -547,3 +547,89 @@ fn wire_list<T, D: From<T>>(list: vk_vault::Result<Vec<T>>) -> Result<Vec<D>, Wi
     list.map(|items| items.into_iter().map(D::from).collect())
         .map_err(|error| WireError::from(&error))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_call_that_failed_is_an_error() {
+        assert!(flatten(Ok(Ok(()))).is_ok());
+        assert!(matches!(
+            flatten(Ok(Err(IpcError::Disconnected))),
+            Err(IpcError::Disconnected)
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_task_that_never_finished_is_an_error() {
+        let task = tokio::spawn(std::future::pending::<Result<(), IpcError>>());
+        task.abort();
+        assert!(matches!(flatten(task.await), Err(IpcError::Io(_))));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_activity_hint_is_dropped_instead_of_waiting_for_room() {
+        let (notices, mut queue) = mpsc::channel(1);
+        notices.send(UiNotice::SettingsChanged).await.expect("fill");
+        tokio::time::timeout(
+            Duration::from_secs(1),
+            forward_notice(Some(&notices), UiNotice::Activity),
+        )
+        .await
+        .expect("the hint must not wait");
+        assert_eq!(queue.recv().await, Some(UiNotice::SettingsChanged));
+        assert!(queue.try_recv().is_err());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_notice_that_carries_state_waits_for_room() {
+        let (notices, mut queue) = mpsc::channel(1);
+        notices.send(UiNotice::Activity).await.expect("fill");
+        let blocked = tokio::time::timeout(
+            Duration::from_secs(1),
+            forward_notice(Some(&notices), UiNotice::Alive(7)),
+        )
+        .await;
+        assert!(blocked.is_err(), "the notice must wait, not be dropped");
+
+        let sender = notices.clone();
+        let waiting =
+            tokio::spawn(async move { forward_notice(Some(&sender), UiNotice::Alive(8)).await });
+        assert_eq!(queue.recv().await, Some(UiNotice::Activity));
+        waiting.await.expect("forwarded");
+        assert_eq!(queue.recv().await, Some(UiNotice::Alive(8)));
+    }
+
+    #[test]
+    fn registering_an_ssh_approval_forgets_the_ones_nobody_waits_for() {
+        let approvals = Approvals::default();
+        let (live, _live_rx) = oneshot::channel();
+        let (gone, gone_rx) = oneshot::channel();
+        let (latest, _latest_rx) = oneshot::channel();
+        assert_eq!(approvals.register(live), 1);
+        assert_eq!(approvals.register(gone), 2);
+        drop(gone_rx);
+        assert_eq!(approvals.register(latest), 3);
+        let table = approvals.inner.lock().expect("table");
+        let mut ids: Vec<_> = table.pending.keys().copied().collect();
+        ids.sort_unstable();
+        assert_eq!(ids, [1, 3]);
+    }
+
+    #[test]
+    fn registering_a_browser_prompt_forgets_the_ones_nobody_waits_for() {
+        let approvals = Approvals::default();
+        let (live, _live_rx) = oneshot::channel();
+        let (gone, gone_rx) = oneshot::channel();
+        let (latest, _latest_rx) = oneshot::channel();
+        assert_eq!(approvals.register_browser(live), 1);
+        assert_eq!(approvals.register_browser(gone), 2);
+        drop(gone_rx);
+        assert_eq!(approvals.register_browser(latest), 3);
+        let table = approvals.inner.lock().expect("table");
+        let mut ids: Vec<_> = table.browser.keys().copied().collect();
+        ids.sort_unstable();
+        assert_eq!(ids, [1, 3]);
+    }
+}

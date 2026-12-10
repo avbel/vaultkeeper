@@ -128,10 +128,16 @@ fn own_uid() -> u32 {
     unsafe { libc::geteuid() }
 }
 
+// Disjoint bits, so `|` and `^` give the same value.
+#[cfg_attr(test, mutants::skip)]
+fn dir_open_flags() -> i32 {
+    libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC
+}
+
 fn open_dir(path: &Path) -> io::Result<File> {
     OpenOptions::new()
         .read(true)
-        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .custom_flags(dir_open_flags())
         .open(path)
         .map_err(|error| {
             if error.raw_os_error() == Some(libc::ELOOP) || path.is_symlink() {
@@ -166,6 +172,23 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     use super::*;
+
+    #[test]
+    fn a_missing_directory_keeps_its_own_error() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let error = open_dir(&dir.path().join("absent")).expect_err("missing");
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn a_symlinked_directory_is_denied() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(dir.path(), &link).expect("symlink");
+        let error = open_dir(&link).expect_err("symlink");
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert!(open_dir(dir.path()).is_ok());
+    }
 
     #[test]
     fn units_and_scopes_are_classified() {

@@ -155,4 +155,12 @@ mod tests {
         let result: Result<Value> = parse_normalized(b"<html>".to_vec());
         assert!(matches!(result, Err(crate::Error::Decode(_))));
     }
+
+    #[test]
+    fn lower_first_leaves_a_titlecase_first_character_alone() {
+        // U+01C5 is titlecase, not uppercase, yet `to_lowercase` would change it.
+        assert_eq!(lower_first("\u{1c5}x".to_owned()), "\u{1c5}x");
+        assert_eq!(lower_first("Key".to_owned()), "key");
+        assert_eq!(lower_first(String::new()), "");
+    }
 }

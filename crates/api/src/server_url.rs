@@ -100,4 +100,38 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn public_http_is_refused_for_being_http_not_for_its_scheme() {
+        let Err(Error::InvalidServerUrl(reason)) = check("http://vault.example.com") else {
+            panic!("expected a rejection");
+        };
+        assert!(reason.starts_with("http is only allowed"), "{reason}");
+    }
+
+    #[test]
+    fn ipv6_private_ranges_are_unique_local_link_local_and_loopback_only() {
+        for raw in [
+            "::1",
+            "fc00::1",
+            "fdff:ffff::1",
+            "fd12:3456::1",
+            "fe80::1",
+            "febf::1",
+        ] {
+            assert!(is_private_v6(raw.parse().unwrap()), "{raw}");
+        }
+        for raw in [
+            "::",
+            "fbff::1",
+            "fe00::1",
+            "fec0::1",
+            "ff02::1",
+            "2001:db8::1",
+            "0200::1",
+            "7c00::1",
+        ] {
+            assert!(!is_private_v6(raw.parse().unwrap()), "{raw}");
+        }
+    }
 }

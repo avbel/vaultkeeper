@@ -266,6 +266,34 @@ mod tests {
         };
     }
 
+    fn ec_key(public: Option<&[u8]>) -> EcPrivateKey<'_> {
+        EcPrivateKey {
+            scalar: &[1; 32],
+            public,
+        }
+    }
+
+    #[test]
+    fn a_curve_check_refuses_an_embedded_public_key_that_does_not_match() {
+        let key = ec_key(Some(&[4, 1, 2, 3]));
+        let result = confirm_curve(&key, &[4, 9, 9, 9], Some(OID_P256), OID_P256, "test");
+        assert!(matches!(result, Err(ImportError::Malformed("test"))));
+    }
+
+    #[test]
+    fn a_curve_check_accepts_a_matching_embedded_public_key() {
+        let key = ec_key(Some(&[4, 1, 2, 3]));
+        assert!(confirm_curve(&key, &[4, 1, 2, 3], None, OID_P256, "test").is_ok());
+    }
+
+    #[test]
+    fn a_curve_check_accepts_a_missing_public_key_only_with_a_named_curve() {
+        let key = ec_key(None);
+        assert!(confirm_curve(&key, &[4, 1], Some(OID_P256), OID_P256, "test").is_ok());
+        let result = confirm_curve(&key, &[4, 1], None, OID_P256, "test");
+        assert!(matches!(result, Err(ImportError::Malformed("test"))));
+    }
+
     // Fingerprints are the output of `ssh-keygen -lf` for the fixture keys.
     const ED25519_FP: &str = "SHA256:rF76hBWb1V0J5igckCIocsvRL9TfsRHL4dzyBYomAa0";
     const ED25519_ENC_FP: &str = "SHA256:sbDXaF0710r/b2tkG9eZmGV3g5cyvz52D0r4HOwIPW4";

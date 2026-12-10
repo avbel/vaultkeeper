@@ -1,0 +1,11 @@
+# The weekly mutants job runs on Linux, where Windows- and macOS-only code is never compiled: every
+# mutant there builds and passes, so it would be reported as missed whatever the tests do. Such
+# functions inside mixed files carry #[cfg_attr(test, mutants::skip)] instead.
+exclude_globs = [
+    "crates/ipc/src/transport/windows.rs",
+    "crates/ipc/src/transport/inherited.rs",
+    "crates/ssh/src/service.rs",
+]
+exclude_re = [
+    "pipe_start_error",
+]

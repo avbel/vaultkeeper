@@ -861,4 +861,11 @@ mod tests {
         };
         assert_eq!((id.as_ref(), field), ("item", CopyFieldDto::Custom(2)));
     }
+
+    #[test]
+    fn an_activation_token_hands_out_its_text_but_hides_it_from_debug() {
+        let token = ActivationToken::new("xdg-secret".to_owned());
+        assert_eq!(format!("{token:?}"), "ActivationToken(..)");
+        assert_eq!(token.into_inner(), "xdg-secret");
+    }
 }

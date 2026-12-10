@@ -203,4 +203,30 @@ mod tests {
             assert!(range_url(&base, bad).is_err(), "{bad:?}");
         }
     }
+
+    #[tokio::test]
+    async fn a_body_of_exactly_the_cap_is_parsed_and_one_more_byte_is_an_error() {
+        let line = format!("{SUFFIX}:7\n");
+        let filler = |len: usize| {
+            let mut body = line.clone().into_bytes();
+            body.resize(len, b'\n');
+            body
+        };
+        let server = MockServer::start().await;
+        for (prefix, len) in [("AAAAA", MAX_BODY_BYTES), ("BBBBB", MAX_BODY_BYTES + 1)] {
+            Mock::given(method("GET"))
+                .and(path(format!("/range/{prefix}")))
+                .respond_with(ResponseTemplate::new(200).set_body_bytes(filler(len)))
+                .mount(&server)
+                .await;
+        }
+        let at = client(&server).range("AAAAA").await.expect("range");
+        assert_eq!(at.get(SUFFIX), Some(&7));
+
+        let error = client(&server).range("BBBBB").await.expect_err("too big");
+        assert!(
+            matches!(&error, Error::Server { status: 200, .. }),
+            "{error:?}"
+        );
+    }
 }

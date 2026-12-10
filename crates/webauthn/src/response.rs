@@ -79,4 +79,25 @@ mod tests {
             })
         );
     }
+
+    #[test]
+    fn registration_device_response_uses_the_connector_field_names() {
+        let registration = Registration {
+            credential_id: vec![1],
+            client_data_json: vec![3],
+            authenticator_data: vec![2],
+            attestation_object: vec![4],
+            public_key_spki: vec![5],
+        };
+        assert_eq!(
+            registration.to_two_factor_device_response(),
+            json!({
+                "id": "AQ",
+                "rawId": "AQ",
+                "type": "public-key",
+                "extensions": {},
+                "response": {"attestationObject": "BA", "clientDataJson": "Aw"}
+            })
+        );
+    }
 }

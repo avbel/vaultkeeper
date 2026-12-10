@@ -1,6 +1,6 @@
 //! The terminal commands talk to the tray through a separate, read-only TLS endpoint.
 
-use std::{fs, io, path::PathBuf, sync::Arc, time::Duration};
+use std::{io, path::PathBuf, sync::Arc, time::Duration};
 
 use rustls::{
     ClientConfig, RootCertStore, ServerConfig,
@@ -74,8 +74,7 @@ impl Drop for Listener {
     fn drop(&mut self) {
         self.task.abort();
         if let Some(path) = self.endpoint.as_path()
-            && let Err(error) = fs::remove_file(path)
-            && error.kind() != io::ErrorKind::NotFound
+            && let Err(error) = server::remove_socket_file(path)
         {
             tracing::warn!(%error, "cannot remove the CLI socket");
         }
@@ -168,6 +167,8 @@ fn untrusted() -> IpcError {
     io::Error::new(io::ErrorKind::PermissionDenied, "untrusted CLI socket peer").into()
 }
 
+// Not compiled on Linux, where the weekly mutants job runs, so every mutant would survive there.
+#[cfg_attr(test, mutants::skip)]
 #[cfg(not(target_os = "linux"))]
 fn verify(peer: &PeerCredentials, verifier: &SameExecutable) -> Result<(), IpcError> {
     #[cfg(unix)]
@@ -261,6 +262,8 @@ async fn connect_verified(endpoint: &Endpoint) -> Result<Stream, IpcError> {
     Ok(stream)
 }
 
+// Not compiled on Linux, where the weekly mutants job runs, so every mutant would survive there.
+#[cfg_attr(test, mutants::skip)]
 #[cfg(not(target_os = "linux"))]
 async fn connect_verified(endpoint: &Endpoint) -> Result<Stream, IpcError> {
     let stream = transport::connect(endpoint).await?;
@@ -316,8 +319,10 @@ mod tests {
         sync::atomic::{AtomicUsize, Ordering},
     };
 
+    use std::fs;
     #[cfg(target_os = "linux")]
     use std::path::Path;
+
     use tokio::net::UnixStream;
 
     use super::*;
@@ -337,6 +342,8 @@ mod tests {
     }
 
     impl Drop for TestDir {
+        // Test scaffolding: a leaked directory under /tmp fails nothing.
+        #[cfg_attr(test, mutants::skip)]
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
@@ -468,5 +475,23 @@ mod tests {
         let outcome = call(&path, &Request::ListKeys).await;
         server.await.expect("server");
         assert!(matches!(outcome, Err(IpcError::DaemonOutdated)));
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    #[tokio::test]
+    async fn only_a_same_user_peer_running_our_executable_is_verified() {
+        let (ours, _theirs) = UnixStream::pair().expect("pair");
+        let peer = transport::unix::credentials(&ours).expect("credentials");
+        let current = SameExecutable::current().expect("verifier");
+        assert!(verify(&peer, &current).is_ok());
+
+        let stranger = PeerCredentials {
+            uid: peer.uid.wrapping_add(1),
+            ..peer.clone()
+        };
+        assert!(verify(&stranger, &current).is_err());
+
+        let other = SameExecutable::new(std::path::Path::new("/bin/sh")).expect("sh");
+        assert!(verify(&peer, &other).is_err());
     }
 }

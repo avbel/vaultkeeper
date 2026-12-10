@@ -151,4 +151,14 @@ mod tests {
         let refused = std::io::Error::from(std::io::ErrorKind::ConnectionRefused);
         assert_eq!(tls_failure(&Wrapper(refused)), None);
     }
+
+    #[test]
+    fn a_request_that_could_not_be_built_is_not_offline() {
+        let error = reqwest::Client::new()
+            .get("not a url")
+            .build()
+            .expect_err("invalid URL");
+        assert!(error.is_builder());
+        assert!(!Error::Http(error).is_offline());
+    }
 }

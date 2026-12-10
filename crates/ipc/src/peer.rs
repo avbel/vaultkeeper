@@ -154,6 +154,7 @@ impl SameExecutable {
 
 impl PeerVerifier for SameExecutable {
     #[cfg(target_os = "macos")]
+    #[cfg_attr(test, mutants::skip)]
     fn verify(&self, peer: &PeerCredentials) -> bool {
         let Some(token) = &peer.audit_token else {
             return false;
@@ -168,6 +169,7 @@ impl PeerVerifier for SameExecutable {
     }
 
     #[cfg(windows)]
+    #[cfg_attr(test, mutants::skip)]
     fn verify(&self, peer: &PeerCredentials) -> bool {
         let Ok(pid) = u32::try_from(peer.pid) else {
             return false;
@@ -199,6 +201,7 @@ impl PeerVerifier for SameExecutable {
     }
 
     #[cfg(all(unix, not(any(target_os = "macos", target_os = "linux"))))]
+    #[cfg_attr(test, mutants::skip)]
     fn verify(&self, peer: &PeerCredentials) -> bool {
         peer.executable == self.executable
     }
@@ -280,12 +283,14 @@ impl SameExecutable {
 
 /// Checks a running process against a macOS code-signing requirement.
 #[cfg(target_os = "macos")]
+#[cfg_attr(test, mutants::skip)]
 pub fn check_pid(pid: i32, requirement: &str) -> io::Result<()> {
     code_identity::check_pid(pid, requirement)
 }
 
 /// Whether this process is signed with the macOS hardened runtime.
 #[must_use]
+#[cfg_attr(test, mutants::skip)]
 pub fn has_hardened_runtime() -> bool {
     #[cfg(target_os = "macos")]
     {
@@ -318,6 +323,7 @@ pub fn own_uid() -> u32 {
 }
 
 #[cfg(target_os = "macos")]
+#[cfg_attr(test, mutants::skip)]
 pub(crate) fn executable_of(pid: i32) -> io::Result<PathBuf> {
     use std::{ffi::OsString, os::unix::ffi::OsStringExt};
 
@@ -340,6 +346,7 @@ pub(crate) fn executable_of(pid: i32) -> io::Result<PathBuf> {
 }
 
 #[cfg(target_os = "macos")]
+#[cfg_attr(test, mutants::skip)]
 mod code_identity {
     use std::{ffi::c_void, fmt::Write as _, io, path::Path};
 
@@ -480,6 +487,27 @@ mod code_identity {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn the_parent_pid_is_the_one_std_reports() {
+        assert_eq!(
+            parent_pid(),
+            i32::try_from(std::os::unix::process::parent_id()).expect("pid fits")
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_executable_of_our_own_pid_is_the_running_binary() {
+        let pid = i32::try_from(std::process::id()).expect("pid fits");
+        let exe = std::env::current_exe()
+            .expect("current exe")
+            .canonicalize()
+            .expect("canonical");
+        let reported = process_executable(pid).expect("executable");
+        assert_eq!(reported.canonicalize().expect("canonical"), exe);
+    }
 
     #[cfg(unix)]
     #[tokio::test]

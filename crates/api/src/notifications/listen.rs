@@ -114,7 +114,7 @@ async fn connect(request: Request<()>) -> Result<(Socket, Vec<u8>), ListenError>
     let config = WebSocketConfig::default()
         .max_message_size(Some(MAX_WS_MESSAGE_BYTES))
         .max_frame_size(Some(MAX_WS_MESSAGE_BYTES));
-    let connector = if request.uri().scheme_str() == Some("wss") {
+    let connector = if matches!(request.uri().scheme_str(), Some("wss")) {
         Some(tls_connector()?)
     } else {
         None

@@ -65,6 +65,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn hash_is_the_sha256_of_the_serialized_json() {
+        // FIPS 180-2 test vector for "abc".
+        let data = ClientDataJson(b"abc".to_vec());
+        assert_eq!(
+            data.hash(),
+            [
+                0xba, 0x78, 0x16, 0xbf, 0x8f, 0x01, 0xcf, 0xea, 0x41, 0x41, 0x40, 0xde, 0x5d, 0xae,
+                0x22, 0x23, 0xb0, 0x03, 0x61, 0xa3, 0x96, 0x17, 0x7a, 0x9c, 0xb4, 0x10, 0xff, 0x61,
+                0xf2, 0x00, 0x15, 0xad
+            ]
+        );
+    }
+
+    #[test]
     fn matches_the_browser_serialization() {
         let data = ClientDataJson::new(Ceremony::Get, &[1, 2, 3], "https://vault.example.com");
         assert_eq!(

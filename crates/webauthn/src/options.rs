@@ -203,6 +203,24 @@ mod tests {
     }
 
     #[test]
+    fn user_verification_parses_every_known_value_and_defaults_the_rest() {
+        let parse =
+            |value: Value| serde_json::from_value::<UserVerification>(value).expect("parses");
+        assert_eq!(parse(json!("required")), UserVerification::Required);
+        assert_eq!(parse(json!("preferred")), UserVerification::Preferred);
+        assert_eq!(parse(json!("discouraged")), UserVerification::Discouraged);
+        assert_eq!(parse(json!("bogus")), UserVerification::Preferred);
+        assert_eq!(parse(Value::Null), UserVerification::Preferred);
+    }
+
+    #[test]
+    fn a_credential_descriptor_without_a_type_is_a_public_key() {
+        let descriptor: CredentialDescriptor =
+            serde_json::from_value(json!({"id": "AAEC"})).expect("descriptor");
+        assert_eq!(descriptor.kind, "public-key");
+    }
+
+    #[test]
     fn parses_the_vaultwarden_login_challenge() {
         let options =
             RequestOptions::from_json(&vaultwarden_login_challenge()).expect("request options");

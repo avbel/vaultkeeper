@@ -99,6 +99,8 @@ impl AsyncWrite for Stream {
         Pin::new(&mut self.inner).poll_write(context, buffer)
     }
 
+    // UnixStream's flush has nothing to buffer and always reports Ready(Ok).
+    #[cfg_attr(test, mutants::skip)]
     fn poll_flush(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
         Pin::new(&mut self.inner).poll_flush(context)
     }
@@ -115,6 +117,8 @@ impl AsyncWrite for Stream {
         Pin::new(&mut self.inner).poll_write_vectored(context, buffers)
     }
 
+    // Delegates to UnixStream, which always answers true, so no mutation is observable.
+    #[cfg_attr(test, mutants::skip)]
     fn is_write_vectored(&self) -> bool {
         self.inner.is_write_vectored()
     }
@@ -182,6 +186,7 @@ fn socket_path(endpoint: &Endpoint) -> io::Result<&Path> {
 }
 
 #[cfg(target_os = "macos")]
+#[cfg_attr(test, mutants::skip)]
 fn identify(stream: &UnixStream) -> io::Result<(u32, i32, Option<[u32; 8]>)> {
     use std::os::fd::AsRawFd;
 
@@ -262,6 +267,73 @@ mod tests {
             i32::try_from(std::process::id()).expect("pid fits")
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn shutting_down_the_write_side_ends_the_peers_read() {
+        let dir = temp_dir();
+        let endpoint = Endpoint::path(dir.join("shutdown.sock"));
+        let listener = Listener::bind(&endpoint).expect("bind");
+        let (accepted, connected) = tokio::join!(listener.accept(), connect(&endpoint));
+        let (mut server, _) = accepted.expect("accept");
+        let mut client = connected.expect("connect");
+
+        tokio::io::AsyncWriteExt::shutdown(&mut client)
+            .await
+            .expect("shutdown");
+
+        let mut rest = Vec::new();
+        let read = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            tokio::io::AsyncReadExt::read_to_end(&mut server, &mut rest),
+        )
+        .await
+        .expect("the peer saw end of stream");
+        assert_eq!(read.expect("read"), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_peer_that_exited_while_it_was_identified_is_not_pinned() {
+        let dir = temp_dir();
+        let socket = dir.join("zombie.sock");
+        let listener = tokio::net::UnixListener::bind(&socket).expect("bind");
+        let mut child = std::process::Command::new("perl")
+            .arg("-MIO::Socket::UNIX")
+            .arg("-e")
+            .arg("IO::Socket::UNIX->new(Peer => $ARGV[0]) or die $!;")
+            .arg(&socket)
+            .spawn()
+            .expect("perl");
+        let (stream, _) = listener.accept().await.expect("accept");
+        let pidfd = crate::pidfd::of_peer(&stream).expect("peer pidfd");
+        // Unreaped, so the pidfd still resolves while the process is already dead.
+        for _ in 0..500 {
+            if crate::pidfd::exited(&pidfd) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert!(crate::pidfd::exited(&pidfd), "the client exits on its own");
+
+        let own_pid = i32::try_from(std::process::id()).expect("pid fits");
+        assert_eq!(linux::exe_identity(&stream, own_pid), None);
+
+        child.wait().expect("reap");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_live_peer_is_identified_by_its_executable() {
+        let (ours, _theirs) = UnixStream::pair().expect("socket pair");
+        let own_pid = i32::try_from(std::process::id()).expect("pid fits");
+        let identity = linux::exe_identity(&ours, own_pid).expect("live peer");
+        assert_eq!(
+            identity,
+            crate::peer::FileIdentity::of(Path::new("/proc/self/exe")).expect("own identity")
+        );
     }
 
     #[tokio::test]

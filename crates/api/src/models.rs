@@ -704,4 +704,40 @@ mod tests {
         assert_eq!(body["hideEmail"], true);
         assert_eq!(body["text"]["text"], ENC);
     }
+
+    #[test]
+    fn a_cipher_without_permission_flags_is_editable_and_shows_passwords() {
+        let cipher: Cipher = serde_json::from_value(
+            json!({"id": "c", "type": 1, "revisionDate": "2026-01-01T00:00:00Z"}),
+        )
+        .unwrap();
+        assert!(cipher.edit);
+        assert!(cipher.view_password);
+    }
+
+    #[test]
+    fn debug_output_names_the_type_and_hides_secrets() {
+        let token = TokenResponse {
+            access_token: "ACCESS-SECRET".into(),
+            expires_in: 7200,
+            refresh_token: Some("REFRESH-SECRET".into()),
+            key: Some("KEY-SECRET".into()),
+            private_key: None,
+            two_factor_token: None,
+        };
+        let shown = format!("{token:?}");
+        assert!(shown.starts_with("TokenResponse"), "{shown}");
+        assert!(shown.contains("has_refresh_token: true"), "{shown}");
+        assert!(!shown.contains("SECRET"), "{shown}");
+
+        let attachment = Attachment {
+            id: "a1".into(),
+            url: Some("https://h.example/dl?token=URL-SECRET".into()),
+            ..Default::default()
+        };
+        let shown = format!("{attachment:?}");
+        assert!(shown.starts_with("Attachment"), "{shown}");
+        assert!(shown.contains("has_url: true"), "{shown}");
+        assert!(!shown.contains("URL-SECRET"), "{shown}");
+    }
 }

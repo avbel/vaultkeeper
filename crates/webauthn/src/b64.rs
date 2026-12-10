@@ -71,4 +71,9 @@ mod tests {
         assert_eq!(decode("AQ").expect("valid base64"), [1]);
         assert!(decode("*").is_err());
     }
+
+    #[test]
+    fn debug_prints_the_base64url_text() {
+        assert_eq!(format!("{:?}", Base64Url(vec![0xfb, 0xff, 0xfe])), "-__-");
+    }
 }

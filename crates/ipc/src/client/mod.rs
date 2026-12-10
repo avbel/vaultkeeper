@@ -281,3 +281,71 @@ impl TryFrom<Snapshot> for Cache {
 fn model_list<D, T: From<D>>(list: Result<Vec<D>, WireError>) -> Result<Vec<T>, WireError> {
     list.map(|items| items.into_iter().map(T::from).collect())
 }
+
+#[cfg(all(test, unix))]
+mod tests {
+    use tokio::io::AsyncWriteExt;
+
+    use super::*;
+    use crate::{
+        dto::{ItemCountsDto, SessionStateDto},
+        frame::read_frame,
+        protocol::{DaemonMessage, PROTOCOL_VERSION, Welcome},
+    };
+
+    fn snapshot() -> Snapshot {
+        Snapshot {
+            state: SessionStateDto::LoggedOut,
+            accounts: Vec::new(),
+            is_offline: false,
+            last_sync: None,
+            folders: Ok(Vec::new()),
+            organizations: Ok(Vec::new()),
+            collections: Ok(Vec::new()),
+            counts: Ok(ItemCountsDto::default()),
+        }
+    }
+
+    #[test]
+    fn a_call_is_forgotten_once_its_caller_stops_waiting() {
+        let (outbox, _frames) = mpsc::unbounded_channel();
+        let shared = Shared::new(outbox, Cache::try_from(snapshot()).expect("cache"));
+        let (waiter, _answer) = oneshot::channel();
+        let pending = shared
+            .begin(Call::ClearClipboard, Waiter::Async(waiter))
+            .expect("begin");
+        assert_eq!(shared.calls().pending.len(), 1);
+        drop(pending);
+        assert!(shared.calls().pending.is_empty());
+    }
+
+    #[tokio::test]
+    async fn dropping_the_vault_waits_for_the_io_thread_to_finish() {
+        let welcome = encode(&DaemonMessage::Welcome(Box::new(Welcome {
+            protocol_version: PROTOCOL_VERSION,
+            revision: 0,
+            snapshot: snapshot(),
+        })))
+        .expect("welcome");
+        for _ in 0..20 {
+            let (ours, mut theirs) = tokio::net::UnixStream::pair().expect("pair");
+            let welcome = welcome.clone();
+            let daemon = tokio::spawn(async move {
+                read_frame(&mut theirs).await.expect("hello");
+                theirs.write_all(&welcome).await.expect("welcome");
+                theirs
+            });
+            let (vault, _events) = RemoteVault::from_stream(ours.into())
+                .await
+                .expect("connect");
+            let _daemon_end = daemon.await.expect("daemon");
+            let shared = Arc::clone(&vault.shared);
+            drop(vault);
+            assert_eq!(
+                Arc::strong_count(&shared),
+                1,
+                "the I/O thread is joined before the drop returns"
+            );
+        }
+    }
+}

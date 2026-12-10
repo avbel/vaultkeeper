@@ -37,7 +37,11 @@ const EFF_WORD_COUNT: usize = 7776;
 
 // Checked at compile time so word lookup by index can never miss and the passphrase buffer can be
 // sized exactly (a reallocation would leave an unzeroized copy of the secret behind).
-const EFF_MAX_WORD_LEN: usize = {
+const EFF_MAX_WORD_LEN: usize = checked_max_word_len();
+
+// Evaluated only at compile time; `>` vs `>=` on the running maximum yields the same value.
+#[cfg_attr(test, mutants::skip)]
+const fn checked_max_word_len() -> usize {
     let bytes = EFF_LONG.as_bytes();
     let (mut count, mut longest, mut current) = (0, 0, 0);
     let mut i = 0;
@@ -58,7 +62,7 @@ const EFF_MAX_WORD_LEN: usize = {
         "eff_long.txt must hold 7776 newline-terminated words"
     );
     longest
-};
+}
 
 pub fn generate_passphrase(options: &PassphraseOptions) -> Result<Zeroizing<String>> {
     if !(MIN_WORDS..=MAX_WORDS).contains(&options.words) {
@@ -161,6 +165,25 @@ mod tests {
             EFF_MAX_WORD_LEN,
             words.iter().map(|w| w.len()).max().unwrap_or(0)
         );
+    }
+
+    // A String that outgrows its initial capacity reallocates and leaves an unzeroized copy.
+    #[test]
+    fn the_buffer_is_sized_exactly_for_the_longest_possible_passphrase() {
+        for (words, separator) in [(3_u8, "-"), (6, "::"), (20, ".")] {
+            let options = PassphraseOptions {
+                words,
+                separator: separator.to_owned(),
+                ..PassphraseOptions::default()
+            };
+            let value = build_passphrase(&mut UnwrapErr(SysRng), &options);
+            let longest = EFF_LONG.lines().map(str::len).max().unwrap_or(0);
+            let words = usize::from(words);
+            assert_eq!(
+                value.capacity(),
+                words * (longest + 1) + (words - 1) * separator.len()
+            );
+        }
     }
 
     fn dotted(words: u8) -> PassphraseOptions {
