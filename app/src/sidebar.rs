@@ -213,6 +213,38 @@ fn sorted_by_name<T>(items: &[T], name: impl Fn(&T) -> &str) -> Vec<&T> {
     sorted
 }
 
+fn push_organizations(
+    data: &mut SidebarData,
+    organizations: &[OrganizationView],
+    collections: &[CollectionView],
+    counts: &ItemCounts,
+) {
+    if !organizations.is_empty() {
+        data.header("Collections");
+    }
+    for organization in sorted_by_name(organizations, |organization| &organization.name) {
+        let count = counts
+            .organizations
+            .get(&organization.id)
+            .copied()
+            .unwrap_or(0);
+        let key = SidebarKey::Organization(Arc::clone(&organization.id));
+        data.push(key, 3, &organization.name, Some(count), ICON_ORG);
+        let own = collections
+            .iter()
+            .filter(|collection| collection.organization_id == organization.id)
+            .cloned()
+            .collect::<Vec<_>>();
+        for collection in sorted_by_name(&own, |collection| &collection.name) {
+            let key = SidebarKey::Collection {
+                organization: Arc::clone(&organization.id),
+                id: Arc::clone(&collection.id),
+            };
+            data.push(key, 4, &collection.name, None, ICON_COLLECTION);
+        }
+    }
+}
+
 #[must_use]
 pub fn build(
     folders: &[FolderView],
@@ -268,30 +300,7 @@ pub fn build(
             ICON_FOLDER,
         );
     }
-    if !organizations.is_empty() {
-        data.header("Collections");
-    }
-    for organization in sorted_by_name(organizations, |organization| &organization.name) {
-        let count = counts
-            .organizations
-            .get(&organization.id)
-            .copied()
-            .unwrap_or(0);
-        let key = SidebarKey::Organization(Arc::clone(&organization.id));
-        data.push(key, 3, &organization.name, Some(count), ICON_ORG);
-        let own = collections
-            .iter()
-            .filter(|collection| collection.organization_id == organization.id)
-            .cloned()
-            .collect::<Vec<_>>();
-        for collection in sorted_by_name(&own, |collection| &collection.name) {
-            let key = SidebarKey::Collection {
-                organization: Arc::clone(&organization.id),
-                id: Arc::clone(&collection.id),
-            };
-            data.push(key, 4, &collection.name, None, ICON_COLLECTION);
-        }
-    }
+    push_organizations(&mut data, organizations, collections, counts);
     data.header("Reports");
     for (kind, icon) in REPORT_KINDS {
         if kind == ReportKind::Exposed && !reports.exposed_enabled {
