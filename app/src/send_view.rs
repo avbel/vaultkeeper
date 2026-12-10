@@ -16,6 +16,7 @@ pub const LINK_CODE: i32 = 11;
 pub const NEW_SEND_INDEX: i32 = 8;
 const KIND_CODE: i32 = 6;
 
+const MINUTE: i64 = 60;
 const HOUR: i64 = 3600;
 const DAY: i64 = 86_400;
 
@@ -167,19 +168,41 @@ pub fn detail(
     }
 }
 
-/// Deletion choices for the form, with the unix time each one stands for. An edit offers to keep
-/// the current date first, so opening and saving a Send never moves it.
+/// Deletion choices for the form, the unix time each one stands for, and the one to select. An
+/// edit offers to keep the current date first, so opening and saving a Send never moves it. A new
+/// Send selects the preset within a minute of `date` (7 days without one), or else offers `date`
+/// itself first (`vaultkeeper send --ttl 90m`).
 #[must_use]
-pub fn deletion_options(current: Option<i64>, now: i64) -> (Vec<SharedString>, Vec<i64>) {
-    let keep = current.map(|date| (format!("Keep · {}", local_date(date)), date));
-    keep.into_iter()
+pub fn deletion_choices(
+    date: Option<i64>,
+    editing: bool,
+    now: i64,
+) -> (Vec<SharedString>, Vec<i64>, usize) {
+    let preset = date.and_then(|date| {
+        DELETION_PRESETS
+            .iter()
+            .position(|&(_, after)| (now + after - date).abs() <= MINUTE)
+    });
+    let first = match date {
+        Some(date) if editing => Some((format!("Keep · {}", local_date(date)), date)),
+        Some(date) if preset.is_none() => Some((local_date(date), date)),
+        _ => None,
+    };
+    let selected = if first.is_some() {
+        0
+    } else {
+        preset.unwrap_or(DEFAULT_PRESET)
+    };
+    let (labels, dates) = first
+        .into_iter()
         .chain(
             DELETION_PRESETS
                 .iter()
                 .map(|&(label, after)| (label.to_owned(), now + after)),
         )
         .map(|(label, date)| (SharedString::from(label), date))
-        .unzip()
+        .unzip();
+    (labels, dates, selected)
 }
 
 /// What the edit form holds, read back from the window.
@@ -354,14 +377,29 @@ mod tests {
 
     #[test]
     fn an_edit_offers_to_keep_the_current_deletion_date_first() {
-        let (labels, dates) = deletion_options(None, NOW);
+        let (labels, dates, selected) = deletion_choices(None, false, NOW);
         assert_eq!(labels.len(), DELETION_PRESETS.len());
+        assert_eq!(selected, DEFAULT_PRESET);
         assert_eq!(labels[DEFAULT_PRESET], "7 days");
         assert_eq!(dates[DEFAULT_PRESET], NOW + 7 * DAY);
-        let (labels, dates) = deletion_options(Some(NOW + 5), NOW);
+        let (labels, dates, selected) = deletion_choices(Some(NOW + 5), true, NOW);
         assert!(labels[0].starts_with("Keep · "));
-        assert_eq!(dates[0], NOW + 5);
+        assert_eq!((dates[0], selected), (NOW + 5, 0));
         assert_eq!(dates[1], NOW + HOUR);
+    }
+
+    #[test]
+    fn a_prefilled_new_send_selects_its_preset_or_offers_its_own_date() {
+        let (labels, _, selected) = deletion_choices(Some(NOW + DAY + 2), false, NOW);
+        assert_eq!(labels.len(), DELETION_PRESETS.len(), "no extra entry");
+        assert_eq!(labels[selected], "1 day");
+        let (labels, dates, selected) = deletion_choices(Some(NOW + 90 * 60), false, NOW);
+        assert_eq!(labels.len(), DELETION_PRESETS.len() + 1);
+        assert_eq!((dates[0], selected), (NOW + 90 * 60, 0));
+        assert!(
+            !labels[0].starts_with("Keep"),
+            "nothing to keep on a new Send"
+        );
     }
 
     #[test]

@@ -64,7 +64,7 @@ spike's window was dropped). See the "Step 0 result" section of
 - Password and passphrase generator, from the tray or its own hotkey
 - Auto-type of username and password into the previous app (key presses, no clipboard)
 - SSH agent for the vault's SSH keys, with approval prompts and optional biometric verification
-- Read-only [CLI access](#cli-access) for individual logins you choose to share
+- [CLI access](#cli-access): read individual logins you choose to share, and create Sends
 - Chrome, Edge and Firefox extension that fills and saves logins through native Vaultkeeper windows (see `docs/USAGE.md`)
 - Quick unlock with Touch ID on macOS or Windows Hello on Windows, or with a PIN on every platform (five wrong PINs
   turn it off)
@@ -202,6 +202,7 @@ vaultkeeper              start (or ask the running instance) and open the vault 
 vaultkeeper --tray       system tray only
 vaultkeeper --search     open the Quick Panel, as its hotkey does (no vault window)
 vaultkeeper --generator  open the password generator, as its hotkey does
+vaultkeeper --new-send   open the New Send form, as its hotkey does
 vaultkeeper --mock       demo vault
 ```
 
@@ -222,6 +223,7 @@ vaultkeeper --mock       demo vault
 | `vaultkeeper list` | JSON array with a `key` and `title` for each eligible login |
 | `vaultkeeper get_fields <key>` | JSON array describing non-empty fields with `field`, `label`, and `private` |
 | `vaultkeeper get <key> <field> [--allow-private]` | The selected field as plain text, without an added newline |
+| `vaultkeeper send [options]` | Opens the New Send form filled from the options and piped text; with `--send-immediately` creates the Send and prints its link (needs **Let the CLI create Sends**) |
 | `vaultkeeper --help` | Usage and guidance for AI agents |
 | `vaultkeeper --version` | Installed version |
 

@@ -73,6 +73,7 @@ pub fn build(state: &MenuState) -> Vec<Entry> {
         item("Open vault", TrayAction::OpenVault),
         item("Quick search", TrayAction::QuickSearch),
         item("Generator", TrayAction::Generator),
+        item("New Send…", TrayAction::NewSend),
         item("Settings…", TrayAction::Settings),
         Entry::Submenu {
             label: "Accounts".to_owned(),
@@ -156,6 +157,7 @@ mod tests {
                 "Open vault",
                 "Quick search",
                 "Generator",
+                "New Send…",
                 "Settings…",
                 "Accounts",
                 "-",
@@ -240,10 +242,10 @@ mod tests {
             locked: true,
             ..unlocked()
         };
-        assert_eq!(labels(&build(&state))[6], "Unlock");
+        assert_eq!(labels(&build(&state))[7], "Unlock");
         let logged_out = MenuState::default();
         assert!(matches!(
-            build(&logged_out)[6],
+            build(&logged_out)[7],
             Entry::Item { enabled: false, .. }
         ));
     }
@@ -252,7 +254,7 @@ mod tests {
     fn tray_sync_is_disabled_while_locked_or_syncing() {
         let sync_enabled = |state: &MenuState| {
             matches!(
-                build(state)[7],
+                build(state)[8],
                 Entry::Item {
                     enabled: true,
                     action: TrayAction::SyncNow,
@@ -273,7 +275,7 @@ mod tests {
             labels(&build(&MenuState {
                 syncing: true,
                 ..unlocked()
-            }))[7],
+            }))[8],
             "Syncing…"
         );
     }
@@ -302,8 +304,8 @@ mod tests {
             accounts: vec!["✓ a@x @ one".to_owned(), "b@x @ two".to_owned()],
             ..unlocked()
         };
-        let Entry::Submenu { items, .. } = &build(&state)[4] else {
-            panic!("the fifth entry is the Accounts submenu");
+        let Entry::Submenu { items, .. } = &build(&state)[5] else {
+            panic!("the sixth entry is the Accounts submenu");
         };
         assert_eq!(
             items[1],

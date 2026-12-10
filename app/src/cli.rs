@@ -45,9 +45,11 @@ fn is_firefox_manifest(path: &str, windows: bool) -> bool {
 pub const USAGE: &str = r#"Usage: vaultkeeper list
        vaultkeeper get_fields <key>
        vaultkeeper get <key> <field> [--allow-private]
+       vaultkeeper send [--title T] [--note N] [--require-reveal] [--ttl TIME]
+               [--reveal-password P] [--max-views N] [--hide-email] [--send-immediately]
        vaultkeeper --help | --version
        vaultkeeper security status [--technical] | requirements | accept
-       vaultkeeper [--daemon | --tray | --search | --generator]
+       vaultkeeper [--daemon | --tray | --search | --generator | --new-send]
        vaultkeeper --mock [--tray] [--offline] [--unlocked] [--theme system|light|dark] [--demo-ssh]
                [--size WxH] [--select QUERY] [--search | --generator]
 
@@ -61,6 +63,22 @@ CLI access
                           Use it only in a shell pipeline to the intended command.
   --help                  Show this help.
   --version               Show the installed version.
+
+Sends
+  send                    Open the New Send form in the app. Text piped to stdin becomes the
+                          Send's text (one final line break is dropped); options fill the form.
+                          Options or piped text need "Enable CLI access".
+  --title T               The Send's name (default: "Send" and the date).
+  --note N                A private note; recipients never see it.
+  --require-reveal        Hide the text until the recipient reveals it.
+  --ttl TIME              Delete the Send after TIME, from 1h to 30d (90m, 12h, 7d; default 7d).
+  --reveal-password P     Ask recipients for P. Other programs can see it while the command runs
+                          and your shell may keep it in history; type it in the form instead.
+  --max-views N           Stop opening after N views.
+  --hide-email            Hide your email address from recipients.
+  --send-immediately      Create the Send with no window, copy its link and print it.
+                          Needs "Enable CLI access" and "Let the CLI create Sends".
+      echo "door code 4711" | vaultkeeper send --title Door --ttl 1d --send-immediately
 
 Security (Linux)
   security status         Print each protection, its state (Active, Limited, Off, Missing) and
@@ -97,6 +115,7 @@ Desktop options
   --search     open the Quick Panel, as its hotkey does: no vault window, and auto-type goes
                to the app in front (bind it to a launcher or desktop shortcut)
   --generator  open the password generator, as its hotkey does, without the vault window
+  --new-send   open the New Send form, as its hotkey does
   --quit       stop the running vaultkeeper
   --mock       run on the built-in mock vault (master password: mock)
   --offline    mock: start with the server unreachable
@@ -134,6 +153,8 @@ pub struct Args {
     /// opening the panel.
     pub search: bool,
     pub generator: bool,
+    /// `--new-send`: the Manager's New Send form, as its hotkey opens it.
+    pub new_send: bool,
     /// Ask a running daemon to quit (the installer, uninstaller and updater use it).
     pub quit: bool,
     pub help: bool,
@@ -196,6 +217,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Args, CliError> {
             "--demo-browser-save" => parsed.demo_browser_save = true,
             "--search" | "--quick" => parsed.search = true,
             "--generator" => parsed.generator = true,
+            "--new-send" => parsed.new_send = true,
             "--quit" => parsed.quit = true,
             "--detached" => parsed.detached = true,
             "--size" => parsed.size = Some(parse_size(args.next().as_deref())?),
@@ -458,6 +480,8 @@ impl Args {
             Mode::Daemon(Launch::QuickPanel)
         } else if self.generator {
             Mode::Daemon(Launch::Generator)
+        } else if self.new_send {
+            Mode::Daemon(Launch::NewSend)
         } else {
             Mode::Daemon(Launch::Manager)
         }
@@ -522,6 +546,7 @@ mod mode_tests {
             "the earlier name, kept for existing shortcut bindings"
         );
         assert_eq!(mode(&["--generator"]), Mode::Daemon(Launch::Generator));
+        assert_eq!(mode(&["--new-send"]), Mode::Daemon(Launch::NewSend));
         assert_eq!(
             mode(&["--ui"]),
             Mode::Ui {

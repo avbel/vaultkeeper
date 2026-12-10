@@ -523,7 +523,7 @@ async fn writes_attachments_folders_and_ssh_keys_round_trip() {
 async fn sends_and_their_links_round_trip() {
     let (daemon, vault) = unlocked_pair().await;
     assert_eq!(vault.sends().expect("sends"), [send_summary()]);
-    assert!(vault.send_draft("s1").expect("draft") == send_draft());
+    assert_eq!(vault.send_draft("s1").expect("draft"), send_draft());
     assert_eq!(vault.send_link("s1").expect("link").as_str(), SEND_LINK);
 
     let mut draft = send_draft();

@@ -669,6 +669,14 @@ pub fn harness(setup: Setup) -> Harness {
 }
 
 /// Runs zero-delay timers (deferred window drops) and pending change handlers.
+/// Settings' view of one global shortcut: its accelerator, symbols and note.
+pub fn hotkey_view(
+    window: &vaultkeeper::ui::SettingsWindow,
+    slot: vk_ipc::HotkeySlot,
+) -> vaultkeeper::ui::HotkeyView {
+    slint::Model::row_data(&window.get_hotkeys(), slot.index()).expect("a row per slot")
+}
+
 pub fn pump() {
     i_slint_backend_testing::mock_elapsed_time(Duration::ZERO);
 }

@@ -186,6 +186,6 @@ mod tests {
             has_password: false,
         };
         let back = SendDraft::from(over_the_wire(&SendDraftDto::from(draft.clone())));
-        assert!(back == draft);
+        assert_eq!(back, draft);
     }
 }

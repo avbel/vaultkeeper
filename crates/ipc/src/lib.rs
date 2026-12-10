@@ -60,8 +60,9 @@ pub use peer::{PeerCredentials, PeerVerifier, SameExecutable, has_hardened_runti
 #[cfg(unix)]
 pub use peer::{parent_pid, process_executable};
 pub use protocol::{
-    ActivationToken, BrowserPrompt, BrowserReply, HotkeyMode, PROTOCOL_VERSION, SshApprovalKind,
-    SshDecision, SshPrompt, TouchIdFailure, TypingTarget, UiCommand, UiNotice,
+    ActivationToken, BrowserPrompt, BrowserReply, HotkeyMode, HotkeySlot, PROTOCOL_VERSION,
+    PerSlot, SendPrefill, SshApprovalKind, SshDecision, SshPrompt, TouchIdFailure, TypingTarget,
+    UiCommand, UiNotice,
 };
 pub use security::{
     ChainDto, ChainRequired, ChainState, SecurityFuture, SecurityHost, SecurityReportDto,

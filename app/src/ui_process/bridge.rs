@@ -58,28 +58,19 @@ pub fn command_for(command: vk_ipc::UiCommand) -> UiCommand {
         vk_ipc::UiCommand::ShowLogin => UiCommand::ShowLogin,
         vk_ipc::UiCommand::ShowSettings => UiCommand::ShowSettings,
         vk_ipc::UiCommand::ShowGenerator => UiCommand::ShowGenerator,
+        vk_ipc::UiCommand::ShowNewSend { prefill } => {
+            UiCommand::ShowNewSend(prefill.map(|prefill| (*prefill.0).clone().into()))
+        }
         vk_ipc::UiCommand::ShowLoginRequests => UiCommand::ShowLoginRequests,
         vk_ipc::UiCommand::UnlockInTray => UiCommand::UnlockInTray,
         vk_ipc::UiCommand::ReloadSettings => UiCommand::ReloadSettings,
         vk_ipc::UiCommand::SyncFinished { error } => UiCommand::SyncFinished(error),
         vk_ipc::UiCommand::Toast { text, error } => UiCommand::Toast { text, error },
         vk_ipc::UiCommand::SshAgentFailed { message } => UiCommand::SshAgentFailed(message),
-        vk_ipc::UiCommand::HotkeyIssues {
-            quick_panel,
-            generator,
-        } => UiCommand::HotkeyIssues {
-            quick_panel,
-            generator,
-        },
-        vk_ipc::UiCommand::HotkeyBindings {
-            mode,
-            quick_panel,
-            generator,
-        } => UiCommand::HotkeyBindings {
-            mode,
-            quick_panel,
-            generator,
-        },
+        vk_ipc::UiCommand::HotkeyIssues { refused } => UiCommand::HotkeyIssues(refused),
+        vk_ipc::UiCommand::HotkeyBindings { mode, triggers } => {
+            UiCommand::HotkeyBindings { mode, triggers }
+        }
         vk_ipc::UiCommand::ActivationToken { token } => UiCommand::ActivationToken(token),
     }
 }
@@ -153,18 +144,24 @@ mod tests {
             ),
             (
                 vk_ipc::UiCommand::HotkeyIssues {
-                    quick_panel: true,
-                    generator: false,
+                    refused: vk_ipc::PerSlot([true, false, false]),
                 },
-                "HotkeyIssues { quick_panel: true, generator: false }",
+                "HotkeyIssues(PerSlot([true, false, false]))",
             ),
             (
                 vk_ipc::UiCommand::HotkeyBindings {
                     mode: vk_ipc::HotkeyMode::Portal,
-                    quick_panel: "Ctrl+Shift+Space".to_owned(),
-                    generator: String::new(),
+                    triggers: vk_ipc::PerSlot([
+                        "Ctrl+Shift+Space".to_owned(),
+                        String::new(),
+                        String::new(),
+                    ]),
                 },
-                r#"HotkeyBindings { mode: Portal, quick_panel: "Ctrl+Shift+Space", generator: "" }"#,
+                r#"HotkeyBindings { mode: Portal, triggers: PerSlot(["Ctrl+Shift+Space", "", ""]) }"#,
+            ),
+            (
+                vk_ipc::UiCommand::ShowNewSend { prefill: None },
+                "ShowNewSend(None)",
             ),
             (
                 vk_ipc::UiCommand::ActivationToken {

@@ -16,7 +16,7 @@ use crate::dto::{
     SendDraftDto, SendSummaryDto, SessionStateDto, TotpCodeDto, TwoFactorAnswerDto, WireError,
 };
 
-pub const PROTOCOL_VERSION: u32 = 28;
+pub const PROTOCOL_VERSION: u32 = 29;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Login waits on the KDF and the server, sync and attachments on transfers, a Touch ID unlock
@@ -178,6 +178,10 @@ pub enum UiCommand {
     ShowLogin,
     ShowSettings,
     ShowGenerator,
+    /// The Manager's New Send form, filled from `prefill` when the CLI asked with options.
+    ShowNewSend {
+        prefill: Option<SendPrefill>,
+    },
     /// Another device asked to log in to the active account ("Log in with device" there); the
     /// UI shows the requests still waiting for an answer.
     ShowLoginRequests,
@@ -210,15 +214,13 @@ pub enum UiCommand {
     /// Which global shortcuts the OS refused to register (taken by another app or reserved).
     /// Always the full picture, so it also clears a notice that no longer applies.
     HotkeyIssues {
-        quick_panel: bool,
-        generator: bool,
+        refused: PerSlot<bool>,
     },
     /// Who owns the shortcuts: Settings shows the desktop's own description of each (portal) or
     /// the compositor lines to paste (manual) instead of the plain recorders. Linux only.
     HotkeyBindings {
         mode: HotkeyMode,
-        quick_panel: String,
-        generator: String,
+        triggers: PerSlot<String>,
     },
     /// A single-use `xdg-activation` token for the window the next command opens, queued right
     /// before it. Linux only; the compositor ties focus to it.
@@ -247,6 +249,70 @@ impl ActivationToken {
 impl std::fmt::Debug for ActivationToken {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("ActivationToken(..)")
+    }
+}
+
+/// The global shortcuts, in the order Settings lists them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum HotkeySlot {
+    QuickPanel,
+    Generator,
+    NewSend,
+}
+
+impl HotkeySlot {
+    pub const ALL: [Self; 3] = [Self::QuickPanel, Self::Generator, Self::NewSend];
+
+    #[must_use]
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+}
+
+/// One value per [`HotkeySlot`], indexed by the slot.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct PerSlot<T>(pub [T; 3]);
+
+impl<T> std::ops::Index<HotkeySlot> for PerSlot<T> {
+    type Output = T;
+
+    fn index(&self, slot: HotkeySlot) -> &T {
+        &self.0[slot.index()]
+    }
+}
+
+impl<T> std::ops::IndexMut<HotkeySlot> for PerSlot<T> {
+    fn index_mut(&mut self, slot: HotkeySlot) -> &mut T {
+        &mut self.0[slot.index()]
+    }
+}
+
+impl<T> PerSlot<T> {
+    #[must_use]
+    pub fn from_fn(value: impl FnMut(HotkeySlot) -> T) -> Self {
+        Self(HotkeySlot::ALL.map(value))
+    }
+}
+
+impl PerSlot<bool> {
+    #[must_use]
+    pub fn any(&self) -> bool {
+        self.0.contains(&true)
+    }
+}
+
+/// What `vaultkeeper send` put in the New Send form. It may carry the text and a password, so
+/// `Debug` shows nothing and every value hashes alike (`UiCommand` needs `Hash`).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SendPrefill(pub Box<SendDraftDto>);
+
+impl std::hash::Hash for SendPrefill {
+    fn hash<H: std::hash::Hasher>(&self, _: &mut H) {}
+}
+
+impl std::fmt::Debug for SendPrefill {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SendPrefill(..)")
     }
 }
 

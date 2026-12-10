@@ -449,6 +449,13 @@ pub struct SendDraft {
     pub has_password: bool,
 }
 
+/// Shows no field: the draft holds the text, the notes and maybe a password.
+impl std::fmt::Debug for SendDraft {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SendDraft").finish_non_exhaustive()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

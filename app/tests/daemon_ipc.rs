@@ -29,7 +29,7 @@ use vaultkeeper::{
 };
 use vk_api::models::{Cipher, Field, Login, Profile, SyncResponse};
 use vk_crypto::{EncString, SymmetricKey};
-use vk_ipc::cli_access::{self, Request, Response};
+use vk_ipc::cli_access::{self, NewSend, Request, Response};
 use vk_ipc::{
     ClipboardHost, EventStream, RemoteVault, SshDecision, TypingTarget, UiCommand, UiEvent,
     UiNotice,
@@ -517,6 +517,115 @@ async fn cli_follows_settings_and_requests_unlock_in_the_app() {
     vault.notify(UiNotice::SettingsChanged).unwrap();
     eventually(|| !socket.exists()).await;
     assert!(cli_access::call(&socket, &Request::ListKeys).await.is_err());
+    daemon.shutdown().await;
+}
+
+fn cli_send(text: &str, max_views: &str, immediately: bool) -> Request {
+    Request::Send {
+        send: NewSend {
+            name: "Wi-Fi".to_owned(),
+            text: Zeroizing::new(text.to_owned()),
+            notes: Zeroizing::new("for Sam".to_owned()),
+            lifetime: 3600,
+            max_views: max_views.to_owned(),
+            ..NewSend::default()
+        },
+        immediately,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cli_sends_open_the_filled_form_or_need_their_own_switch() {
+    let dir = DataDir::new();
+    let key = cli_test_vault(&dir);
+    let clipboard = Arc::new(FakeClipboard::default());
+    let daemon = start_with_clipboard(&dir, Arc::clone(&clipboard)).await;
+    let socket = socket_path(&layout::cli_endpoint(dir.path()));
+    let (vault, mut events) = connect(&dir).await;
+    write_settings(
+        dir.path(),
+        &Settings {
+            cli_access: true,
+            ..Settings::default()
+        },
+    );
+    vault.notify(UiNotice::SettingsChanged).unwrap();
+    eventually(|| socket.exists()).await;
+
+    let started = chrono::Utc::now().timestamp();
+    assert!(matches!(
+        cli_access::call(&socket, &cli_send("secret", "2", false))
+            .await
+            .unwrap(),
+        Response::SendOpened
+    ));
+    let prefill = loop {
+        if let UiEvent::Command {
+            command: UiCommand::ShowNewSend { prefill },
+            ..
+        } = next(&mut events).await
+        {
+            break prefill.expect("the options fill the form");
+        }
+    };
+    let draft = &prefill.0;
+    assert_eq!(draft.name, "Wi-Fi");
+    assert_eq!(draft.text.as_str(), "secret");
+    assert_eq!(draft.notes.as_str(), "for Sam");
+    assert_eq!(draft.max_access_count, Some(2));
+    assert!((started + 3600..=started + 3660).contains(&draft.deletion_date));
+
+    assert!(matches!(
+        cli_access::call(&socket, &cli_send("secret", "", true))
+            .await
+            .unwrap(),
+        Response::SendsDisabled
+    ));
+    write_settings(
+        dir.path(),
+        &Settings {
+            cli_access: true,
+            cli_sends: true,
+            ..Settings::default()
+        },
+    );
+    vault.notify(UiNotice::SettingsChanged).unwrap();
+    let deadline = tokio::time::Instant::now() + WAIT;
+    let locked = loop {
+        let response = cli_access::call(&socket, &cli_send("secret", "", true))
+            .await
+            .unwrap();
+        if !matches!(response, Response::SendsDisabled) || tokio::time::Instant::now() > deadline {
+            break response;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    assert!(matches!(locked, Response::Locked));
+
+    daemon.vault().unlock_with_user_key(key.to_bytes()).unwrap();
+    let Response::SendFailed(reason) = cli_access::call(&socket, &cli_send("secret", "0", true))
+        .await
+        .unwrap()
+    else {
+        panic!("the form's rules apply");
+    };
+    assert!(reason.contains("Maximum views"), "{reason}");
+    let Response::SendFailed(reason) = cli_access::call(&socket, &cli_send("", "", true))
+        .await
+        .unwrap()
+    else {
+        panic!("an empty Send is refused");
+    };
+    assert!(reason.contains("text"), "{reason}");
+    // The cached account has no session on a reachable server, so nothing is created.
+    let unreachable = cli_access::call(&socket, &cli_send("secret", "", true))
+        .await
+        .unwrap();
+    assert!(
+        matches!(unreachable, Response::Offline | Response::SendFailed(_)),
+        "no link without a server"
+    );
+    assert_eq!(clipboard.content(), None);
     daemon.shutdown().await;
 }
 

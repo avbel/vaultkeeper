@@ -23,6 +23,7 @@ pub enum Command {
     ShowManager,
     ShowQuickPanel,
     ShowGenerator,
+    ShowNewSend,
     /// Stop the running daemon; used by the installer, uninstaller and updater.
     Quit,
 }
@@ -34,6 +35,7 @@ impl Command {
             Self::ShowQuickPanel => 2,
             Self::Quit => 3,
             Self::ShowGenerator => 4,
+            Self::ShowNewSend => 5,
         }
     }
 
@@ -43,6 +45,7 @@ impl Command {
             2 => Some(Self::ShowQuickPanel),
             3 => Some(Self::Quit),
             4 => Some(Self::ShowGenerator),
+            5 => Some(Self::ShowNewSend),
             _ => None,
         }
     }
@@ -462,11 +465,12 @@ mod tests {
             Command::ShowQuickPanel,
             Command::Quit,
             Command::ShowGenerator,
+            Command::ShowNewSend,
         ] {
             assert_eq!(Command::from_code(command.code()), Some(command));
         }
         assert_eq!(Command::from_code(0), None);
-        assert_eq!(Command::from_code(5), None);
+        assert_eq!(Command::from_code(6), None);
     }
 
     #[test]

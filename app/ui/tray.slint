@@ -32,6 +32,7 @@ export component TrayIcon inherits SystemTrayIcon {
     callback quick-search();
     callback open-vault();
     callback generator();
+    callback new-send();
     callback settings();
     callback lock-toggle();
     callback sync-now();
@@ -56,6 +57,10 @@ export component TrayIcon inherits SystemTrayIcon {
         MenuItem {
             title: "Generator";
             activated => { root.generator(); }
+        }
+        MenuItem {
+            title: "New Send…";
+            activated => { root.new-send(); }
         }
         MenuItem {
             title: "Settings…";

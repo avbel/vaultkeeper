@@ -91,6 +91,8 @@ enum Target {
     None,
     Manager,
     QuickPanel,
+    /// The Manager's New Send form, filled from `App::new_send_prefill`.
+    NewSend,
 }
 
 /// What an unlock opens. A form the tray opened set no target, and someone who just signed in
@@ -98,6 +100,7 @@ enum Target {
 /// become unlocked another way while it is open.
 fn window_after_unlock(target: Target, quick_open: bool, first_sign_in: bool) -> Target {
     match target {
+        Target::NewSend => Target::NewSend,
         Target::QuickPanel => Target::QuickPanel,
         _ if quick_open => Target::QuickPanel,
         Target::Manager => Target::Manager,
@@ -149,6 +152,8 @@ pub struct App<S: VaultService> {
     settings: RefCell<Settings>,
     phase: RefCell<Phase>,
     target: Cell<Target>,
+    /// What `vaultkeeper send` put in the New Send form that waits for the unlock.
+    new_send_prefill: RefCell<Option<vk_vault::model::SendDraft>>,
     last_sync: Cell<Option<u64>>,
     /// `(label, clears at unix time, total seconds)` of the last copy.
     clip: RefCell<Option<(SharedString, u64, i32)>>,
@@ -234,6 +239,7 @@ impl<S: VaultService> App<S> {
             settings: RefCell::new(settings),
             phase: RefCell::new(phase),
             target: Cell::new(Target::None),
+            new_send_prefill: RefCell::new(None),
             last_sync: Cell::new(None),
             clip: RefCell::new(None),
             copy_waiting: Cell::new(None),
@@ -366,6 +372,7 @@ impl<S: VaultService> App<S> {
         match window_after_unlock(self.target.replace(Target::None), quick_open, first_sign_in) {
             Target::QuickPanel => self.open_quick_panel(),
             Target::Manager => self.open_manager(),
+            Target::NewSend => self.open_new_send(self.new_send_prefill.take()),
             // Nothing asked for a window (unlock at login): stay in the tray.
             Target::None => {}
         }
@@ -783,6 +790,11 @@ mod tests {
         assert_eq!(
             window_after_unlock(Target::None, true, false),
             Target::QuickPanel
+        );
+        assert_eq!(
+            window_after_unlock(Target::NewSend, true, false),
+            Target::NewSend,
+            "a Send asked for by its hotkey or the CLI"
         );
     }
 }

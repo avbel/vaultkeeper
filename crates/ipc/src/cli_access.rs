@@ -1,6 +1,7 @@
-//! The terminal commands talk to the tray through a separate, read-only TLS endpoint.
+//! The terminal commands talk to the tray through a separate TLS endpoint. It reads opted-in
+//! logins and creates Sends; nothing else in the vault can change through it.
 
-use std::{io, path::PathBuf, sync::Arc, time::Duration};
+use std::{future::Future, io, path::PathBuf, pin::Pin, sync::Arc, time::Duration};
 
 use rustls::{
     ClientConfig, RootCertStore, ServerConfig,
@@ -32,7 +33,11 @@ const SERVER_NAME: &str = "vaultkeeper-cli.local";
 const DEADLINE: Duration = Duration::from_secs(5);
 const MAX_CONNECTIONS: usize = 16;
 const MAX_CERTIFICATE: usize = 4096;
-const MAX_REQUEST: usize = 4096;
+/// Room for a text Send, whose text the server caps well below this.
+const MAX_REQUEST: usize = 64 * 1024;
+/// Creating a Send waits on the server; the CLI waits [`DEADLINE`] longer, so it never gives up
+/// on a Send the daemon still finishes.
+const SEND_DEADLINE: Duration = Duration::from_mins(1);
 /// Sent in place of the certificate to a peer that is the freshly installed binary talking to a
 /// daemon that still runs the replaced one. It is not DER, so an older CLI fails on it exactly as
 /// on any other bad certificate and reports the endpoint unavailable.
@@ -49,6 +54,40 @@ pub enum Request {
         field: String,
         allow_private: bool,
     },
+    /// Open the New Send form filled with `send`, or with `immediately` create the Send, copy its
+    /// link and answer with it.
+    Send {
+        send: NewSend,
+        immediately: bool,
+    },
+}
+
+impl Request {
+    /// How long the daemon may take to answer.
+    #[must_use]
+    pub const fn deadline(&self) -> Duration {
+        match self {
+            Self::Send {
+                immediately: true, ..
+            } => SEND_DEADLINE,
+            _ => DEADLINE,
+        }
+    }
+}
+
+/// A text Send from `vaultkeeper send`; the daemon checks it as the New Send form does.
+#[derive(Default, Serialize, Deserialize)]
+pub struct NewSend {
+    pub name: String,
+    pub text: Zeroizing<String>,
+    pub notes: Zeroizing<String>,
+    pub hidden: bool,
+    /// Seconds from when the daemon reads it until the server deletes the Send.
+    pub lifetime: i64,
+    pub password: Zeroizing<String>,
+    /// As typed in the form's field; empty means no limit.
+    pub max_views: String,
+    pub hide_email: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -62,7 +101,19 @@ pub enum Response {
     NotFound,
     NoSuchField,
     PrivateField,
+    /// The New Send form is open (or opens after the unlock).
+    SendOpened,
+    /// The new Send's share link; it carries the Send's key.
+    SendLink(Zeroizing<String>),
+    /// "Let the CLI create Sends" is off.
+    SendsDisabled,
+    Offline,
+    /// The Send was refused (by the form's rules or the server), with the reason to print.
+    SendFailed(String),
 }
+
+/// What the daemon answers a request with; reads are ready at once.
+pub type Pending = Pin<Box<dyn Future<Output = Response> + Send>>;
 
 #[must_use = "dropping the handle stops the CLI socket"]
 pub struct Listener {
@@ -86,7 +137,7 @@ pub fn serve(
     endpoint: impl Into<Endpoint>,
     changes: watch::Receiver<u64>,
     install_path: Option<PathBuf>,
-    handle: impl Fn(Request) -> Response + Send + Sync + 'static,
+    handle: impl Fn(Request) -> Pending + Send + Sync + 'static,
 ) -> Result<Listener, IpcError> {
     let endpoint = endpoint.into();
     let admission = Admission {
@@ -126,7 +177,7 @@ async fn accept(
     acceptor: TlsAcceptor,
     certificate: CertificateDer<'static>,
     changes: watch::Receiver<u64>,
-    handle: Arc<impl Fn(Request) -> Response + Send + Sync + 'static>,
+    handle: Arc<impl Fn(Request) -> Pending + Send + Sync + 'static>,
 ) {
     let mut connections = JoinSet::new();
     loop {
@@ -141,10 +192,7 @@ async fn accept(
                     let changes = changes.clone();
                     let handle = Arc::clone(&handle);
                     connections.spawn(async move {
-                        let _ = timeout(
-                            DEADLINE,
-                            respond(stream, peer, &admission, acceptor, &certificate, changes, &*handle),
-                        ).await;
+                        let _ = respond(stream, peer, &admission, acceptor, &certificate, changes, &*handle).await;
                     });
                 }
                 Ok(_) => {}
@@ -219,18 +267,29 @@ async fn respond(
     acceptor: TlsAcceptor,
     certificate: &[u8],
     mut changes: watch::Receiver<u64>,
-    handle: &impl Fn(Request) -> Response,
+    handle: &impl Fn(Request) -> Pending,
 ) -> Result<(), IpcError> {
-    admit(&mut stream, &peer, admission).await?;
-    // Only the public certificate crosses the kernel-authenticated socket before TLS.
-    write_frame_bytes(&mut stream, certificate).await?;
-    let mut tls = acceptor.accept(stream).await?;
-    let body = frame::read_frame_with_limit(&mut tls, MAX_REQUEST)
-        .await?
-        .ok_or(IpcError::Disconnected)?;
-    let request = frame::decode(&body)?;
+    let receive = async {
+        admit(&mut stream, &peer, admission).await?;
+        // Only the public certificate crosses the kernel-authenticated socket before TLS.
+        write_frame_bytes(&mut stream, certificate).await?;
+        let mut tls = acceptor.accept(stream).await?;
+        let body = Zeroizing::new(
+            frame::read_frame_with_limit(&mut tls, MAX_REQUEST)
+                .await?
+                .ok_or(IpcError::Disconnected)?,
+        );
+        let request: Request = frame::decode(&body)?;
+        Ok::<_, IpcError>((tls, request))
+    };
+    let (mut tls, request) = timeout(DEADLINE, receive)
+        .await
+        .map_err(|_| IpcError::Timeout(DEADLINE))??;
+    let deadline = request.deadline();
     changes.borrow_and_update();
-    let response = handle(request);
+    let response = timeout(deadline, handle(request))
+        .await
+        .map_err(|_| IpcError::Timeout(deadline))?;
     let is_vault_data = matches!(
         response,
         Response::Keys(_) | Response::Fields(_) | Response::Value(_)
@@ -244,7 +303,7 @@ async fn respond(
     tokio::select! {
         biased;
         _ = changes.changed(), if is_vault_data => {}
-        result = write => result?,
+        result = timeout(DEADLINE, write) => result.map_err(|_| IpcError::Timeout(DEADLINE))??,
     }
     Ok(())
 }
@@ -273,9 +332,10 @@ async fn connect_verified(endpoint: &Endpoint) -> Result<Stream, IpcError> {
 
 pub async fn call(endpoint: impl Into<Endpoint>, request: &Request) -> Result<Response, IpcError> {
     let endpoint = endpoint.into();
-    timeout(DEADLINE, exchange(&endpoint, request))
+    let deadline = request.deadline() + DEADLINE;
+    timeout(deadline, exchange(&endpoint, request))
         .await
-        .map_err(|_| IpcError::Timeout(DEADLINE))?
+        .map_err(|_| IpcError::Timeout(deadline))?
 }
 
 async fn exchange(endpoint: &Endpoint, request: &Request) -> Result<Response, IpcError> {
@@ -358,7 +418,7 @@ mod tests {
         let handled = Arc::clone(&calls);
         let listener = serve(path.clone(), changes, None, move |request| {
             handled.fetch_add(1, Ordering::Relaxed);
-            match request {
+            let response = match request {
                 Request::ListKeys => Response::Keys(vec![CliLoginKey {
                     key: Arc::from("key"),
                     title: Arc::from("Test login"),
@@ -370,7 +430,9 @@ mod tests {
                     }
                     Response::Value(Zeroizing::new("test-password".to_owned()))
                 }
-            }
+                Request::Send { .. } => Response::SendOpened,
+            };
+            Box::pin(std::future::ready(response))
         })
         .expect("listen");
 
@@ -407,6 +469,64 @@ mod tests {
 
         drop(listener);
         assert!(!path.exists());
+    }
+
+    #[tokio::test]
+    async fn a_created_send_answers_with_its_link_even_though_the_vault_changed() {
+        let dir = TestDir::new();
+        let path = dir.0.join("cli.sock");
+        let (publish, changes) = watch::channel(0);
+        let publish = Arc::new(publish);
+        let listener = serve(path.clone(), changes, None, move |request| {
+            let publish = Arc::clone(&publish);
+            Box::pin(async move {
+                let Request::Send { send, immediately } = request else {
+                    return Response::Unavailable;
+                };
+                if !immediately {
+                    return Response::SendOpened;
+                }
+                // Saving the Send changes the vault, as the real daemon's does.
+                publish.send_replace(1);
+                tokio::task::yield_now().await;
+                Response::SendLink(Zeroizing::new(format!(
+                    "https://vault.example/#/send/{}",
+                    send.text.len()
+                )))
+            })
+        })
+        .expect("listen");
+        let large = "x".repeat(40_000);
+        let request = |immediately| Request::Send {
+            send: NewSend {
+                name: "Wi-Fi".to_owned(),
+                text: Zeroizing::new(large.clone()),
+                lifetime: 3600,
+                ..NewSend::default()
+            },
+            immediately,
+        };
+        let Response::SendLink(link) = call(&path, &request(true)).await.expect("send") else {
+            panic!("expected the link");
+        };
+        assert_eq!(link.as_str(), "https://vault.example/#/send/40000");
+        assert!(matches!(
+            call(&path, &request(false)).await.expect("open form"),
+            Response::SendOpened
+        ));
+        drop(listener);
+    }
+
+    #[test]
+    fn only_creating_a_send_may_take_longer_than_a_read() {
+        let send = |immediately| Request::Send {
+            send: NewSend::default(),
+            immediately,
+        };
+        assert_eq!(send(true).deadline(), SEND_DEADLINE);
+        assert_eq!(send(false).deadline(), DEADLINE);
+        assert_eq!(Request::ListKeys.deadline(), DEADLINE);
+        assert!(SEND_DEADLINE > DEADLINE);
     }
 
     #[cfg(target_os = "linux")]

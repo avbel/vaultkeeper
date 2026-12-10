@@ -27,6 +27,8 @@ pub enum UiCommand {
     ShowLogin,
     ShowSettings,
     ShowGenerator,
+    /// The Manager's New Send form, filled when `vaultkeeper send` gave options.
+    ShowNewSend(Option<vk_vault::model::SendDraft>),
     /// Another device waits for this one to approve its login.
     ShowLoginRequests,
     /// The lock screen, Touch ID offered once; the unlock opens nothing else ("Ask to unlock on
@@ -52,15 +54,11 @@ pub enum UiCommand {
     /// The daemon could not start the SSH agent, with the reason to show.
     SshAgentFailed(String),
     /// The shortcuts the OS refused to register; Settings shows a notice next to each.
-    HotkeyIssues {
-        quick_panel: bool,
-        generator: bool,
-    },
+    HotkeyIssues(vk_ipc::PerSlot<bool>),
     /// Who owns the shortcuts and the desktop's name for each; Settings shows it under them.
     HotkeyBindings {
         mode: vk_ipc::HotkeyMode,
-        quick_panel: String,
-        generator: String,
+        triggers: vk_ipc::PerSlot<String>,
     },
     /// Linux: the focus token for the window the next command opens.
     ActivationToken(vk_ipc::ActivationToken),
@@ -136,6 +134,7 @@ impl<S: VaultService> App<S> {
             UiCommand::ShowLogin => self.show_login_for_state(),
             UiCommand::ShowSettings => self.open_settings(),
             UiCommand::ShowGenerator => self.open_generator_window(),
+            UiCommand::ShowNewSend(prefill) => self.show_new_send(prefill),
             UiCommand::ShowLoginRequests => self.show_login_requests(),
             UiCommand::UnlockInTray => {
                 if matches!(self.vault.state(), SessionState::Locked { .. }) {
@@ -149,19 +148,10 @@ impl<S: VaultService> App<S> {
             UiCommand::SyncFinished(error) => self.sync_finished(error.as_deref()),
             UiCommand::Toast { text, error } => self.daemon_toast(text, error),
             UiCommand::SshAgentFailed(message) => self.ssh_agent_failed(message),
-            UiCommand::HotkeyIssues {
-                quick_panel,
-                generator,
-            } => self.hotkey_issues_changed(quick_panel, generator),
-            UiCommand::HotkeyBindings {
-                mode,
-                quick_panel,
-                generator,
-            } => self.hotkey_bindings_changed(super::settings_hotkeys::Bindings {
-                mode,
-                quick_panel,
-                generator,
-            }),
+            UiCommand::HotkeyIssues(refused) => self.hotkey_issues_changed(refused),
+            UiCommand::HotkeyBindings { mode, triggers } => {
+                self.hotkey_bindings_changed(super::settings_hotkeys::Bindings { mode, triggers });
+            }
             UiCommand::ActivationToken(_) => {}
         }
     }
@@ -316,6 +306,7 @@ impl UiCommand {
                 | Self::ShowLogin
                 | Self::ShowSettings
                 | Self::ShowGenerator
+                | Self::ShowNewSend(_)
         )
     }
 
@@ -329,7 +320,7 @@ impl UiCommand {
                 | Self::SyncFinished(_)
                 | Self::Toast { .. }
                 | Self::SshAgentFailed(_)
-                | Self::HotkeyIssues { .. }
+                | Self::HotkeyIssues(_)
                 | Self::HotkeyBindings { .. }
                 | Self::ActivationToken(_)
                 | Self::ShowBrowserPrompt(BrowserPromptRequest {

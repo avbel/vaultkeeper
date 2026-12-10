@@ -31,9 +31,12 @@ fn main() -> anyhow::Result<()> {
     if is_ui {
         vaultkeeper::os::early_log::note("process hardened");
     }
+    if vaultkeeper::cli_access::is_plain_send(&raw_args) {
+        raw_args = vec!["--new-send".to_owned()];
+    }
     if matches!(
         raw_args.first().map(String::as_str),
-        Some("list" | "get_fields" | "get")
+        Some("list" | "get_fields" | "get" | "send")
     ) {
         vaultkeeper::os::console::attach_parent_console();
         refuse_cli_if_unsafe()?;
@@ -270,6 +273,7 @@ fn run_mock(args: cli::Args) -> anyhow::Result<()> {
         .context("apply command-line settings")?;
     let initial = match (args.select, args.search, args.generator) {
         (Some(query), _, _) => Some(UiCommand::ShowItem { query }),
+        (None, false, false) if args.new_send => Some(UiCommand::ShowNewSend(None)),
         // Read before the event loop starts; launching brings this process to the front.
         (None, true, _) => Some(UiCommand::ShowQuickPanel {
             target: hooks.autotype.frontmost(),
