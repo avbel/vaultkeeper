@@ -7,6 +7,7 @@
 //! hosts containing "notbitwarden" answer like a non-Bitwarden server.
 
 mod data;
+mod emergency;
 mod fake;
 mod report;
 mod security_key;
@@ -102,6 +103,12 @@ pub enum MockCall {
         id: String,
         approve: bool,
     },
+    /// `action` is the request's name and `target` its grant id (the email for an invite);
+    /// the new password and invitation token are never recorded.
+    Emergency {
+        action: &'static str,
+        target: Option<String>,
+    },
     Logout,
     Sync,
     PasswordReport {
@@ -161,6 +168,7 @@ struct Inner {
     next_id: u64,
     device_login: Option<DeviceLogin>,
     auth_requests: Vec<vk_vault::model::AuthRequestView>,
+    emergency: emergency::MockEmergency,
 }
 
 pub struct MockVault {
@@ -229,6 +237,7 @@ impl MockVault {
                 next_id: 0,
                 device_login: None,
                 auth_requests: Vec::new(),
+                emergency: emergency::MockEmergency::default(),
             }),
             offline: AtomicBool::new(config.offline),
             latency: config.latency,

@@ -13,6 +13,7 @@ mod browser;
 mod cli_access;
 mod collections;
 mod device_login;
+mod emergency;
 mod exposed;
 mod logout;
 mod passkeys;

@@ -1,0 +1,73 @@
+import { Theme } from "theme.slint";
+
+export component EmergencyBadge inherits Rectangle {
+    in property <string> text;
+    in property <int> tone;
+    property <color> fg: root.tone == 1 ? Theme.accent : root.tone == 2 ? Theme.success-text : root.tone == 3 ? Theme.warn-text : root.tone == 4 ? Theme.danger-small : Theme.text-muted;
+
+    height: 18px * Theme.scale;
+    width: label.preferred-width + 14px;
+    border-radius: self.height / 2;
+    background: root.fg.with-alpha(0.14);
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+
+    label := Text {
+        x: 7px;
+        height: parent.height;
+        text: root.text;
+        color: root.fg;
+        font-size: Theme.font-meta;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+}
+
+export component EmLabel inherits Text {
+    color: Theme.text-muted;
+    font-size: Theme.font-hint;
+    font-weight: 500;
+}
+
+export component EmHint inherits Text {
+    color: Theme.text-muted;
+    font-size: Theme.font-meta;
+    wrap: word-wrap;
+}
+
+export component EmError inherits Text {
+    color: Theme.danger-small;
+    font-size: Theme.font-hint;
+    wrap: word-wrap;
+    accessible-role: AccessibleRole.text;
+    accessible-label: "Emergency access error";
+    accessible-value: self.text;
+}
+
+export component EmInfoRow inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    min-height: 28px * Theme.scale;
+    HorizontalLayout {
+        spacing: Theme.s2;
+        Text {
+            width: 96px;
+            text: root.label;
+            color: Theme.text-muted;
+            font-size: Theme.font-hint;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.value;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+            accessible-role: AccessibleRole.text;
+            accessible-label: root.label;
+            accessible-value: self.text;
+        }
+    }
+}

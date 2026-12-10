@@ -18,6 +18,8 @@ mod manager;
 mod manager_assign;
 mod manager_detail;
 mod manager_edit;
+mod manager_emergency;
+mod manager_emergency_vault;
 mod manager_history;
 mod manager_report;
 mod manager_send;

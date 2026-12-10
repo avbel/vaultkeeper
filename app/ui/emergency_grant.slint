@@ -1,0 +1,225 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Btn, BtnKind, Divider, InlineConfirm, Segmented, Select, Spinner } from "kit.slint";
+import { EmergencyState } from "emergency_state.slint";
+import { EmergencyBadge, EmHint, EmInfoRow, EmLabel, EmError } from "emergency_parts.slint";
+
+export component GrantDetail inherits Rectangle {
+    in property <bool> online: true;
+    property <bool> idle: EmergencyState.confirm == 0 && EmergencyState.fingerprint == "";
+    property <bool> can-act: root.online && !EmergencyState.busy;
+
+    background: Theme.surface;
+
+    ScrollView {
+        content-width: self.visible-width;
+        VerticalLayout {
+            padding: Theme.s4;
+            spacing: Theme.s2;
+            HorizontalLayout {
+                spacing: Theme.s3;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    Text {
+                        text: EmergencyState.grant.name;
+                        color: Theme.text;
+                        font-size: Theme.font-title;
+                        font-weight: 600;
+                        letter-spacing: -0.2px;
+                        overflow: elide;
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: "Contact name";
+                        accessible-value: self.text;
+                    }
+                    Text {
+                        text: EmergencyState.grant.email + " · " + EmergencyState.grant.role-label;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-hint;
+                        overflow: elide;
+                    }
+                }
+                EmergencyBadge {
+                    y: (parent.height - self.height) / 2;
+                    text: EmergencyState.grant.status-label;
+                    tone: EmergencyState.grant.tone;
+                }
+            }
+            if EmergencyState.grant.notice != "": Rectangle {
+                border-radius: Theme.radius-control;
+                background: Theme.warn.with-alpha(0.16);
+                min-height: 40px * Theme.scale;
+                Text {
+                    x: Theme.s3;
+                    width: parent.width - 2 * Theme.s3;
+                    text: EmergencyState.grant.notice;
+                    color: Theme.warn-text;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: "Access request";
+                    accessible-value: self.text;
+                }
+            }
+            Divider { }
+            EmInfoRow { label: "Access"; value: EmergencyState.grant.access-label; }
+            EmInfoRow { label: "Wait time"; value: EmergencyState.grant.wait-label; }
+            if EmergencyState.grant.info != "": Text {
+                text: EmergencyState.grant.info;
+                color: Theme.text-muted;
+                font-size: Theme.font-hint;
+                wrap: word-wrap;
+                accessible-role: AccessibleRole.text;
+                accessible-label: "Status";
+                accessible-value: self.text;
+            }
+            Divider { }
+
+            if EmergencyState.fingerprint != "": VerticalLayout {
+                spacing: Theme.s2;
+                EmLabel { text: "Fingerprint phrase"; }
+                Text {
+                    text: EmergencyState.fingerprint;
+                    color: Theme.text;
+                    font-family: Theme.mono;
+                    font-size: Theme.font-title;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: "Fingerprint phrase";
+                    accessible-value: self.text;
+                }
+                EmHint { text: "Check that this matches what " + EmergencyState.grant.email + " sees in their Vaultkeeper or Bitwarden app before confirming"; }
+                HorizontalLayout {
+                    spacing: Theme.s2;
+                    alignment: start;
+                    Btn {
+                        text: "Confirm";
+                        kind: BtnKind.primary;
+                        enabled: root.can-act;
+                        clicked => { EmergencyState.confirm-submit(); }
+                    }
+                    Btn {
+                        text: "Cancel";
+                        enabled: !EmergencyState.busy;
+                        clicked => { EmergencyState.back(); }
+                    }
+                }
+            }
+
+            if EmergencyState.grant.can-update && root.idle: VerticalLayout {
+                spacing: Theme.s2;
+                EmLabel { text: "Change access"; }
+                HorizontalLayout {
+                    alignment: start;
+                    Segmented {
+                        width: 200px * Theme.scale;
+                        label: "Access type";
+                        options: ["View", "Takeover"];
+                        index <=> EmergencyState.update-access;
+                        enabled: root.can-act;
+                    }
+                }
+                EmLabel { text: "Wait time"; }
+                HorizontalLayout {
+                    alignment: start;
+                    Select {
+                        width: 200px;
+                        label: "Wait time";
+                        options: EmergencyState.update-wait-options;
+                        index <=> EmergencyState.update-wait-index;
+                        enabled: root.can-act;
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Btn {
+                        text: "Save changes";
+                        enabled: root.can-act;
+                        clicked => { EmergencyState.update-submit(); }
+                    }
+                }
+            }
+
+            if root.idle: HorizontalLayout {
+                spacing: Theme.s2;
+                alignment: start;
+                if EmergencyState.grant.can-approve: Btn {
+                    text: "Approve";
+                    kind: BtnKind.primary;
+                    enabled: root.can-act;
+                    clicked => { EmergencyState.approve(); }
+                }
+                if EmergencyState.grant.can-reject: Btn {
+                    text: "Reject";
+                    kind: BtnKind.danger;
+                    enabled: root.can-act;
+                    clicked => { EmergencyState.confirm = 2; }
+                }
+                if EmergencyState.grant.can-resend: Btn {
+                    text: "Resend invite";
+                    enabled: root.can-act;
+                    clicked => { EmergencyState.reinvite(); }
+                }
+                if EmergencyState.grant.can-confirm: Btn {
+                    text: "Confirm…";
+                    kind: BtnKind.primary;
+                    enabled: root.can-act;
+                    clicked => { EmergencyState.confirm-open(); }
+                }
+                if EmergencyState.grant.can-initiate: Btn {
+                    text: "Request access";
+                    kind: BtnKind.primary;
+                    enabled: root.can-act;
+                    clicked => { EmergencyState.initiate(); }
+                }
+                if EmergencyState.grant.can-view: Btn {
+                    text: "View vault";
+                    kind: BtnKind.primary;
+                    enabled: root.can-act;
+                    clicked => { EmergencyState.view-vault(); }
+                }
+                if EmergencyState.grant.can-takeover: Btn {
+                    text: "Take over account…";
+                    kind: BtnKind.danger;
+                    enabled: root.can-act;
+                    clicked => { EmergencyState.takeover-open(); }
+                }
+                if EmergencyState.grant.can-remove: Btn {
+                    text: EmergencyState.grant.remove-label;
+                    kind: BtnKind.danger;
+                    enabled: root.can-act;
+                    clicked => { EmergencyState.confirm = 1; }
+                }
+                if EmergencyState.busy: Spinner {
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+            if EmergencyState.confirm == 1: InlineConfirm {
+                question: EmergencyState.grant.remove-label == "Leave" ? "Leave? You lose emergency access to this account" : "Remove? " + EmergencyState.grant.name + " loses emergency access";
+                subject: "removal";
+                yes: EmergencyState.grant.remove-label;
+                confirmed => {
+                    EmergencyState.confirm = 0;
+                    EmergencyState.remove();
+                }
+                cancelled => { EmergencyState.confirm = 0; }
+            }
+            if EmergencyState.confirm == 2: InlineConfirm {
+                question: "Reject? " + EmergencyState.grant.name + " goes back to waiting";
+                subject: "rejection";
+                yes: "Reject";
+                confirmed => {
+                    EmergencyState.confirm = 0;
+                    EmergencyState.reject();
+                }
+                cancelled => { EmergencyState.confirm = 0; }
+            }
+            if EmergencyState.error != "": EmError { text: EmergencyState.error; }
+            if !root.online: EmHint { text: "Offline · changes need the server; they are disabled until it is reachable"; }
+            Rectangle { vertical-stretch: 1; }
+        }
+    }
+}

@@ -1,0 +1,22 @@
+import { Theme } from "theme.slint";
+import { EmptyState } from "kit.slint";
+import { EmergencyState } from "emergency_state.slint";
+import { GrantDetail } from "emergency_grant.slint";
+import { AcceptForm, InviteForm, TakeoverForm } from "emergency_forms.slint";
+import { VaultViewer } from "emergency_vault.slint";
+
+export component EmergencyDetail inherits Rectangle {
+    in property <bool> online: true;
+    background: Theme.surface;
+    TouchArea { }
+    if EmergencyState.view == 0: EmptyState {
+        icon: @image-url("icons/shield.svg");
+        title: "Emergency access";
+        body: "Select a contact, or invite someone you trust to recover your account";
+    }
+    if EmergencyState.view == 1: GrantDetail { online: root.online; }
+    if EmergencyState.view == 2: InviteForm { online: root.online; }
+    if EmergencyState.view == 3: TakeoverForm { online: root.online; }
+    if EmergencyState.view == 4: VaultViewer { }
+    if EmergencyState.view == 5: AcceptForm { online: root.online; }
+}

@@ -77,6 +77,7 @@ impl<S: VaultService> App<S> {
             return false;
         };
         let to_sends = *key == SidebarKey::Send;
+        let to_emergency = *key == SidebarKey::Emergency;
         let reselected = {
             let mut guard = self.manager.borrow_mut();
             let Some(manager) = guard.as_mut() else {
@@ -85,7 +86,12 @@ impl<S: VaultService> App<S> {
             let Some(index) = manager.sidebar.index_of(key) else {
                 return false;
             };
-            let crossing = (manager.sidebar_key == SidebarKey::Send) != to_sends;
+            let pane = |key: &SidebarKey| match key {
+                SidebarKey::Send => 1,
+                SidebarKey::Emergency => 2,
+                _ => 0,
+            };
+            let crossing = pane(&manager.sidebar_key) != pane(key);
             // An open form belongs to the list it came from; it is never dropped by a switch.
             if crossing && (manager.edit.is_some() || manager.send.edit.is_some()) {
                 let current = manager.sidebar.index_of(&manager.sidebar_key).unwrap_or(0);
@@ -96,7 +102,7 @@ impl<S: VaultService> App<S> {
                 self.toast("Save or cancel the edit first", true);
                 return false;
             }
-            if crossing && to_sends {
+            if crossing && (to_sends || to_emergency) {
                 manager.rows.clear();
             }
             let reselected = manager.sidebar_key == *key;
@@ -109,10 +115,14 @@ impl<S: VaultService> App<S> {
             reselected
         };
         self.set_send_mode(to_sends);
+        self.set_emergency_mode(to_emergency);
         if let SidebarKey::Report(kind) = key {
             self.open_report(*kind, reselected);
         }
         self.refresh_list();
+        if to_emergency {
+            self.request_emergency_overview();
+        }
         true
     }
 

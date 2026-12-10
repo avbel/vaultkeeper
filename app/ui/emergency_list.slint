@@ -1,0 +1,155 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Btn, BtnKind, Divider, IconBtn, SectionLabel, Spinner } from "kit.slint";
+import { EmergencyRow, EmergencyState } from "emergency_state.slint";
+import { EmergencyBadge } from "emergency_parts.slint";
+
+component GrantRow inherits Rectangle {
+    in property <EmergencyRow> entry;
+    in property <bool> selected;
+    callback clicked();
+
+    height: Theme.row-height;
+    background: root.selected ? (ta.has-hover ? Theme.selection-hover : Theme.selection) : ta.has-hover ? Theme.hover : transparent;
+    accessible-role: list-item;
+    accessible-label: root.entry.name + ", " + root.entry.badge;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.clicked(); }
+
+    if root.selected: Rectangle {
+        x: 0;
+        width: 2px;
+        background: Theme.accent;
+    }
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+        HorizontalLayout {
+            padding-left: Theme.s3;
+            padding-right: Theme.s3;
+            spacing: Theme.s3;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Text {
+                    text: root.entry.name;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    font-weight: 500;
+                    overflow: elide;
+                }
+                if root.entry.subtitle != "": Text {
+                    text: root.entry.subtitle;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-hint;
+                    overflow: elide;
+                }
+            }
+            EmergencyBadge {
+                y: (parent.height - self.height) / 2;
+                text: root.entry.badge;
+                tone: root.entry.tone;
+            }
+        }
+    }
+}
+
+component GroupHeader inherits Rectangle {
+    in property <EmergencyRow> entry;
+    in property <bool> online;
+    height: 32px * Theme.scale;
+    HorizontalLayout {
+        padding-left: Theme.s3;
+        padding-right: Theme.s2;
+        spacing: Theme.s2;
+        SectionLabel {
+            text: root.entry.name;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        if root.entry.accepts: Btn {
+            y: (parent.height - self.height) / 2;
+            text: "Accept invitation…";
+            kind: BtnKind.ghost;
+            enabled: root.online && !EmergencyState.busy;
+            clicked => { EmergencyState.accept-open(); }
+        }
+    }
+}
+
+component NoteRow inherits Rectangle {
+    in property <EmergencyRow> entry;
+    in property <bool> online;
+    height: Theme.row-height;
+    HorizontalLayout {
+        padding-left: Theme.s3;
+        padding-right: Theme.s2;
+        spacing: Theme.s2;
+        Text {
+            text: root.entry.name;
+            color: Theme.text-muted;
+            font-size: Theme.font-hint;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        if root.entry.accepts: Btn {
+            y: (parent.height - self.height) / 2;
+            text: "Accept invitation…";
+            kind: BtnKind.ghost;
+            enabled: root.online && !EmergencyState.busy;
+            clicked => { EmergencyState.accept-open(); }
+        }
+    }
+}
+
+export component EmergencyList inherits Rectangle {
+    in property <bool> online: true;
+    background: Theme.surface;
+    TouchArea { }
+    VerticalLayout {
+        HorizontalLayout {
+            padding: Theme.s3;
+            spacing: Theme.s2;
+            Btn {
+                text: "+ Invite contact";
+                kind: BtnKind.primary;
+                enabled: root.online && !EmergencyState.busy;
+                clicked => { EmergencyState.invite-open(); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            if EmergencyState.loading: Spinner {
+                y: (parent.height - self.height) / 2;
+            }
+            IconBtn {
+                y: (parent.height - self.height) / 2;
+                icon: @image-url("icons/refresh.svg");
+                label: "Refresh emergency access";
+                enabled: !EmergencyState.loading;
+                clicked => { EmergencyState.refresh(); }
+            }
+        }
+        Divider { }
+        ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            VerticalLayout {
+                alignment: start;
+                for row[i] in EmergencyState.rows: Rectangle {
+                    if row.kind == 0: GroupHeader {
+                        entry: row;
+                        online: root.online;
+                    }
+                    if row.kind == 1: GrantRow {
+                        entry: row;
+                        selected: i == EmergencyState.selected;
+                        clicked => { EmergencyState.select(i); }
+                    }
+                    if row.kind == 2: NoteRow {
+                        entry: row;
+                        online: root.online;
+                    }
+                }
+            }
+        }
+    }
+}

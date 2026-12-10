@@ -123,7 +123,7 @@ impl MockItem {
     }
 }
 
-fn empty_draft(name: &str, data: ItemData) -> ItemDraft {
+pub(super) fn empty_draft(name: &str, data: ItemData) -> ItemDraft {
     ItemDraft {
         name: name.to_owned(),
         notes: Zeroizing::new(String::new()),

@@ -10,7 +10,7 @@ use vk_vault::{
 
 use super::{
     App, OFFLINE_TOAST, handler, hide, manager_detail::Detail, manager_edit::Edit,
-    manager_send::SendPane, retire, show,
+    manager_emergency::EmergencyPane, manager_send::SendPane, retire, show,
 };
 use crate::{
     keymap::{self, Command, Mods},
@@ -39,6 +39,7 @@ pub(super) struct Manager {
     /// The row clicked while the form had unsaved changes, waiting for Save / Discard / Cancel.
     pub(super) switch_to: Option<ItemId>,
     pub(super) send: SendPane,
+    pub(super) emergency: EmergencyPane,
     /// The last password report; it lives as long as this window, so a lock or an account
     /// switch drops it.
     pub(super) report: Option<ReportView>,
@@ -66,6 +67,7 @@ impl Manager {
             strings.extend(edit.fields.iter().map(|field| field.value.to_string()));
         }
         strings.extend(self.send.strings(&self.window));
+        strings.extend(self.emergency.strings(&self.window));
         strings.push(self.window.get_query().to_string());
         strings
     }
@@ -148,6 +150,7 @@ impl<S: VaultService> App<S> {
         self.bind_manager_assign(&window);
         self.bind_manager_edit(&window);
         self.bind_manager_send(&window);
+        self.bind_manager_emergency(&window);
         self.bind_sidebar(&window);
         self.bind_reprompt(&window);
         self.bind_generator(&window.global::<crate::ui::GeneratorState>());
@@ -166,6 +169,7 @@ impl<S: VaultService> App<S> {
             edit: None,
             switch_to: None,
             send: SendPane::default(),
+            emergency: EmergencyPane::default(),
             report: None,
             report_exposed: false,
             report_loading: false,
@@ -313,6 +317,10 @@ impl<S: VaultService> App<S> {
     }
 
     pub(super) fn refresh_list(&self) {
+        if self.in_emergency_mode() {
+            self.render_emergency_rows();
+            return;
+        }
         if self.in_send_mode() {
             self.refresh_send_list();
             return;
@@ -446,6 +454,9 @@ impl<S: VaultService> App<S> {
         if self.in_send_mode() {
             return self.send_command(command);
         }
+        if self.in_emergency_mode() {
+            return self.emergency_command(command);
+        }
         if self.editing() {
             return match command {
                 Command::Escape => {
@@ -556,7 +567,7 @@ impl<S: VaultService> App<S> {
     }
 
     /// Commands that act the same whatever the list shows.
-    fn shared_command(&self, command: Command) -> bool {
+    pub(super) fn shared_command(&self, command: Command) -> bool {
         match command {
             Command::Settings => {
                 self.open_settings();

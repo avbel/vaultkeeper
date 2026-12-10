@@ -4,10 +4,10 @@ use tokio::sync::watch;
 use vk_vault::{
     Error, Result, TotpCode, VaultService,
     model::{
-        AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, Filter,
-        FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
-        OrganizationView, PasswordHistoryEntry, PasswordReport, SendDraft, SendSummary,
-        ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
+        AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, EmergencyReply,
+        EmergencyRequest, Filter, FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary,
+        LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport, SendDraft,
+        SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -470,6 +470,13 @@ impl VaultService for RemoteVault {
             approve,
         };
         unit(&self.call(call).await?)
+    }
+
+    async fn emergency(&self, request: EmergencyRequest) -> Result<EmergencyReply> {
+        match self.call(Call::Emergency(request.into())).await? {
+            Reply::Emergency(answer) => Ok(answer.into()),
+            _ => Err(unexpected()),
+        }
     }
 
     fn ssh_keys(&self) -> Result<Vec<SshKeyMaterial>> {

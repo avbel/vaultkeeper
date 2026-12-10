@@ -14,6 +14,7 @@ pub mod cli_access;
 pub mod daemon;
 pub mod detail;
 pub mod edit_form;
+pub mod emergency_view;
 pub mod exec;
 pub mod hooks;
 pub mod hotkey_recorder;

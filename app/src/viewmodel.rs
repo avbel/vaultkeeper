@@ -339,9 +339,10 @@ pub fn error_text(error: &Error) -> String {
         Error::Offline => vk_vault::OFFLINE_MESSAGE.to_owned(),
         Error::Conflict => vk_vault::CONFLICT_MESSAGE.to_owned(),
         Error::KdfDowngrade => vk_vault::KDF_DOWNGRADE_MESSAGE.to_owned(),
-        Error::InvalidPin { .. } | Error::PinUnavailable | Error::DeviceLogin(_) => {
-            error.to_string()
-        }
+        Error::InvalidPin { .. }
+        | Error::PinUnavailable
+        | Error::DeviceLogin(_)
+        | Error::Emergency(_) => error.to_string(),
         Error::Logout(errors) => match errors.0.as_slice() {
             [only] => format!("Logged out, but one step failed: {}", error_text(only)),
             steps => format!("Logged out, but {} steps failed", steps.len()),
