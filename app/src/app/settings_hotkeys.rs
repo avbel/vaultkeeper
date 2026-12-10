@@ -1,5 +1,6 @@
-//! Settings → Shortcuts: the two shortcut recorders. Every path (a recorded key, an accessibility
-//! set-value, Delete) ends in `accept_hotkey`, which validates, saves and re-shows both values.
+//! Settings → Shortcuts: one recorder per global shortcut. Every path (a recorded key, an
+//! accessibility set-value, Delete) ends in `accept_hotkey`, which validates, saves and re-shows
+//! every value.
 
 use slint::{
     ComponentHandle,
@@ -11,7 +12,8 @@ use slint::{
         },
     },
 };
-use vk_ipc::HotkeyMode;
+use slint::{ModelRc, VecModel};
+use vk_ipc::{HotkeyMode, HotkeySlot, PerSlot};
 use vk_platform::desktop_file::APP_ID;
 use vk_vault::VaultService;
 
@@ -24,47 +26,44 @@ use crate::{
     },
     settings::{DEFAULT_HOTKEY, Settings, ctrl_alt_only, hotkey_display, hotkey_symbols},
     shortcut_syntax::{Compositor, compositor_lines, global_lines},
-    ui::SettingsWindow,
+    ui::{HotkeyView, SettingsWindow},
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Slot {
-    QuickPanel,
-    Generator,
+/// The slot whose recorder waits for a key (`recording-slot` is its index plus one).
+fn recording_slot(window: &SettingsWindow) -> Option<HotkeySlot> {
+    let index = usize::try_from(window.get_recording_slot()).ok()?;
+    HotkeySlot::ALL.get(index.checked_sub(1)?).copied()
 }
 
-impl Slot {
-    /// `recording-slot` of the Settings window.
-    fn recording(window: &SettingsWindow) -> Option<Self> {
-        match window.get_recording_slot() {
-            1 => Some(Self::QuickPanel),
-            2 => Some(Self::Generator),
-            _ => None,
-        }
+/// The window's slot index; out-of-range values come from no recorder and are ignored.
+fn slot_at(index: i32) -> Option<HotkeySlot> {
+    HotkeySlot::ALL.get(usize::try_from(index).ok()?).copied()
+}
+
+const fn slot_label(slot: HotkeySlot) -> &'static str {
+    match slot {
+        HotkeySlot::QuickPanel => "Quick Panel",
+        HotkeySlot::Generator => "Generator",
+        HotkeySlot::NewSend => "New Send",
     }
 }
 
 /// Shortcuts the OS refused to register, as the daemon reported.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(super) struct Issues {
-    pub quick_panel: bool,
-    pub generator: bool,
-}
+pub(super) type Issues = PerSlot<bool>;
 
-/// Who owns the shortcuts and what the desktop calls them, as the daemon reported (Linux only;
+/// Who owns the shortcuts and what the desktop calls each, as the daemon reported (Linux only;
 /// elsewhere the recorders are the whole story).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct Bindings {
     pub mode: HotkeyMode,
-    pub quick_panel: String,
-    pub generator: String,
+    pub triggers: PerSlot<String>,
 }
 
 /// What Settings adds to the recorders when the desktop owns the shortcuts.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct SystemView {
-    quick_panel_note: String,
-    generator_note: String,
+    /// Per slot; empty leaves the recorder's own note.
+    notes: PerSlot<String>,
     /// The desktop has a shortcut dialog the "Change in system settings…" button opens.
     configurable: bool,
     lines_hint: String,
@@ -72,16 +71,21 @@ struct SystemView {
 }
 
 fn system_view(bindings: &Bindings, settings: &Settings, compositor: Compositor) -> SystemView {
+    // Only a shortcut that has an accelerator is bound, so only it gets a note.
+    let notes_for = |note: &dyn Fn(HotkeySlot) -> String| {
+        PerSlot::from_fn(|slot| {
+            if slot == HotkeySlot::QuickPanel || !settings.hotkey_for(slot).trim().is_empty() {
+                note(slot)
+            } else {
+                String::new()
+            }
+        })
+    };
     match bindings.mode {
         HotkeyMode::Recorder => SystemView::default(),
         HotkeyMode::Portal => with_global_binds(
             SystemView {
-                quick_panel_note: assigned_note(&bindings.quick_panel),
-                generator_note: if settings.generator_hotkey.trim().is_empty() {
-                    String::new()
-                } else {
-                    assigned_note(&bindings.generator)
-                },
+                notes: notes_for(&|slot| assigned_note(&bindings.triggers[slot])),
                 configurable: true,
                 ..SystemView::default()
             },
@@ -90,22 +94,12 @@ fn system_view(bindings: &Bindings, settings: &Settings, compositor: Compositor)
             bindings,
         ),
         HotkeyMode::PortalPending => SystemView {
-            quick_panel_note: PENDING_NOTE.to_owned(),
-            generator_note: if settings.generator_hotkey.trim().is_empty() {
-                String::new()
-            } else {
-                PENDING_NOTE.to_owned()
-            },
+            notes: notes_for(&|_| PENDING_NOTE.to_owned()),
             configurable: true,
             ..SystemView::default()
         },
         HotkeyMode::Manual => {
-            let lines = compositor_lines(
-                compositor,
-                &launcher(),
-                &settings.hotkey,
-                &settings.generator_hotkey,
-            );
+            let lines = compositor_lines(compositor, &launcher(), &settings.hotkeys());
             SystemView {
                 lines_hint: manual_hint(compositor, lines.is_some()).to_owned(),
                 lines: lines.unwrap_or_default(),
@@ -124,29 +118,23 @@ fn with_global_binds(
     settings: &Settings,
     bindings: &Bindings,
 ) -> SystemView {
-    let quick_panel = if settings.hotkey.trim().is_empty() {
-        DEFAULT_HOTKEY
-    } else {
-        settings.hotkey.as_str()
-    };
-    let Some(lines) = global_lines(compositor, APP_ID, quick_panel, &settings.generator_hotkey)
-    else {
+    let mut accelerators = settings.hotkeys();
+    if accelerators[HotkeySlot::QuickPanel].trim().is_empty() {
+        accelerators[HotkeySlot::QuickPanel] = DEFAULT_HOTKEY;
+    }
+    let Some(lines) = global_lines(compositor, APP_ID, &accelerators) else {
         return view;
     };
-    let unassigned = |note: String, trigger: &str| {
-        if trigger.is_empty() {
+    let notes = PerSlot::from_fn(|slot| {
+        let note = &view.notes[slot];
+        if !note.is_empty() && bindings.triggers[slot].is_empty() {
             "Not bound yet. Add the line below to your Hyprland config.".to_owned()
         } else {
-            note
+            note.clone()
         }
-    };
+    });
     SystemView {
-        quick_panel_note: unassigned(view.quick_panel_note, &bindings.quick_panel),
-        generator_note: if view.generator_note.is_empty() {
-            view.generator_note
-        } else {
-            unassigned(view.generator_note, &bindings.generator)
-        },
+        notes,
         configurable: false,
         lines_hint: global_hint(compositor).to_owned(),
         lines,
@@ -215,7 +203,7 @@ const fn manual_hint(compositor: Compositor, has_lines: bool) -> &'static str {
             "This desktop cannot register global shortcuts for apps. Add to ~/.config/hypr/bindings.lua:"
         }
         _ => {
-            "This desktop cannot register global shortcuts for apps. Bind `vaultkeeper --search` (and `vaultkeeper --generator`) to keys in your desktop's keyboard settings."
+            "This desktop cannot register global shortcuts for apps. Bind `vaultkeeper --search` (and `vaultkeeper --generator` or `vaultkeeper --new-send`) to keys in your desktop's keyboard settings."
         }
     }
 }
@@ -298,26 +286,26 @@ pub(super) fn show_hotkeys(
     bindings: &Bindings,
 ) {
     let system = system_view(bindings, settings, current_compositor());
-    window.set_hotkey(settings.hotkey.as_str().into());
-    window.set_hotkey_shown(hotkey_display(&settings.hotkey).into());
-    window.set_generator_hotkey(settings.generator_hotkey.as_str().into());
-    window.set_generator_hotkey_shown(hotkey_display(&settings.generator_hotkey).into());
-    let (text, refused) = hotkey_note(&settings.hotkey, issues.quick_panel);
-    let text = if system.quick_panel_note.is_empty() {
-        text
-    } else {
-        system.quick_panel_note.as_str()
-    };
-    window.set_hotkey_note(text.into());
-    window.set_hotkey_note_is_error(refused);
-    let (text, refused) = hotkey_note(&settings.generator_hotkey, issues.generator);
-    let text = if system.generator_note.is_empty() {
-        text
-    } else {
-        system.generator_note.as_str()
-    };
-    window.set_generator_hotkey_note(text.into());
-    window.set_generator_hotkey_note_is_error(refused);
+    let views: Vec<HotkeyView> = HotkeySlot::ALL
+        .into_iter()
+        .map(|slot| {
+            let accelerator = settings.hotkey_for(slot);
+            let (note, refused) = hotkey_note(accelerator, issues[slot]);
+            let system_note = &system.notes[slot];
+            HotkeyView {
+                accelerator: accelerator.into(),
+                shown: hotkey_display(accelerator).into(),
+                note: if system_note.is_empty() {
+                    note
+                } else {
+                    system_note.as_str()
+                }
+                .into(),
+                note_is_error: refused,
+            }
+        })
+        .collect();
+    window.set_hotkeys(ModelRc::new(VecModel::from(views)));
     window.set_shortcuts_configurable(system.configurable);
     window.set_shortcut_lines_hint(system.lines_hint.into());
     window.set_shortcut_lines(system.lines.into());
@@ -345,32 +333,18 @@ fn slint_mods(control: bool, meta: bool, alt: bool, shift: bool) -> Mods {
 
 impl<S: VaultService> App<S> {
     pub(super) fn bind_hotkeys(&self, window: &SettingsWindow) {
-        window.on_hotkey_accepted(handler!(self, |app, accelerator| {
-            app.accept_hotkey(Slot::QuickPanel, &accelerator);
-        }));
-        window.on_generator_hotkey_accepted(handler!(self, |app, accelerator| {
-            app.accept_hotkey(Slot::Generator, &accelerator);
+        window.on_hotkey_accepted(handler!(self, |app, index, accelerator| {
+            if let Some(slot) = slot_at(index) {
+                app.accept_hotkey(slot, &accelerator);
+            }
         }));
         window.on_hotkey_pressed(handler!(
             self,
             false,
-            |app, text, control, meta, alt, shift| {
-                app.record_text(
-                    Slot::QuickPanel,
-                    &text,
-                    slint_mods(control, meta, alt, shift),
-                )
-            }
-        ));
-        window.on_generator_hotkey_pressed(handler!(
-            self,
-            false,
-            |app, text, control, meta, alt, shift| {
-                app.record_text(
-                    Slot::Generator,
-                    &text,
-                    slint_mods(control, meta, alt, shift),
-                )
+            |app, index, text, control, meta, alt, shift| {
+                slot_at(index).is_some_and(|slot| {
+                    app.record_text(slot, &text, slint_mods(control, meta, alt, shift))
+                })
             }
         ));
         window.on_configure_shortcuts(handler!(self, |app| {
@@ -389,11 +363,8 @@ impl<S: VaultService> App<S> {
         self.filter_recorder_keys(window);
     }
 
-    pub(super) fn hotkey_issues_changed(&self, quick_panel: bool, generator: bool) {
-        self.hotkey_issues.set(Issues {
-            quick_panel,
-            generator,
-        });
+    pub(super) fn hotkey_issues_changed(&self, refused: Issues) {
+        self.hotkey_issues.set(refused);
         let window = self
             .settings_window
             .borrow()
@@ -471,7 +442,7 @@ impl<S: VaultService> App<S> {
         key: PhysicalKey,
         held: ModifiersState,
     ) -> EventResult {
-        let Some(slot) = Slot::recording(window) else {
+        let Some(slot) = recording_slot(window) else {
             return EventResult::Propagate;
         };
         let PhysicalKey::Code(code) = key else {
@@ -486,7 +457,7 @@ impl<S: VaultService> App<S> {
         EventResult::PreventDefault
     }
 
-    fn record_text(&self, slot: Slot, text: &str, mods: Mods) -> bool {
+    fn record_text(&self, slot: HotkeySlot, text: &str, mods: Mods) -> bool {
         if is_modifier_text(text) {
             return false;
         }
@@ -501,22 +472,15 @@ impl<S: VaultService> App<S> {
 
     /// `true` when saved. Either way both recorders show the saved values again, so a refused
     /// shortcut does not stay on screen.
-    fn accept_hotkey(&self, slot: Slot, accelerator: &str) -> bool {
+    fn accept_hotkey(&self, slot: HotkeySlot, accelerator: &str) -> bool {
         let accelerator = accelerator.trim();
         let saved = match self.check_hotkey(slot, accelerator) {
             Ok(()) => {
                 let mut issues = self.hotkey_issues.get();
-                match slot {
-                    Slot::QuickPanel => issues.quick_panel = false,
-                    Slot::Generator => issues.generator = false,
-                }
+                issues[slot] = false;
                 self.hotkey_issues.set(issues);
                 self.update_settings(|settings| {
-                    let field = match slot {
-                        Slot::QuickPanel => &mut settings.hotkey,
-                        Slot::Generator => &mut settings.generator_hotkey,
-                    };
-                    accelerator.clone_into(field);
+                    accelerator.clone_into(settings.hotkey_for_mut(slot));
                 });
                 true
             }
@@ -541,26 +505,26 @@ impl<S: VaultService> App<S> {
         saved
     }
 
-    fn check_hotkey(&self, slot: Slot, accelerator: &str) -> HookResult<()> {
+    fn check_hotkey(&self, slot: HotkeySlot, accelerator: &str) -> HookResult<()> {
         if accelerator.is_empty() {
-            return match slot {
-                Slot::Generator => Ok(()),
-                Slot::QuickPanel => Err(HookError::Failed(
+            return if slot == HotkeySlot::QuickPanel {
+                Err(HookError::Failed(
                     "The Quick Panel needs a hotkey".to_owned(),
-                )),
+                ))
+            } else {
+                Ok(())
             };
         }
         let taken = {
             let settings = self.settings.borrow();
-            match slot {
-                Slot::QuickPanel => same_shortcut(accelerator, &settings.generator_hotkey)
-                    .then_some("Already the Generator hotkey"),
-                Slot::Generator => same_shortcut(accelerator, &settings.hotkey)
-                    .then_some("Already the Quick Panel hotkey"),
-            }
+            HotkeySlot::ALL
+                .into_iter()
+                .filter(|other| *other != slot)
+                .find(|other| same_shortcut(accelerator, settings.hotkey_for(*other)))
+                .map(|other| format!("Already the {} hotkey", slot_label(other)))
         };
         if let Some(message) = taken {
-            return Err(HookError::Failed(message.to_owned()));
+            return Err(HookError::Failed(message));
         }
         // Checked before saving: the daemon registers whatever the file says.
         self.hooks.hotkey.register(accelerator)
@@ -597,8 +561,7 @@ mod tests {
     fn bindings(mode: HotkeyMode, quick_panel: &str) -> Bindings {
         Bindings {
             mode,
-            quick_panel: quick_panel.to_owned(),
-            generator: String::new(),
+            triggers: PerSlot([quick_panel.to_owned(), String::new(), String::new()]),
         }
     }
 
@@ -619,9 +582,13 @@ mod tests {
             &settings,
             Compositor::Other,
         );
-        assert_eq!(view.quick_panel_note, "Your desktop uses: Ctrl+Shift+Space");
         assert_eq!(
-            view.generator_note, "",
+            view.notes[HotkeySlot::QuickPanel],
+            "Your desktop uses: Ctrl+Shift+Space"
+        );
+        assert_eq!(
+            view.notes[HotkeySlot::Generator],
+            "",
             "no Generator shortcut, nothing to say"
         );
         assert!(view.configurable);
@@ -630,7 +597,7 @@ mod tests {
             &settings,
             Compositor::Other,
         );
-        assert!(unassigned.quick_panel_note.starts_with("Not assigned"));
+        assert!(unassigned.notes[HotkeySlot::QuickPanel].starts_with("Not assigned"));
     }
 
     #[test]
@@ -657,8 +624,8 @@ mod tests {
             &settings,
             Compositor::Other,
         );
-        assert!(view.quick_panel_note.starts_with("Waiting for you"));
-        assert_eq!(view.generator_note, "");
+        assert!(view.notes[HotkeySlot::QuickPanel].starts_with("Waiting for you"));
+        assert_eq!(view.notes[HotkeySlot::Generator], "");
         assert!(view.configurable);
     }
 
@@ -744,7 +711,7 @@ mod tests {
         );
         assert!(!view.configurable);
         assert!(view.lines_hint.contains("bindings.lua"));
-        assert!(view.quick_panel_note.starts_with("Not bound yet"));
+        assert!(view.notes[HotkeySlot::QuickPanel].starts_with("Not bound yet"));
         let classic = system_view(
             &bindings(HotkeyMode::Portal, ""),
             &Settings {
@@ -770,8 +737,12 @@ mod tests {
             &settings,
             Compositor::Hyprland,
         );
-        let expected = global_lines(Compositor::Hyprland, APP_ID, DEFAULT_HOTKEY, "")
-            .expect("default has a line");
+        let expected = global_lines(
+            Compositor::Hyprland,
+            APP_ID,
+            &PerSlot([DEFAULT_HOTKEY, "", ""]),
+        )
+        .expect("default has a line");
         assert_eq!(view.lines, expected);
     }
 

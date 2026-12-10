@@ -11,6 +11,7 @@ pub enum TrayAction {
     QuickSearch,
     OpenVault,
     Generator,
+    NewSend,
     Settings,
     LockToggle,
     SyncNow,
@@ -34,15 +35,19 @@ pub enum Effect {
     Quit,
 }
 
-/// How the process was launched: autostart (`--tray`/`--daemon`), a plain launch, `--search`
-/// or `--generator`.
+/// How the process was launched: autostart (`--tray`/`--daemon`), a plain launch, `--search`,
+/// `--generator` or `--new-send`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Launch {
     Tray,
     Manager,
     QuickPanel,
     Generator,
+    NewSend,
 }
+
+/// An empty New Send form; only `vaultkeeper send` with options fills it.
+const NEW_SEND: UiCommand = UiCommand::ShowNewSend { prefill: None };
 
 /// `frontmost` reads the app in front (vaultkeeper excluded); only "Quick search" asks for it.
 #[must_use]
@@ -58,6 +63,7 @@ pub fn tray(
         })],
         TrayAction::OpenVault => vec![Effect::Show(UiCommand::ShowManager)],
         TrayAction::Generator => vec![Effect::Show(UiCommand::ShowGenerator)],
+        TrayAction::NewSend => vec![Effect::Show(NEW_SEND)],
         TrayAction::Settings => vec![Effect::Show(UiCommand::ShowSettings)],
         TrayAction::LockToggle => match state {
             SessionState::Unlocked { .. } => vec![Effect::Lock],
@@ -92,15 +98,10 @@ fn switch_account(index: i32, accounts: &[AccountView]) -> Vec<Effect> {
     ]
 }
 
-/// The two global shortcuts the daemon registers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum HotkeySlot {
-    QuickPanel,
-    Generator,
-}
+pub use vk_ipc::HotkeySlot;
 
 /// The Quick Panel hotkey toggles the panel, carrying the app in front for auto-type (read by
-/// `frontmost`); the Generator hotkey opens the Generator window.
+/// `frontmost`); the others open their window.
 #[must_use]
 pub fn hotkey(slot: HotkeySlot, frontmost: impl FnOnce() -> Option<TypingTarget>) -> Effect {
     match slot {
@@ -108,6 +109,7 @@ pub fn hotkey(slot: HotkeySlot, frontmost: impl FnOnce() -> Option<TypingTarget>
             target: frontmost(),
         }),
         HotkeySlot::Generator => Effect::Show(UiCommand::ShowGenerator),
+        HotkeySlot::NewSend => Effect::Show(NEW_SEND),
     }
 }
 
@@ -129,6 +131,7 @@ pub fn second_launch(
         vk_platform::single_instance::Command::ShowGenerator => {
             Effect::Show(UiCommand::ShowGenerator)
         }
+        vk_platform::single_instance::Command::ShowNewSend => Effect::Show(NEW_SEND),
         vk_platform::single_instance::Command::Quit => Effect::Quit,
     }
 }
@@ -166,6 +169,7 @@ pub fn startup(
             target: frontmost(),
         })),
         Launch::Generator => Some(Effect::Show(UiCommand::ShowGenerator)),
+        Launch::NewSend => Some(Effect::Show(NEW_SEND)),
         Launch::Tray if !has_accounts => Some(Effect::Show(UiCommand::ShowLogin)),
         Launch::Tray => (ask_unlock_on_start && matches!(state, SessionState::Locked { .. }))
             .then_some(Effect::Show(UiCommand::UnlockInTray)),
@@ -178,6 +182,7 @@ pub const fn forwarded(launch: Launch) -> vk_platform::single_instance::Command 
     match launch {
         Launch::QuickPanel => vk_platform::single_instance::Command::ShowQuickPanel,
         Launch::Generator => vk_platform::single_instance::Command::ShowGenerator,
+        Launch::NewSend => vk_platform::single_instance::Command::ShowNewSend,
         Launch::Tray | Launch::Manager => vk_platform::single_instance::Command::ShowManager,
     }
 }
@@ -352,6 +357,15 @@ mod tests {
             second_launch(Command::ShowGenerator, no_read),
             Effect::Show(UiCommand::ShowGenerator)
         );
+        let empty_form = Effect::Show(UiCommand::ShowNewSend { prefill: None });
+        assert_eq!(hotkey(HotkeySlot::NewSend, no_read), empty_form);
+        assert_eq!(second_launch(Command::ShowNewSend, no_read), empty_form);
+        assert_eq!(forwarded(Launch::NewSend), Command::ShowNewSend);
+        assert_eq!(
+            startup(Launch::NewSend, &locked(), true, true, no_read),
+            Some(empty_form.clone())
+        );
+        assert_eq!(tray_now(TrayAction::NewSend, &locked(), &[]), [empty_form]);
         assert_eq!(forwarded(Launch::QuickPanel), Command::ShowQuickPanel);
         assert_eq!(forwarded(Launch::Generator), Command::ShowGenerator);
         assert_eq!(forwarded(Launch::Tray), Command::ShowManager);

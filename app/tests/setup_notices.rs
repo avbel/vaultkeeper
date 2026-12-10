@@ -3,20 +3,23 @@
 
 mod common;
 
-use common::{Setup, click, harness, pump, set_size};
+use common::{Setup, click, harness, hotkey_view, pump, set_size};
 use vaultkeeper::{
     UiCommand,
     hooks::SettingsStore as _,
     hotkey_recorder::{ALTGR_WARNING, UNAVAILABLE_NOTICE},
 };
+use vk_ipc::{HotkeySlot, PerSlot};
 
 const PIPE_TAKEN: &str = "Another program already serves the Windows SSH agent pipe. Close it.";
 
 fn refused(quick_panel: bool, generator: bool) -> UiCommand {
-    UiCommand::HotkeyIssues {
-        quick_panel,
-        generator,
-    }
+    UiCommand::HotkeyIssues(PerSlot([quick_panel, generator, false]))
+}
+
+fn note(window: &vaultkeeper::ui::SettingsWindow, slot: HotkeySlot) -> (String, bool) {
+    let view = hotkey_view(window, slot);
+    (view.note.into(), view.note_is_error)
 }
 
 #[test]
@@ -25,9 +28,9 @@ fn a_refused_shortcut_is_marked_in_settings_opened_later() {
     h.app.handle(refused(true, false));
     h.app.open_settings();
     let window = h.app.settings_window().expect("settings window");
-    assert_eq!(window.get_hotkey_note(), UNAVAILABLE_NOTICE);
-    assert!(window.get_hotkey_note_is_error());
-    assert_eq!(window.get_generator_hotkey_note(), "");
+    assert_eq!(note(&window, HotkeySlot::QuickPanel).0, UNAVAILABLE_NOTICE);
+    assert!(note(&window, HotkeySlot::QuickPanel).1);
+    assert_eq!(note(&window, HotkeySlot::Generator).0, "");
 }
 
 #[test]
@@ -35,13 +38,13 @@ fn a_report_updates_and_clears_an_open_settings_window() {
     let h = harness(Setup::default());
     h.app.open_settings();
     let window = h.app.settings_window().expect("settings window");
-    assert_eq!(window.get_generator_hotkey_note(), "");
+    assert_eq!(note(&window, HotkeySlot::Generator).0, "");
 
     h.app.handle(refused(false, true));
-    assert_eq!(window.get_generator_hotkey_note(), UNAVAILABLE_NOTICE);
+    assert_eq!(note(&window, HotkeySlot::Generator).0, UNAVAILABLE_NOTICE);
 
     h.app.handle(refused(false, false));
-    assert_eq!(window.get_generator_hotkey_note(), "");
+    assert_eq!(note(&window, HotkeySlot::Generator).0, "");
 }
 
 #[test]
@@ -51,12 +54,12 @@ fn saving_another_shortcut_clears_that_slots_notice_until_the_daemon_says_otherw
     h.app.open_settings();
     let window = h.app.settings_window().expect("settings window");
 
-    window.invoke_hotkey_accepted("Ctrl+Shift+F5".into());
+    window.invoke_hotkey_accepted(0, "Ctrl+Shift+F5".into());
     pump();
 
     assert_eq!(h.settings.load().hotkey, "Ctrl+Shift+F5");
-    assert!(!window.get_hotkey_note_is_error());
-    assert_ne!(window.get_hotkey_note(), UNAVAILABLE_NOTICE);
+    assert!(!note(&window, HotkeySlot::QuickPanel).1);
+    assert_ne!(note(&window, HotkeySlot::QuickPanel).0, UNAVAILABLE_NOTICE);
 }
 
 #[test]
@@ -65,17 +68,17 @@ fn the_altgr_hint_is_not_an_error_and_does_not_block_saving() {
     h.app.open_settings();
     let window = h.app.settings_window().expect("settings window");
 
-    window.invoke_generator_hotkey_accepted("Ctrl+Alt+G".into());
+    window.invoke_hotkey_accepted(1, "Ctrl+Alt+G".into());
     pump();
 
     assert_eq!(h.settings.load().generator_hotkey, "Ctrl+Alt+G");
-    assert!(!window.get_generator_hotkey_note_is_error());
+    assert!(!note(&window, HotkeySlot::Generator).1);
     let expected = if cfg!(not(target_os = "macos")) {
         ALTGR_WARNING
     } else {
         ""
     };
-    assert_eq!(window.get_generator_hotkey_note(), expected);
+    assert_eq!(note(&window, HotkeySlot::Generator).0, expected);
 }
 
 #[test]

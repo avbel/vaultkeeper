@@ -6,13 +6,13 @@ use std::{fs, path::PathBuf, rc::Rc, sync::Arc};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use vk_vault::{
     MAX_SEND_FILE_BYTES, VaultService,
-    model::{SendDraft, SendKind, SendSummary},
+    model::{SendDraft, SendKind, SendSummary, SessionState},
 };
 use zeroize::Zeroizing;
 
 use super::{App, handler};
 use crate::{
-    send_view::{self, DEFAULT_PRESET, SendForm},
+    send_view::{self, NewSendPrefill, SendForm},
     sidebar::SidebarKey,
     ui::{ManagerWindow, RowData, SendDetail},
     viewmodel,
@@ -397,8 +397,42 @@ impl<S: VaultService> App<S> {
         self.open_send_form(Some(id), Some(draft));
     }
 
+    /// The New Send hotkey, the tray and `vaultkeeper send`: the Manager's New Send form, after
+    /// the unlock when the vault is locked.
+    pub(super) fn show_new_send(&self, prefill: Option<NewSendPrefill>) {
+        if matches!(self.vault.state(), SessionState::Unlocked { .. }) {
+            self.open_new_send(prefill);
+            return;
+        }
+        self.set_target(super::Target::NewSend);
+        self.new_send_prefill.replace(prefill);
+        if matches!(self.vault.state(), SessionState::Locked { .. }) {
+            self.request_unlock(super::unlock::UnlockView::LockWindow);
+        } else {
+            self.show_login_for_state();
+        }
+    }
+
+    pub(super) fn open_new_send(&self, prefill: Option<NewSendPrefill>) {
+        self.open_manager();
+        let now = self.send_now();
+        self.new_send_with(prefill.map(
+            |NewSendPrefill {
+                 mut draft,
+                 lifetime,
+             }| {
+                draft.deletion_date = now.saturating_add(lifetime);
+                draft
+            },
+        ));
+    }
+
     /// "+ New ▸ Send" and ⌘N in the Send section: shows the Send list, then an empty form.
     pub(super) fn new_send(&self) {
+        self.new_send_with(None);
+    }
+
+    fn new_send_with(&self, prefill: Option<SendDraft>) {
         if self.editing() {
             self.toast("Save or cancel the edit first", true);
             return;
@@ -410,15 +444,26 @@ impl<S: VaultService> App<S> {
             return;
         }
         if self.editing_send() {
+            // The hotkey just shows the open form; text from `vaultkeeper send` must not
+            // vanish without a word.
+            if prefill.is_some() {
+                self.toast(
+                    "A Send form is already open. Save or cancel it, then run vaultkeeper send again",
+                    true,
+                );
+            }
             return;
         }
-        self.open_send_form(None, None);
+        self.open_send_form(None, prefill);
     }
 
     fn open_send_form(&self, id: Option<Arc<str>>, base: Option<SendDraft>) {
         let now = self.send_now();
-        let (labels, dates) =
-            send_view::deletion_options(base.as_ref().map(|base| base.deletion_date), now);
+        let (labels, dates, deletion_index) = send_view::deletion_choices(
+            base.as_ref().map(|base| base.deletion_date),
+            id.is_some(),
+            now,
+        );
         let guard = self.manager.borrow();
         let Some(manager) = guard.as_ref() else {
             return;
@@ -444,7 +489,12 @@ impl<S: VaultService> App<S> {
         window.set_send_notes(notes.as_str().into());
         window.set_send_hidden(base.as_ref().is_some_and(|base| base.hidden));
         window.set_send_hide_email(base.as_ref().is_some_and(|base| base.hide_email));
-        window.set_send_password(SharedString::new());
+        // Only a prefill carries a password; an edit never reads the current one back.
+        window.set_send_password(
+            base.as_ref()
+                .and_then(|base| base.password.as_deref())
+                .map_or_else(SharedString::new, |password| password.as_str().into()),
+        );
         window.set_send_has_password(base.as_ref().is_some_and(|base| base.has_password));
         window.set_send_max_views(
             base.as_ref()
@@ -461,11 +511,7 @@ impl<S: VaultService> App<S> {
             });
         window.set_send_views_hint(views_hint.into());
         window.set_send_deletion_options(ModelRc::new(VecModel::from(labels)));
-        window.set_send_deletion_index(if base.is_some() {
-            0
-        } else {
-            to_i32(DEFAULT_PRESET)
-        });
+        window.set_send_deletion_index(to_i32(deletion_index));
         window.set_send_edit_error(SharedString::new());
         window.set_send_saving(false);
         window.set_detail_mode(EDIT_MODE);

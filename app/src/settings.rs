@@ -5,6 +5,7 @@
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use vk_ipc::{HotkeySlot, PerSlot};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -187,6 +188,9 @@ pub struct Settings {
     #[serde(default = "legacy_ssh_agent")]
     pub ssh_agent: bool,
     pub cli_access: bool,
+    /// `vaultkeeper send --send-immediately` may create a Send with no window; needs
+    /// `cli_access` too.
+    pub cli_sends: bool,
     /// Check GitHub daily and install a verified update once the vault is locked; off makes no
     /// update requests until "Check for Updates…" is clicked.
     pub auto_update: bool,
@@ -211,6 +215,8 @@ pub struct Settings {
     pub hotkey: String,
     /// Opens the Generator window from anywhere; empty means no shortcut.
     pub generator_hotkey: String,
+    /// Opens the Manager's New Send form from anywhere; empty means no shortcut.
+    pub new_send_hotkey: String,
     /// Start the Touch ID unlock as soon as something needs the vault, before any lock window.
     pub touch_id_right_away: bool,
     #[serde(deserialize_with = "lenient_generator")]
@@ -247,6 +253,7 @@ impl Default for Settings {
             require_master_password_on_start: false,
             ssh_agent: false,
             cli_access: false,
+            cli_sends: false,
             auto_update: true,
             ssh_approval: SshApproval::Always,
             ssh_touch_id: false,
@@ -263,6 +270,7 @@ impl Default for Settings {
             browser_default_match: BrowserMatch::Domain,
             hotkey: DEFAULT_HOTKEY.to_owned(),
             generator_hotkey: String::new(),
+            new_send_hotkey: String::new(),
             touch_id_right_away: false,
             last_login: None,
             generator: GeneratorPrefs::default(),
@@ -362,6 +370,30 @@ fn lenient_string<'de, D: serde::Deserializer<'de>>(
 }
 
 impl Settings {
+    /// The saved accelerator of `slot`; empty means none (the Quick Panel falls back to its
+    /// default when the file is read).
+    #[must_use]
+    pub fn hotkey_for(&self, slot: HotkeySlot) -> &str {
+        match slot {
+            HotkeySlot::QuickPanel => &self.hotkey,
+            HotkeySlot::Generator => &self.generator_hotkey,
+            HotkeySlot::NewSend => &self.new_send_hotkey,
+        }
+    }
+
+    pub fn hotkey_for_mut(&mut self, slot: HotkeySlot) -> &mut String {
+        match slot {
+            HotkeySlot::QuickPanel => &mut self.hotkey,
+            HotkeySlot::Generator => &mut self.generator_hotkey,
+            HotkeySlot::NewSend => &mut self.new_send_hotkey,
+        }
+    }
+
+    #[must_use]
+    pub fn hotkeys(&self) -> PerSlot<&str> {
+        PerSlot::from_fn(|slot| self.hotkey_for(slot))
+    }
+
     /// Pulls values a hand-edited file may carry back into the supported range.
     #[must_use]
     pub fn sanitized(self) -> Self {
@@ -820,6 +852,7 @@ mod tests {
             require_master_password_on_start: true,
             ssh_agent: false,
             cli_access: true,
+            cli_sends: true,
             auto_update: false,
             ssh_approval: SshApproval::RememberUntilLock,
             ssh_touch_id: true,
@@ -836,6 +869,7 @@ mod tests {
             browser_default_match: BrowserMatch::Host,
             hotkey: "Cmd+Alt+K".to_owned(),
             generator_hotkey: "Cmd+Alt+G".to_owned(),
+            new_send_hotkey: "Cmd+Alt+S".to_owned(),
             touch_id_right_away: true,
             last_login: Some("2.sealed".to_owned()),
             security_accepted: Some(crate::os::security_gate::Accepted {

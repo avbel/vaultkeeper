@@ -8,8 +8,15 @@ use std::sync::{Arc, PoisonError};
 use common::{
     Harness, Mods, Setup, click, harness, key, pump, set_size, special, type_into, value_of,
 };
-use slint::{Model, platform::Key};
-use vaultkeeper::{mock::MockCall, send_view::NEW_SEND_INDEX, ui::ManagerWindow};
+use slint::{ComponentHandle as _, Model, platform::Key};
+use vaultkeeper::{
+    UiCommand,
+    mock::{MOCK_MASTER_PASSWORD, MockCall},
+    send_view::{NEW_SEND_INDEX, NewSendPrefill},
+    ui::ManagerWindow,
+};
+use vk_vault::model::SendDraft;
+use zeroize::Zeroizing;
 
 const LINK: i32 = 11;
 const SEND_VIEW: i32 = 4;
@@ -147,6 +154,162 @@ fn hidden_text_stays_masked_until_revealed() {
     assert_eq!(manager.get_send_detail().text, "4711#");
     assert!(manager.invoke_send_copy_text());
     assert_eq!(h.clipboard.last().as_deref(), Some("4711#"));
+}
+
+fn set_clock_to_now(h: &Harness) -> i64 {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after 1970")
+        .as_secs();
+    *h.clock.0.lock().unwrap_or_else(PoisonError::into_inner) = now;
+    i64::try_from(now).expect("in range")
+}
+
+fn deletion_choice(manager: &ManagerWindow) -> String {
+    let index = usize::try_from(manager.get_send_deletion_index()).expect("selected");
+    manager
+        .get_send_deletion_options()
+        .row_data(index)
+        .expect("an option")
+        .to_string()
+}
+
+#[test]
+fn the_cli_fills_the_new_send_form_which_waits_for_the_unlock() {
+    let h = harness(Setup {
+        unlocked: false,
+        ..Setup::default()
+    });
+    let now = set_clock_to_now(&h);
+    h.app.handle(UiCommand::ShowNewSend(Some(NewSendPrefill {
+        lifetime: 90 * 60,
+        draft: SendDraft {
+            name: "Wi-Fi".to_owned(),
+            text: Zeroizing::new("secret".to_owned()),
+            hidden: true,
+            notes: Zeroizing::new("for Sam".to_owned()),
+            deletion_date: 0,
+            expiration_date: None,
+            max_access_count: Some(3),
+            hide_email: true,
+            disabled: false,
+            password: Some(Zeroizing::new("pw".to_owned())),
+            has_password: false,
+        },
+    })));
+    pump();
+    assert!(
+        h.app.manager_window().is_none(),
+        "nothing shows before the unlock"
+    );
+    // The unlock comes two hours later: the lifetime counts from when the form opens.
+    let opened = now + 2 * 3600;
+    *h.clock.0.lock().unwrap_or_else(PoisonError::into_inner) =
+        u64::try_from(opened).expect("after 1970");
+    let lock = h.app.lock_window().expect("lock screen");
+    type_into(&lock, "Master password", MOCK_MASTER_PASSWORD);
+    click(&lock, "Unlock");
+    pump();
+
+    let manager = h.app.manager_window().expect("manager");
+    assert!(manager.get_send_mode());
+    assert_eq!(manager.get_detail_mode(), SEND_EDIT);
+    assert_eq!(manager.get_send_edit_title(), "New Send");
+    assert_eq!(manager.get_send_name(), "Wi-Fi");
+    assert_eq!(manager.get_send_text(), "secret");
+    assert_eq!(manager.get_send_notes(), "for Sam");
+    assert!(manager.get_send_hidden() && manager.get_send_hide_email());
+    assert_eq!(manager.get_send_max_views(), "3");
+    assert_eq!(manager.get_send_password(), "pw");
+    assert_eq!(
+        deletion_choice(&manager),
+        vaultkeeper::send_view::local_date(opened + 90 * 60)
+    );
+
+    manager.invoke_send_save();
+    pump();
+    assert_eq!(sends_saved(&h), [(None, "Wi-Fi".to_owned())]);
+    assert!(manager.get_send_detail().has_password);
+    assert!(
+        h.clipboard
+            .last()
+            .is_some_and(|link| link.contains("/#/send/send-new-"))
+    );
+}
+
+fn cli_prefill(name: &str) -> NewSendPrefill {
+    NewSendPrefill {
+        lifetime: 3600,
+        draft: SendDraft {
+            name: name.to_owned(),
+            text: Zeroizing::new("secret".to_owned()),
+            hidden: false,
+            notes: Zeroizing::default(),
+            deletion_date: 0,
+            expiration_date: None,
+            max_access_count: None,
+            hide_email: false,
+            disabled: false,
+            password: None,
+            has_password: false,
+        },
+    }
+}
+
+#[test]
+fn a_cli_send_never_replaces_an_open_send_form_silently() {
+    let (h, manager) = open_with(Setup::default());
+    h.app
+        .handle(UiCommand::ShowNewSend(Some(cli_prefill("First"))));
+    pump();
+    h.app
+        .handle(UiCommand::ShowNewSend(Some(cli_prefill("Second"))));
+    pump();
+    assert_eq!(manager.get_send_name(), "First", "the open form is kept");
+    assert!(manager.get_toast_shown());
+    assert!(manager.get_toast_text().contains("already open"));
+}
+
+#[test]
+fn closing_the_lock_screen_drops_what_the_cli_put_in_the_form() {
+    let h = harness(Setup {
+        unlocked: false,
+        ..Setup::default()
+    });
+    set_clock_to_now(&h);
+    h.app
+        .handle(UiCommand::ShowNewSend(Some(cli_prefill("Wi-Fi"))));
+    pump();
+    let lock = h.app.lock_window().expect("lock screen");
+    lock.window()
+        .dispatch_event(slint::platform::WindowEvent::CloseRequested);
+    pump();
+    h.app.handle(UiCommand::ShowUnlock);
+    pump();
+    let lock = h.app.lock_window().expect("lock screen again");
+    type_into(&lock, "Master password", MOCK_MASTER_PASSWORD);
+    click(&lock, "Unlock");
+    pump();
+    let manager = h.app.manager_window().expect("manager");
+    assert_ne!(
+        manager.get_send_name(),
+        "Wi-Fi",
+        "the abandoned prefill is gone"
+    );
+    assert_ne!(manager.get_detail_mode(), SEND_EDIT);
+}
+
+#[test]
+fn the_new_send_hotkey_opens_an_empty_form_with_the_default_deletion() {
+    let (h, _) = open_with(Setup::default());
+    h.app.handle(UiCommand::ShowNewSend(None));
+    pump();
+    let manager = h.app.manager_window().expect("manager");
+    assert!(manager.get_send_mode());
+    assert_eq!(manager.get_detail_mode(), SEND_EDIT);
+    assert_eq!(manager.get_send_name(), "");
+    assert_eq!(manager.get_send_password(), "");
+    assert_eq!(deletion_choice(&manager), "7 days");
 }
 
 #[test]

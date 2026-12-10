@@ -113,6 +113,12 @@ clipboard if it holds a copied secret.
   link button or Enter copies it again. Recipients open the link in your server's web vault.
   Share any password separately. You can edit a Text Send and keep its link working.
   *Remove password* and *Delete* are available for both types.
+  The tray's *New Send…*, the *New Send hotkey* (Settings → Shortcuts, none by default) and
+  `vaultkeeper --new-send` open the same form from anywhere. From a terminal,
+  `vaultkeeper send` opens it too, filled from its options and from text piped to it; with
+  `--send-immediately` it creates the Send with no window, copies the link and prints it. That
+  needs *Enable CLI access* and *Let the CLI create Sends* in Settings, both off by default.
+  See `vaultkeeper --help` for the options.
 - Copied secrets are hidden from clipboard history, and cleared after 30 s (configurable) if the
   clipboard still holds them. The background process does the clearing, so it happens even when
   the windows have closed, and also on lock, log out, account switch and Quit. Time asleep counts.
@@ -656,12 +662,12 @@ the app waits 15 minutes before asking again, while a download cut short by lock
 retried by the next report. With no copy at all, *Breached* shows no count. While *Breached* is shown, a warning about
 its list comes before one about the password lookups.
 
-Settings → Shortcuts → *Quick Panel hotkey* / *Generator hotkey* are shortcut recorders: click one,
+Settings → Shortcuts → *Quick Panel hotkey* / *Generator hotkey* / *New Send hotkey* are shortcut recorders: click one,
 it shows *Press a shortcut…*, then press the combination. It needs ⌘, ⌥ or ⌃ (⇧ can be added, but
 not on its own) plus a letter, digit, Space, F1–F12, Return, Tab, an arrow or one of
 `` ` \ [ ] , - . ' ; / = ``. It is saved at once and works system-wide straight away. Esc or
-clicking elsewhere cancels; Delete or Backspace removes the Generator hotkey (the Quick Panel always
-keeps one). The two can't be the same shortcut. Keys are recorded by their position on the
+clicking elsewhere cancels; Delete or Backspace removes the Generator or New Send hotkey (the Quick
+Panel always keeps one). No two can be the same shortcut. Keys are recorded by their position on the
 keyboard, as macOS matches global shortcuts, so ⌥ letters and non-Latin layouts record the key
 itself. While a recorder waits, Vaultkeeper's own global hotkeys are off, so pressing the current
 Quick Panel hotkey records it instead of opening the panel. They come back when recording ends,
@@ -735,6 +741,8 @@ vaultkeeper              start (or ask the running instance) and open the vault 
 vaultkeeper --tray       menu bar only
 vaultkeeper --search     open the Quick Panel, as its hotkey does (no vault window)
 vaultkeeper --generator  open the password generator, as its hotkey does
+vaultkeeper --new-send   open the New Send form, as its hotkey does
+vaultkeeper send         create a Send from the terminal (see vaultkeeper --help)
 vaultkeeper --mock       run on a built-in demo vault (master password: mock), touches no real data
 ```
 

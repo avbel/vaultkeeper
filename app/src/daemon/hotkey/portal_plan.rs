@@ -1,23 +1,10 @@
 //! What the portal backend binds and how it reads the answers: plain functions over the saved
 //! accelerators, so the rules test on any host.
 
-pub use crate::shortcut_syntax::{GENERATOR_ID, QUICK_PANEL_ID};
+use vk_ipc::PerSlot;
+
+pub use crate::shortcut_syntax::{portal_id as shortcut_id, slot_for_portal_id as slot_for_id};
 use crate::{daemon::routing::HotkeySlot, shortcut_syntax::portal_trigger};
-
-pub const fn shortcut_id(slot: HotkeySlot) -> &'static str {
-    match slot {
-        HotkeySlot::QuickPanel => QUICK_PANEL_ID,
-        HotkeySlot::Generator => GENERATOR_ID,
-    }
-}
-
-pub fn slot_for_id(id: &str) -> Option<HotkeySlot> {
-    match id {
-        QUICK_PANEL_ID => Some(HotkeySlot::QuickPanel),
-        GENERATOR_ID => Some(HotkeySlot::Generator),
-        _ => None,
-    }
-}
 
 /// The preferred trigger per slot; slots without an accelerator, or with one that has no portal
 /// spelling, are left out.
@@ -110,20 +97,18 @@ pub fn is_active(accelerators: &[(HotkeySlot, String)], slot: HotkeySlot, paused
             .any(|(wanted, _)| *wanted == slot)
 }
 
-/// The desktop's own wording of the Quick Panel and Generator triggers, from `(id, description)`
-/// pairs; a shortcut the desktop does not list has none.
+/// The desktop's own wording of each slot's trigger, from `(id, description)` pairs; a shortcut
+/// the desktop does not list has none.
 pub fn trigger_descriptions<'a>(
     shortcuts: impl IntoIterator<Item = (&'a str, &'a str)>,
-) -> (String, String) {
-    let (mut quick_panel, mut generator) = (String::new(), String::new());
+) -> PerSlot<String> {
+    let mut triggers = PerSlot::<String>::default();
     for (id, trigger) in shortcuts {
-        match slot_for_id(id) {
-            Some(HotkeySlot::QuickPanel) => trigger.clone_into(&mut quick_panel),
-            Some(HotkeySlot::Generator) => trigger.clone_into(&mut generator),
-            None => {}
+        if let Some(slot) = slot_for_id(id) {
+            trigger.clone_into(&mut triggers[slot]);
         }
     }
-    (quick_panel, generator)
+    triggers
 }
 
 #[cfg(test)]
@@ -170,7 +155,7 @@ mod tests {
 
     #[test]
     fn ids_round_trip_and_strangers_are_ignored() {
-        for slot in [HotkeySlot::QuickPanel, HotkeySlot::Generator] {
+        for slot in HotkeySlot::ALL {
             assert_eq!(slot_for_id(shortcut_id(slot)), Some(slot));
         }
         assert_eq!(slot_for_id("other"), None);
@@ -233,10 +218,15 @@ mod tests {
             ("quick-panel", "Press Ctrl+Shift+Space"),
             ("unrelated", "x"),
             ("generator", ""),
+            ("new-send", "Press Ctrl+Alt+S"),
         ];
         assert_eq!(
             trigger_descriptions(listed),
-            ("Press Ctrl+Shift+Space".to_owned(), String::new())
+            PerSlot([
+                "Press Ctrl+Shift+Space".to_owned(),
+                String::new(),
+                "Press Ctrl+Alt+S".to_owned()
+            ])
         );
     }
 }

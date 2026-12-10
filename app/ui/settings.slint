@@ -9,6 +9,50 @@ import { BackupSection } from "backup_settings.slint";
 // `key` is the stored public key, which identifies the pairing to remove.
 export struct PairedBrowserRow { name: string, fingerprint: string, key: string }
 
+/// One global shortcut as Settings shows it: the saved accelerator, the same in symbols, and the
+/// line under the recorder (an OS refusal is an error; a hint is not).
+export struct HotkeyView { accelerator: string, shown: string, note: string, note-is-error: bool }
+
+/// A shortcut recorder with its label and note; Settings has one per global shortcut.
+component HotkeyField inherits VerticalLayout {
+    in property <string> label;
+    in property <HotkeyView> view;
+    in property <bool> clearable: true;
+    out property <bool> recording: recorder.recording;
+    callback pressed(text: string, control: bool, meta: bool, alt: bool, shift: bool) -> bool;
+    // A validated accelerator to save; empty clears it.
+    callback accepted(string);
+
+    public function stop() {
+        recorder.stop();
+    }
+
+    spacing: Theme.s2;
+    SettingRow {
+        text: root.label;
+        recorder := ShortcutRecorder {
+            width: 200px;
+            label: root.label;
+            shown: root.view.shown;
+            clearable: root.clearable;
+            pressed(text, control, meta, alt, shift) => {
+                return root.pressed(text, control, meta, alt, shift);
+            }
+            entered(accelerator) => { root.accepted(accelerator); }
+            cleared => { root.accepted(""); }
+        }
+    }
+    if root.view.note != "": Text {
+        text: root.view.note;
+        color: root.view.note-is-error ? Theme.danger-small : Theme.text-muted;
+        font-size: Theme.font-hint;
+        wrap: word-wrap;
+        accessible-role: AccessibleRole.text;
+        accessible-label: root.label + " note";
+        accessible-value: self.text;
+    }
+}
+
 export component SettingsWindow inherits Window {
     title: "Vaultkeeper — settings";
     icon: @image-url("icons/tray-blue.svg");
@@ -59,6 +103,7 @@ export component SettingsWindow inherits Window {
     in property <bool> unlocked;
     in-out property <bool> ssh-agent;
     in-out property <bool> cli-access;
+    in-out property <bool> cli-sends;
     in property <string> cli-path-setup;
     in property <string> ssh-socket;
     // Non-empty on Windows: replaces the ~/.ssh/config lines, which ssh.exe does not need.
@@ -73,16 +118,8 @@ export component SettingsWindow inherits Window {
     // Windows only; the row stays hidden elsewhere.
     in property <bool> capture-exclusion-available: false;
     in-out property <bool> hide-from-capture: true;
-    // Saved accelerators ("Cmd+Shift+Space") and the same in symbols ("⇧⌘Space").
-    in property <string> hotkey;
-    in property <string> generator-hotkey;
-    in property <string> hotkey-shown;
-    in property <string> generator-hotkey-shown;
-    // Under a recorder: the OS refused the shortcut (error) or a Windows-only hint (not an error).
-    in property <string> hotkey-note;
-    in property <bool> hotkey-note-is-error;
-    in property <string> generator-hotkey-note;
-    in property <bool> generator-hotkey-note-is-error;
+    // The global shortcuts in slot order: Quick Panel, Generator, New Send.
+    in property <[HotkeyView]> hotkeys: [{}, {}, {}];
     // Linux with a GlobalShortcuts portal: the desktop owns the bindings and has its own dialog.
     in property <bool> shortcuts-configurable: false;
     // Linux without the portal: the compositor lines to paste, with the sentence introducing them.
@@ -90,9 +127,9 @@ export component SettingsWindow inherits Window {
     in property <string> shortcut-lines;
     // Why the daemon could not start the SSH agent; empty when it could.
     in property <string> ssh-notice;
-    // Which recorder waits for a key: 0 none, 1 Quick Panel, 2 Generator. Read by the winit key
+    // Which recorder waits for a key: 0 none, else the slot index plus one. Read by the winit key
     // filter, which records by physical key.
-    out property <int> recording-slot: quick-recorder.recording ? 1 : generator-recorder.recording ? 2 : 0;
+    out property <int> recording-slot: quick-field.recording ? 1 : generator-field.recording ? 2 : new-send-field.recording ? 3 : 0;
     in-out property <bool> browser-integration;
     // The muted line under the master switch: "Off", "On" or why it cannot start.
     in property <string> browser-state;
@@ -149,6 +186,7 @@ export component SettingsWindow inherits Window {
     callback pin-remove();
     callback ssh-agent-toggled(bool);
     callback cli-access-toggled(bool);
+    callback cli-sends-toggled(bool);
     callback copy-cli-path-setup() -> bool;
     callback copy-socket() -> bool;
     callback copy-ssh-config() -> bool;
@@ -171,12 +209,10 @@ export component SettingsWindow inherits Window {
     callback browser-passkeys-toggled(bool);
     callback browser-match-selected(int);
     callback paired-browser-removed(string);
-    // Both save paths validate and save an accelerator; an empty one clears the Generator's.
-    callback hotkey-accepted(string);
-    callback generator-hotkey-accepted(string);
-    // A key press in a recorder; `true` when it was saved.
-    callback hotkey-pressed(string, bool, bool, bool, bool) -> bool;
-    callback generator-hotkey-pressed(string, bool, bool, bool, bool) -> bool;
+    // Both save paths validate and save the accelerator of a slot (its index); empty clears it.
+    callback hotkey-accepted(int, string);
+    // A key press in a slot's recorder; `true` when it was saved.
+    callback hotkey-pressed(int, string, bool, bool, bool, bool) -> bool;
 
     // A recorder started (`true`) or stopped waiting for a key; the daemon pauses its hotkeys.
     callback recording-changed(bool);
@@ -196,8 +232,9 @@ export component SettingsWindow inherits Window {
     }
 
     public function stop-recording() {
-        quick-recorder.stop();
-        generator-recorder.stop();
+        quick-field.stop();
+        generator-field.stop();
+        new-send-field.stop();
     }
 
     VerticalLayout {
@@ -531,8 +568,15 @@ export component SettingsWindow inherits Window {
                     description: "When enabled, CLI commands can read logins marked “Allow CLI access.” Vaultkeeper prompts you to unlock the vault when needed.";
                     toggled(v) => { root.cli-access-toggled(v); }
                 }
+                Toggle {
+                    text: "Let the CLI create Sends";
+                    enabled: root.cli-access;
+                    checked <=> root.cli-sends;
+                    description: "vaultkeeper send --send-immediately creates a Send and copies its link with no window. Any program running as you can then publish text through your account.";
+                    toggled(v) => { root.cli-sends-toggled(v); }
+                }
                 Text {
-                    text: "CLI access is read-only. Programs can retain credentials they read. Manage access in Vaultkeeper.";
+                    text: "Apart from creating Sends, CLI access is read-only. Programs can retain credentials they read. Manage access in Vaultkeeper.";
                     color: Theme.text-muted;
                     font-size: Theme.font-hint;
                     wrap: word-wrap;
@@ -652,49 +696,24 @@ export component SettingsWindow inherits Window {
                 }
                 Divider { }
                 SectionLabel { text: "SHORTCUTS"; }
-                SettingRow {
-                    text: "Quick Panel hotkey";
-                    quick-recorder := ShortcutRecorder {
-                        width: 200px;
-                        label: "Quick Panel hotkey";
-                        shown: root.hotkey-shown;
-                        pressed(text, control, meta, alt, shift) => {
-                            return root.hotkey-pressed(text, control, meta, alt, shift);
-                        }
-                        entered(accelerator) => { root.hotkey-accepted(accelerator); }
-                    }
+                quick-field := HotkeyField {
+                    label: "Quick Panel hotkey";
+                    view: root.hotkeys[0];
+                    clearable: false;
+                    pressed(text, control, meta, alt, shift) => { return root.hotkey-pressed(0, text, control, meta, alt, shift); }
+                    accepted(accelerator) => { root.hotkey-accepted(0, accelerator); }
                 }
-                if root.hotkey-note != "": Text {
-                    text: root.hotkey-note;
-                    color: root.hotkey-note-is-error ? Theme.danger-small : Theme.text-muted;
-                    font-size: Theme.font-hint;
-                    wrap: word-wrap;
-                    accessible-role: AccessibleRole.text;
-                    accessible-label: "Quick Panel hotkey note";
-                    accessible-value: self.text;
+                generator-field := HotkeyField {
+                    label: "Generator hotkey";
+                    view: root.hotkeys[1];
+                    pressed(text, control, meta, alt, shift) => { return root.hotkey-pressed(1, text, control, meta, alt, shift); }
+                    accepted(accelerator) => { root.hotkey-accepted(1, accelerator); }
                 }
-                SettingRow {
-                    text: "Generator hotkey";
-                    generator-recorder := ShortcutRecorder {
-                        width: 200px;
-                        label: "Generator hotkey";
-                        shown: root.generator-hotkey-shown;
-                        clearable: true;
-                        pressed(text, control, meta, alt, shift) => {
-                            return root.generator-hotkey-pressed(text, control, meta, alt, shift);
-                        }
-                        entered(accelerator) => { root.generator-hotkey-accepted(accelerator); }
-                        cleared => { root.generator-hotkey-accepted(""); }
-                    }
-                }
-                if root.generator-hotkey-note != "": Text {
-                    text: root.generator-hotkey-note;
-                    color: root.generator-hotkey-note-is-error ? Theme.danger-small : Theme.text-muted;
-                    font-size: Theme.font-hint;
-                    wrap: word-wrap;
-                    accessible-role: AccessibleRole.text;
-                    accessible-label: "Generator hotkey note";
-                    accessible-value: self.text;
+                new-send-field := HotkeyField {
+                    label: "New Send hotkey";
+                    view: root.hotkeys[2];
+                    pressed(text, control, meta, alt, shift) => { return root.hotkey-pressed(2, text, control, meta, alt, shift); }
+                    accepted(accelerator) => { root.hotkey-accepted(2, accelerator); }
                 }
                 if root.shortcuts-configurable: Btn {
                     text: "Change in system settings…";

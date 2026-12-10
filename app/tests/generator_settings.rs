@@ -4,13 +4,16 @@ mod common;
 
 use std::time::Duration;
 
-use common::{CMD, Harness, Mods, Setup, click, elapse, harness, key, pump, special, type_into};
+use common::{
+    CMD, Harness, Mods, Setup, click, elapse, harness, hotkey_view, key, pump, special, type_into,
+};
 use slint::{ComponentHandle, platform::Key};
 use vaultkeeper::hooks::SettingsStore;
 use vaultkeeper::{
     settings::{Settings, TextScale, ThemeChoice},
     ui::{GeneratorState, Theme, ThemeMode},
 };
+use vk_ipc::HotkeySlot;
 
 fn open_generator() -> (Harness, vaultkeeper::ui::GeneratorWindow) {
     let h = harness(Setup::default());
@@ -325,20 +328,55 @@ fn saved_generator_hotkey(h: &Harness) -> String {
 fn a_generator_hotkey_is_saved_and_clearing_it_removes_it() {
     let h = harness(Setup::default());
     let window = settings_window(&h);
-    assert_eq!(window.get_generator_hotkey(), "", "none by default");
-    window.invoke_generator_hotkey_accepted("Cmd+Alt+G".into());
+    assert_eq!(
+        hotkey_view(&window, HotkeySlot::Generator).accelerator,
+        "",
+        "none by default"
+    );
+    window.invoke_hotkey_accepted(1, "Cmd+Alt+G".into());
     pump();
     assert_eq!(saved_generator_hotkey(&h), "Cmd+Alt+G");
-    window.invoke_generator_hotkey_accepted("  ".into());
+    assert_eq!(
+        hotkey_view(&window, HotkeySlot::Generator).accelerator,
+        "Cmd+Alt+G"
+    );
+    window.invoke_hotkey_accepted(1, "  ".into());
     pump();
     assert_eq!(saved_generator_hotkey(&h), "");
+}
+
+#[test]
+fn a_new_send_hotkey_is_saved_cleared_and_kept_apart_from_the_others() {
+    let h = harness(Setup::default());
+    let window = settings_window(&h);
+    assert_eq!(hotkey_view(&window, HotkeySlot::NewSend).accelerator, "");
+    window.invoke_hotkey_accepted(1, "Cmd+Alt+G".into());
+    window.invoke_hotkey_accepted(2, "alt+cmd+g".into());
+    pump();
+    assert_eq!(
+        h.settings.load().new_send_hotkey,
+        "",
+        "the Generator's keys"
+    );
+    assert!(window.get_error_text().contains("Generator"));
+    window.invoke_hotkey_accepted(2, "Cmd+Alt+S".into());
+    pump();
+    assert_eq!(h.settings.load().new_send_hotkey, "Cmd+Alt+S");
+    window.invoke_hotkey_accepted(1, "Cmd+Alt+S".into());
+    pump();
+    assert_eq!(saved_generator_hotkey(&h), "Cmd+Alt+G", "taken by New Send");
+    assert!(window.get_error_text().contains("New Send"));
+    window.invoke_hotkey_accepted(2, String::new().into());
+    pump();
+    assert_eq!(h.settings.load().new_send_hotkey, "");
 }
 
 #[test]
 fn the_quick_panel_shortcut_is_refused_as_the_generator_hotkey() {
     let h = harness(Setup::default());
     let window = settings_window(&h);
-    window.invoke_generator_hotkey_accepted(
+    window.invoke_hotkey_accepted(
+        1,
         if cfg!(not(target_os = "macos")) {
             "shift+ctrl+space"
         } else {

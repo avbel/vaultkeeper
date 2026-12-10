@@ -104,18 +104,7 @@ pub struct Unavailable {
 
 /// Which shortcuts the OS refused (taken by another app or reserved); a shortcut that does not
 /// parse is a different problem and is not counted.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct HotkeyIssues {
-    pub quick_panel: bool,
-    pub generator: bool,
-}
-
-impl HotkeyIssues {
-    #[must_use]
-    pub const fn any(self) -> bool {
-        self.quick_panel || self.generator
-    }
-}
+pub type HotkeyIssues = vk_ipc::PerSlot<bool>;
 
 /// What registers the global shortcuts (the Carbon one in production).
 pub trait HotkeyBinder {
@@ -128,18 +117,16 @@ pub trait HotkeyBinder {
 #[must_use]
 pub fn apply(binder: &impl HotkeyBinder, settings: &Settings, paused: bool) -> HotkeyIssues {
     let mut issues = HotkeyIssues::default();
-    for (slot, accelerator) in [
-        (HotkeySlot::QuickPanel, &settings.hotkey),
-        (HotkeySlot::Generator, &settings.generator_hotkey),
-    ] {
-        let accelerator = if paused { "" } else { accelerator.as_str() };
+    for slot in HotkeySlot::ALL {
+        let accelerator = if paused {
+            ""
+        } else {
+            settings.hotkey_for(slot)
+        };
         if let Err(error) = binder.bind(slot, accelerator) {
             tracing::warn!(%error, ?slot, "global hotkey not registered");
             if error.downcast_ref::<Unavailable>().is_some() {
-                match slot {
-                    HotkeySlot::QuickPanel => issues.quick_panel = true,
-                    HotkeySlot::Generator => issues.generator = true,
-                }
+                issues[slot] = true;
             }
         }
     }
@@ -174,14 +161,16 @@ mod tests {
         Settings {
             hotkey: "Cmd+Shift+K".to_owned(),
             generator_hotkey: "Cmd+Alt+G".to_owned(),
+            new_send_hotkey: "Cmd+Alt+S".to_owned(),
             ..Settings::default()
         }
     }
 
-    fn bound(quick: &str, generator: &str) -> Vec<(HotkeySlot, String)> {
+    fn bound(quick: &str, generator: &str, new_send: &str) -> Vec<(HotkeySlot, String)> {
         vec![
             (HotkeySlot::QuickPanel, quick.to_owned()),
             (HotkeySlot::Generator, generator.to_owned()),
+            (HotkeySlot::NewSend, new_send.to_owned()),
         ]
     }
 
@@ -208,21 +197,15 @@ mod tests {
 
     #[test]
     fn a_refused_shortcut_is_reported_for_its_slot() {
-        let binder = RefusingBinder(vec![HotkeySlot::Generator]);
+        let binder = RefusingBinder(vec![HotkeySlot::Generator, HotkeySlot::NewSend]);
         let issues = apply(&binder, &settings(), false);
-        assert_eq!(
-            issues,
-            HotkeyIssues {
-                quick_panel: false,
-                generator: true
-            }
-        );
+        assert_eq!(issues, vk_ipc::PerSlot([false, true, true]));
         assert!(issues.any());
     }
 
     #[test]
     fn a_pause_reports_nothing_and_a_clean_bind_reports_nothing() {
-        let binder = RefusingBinder(vec![HotkeySlot::QuickPanel, HotkeySlot::Generator]);
+        let binder = RefusingBinder(HotkeySlot::ALL.to_vec());
         assert_eq!(apply(&binder, &settings(), true), HotkeyIssues::default());
         assert!(!apply(&FakeBinder::default(), &settings(), false).any());
     }
@@ -242,9 +225,12 @@ mod tests {
     fn a_pause_unbinds_every_slot_and_its_end_binds_the_saved_shortcuts() {
         let binder = FakeBinder::default();
         let _ = apply(&binder, &settings(), true);
-        assert_eq!(binder.take(), bound("", ""));
+        assert_eq!(binder.take(), bound("", "", ""));
         let _ = apply(&binder, &settings(), false);
-        assert_eq!(binder.take(), bound("Cmd+Shift+K", "Cmd+Alt+G"));
+        assert_eq!(
+            binder.take(),
+            bound("Cmd+Shift+K", "Cmd+Alt+G", "Cmd+Alt+S")
+        );
     }
 
     #[tokio::test(start_paused = true)]
@@ -256,7 +242,7 @@ mod tests {
         assert!(changes.has_changed().expect("open"));
         changes.mark_unchanged();
         follow(&pause, &binder, &settings());
-        assert_eq!(binder.take(), bound("", ""));
+        assert_eq!(binder.take(), bound("", "", ""));
         let recorded = Settings {
             generator_hotkey: "Ctrl+Shift+F5".to_owned(),
             ..settings()
@@ -264,7 +250,10 @@ mod tests {
         pause.on_notice(UiNotice::ShortcutRecording(false));
         assert!(changes.has_changed().expect("open"));
         follow(&pause, &binder, &recorded);
-        assert_eq!(binder.take(), bound("Cmd+Shift+K", "Ctrl+Shift+F5"));
+        assert_eq!(
+            binder.take(),
+            bound("Cmd+Shift+K", "Ctrl+Shift+F5", "Cmd+Alt+S")
+        );
     }
 
     #[tokio::test(start_paused = true)]
@@ -276,7 +265,10 @@ mod tests {
         assert!(!pause.is_paused());
         let binder = FakeBinder::default();
         follow(&pause, &binder, &settings());
-        assert_eq!(binder.take(), bound("Cmd+Shift+K", "Cmd+Alt+G"));
+        assert_eq!(
+            binder.take(),
+            bound("Cmd+Shift+K", "Cmd+Alt+G", "Cmd+Alt+S")
+        );
     }
 
     #[tokio::test(start_paused = true)]

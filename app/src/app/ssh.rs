@@ -97,7 +97,7 @@ impl<S: VaultService> App<S> {
                 // This unlock is for the prompt only: a Manager the lock closed earlier stays
                 // closed. A Touch ID prompt already up keeps the window it was started for.
                 if !self.right_away_pending() {
-                    self.target.set(super::Target::None);
+                    self.set_target(super::Target::None);
                 }
                 self.request_unlock(super::unlock::UnlockView::LockWindow);
                 return;

@@ -1,5 +1,5 @@
-//! The Linux shortcut backend: the desktop's GlobalShortcuts portal binds the Quick Panel and
-//! Generator shortcuts and tells the daemon when one fires. The desktop owns the binding (the user
+//! The Linux shortcut backend: the desktop's GlobalShortcuts portal binds the Quick Panel,
+//! Generator and New Send shortcuts and tells the daemon when one fires. The desktop owns the binding (the user
 //! may change it in its own settings), so the saved accelerator is only the preferred trigger.
 //! Without the portal Settings shows the compositor lines to paste instead.
 
@@ -23,7 +23,7 @@ use ashpd::{
 };
 use futures_util::{Stream, StreamExt as _};
 use tokio::{sync::mpsc, task::JoinHandle};
-use vk_ipc::HotkeyMode;
+use vk_ipc::{HotkeyMode, PerSlot};
 
 use super::portal_plan::{self, Declined, Plan, backoff, desired, plan, shortcut_id};
 use crate::{
@@ -61,6 +61,7 @@ const fn description(slot: HotkeySlot) -> &'static str {
     match slot {
         HotkeySlot::QuickPanel => "Open the Vaultkeeper Quick Panel",
         HotkeySlot::Generator => "Open the Vaultkeeper password generator",
+        HotkeySlot::NewSend => "Create a Vaultkeeper Send",
     }
 }
 
@@ -425,11 +426,7 @@ impl Task {
             ..
         } = &mut **live;
         if bound.is_empty() {
-            daemon.report_hotkey_bindings(bindings(
-                HotkeyMode::PortalPending,
-                String::new(),
-                String::new(),
-            ));
+            daemon.report_hotkey_bindings(bindings(HotkeyMode::PortalPending, PerSlot::default()));
             hotkey_status::set(Err(WAITING_FOR_DIALOG.to_owned()));
         }
         let call = bind(link, desired);
@@ -473,11 +470,8 @@ impl Task {
                 tracing::info!(%error, "no GlobalShortcuts portal; shortcuts are bound in the compositor");
                 self.backend = Backend::Missing;
                 hotkey_status::set(Err("this desktop has no GlobalShortcuts portal".to_owned()));
-                self.daemon.report_hotkey_bindings(bindings(
-                    HotkeyMode::Manual,
-                    String::new(),
-                    String::new(),
-                ));
+                self.daemon
+                    .report_hotkey_bindings(bindings(HotkeyMode::Manual, PerSlot::default()));
                 false
             }
             Err(error) => {
@@ -489,8 +483,7 @@ impl Task {
                     if self.refusals >= REFUSALS_BEFORE_GIVING_UP {
                         self.daemon.report_hotkey_bindings(bindings(
                             HotkeyMode::Manual,
-                            String::new(),
-                            String::new(),
+                            PerSlot::default(),
                         ));
                         tracing::warn!(%error, "the portal keeps refusing this process; restart Vaultkeeper to get global shortcuts back");
                         self.backend = Backend::Refused;
@@ -675,20 +668,16 @@ async fn bind(link: &Link, desired: &Wanted) -> Result<Listed, PortalError> {
 }
 
 fn report(daemon: &Arc<Daemon>, shortcuts: &Listed) {
-    let (quick_panel, generator) = portal_plan::trigger_descriptions(
+    let triggers = portal_plan::trigger_descriptions(
         shortcuts
             .iter()
             .map(|(id, trigger)| (id.as_str(), trigger.as_str())),
     );
-    daemon.report_hotkey_bindings(bindings(HotkeyMode::Portal, quick_panel, generator));
+    daemon.report_hotkey_bindings(bindings(HotkeyMode::Portal, triggers));
 }
 
-fn bindings(mode: HotkeyMode, quick_panel: String, generator: String) -> HotkeyBindings {
-    HotkeyBindings {
-        mode,
-        quick_panel,
-        generator,
-    }
+const fn bindings(mode: HotkeyMode, triggers: PerSlot<String>) -> HotkeyBindings {
+    HotkeyBindings { mode, triggers }
 }
 
 /// Presses of a shortcut that is paused for a recorder, or has no trigger the portal was given,

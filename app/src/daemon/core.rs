@@ -116,13 +116,6 @@ impl DaemonConfig {
     }
 }
 
-const fn hotkey_issues_command(issues: HotkeyIssues) -> UiCommand {
-    UiCommand::HotkeyIssues {
-        quick_panel: issues.quick_panel,
-        generator: issues.generator,
-    }
-}
-
 #[derive(Default)]
 struct SetupIssues {
     ssh_agent: Option<String>,
@@ -130,12 +123,11 @@ struct SetupIssues {
     bindings: Option<HotkeyBindings>,
 }
 
-/// Who owns the shortcuts and what the desktop calls them; reported by the Linux backend only.
+/// Who owns the shortcuts and what the desktop calls each; reported by the Linux backend only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HotkeyBindings {
     pub mode: vk_ipc::HotkeyMode,
-    pub quick_panel: String,
-    pub generator: String,
+    pub triggers: vk_ipc::PerSlot<String>,
 }
 
 /// The commands that map a window the user is about to type into.
@@ -150,6 +142,7 @@ const fn opens_a_window(command: &UiCommand) -> bool {
             | UiCommand::ShowLogin
             | UiCommand::ShowSettings
             | UiCommand::ShowGenerator
+            | UiCommand::ShowNewSend { .. }
     )
 }
 
@@ -183,8 +176,7 @@ fn with_activation_token(
 fn hotkey_bindings_command(bindings: HotkeyBindings) -> UiCommand {
     UiCommand::HotkeyBindings {
         mode: bindings.mode,
-        quick_panel: bindings.quick_panel,
-        generator: bindings.generator,
+        triggers: bindings.triggers,
     }
 }
 
@@ -873,7 +865,7 @@ impl Daemon {
     pub fn report_hotkeys(self: &Arc<Self>, issues: HotkeyIssues) {
         let changed = std::mem::replace(&mut guard(&self.setup_issues).hotkeys, issues) != issues;
         if (changed || issues.any()) && self.ui_connected() {
-            self.send_command(hotkey_issues_command(issues));
+            self.send_command(UiCommand::HotkeyIssues { refused: issues });
         }
     }
 
@@ -917,7 +909,7 @@ impl Daemon {
         if hotkeys.any() {
             self.send(|seq| DaemonEvent::Command {
                 seq,
-                command: hotkey_issues_command(hotkeys),
+                command: UiCommand::HotkeyIssues { refused: hotkeys },
             });
         }
     }

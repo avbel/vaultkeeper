@@ -2,6 +2,8 @@
 //! GlobalShortcuts portal's trigger syntax and the key-binding lines of the compositors that have
 //! no portal backend. Plain functions over text, so they test on any host.
 
+use vk_ipc::{HotkeySlot, PerSlot};
+
 /// The accelerator's modifiers and its key as an XKB keysym name, which the portal, Sway and
 /// Hyprland all read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,10 +142,42 @@ fn keysym(token: &str) -> Option<String> {
     Some(named.to_owned())
 }
 
-/// The ids the GlobalShortcuts portal registers; a Hyprland `global` bind addresses them as
-/// `<app id>:<id>`.
-pub const QUICK_PANEL_ID: &str = "quick-panel";
-pub const GENERATOR_ID: &str = "generator";
+/// The id the GlobalShortcuts portal registers `slot` under; a Hyprland `global` bind addresses
+/// it as `<app id>:<id>`.
+#[must_use]
+pub const fn portal_id(slot: HotkeySlot) -> &'static str {
+    match slot {
+        HotkeySlot::QuickPanel => "quick-panel",
+        HotkeySlot::Generator => "generator",
+        HotkeySlot::NewSend => "new-send",
+    }
+}
+
+#[must_use]
+pub fn slot_for_portal_id(id: &str) -> Option<HotkeySlot> {
+    HotkeySlot::ALL
+        .into_iter()
+        .find(|slot| portal_id(*slot) == id)
+}
+
+/// The flag a compositor binding passes to the launcher; the second instance forwards it to the
+/// daemon.
+const fn launch_flag(slot: HotkeySlot) -> &'static str {
+    match slot {
+        HotkeySlot::QuickPanel => "--search",
+        HotkeySlot::Generator => "--generator",
+        HotkeySlot::NewSend => "--new-send",
+    }
+}
+
+/// The name a binding line gives the shortcut.
+const fn bind_title(slot: HotkeySlot) -> &'static str {
+    match slot {
+        HotkeySlot::QuickPanel => "Vaultkeeper",
+        HotkeySlot::Generator => "Vaultkeeper generator",
+        HotkeySlot::NewSend => "Vaultkeeper new Send",
+    }
+}
 
 /// What `XDG_CURRENT_DESKTOP` and the distribution say about where a binding line goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -177,11 +211,6 @@ impl Compositor {
     }
 }
 
-/// The flags a compositor binding passes to `launcher`; the second instance forwards them to the
-/// daemon.
-const SEARCH_FLAG: &str = "--search";
-const GENERATOR_FLAG: &str = "--generator";
-
 /// The binding lines for the saved shortcuts, one per line; an empty accelerator has none.
 /// `launcher` is what starts Vaultkeeper from the compositor (`vaultkeeper`, or an absolute path
 /// when it is not on `PATH`). `None` when the desktop has no line syntax this app knows.
@@ -189,20 +218,14 @@ const GENERATOR_FLAG: &str = "--generator";
 pub fn compositor_lines(
     compositor: Compositor,
     launcher: &str,
-    quick_panel: &str,
-    generator: &str,
+    accelerators: &PerSlot<&str>,
 ) -> Option<String> {
-    let search = format!("{launcher} {SEARCH_FLAG}");
-    let generate = format!("{launcher} {GENERATOR_FLAG}");
-    let entries = [
-        (quick_panel, search.as_str(), "Vaultkeeper"),
-        (generator, generate.as_str(), "Vaultkeeper generator"),
-    ];
-    let lines: Vec<String> = entries
-        .iter()
-        .filter_map(|(accelerator, command, title)| {
-            let chord = Chord::parse(accelerator)?;
-            line(compositor, &chord, command, title)
+    let lines: Vec<String> = HotkeySlot::ALL
+        .into_iter()
+        .filter_map(|slot| {
+            let chord = Chord::parse(accelerators[slot])?;
+            let command = format!("{launcher} {}", launch_flag(slot));
+            line(compositor, &chord, &command, bind_title(slot))
         })
         .collect();
     (!lines.is_empty()).then(|| lines.join("\n"))
@@ -215,18 +238,14 @@ pub fn compositor_lines(
 pub fn global_lines(
     compositor: Compositor,
     app_id: &str,
-    quick_panel: &str,
-    generator: &str,
+    accelerators: &PerSlot<&str>,
 ) -> Option<String> {
-    let entries = [
-        (quick_panel, QUICK_PANEL_ID, "Vaultkeeper"),
-        (generator, GENERATOR_ID, "Vaultkeeper generator"),
-    ];
-    let lines: Vec<String> = entries
-        .iter()
-        .filter_map(|(accelerator, id, title)| {
-            let chord = Chord::parse(accelerator)?;
-            global_line(compositor, &chord, &format!("{app_id}:{id}"), title)
+    let lines: Vec<String> = HotkeySlot::ALL
+        .into_iter()
+        .filter_map(|slot| {
+            let chord = Chord::parse(accelerators[slot])?;
+            let target = format!("{app_id}:{}", portal_id(slot));
+            global_line(compositor, &chord, &target, bind_title(slot))
         })
         .collect();
     (!lines.is_empty()).then(|| lines.join("\n"))
@@ -357,8 +376,7 @@ mod tests {
             compositor_lines(
                 Compositor::Sway,
                 "vaultkeeper",
-                "Ctrl+Shift+Space",
-                "Super+Alt+G"
+                &keys("Ctrl+Shift+Space", "Super+Alt+G", "")
             )
             .as_deref(),
             Some(
@@ -374,8 +392,7 @@ mod tests {
             compositor_lines(
                 Compositor::Sway,
                 "/opt/vk/vaultkeeper",
-                "Ctrl+Shift+Enter",
-                ""
+                &keys("Ctrl+Shift+Enter", "", "")
             )
             .as_deref(),
             Some("bindsym Ctrl+Shift+Return exec /opt/vk/vaultkeeper --search")
@@ -385,8 +402,12 @@ mod tests {
     #[test]
     fn hyprland_lines_use_exec_binds() {
         assert_eq!(
-            compositor_lines(Compositor::Hyprland, "vaultkeeper", "Ctrl+Shift+Space", "")
-                .as_deref(),
+            compositor_lines(
+                Compositor::Hyprland,
+                "vaultkeeper",
+                &keys("Ctrl+Shift+Space", "", "")
+            )
+            .as_deref(),
             Some("bind = CTRL SHIFT, space, exec, vaultkeeper --search")
         );
     }
@@ -397,8 +418,7 @@ mod tests {
             compositor_lines(
                 Compositor::Omarchy,
                 "vaultkeeper",
-                "Ctrl+Shift+Space",
-                "Ctrl+Alt+G"
+                &keys("Ctrl+Shift+Space", "Ctrl+Alt+G", "")
             )
             .as_deref(),
             Some(
@@ -410,10 +430,31 @@ mod tests {
 
     const APP: &str = "io.github.avbel.Vaultkeeper";
 
+    fn keys<'a>(quick_panel: &'a str, generator: &'a str, new_send: &'a str) -> PerSlot<&'a str> {
+        PerSlot([quick_panel, generator, new_send])
+    }
+
+    #[test]
+    fn the_new_send_shortcut_gets_its_own_line_and_portal_id() {
+        assert_eq!(
+            compositor_lines(Compositor::Sway, "vaultkeeper", &keys("", "", "Ctrl+Alt+S"))
+                .as_deref(),
+            Some("bindsym Ctrl+Alt+s exec vaultkeeper --new-send")
+        );
+        assert_eq!(
+            global_lines(Compositor::Hyprland, APP, &keys("", "", "Ctrl+Alt+S")).as_deref(),
+            Some("bind = CTRL ALT, S, global, io.github.avbel.Vaultkeeper:new-send")
+        );
+        for slot in HotkeySlot::ALL {
+            assert_eq!(slot_for_portal_id(portal_id(slot)), Some(slot));
+        }
+        assert_eq!(slot_for_portal_id("other"), None);
+    }
+
     #[test]
     fn omarchy_global_lines_are_the_verified_lua_bind() {
         assert_eq!(
-            global_lines(Compositor::Omarchy, APP, "Ctrl+Shift+Space", "").as_deref(),
+            global_lines(Compositor::Omarchy, APP, &keys("Ctrl+Shift+Space", "", "")).as_deref(),
             Some(
                 "o.bind(\"CTRL + SHIFT + SPACE\", \"Vaultkeeper\", \
                  hl.dsp.global(\"io.github.avbel.Vaultkeeper:quick-panel\"))"
@@ -424,7 +465,12 @@ mod tests {
     #[test]
     fn classic_hyprland_global_lines_use_the_bind_global_form() {
         assert_eq!(
-            global_lines(Compositor::Hyprland, APP, "Ctrl+Shift+Space", "Super+Alt+G").as_deref(),
+            global_lines(
+                Compositor::Hyprland,
+                APP,
+                &keys("Ctrl+Shift+Space", "Super+Alt+G", "")
+            )
+            .as_deref(),
             Some(
                 "bind = CTRL SHIFT, SPACE, global, io.github.avbel.Vaultkeeper:quick-panel\n\
                  bind = ALT SUPER, G, global, io.github.avbel.Vaultkeeper:generator"
@@ -434,19 +480,32 @@ mod tests {
 
     #[test]
     fn other_desktops_have_no_global_lines() {
-        assert_eq!(global_lines(Compositor::Sway, APP, "Ctrl+Space", ""), None);
-        assert_eq!(global_lines(Compositor::Other, APP, "Ctrl+Space", ""), None);
-        assert_eq!(global_lines(Compositor::Hyprland, APP, "", ""), None);
+        assert_eq!(
+            global_lines(Compositor::Sway, APP, &keys("Ctrl+Space", "", "")),
+            None
+        );
+        assert_eq!(
+            global_lines(Compositor::Other, APP, &keys("Ctrl+Space", "", "")),
+            None
+        );
+        assert_eq!(
+            global_lines(Compositor::Hyprland, APP, &keys("", "", "")),
+            None
+        );
     }
 
     #[test]
     fn an_unknown_desktop_or_no_shortcut_has_no_lines() {
         assert_eq!(
-            compositor_lines(Compositor::Other, "vaultkeeper", "Ctrl+Shift+Space", ""),
+            compositor_lines(
+                Compositor::Other,
+                "vaultkeeper",
+                &keys("Ctrl+Shift+Space", "", "")
+            ),
             None
         );
         assert_eq!(
-            compositor_lines(Compositor::Sway, "vaultkeeper", "", ""),
+            compositor_lines(Compositor::Sway, "vaultkeeper", &keys("", "", "")),
             None
         );
     }

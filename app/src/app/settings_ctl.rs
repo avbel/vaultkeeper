@@ -130,6 +130,7 @@ impl<S: VaultService> App<S> {
         window.set_ssh_agent(settings.ssh_agent);
         window.set_ssh_notice(self.ssh_notice.borrow().as_str().into());
         window.set_cli_access(settings.cli_access);
+        window.set_cli_sends(settings.cli_sends);
         window.set_cli_path_setup(cli_path_setup().into());
         let socket = self.hooks.ssh_agent.socket_path();
         window.set_ssh_hint(ssh_hint().into());
@@ -279,6 +280,9 @@ impl<S: VaultService> App<S> {
         self.bind_ssh_settings(window);
         window.on_cli_access_toggled(handler!(self, |app, enabled| {
             app.update_settings(|settings| settings.cli_access = enabled);
+        }));
+        window.on_cli_sends_toggled(handler!(self, |app, enabled| {
+            app.update_settings(|settings| settings.cli_sends = enabled);
         }));
         window.on_copy_cli_path_setup(handler!(self, false, |app| {
             let command = zeroize::Zeroizing::new(cli_path_setup());
