@@ -145,7 +145,7 @@ impl<S: VaultService> App<S> {
             |app| {
                 // Closed without unlocking: what the unlock would have opened is not wanted
                 // any more, so a later unlock (an SSH request's) does not bring it up.
-                app.target.set(super::Target::None);
+                app.set_target(super::Target::None);
                 app.close_lock_window();
                 app.deny_ssh_waiting_for_unlock();
                 app.deny_browser_waiting_for_unlock();
@@ -191,9 +191,10 @@ impl<S: VaultService> App<S> {
             self.show_login_for_state();
             return;
         }
-        // A right-away prompt already on screen keeps the target it was started for.
-        if !self.right_away_pending() {
-            self.target.set(super::Target::None);
+        // A right-away prompt already on screen keeps the target it was started for, and a New
+        // Send form `vaultkeeper send` asked for still opens after this unlock.
+        if !self.right_away_pending() && self.target.get() != super::Target::NewSend {
+            self.set_target(super::Target::None);
         }
         if self.touch_id_right_away() {
             self.request_unlock(super::unlock::UnlockView::LockWindow);
@@ -744,7 +745,7 @@ impl<S: VaultService> App<S> {
                     login.pending = None;
                     login.device = false;
                 }
-                self.target.set(super::Target::Manager);
+                self.set_target(super::Target::Manager);
                 self.on_vault_changed();
             }
             Ok(LoginStep::TwoFactorRequired {
@@ -882,7 +883,7 @@ impl<S: VaultService> App<S> {
         if let Err(error) = self.vault.switch_account(&previous) {
             tracing::warn!(%error, "cannot return to the previous account");
         }
-        self.target.set(super::Target::Manager);
+        self.set_target(super::Target::Manager);
         self.on_vault_changed();
     }
 }

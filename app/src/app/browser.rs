@@ -59,7 +59,7 @@ impl<S: VaultService> App<S> {
         queue.pending.push_back(Queued { id, request });
         drop(queue);
         if needs_unlock {
-            self.target.set(super::Target::None);
+            self.set_target(super::Target::None);
             self.request_unlock(super::unlock::UnlockView::LockWindow);
         } else {
             self.show_next_browser_prompt();

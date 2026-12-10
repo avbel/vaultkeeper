@@ -28,7 +28,7 @@ pub enum UiCommand {
     ShowSettings,
     ShowGenerator,
     /// The Manager's New Send form, filled when `vaultkeeper send` gave options.
-    ShowNewSend(Option<vk_vault::model::SendDraft>),
+    ShowNewSend(Option<crate::send_view::NewSendPrefill>),
     /// Another device waits for this one to approve its login.
     ShowLoginRequests,
     /// The lock screen, Touch ID offered once; the unlock opens nothing else ("Ask to unlock on
@@ -125,7 +125,7 @@ impl<S: VaultService> App<S> {
             UiCommand::ShowBrowserPrompt(request) => self.request_browser_prompt(request),
             UiCommand::ShowUnlock => match self.vault.state() {
                 SessionState::Locked { .. } => {
-                    self.target.set(Target::Manager);
+                    self.set_target(Target::Manager);
                     self.request_unlock(super::unlock::UnlockView::LockWindow);
                 }
                 SessionState::LoggedOut => self.show_login_for_state(),

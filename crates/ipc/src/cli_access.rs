@@ -33,7 +33,10 @@ const SERVER_NAME: &str = "vaultkeeper-cli.local";
 const DEADLINE: Duration = Duration::from_secs(5);
 const MAX_CONNECTIONS: usize = 16;
 const MAX_CERTIFICATE: usize = 4096;
-/// Room for a text Send, whose text the server caps well below this.
+/// The longest text `vaultkeeper send` takes, in bytes; the request around it fits
+/// [`MAX_REQUEST`].
+pub const MAX_SEND_TEXT: usize = 32 * 1024;
+/// Room for a text Send of [`MAX_SEND_TEXT`] and its options.
 const MAX_REQUEST: usize = 64 * 1024;
 /// Creating a Send waits on the server; the CLI waits [`DEADLINE`] longer, so it never gives up
 /// on a Send the daemon still finishes.
@@ -105,6 +108,11 @@ pub enum Response {
     SendOpened,
     /// The new Send's share link; it carries the Send's key.
     SendLink(Zeroizing<String>),
+    /// The Send was created but its link could not be read (the vault locked meanwhile), with
+    /// the reason.
+    SendLinkUnavailable(String),
+    /// The daemon's deadline passed first; work it started (a Send being created) goes on.
+    TimedOut,
     /// "Let the CLI create Sends" is off.
     SendsDisabled,
     Offline,
@@ -287,9 +295,10 @@ async fn respond(
         .map_err(|_| IpcError::Timeout(DEADLINE))??;
     let deadline = request.deadline();
     changes.borrow_and_update();
+    // Answered, not dropped: the CLI then knows the daemon is there and still at work.
     let response = timeout(deadline, handle(request))
         .await
-        .map_err(|_| IpcError::Timeout(deadline))?;
+        .unwrap_or(Response::TimedOut);
     let is_vault_data = matches!(
         response,
         Response::Keys(_) | Response::Fields(_) | Response::Value(_)
@@ -513,6 +522,22 @@ mod tests {
         assert!(matches!(
             call(&path, &request(false)).await.expect("open form"),
             Response::SendOpened
+        ));
+        drop(listener);
+    }
+
+    #[tokio::test]
+    async fn a_request_past_its_deadline_is_answered_so_the_cli_knows_the_daemon_is_at_work() {
+        let dir = TestDir::new();
+        let path = dir.0.join("cli.sock");
+        let (_publish, changes) = watch::channel(0);
+        let listener = serve(path.clone(), changes, None, |_| {
+            Box::pin(std::future::pending::<Response>())
+        })
+        .expect("listen");
+        assert!(matches!(
+            call(&path, &Request::ListKeys).await.expect("an answer"),
+            Response::TimedOut
         ));
         drop(listener);
     }

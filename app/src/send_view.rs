@@ -205,6 +205,14 @@ pub fn deletion_choices(
     (labels, dates, selected)
 }
 
+/// What `vaultkeeper send` filled the New Send form with; the form sets the deletion date to
+/// `lifetime` seconds from when it opens.
+#[derive(Debug, Clone)]
+pub struct NewSendPrefill {
+    pub draft: SendDraft,
+    pub lifetime: i64,
+}
+
 /// What the edit form holds, read back from the window.
 pub struct SendForm {
     pub name: String,

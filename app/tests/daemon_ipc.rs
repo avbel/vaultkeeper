@@ -551,8 +551,6 @@ async fn cli_sends_open_the_filled_form_or_need_their_own_switch() {
     );
     vault.notify(UiNotice::SettingsChanged).unwrap();
     eventually(|| socket.exists()).await;
-
-    let started = chrono::Utc::now().timestamp();
     assert!(matches!(
         cli_access::call(&socket, &cli_send("secret", "2", false))
             .await
@@ -568,12 +566,12 @@ async fn cli_sends_open_the_filled_form_or_need_their_own_switch() {
             break prefill.expect("the options fill the form");
         }
     };
-    let draft = &prefill.0;
+    assert_eq!(prefill.lifetime, 3600, "counted from when the form opens");
+    let draft = &prefill.draft;
     assert_eq!(draft.name, "Wi-Fi");
     assert_eq!(draft.text.as_str(), "secret");
     assert_eq!(draft.notes.as_str(), "for Sam");
     assert_eq!(draft.max_access_count, Some(2));
-    assert!((started + 3600..=started + 3660).contains(&draft.deletion_date));
 
     assert!(matches!(
         cli_access::call(&socket, &cli_send("secret", "", true))

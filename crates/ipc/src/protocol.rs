@@ -304,7 +304,12 @@ impl PerSlot<bool> {
 /// What `vaultkeeper send` put in the New Send form. It may carry the text and a password, so
 /// `Debug` shows nothing and every value hashes alike (`UiCommand` needs `Hash`).
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SendPrefill(pub Box<SendDraftDto>);
+pub struct SendPrefill {
+    /// Its deletion date is unused: the form counts `lifetime` from when it opens, which may be
+    /// long after an unlock.
+    pub draft: Box<SendDraftDto>,
+    pub lifetime: i64,
+}
 
 impl std::hash::Hash for SendPrefill {
     fn hash<H: std::hash::Hasher>(&self, _: &mut H) {}

@@ -83,9 +83,11 @@ impl Daemon {
                 send,
                 immediately: false,
             } => {
-                let prefill = prefill(send, unix_now());
                 self.send_command(UiCommand::ShowNewSend {
-                    prefill: Some(SendPrefill(Box::new(prefill.into()))),
+                    prefill: Some(SendPrefill {
+                        lifetime: send.lifetime,
+                        draft: Box::new(prefill(send).into()),
+                    }),
                 });
                 Ok(Response::SendOpened)
             }
@@ -127,7 +129,8 @@ impl Daemon {
                     }
                     Response::SendLink(link)
                 }
-                Err(error) => Response::SendFailed(viewmodel::error_text(&error)),
+                // The Send exists; saying it failed would invite a duplicate.
+                Err(error) => Response::SendLinkUnavailable(viewmodel::error_text(&error)),
             }
         });
         Box::pin(async move { created.await.unwrap_or(Response::Unavailable) })
@@ -184,20 +187,20 @@ fn form(send: NewSend, now: i64) -> SendForm {
     }
 }
 
-/// What the New Send form opens with; the user checks and saves it there.
-fn prefill(send: NewSend, now: i64) -> SendDraft {
-    let form = form(send, now);
+/// What the New Send form opens with; the user checks and saves it there. The form sets the
+/// deletion date from the lifetime when it opens.
+fn prefill(send: NewSend) -> SendDraft {
     SendDraft {
-        name: form.name,
-        text: form.text,
-        hidden: form.hidden,
-        notes: form.notes,
-        deletion_date: form.deletion_date,
+        max_access_count: send_view::parse_max_views(&send.max_views).ok().flatten(),
+        password: Some(send.password).filter(|password: &Zeroizing<String>| !password.is_empty()),
+        name: send.name,
+        text: send.text,
+        hidden: send.hidden,
+        notes: send.notes,
+        deletion_date: 0,
         expiration_date: None,
-        max_access_count: send_view::parse_max_views(&form.max_views).ok().flatten(),
-        hide_email: form.hide_email,
+        hide_email: send.hide_email,
         disabled: false,
-        password: Some(form.password).filter(|password: &Zeroizing<String>| !password.is_empty()),
         has_password: false,
     }
 }

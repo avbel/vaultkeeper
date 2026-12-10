@@ -65,8 +65,9 @@ CLI access
   --version               Show the installed version.
 
 Sends
-  send                    Open the New Send form in the app. Text piped to stdin becomes the
-                          Send's text (one final line break is dropped); options fill the form.
+  send                    Open the New Send form in the app. Text piped or redirected to stdin
+                          (up to 32 KiB) becomes the Send's text, without one final line break;
+                          options fill the form.
                           Options or piped text need "Enable CLI access".
   --title T               The Send's name (default: "Send" and the date).
   --note N                A private note; recipients never see it.

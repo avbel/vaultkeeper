@@ -12,7 +12,7 @@ use zeroize::Zeroizing;
 
 use super::{App, handler};
 use crate::{
-    send_view::{self, SendForm},
+    send_view::{self, NewSendPrefill, SendForm},
     sidebar::SidebarKey,
     ui::{ManagerWindow, RowData, SendDetail},
     viewmodel,
@@ -399,21 +399,32 @@ impl<S: VaultService> App<S> {
 
     /// The New Send hotkey, the tray and `vaultkeeper send`: the Manager's New Send form, after
     /// the unlock when the vault is locked.
-    pub(super) fn show_new_send(&self, prefill: Option<SendDraft>) {
-        match self.vault.state() {
-            SessionState::Unlocked { .. } => self.open_new_send(prefill),
-            SessionState::Locked { .. } => {
-                self.new_send_prefill.replace(prefill);
-                self.target.set(super::Target::NewSend);
-                self.request_unlock(super::unlock::UnlockView::LockWindow);
-            }
-            SessionState::LoggedOut => self.open_vault(),
+    pub(super) fn show_new_send(&self, prefill: Option<NewSendPrefill>) {
+        if matches!(self.vault.state(), SessionState::Unlocked { .. }) {
+            self.open_new_send(prefill);
+            return;
+        }
+        self.set_target(super::Target::NewSend);
+        self.new_send_prefill.replace(prefill);
+        if matches!(self.vault.state(), SessionState::Locked { .. }) {
+            self.request_unlock(super::unlock::UnlockView::LockWindow);
+        } else {
+            self.show_login_for_state();
         }
     }
 
-    pub(super) fn open_new_send(&self, prefill: Option<SendDraft>) {
+    pub(super) fn open_new_send(&self, prefill: Option<NewSendPrefill>) {
         self.open_manager();
-        self.new_send_with(prefill);
+        let now = self.send_now();
+        self.new_send_with(prefill.map(
+            |NewSendPrefill {
+                 mut draft,
+                 lifetime,
+             }| {
+                draft.deletion_date = now.saturating_add(lifetime);
+                draft
+            },
+        ));
     }
 
     /// "+ New ▸ Send" and ⌘N in the Send section: shows the Send list, then an empty form.
@@ -433,6 +444,14 @@ impl<S: VaultService> App<S> {
             return;
         }
         if self.editing_send() {
+            // The hotkey just shows the open form; text from `vaultkeeper send` must not
+            // vanish without a word.
+            if prefill.is_some() {
+                self.toast(
+                    "A Send form is already open. Save or cancel it, then run vaultkeeper send again",
+                    true,
+                );
+            }
             return;
         }
         self.open_send_form(None, prefill);

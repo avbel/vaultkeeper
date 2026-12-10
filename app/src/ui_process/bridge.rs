@@ -59,7 +59,10 @@ pub fn command_for(command: vk_ipc::UiCommand) -> UiCommand {
         vk_ipc::UiCommand::ShowSettings => UiCommand::ShowSettings,
         vk_ipc::UiCommand::ShowGenerator => UiCommand::ShowGenerator,
         vk_ipc::UiCommand::ShowNewSend { prefill } => {
-            UiCommand::ShowNewSend(prefill.map(|prefill| (*prefill.0).clone().into()))
+            UiCommand::ShowNewSend(prefill.map(|prefill| crate::send_view::NewSendPrefill {
+                draft: (*prefill.draft).clone().into(),
+                lifetime: prefill.lifetime,
+            }))
         }
         vk_ipc::UiCommand::ShowLoginRequests => UiCommand::ShowLoginRequests,
         vk_ipc::UiCommand::UnlockInTray => UiCommand::UnlockInTray,

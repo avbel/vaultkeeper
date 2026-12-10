@@ -1,12 +1,13 @@
 //! Read opted-in logins and create Sends through the running desktop app without starting a GUI.
 
 use std::io::{self, IsTerminal as _, Write};
+use std::mem;
 
 use anyhow::{Context, bail};
 use serde::Serialize;
 use vk_ipc::{
     IpcError,
-    cli_access::{self, NewSend, Request, Response},
+    cli_access::{self, MAX_SEND_TEXT, NewSend, Request, Response},
 };
 use zeroize::Zeroizing;
 
@@ -50,8 +51,12 @@ pub fn run(args: &[String]) -> anyhow::Result<()> {
         .build()?;
     match runtime.block_on(cli_access::call(socket, &request)) {
         Err(IpcError::DaemonOutdated) => bail!(OUTDATED_NOTICE),
-        Err(IpcError::Timeout(_)) if sending => bail!(
-            "Vaultkeeper did not answer in time. The Send may still have been created; check the Send list in the app."
+        Err(IpcError::Timeout(_)) | Ok(Response::TimedOut) if sending => bail!(
+            "Vaultkeeper did not answer in time. The Send may still be created; check the Send list in the app before trying again."
+        ),
+        Ok(Response::TimedOut) => bail!("Vaultkeeper did not answer in time. Retry."),
+        Ok(Response::SendLinkUnavailable(reason)) => bail!(
+            "The Send was created, but its link is not available ({reason}). Copy it from the Send list in the app."
         ),
         Ok(Response::SendOpened) => Ok(()),
         Ok(Response::SendLink(link)) => {
@@ -93,7 +98,31 @@ pub fn run(args: &[String]) -> anyhow::Result<()> {
 /// `--new-send` does, which needs neither CLI access nor a running app.
 #[must_use]
 pub fn is_plain_send(args: &[String]) -> bool {
-    args == ["send"] && io::stdin().is_terminal()
+    args == ["send"] && !stdin_has_text()
+}
+
+/// Text comes only through `|` or `<` (a pipe or a file). A terminal, `/dev/null`, or the
+/// socket a launcher, `ssh` or an agent harness leaves open gives none, so the command never
+/// waits for an end of input that does not come.
+fn stdin_has_text() -> bool {
+    let stdin = io::stdin();
+    if stdin.is_terminal() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::{fd::AsFd as _, unix::fs::FileTypeExt as _};
+        stdin
+            .as_fd()
+            .try_clone_to_owned()
+            .map(std::fs::File::from)
+            .and_then(|stdin| stdin.metadata())
+            .is_ok_and(|meta| meta.file_type().is_fifo() || meta.is_file())
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
 }
 
 /// The longest and shortest life a Send can be given; the form's presets span the same range.
@@ -130,7 +159,7 @@ fn send_request(options: &[String]) -> anyhow::Result<Request> {
             other => bail!("Unknown send option {other}. See vaultkeeper --help."),
         }
     }
-    if !io::stdin().is_terminal() {
+    if stdin_has_text() {
         send.text = read_text(io::stdin().lock())?;
     }
     if immediately && send.text.is_empty() {
@@ -145,12 +174,33 @@ fn send_request(options: &[String]) -> anyhow::Result<Request> {
     Ok(Request::Send { send, immediately })
 }
 
-/// The piped text, without the one line break `echo` and most editors end it with.
+/// The piped text, without the one line break `echo` and most editors end it with. Read into
+/// one buffer allocated up front, so no copy of the text is left behind by growing it.
 fn read_text(mut input: impl io::Read) -> anyhow::Result<Zeroizing<String>> {
-    let mut text = Zeroizing::new(String::new());
-    input
-        .read_to_string(&mut text)
-        .context("read the Send's text from stdin")?;
+    let mut bytes = Zeroizing::new(vec![0_u8; MAX_SEND_TEXT + 1]);
+    let mut filled = 0;
+    while filled < bytes.len() {
+        match input.read(&mut bytes[filled..]) {
+            Ok(0) => break,
+            Ok(read) => filled += read,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error).context("read the Send's text from stdin"),
+        }
+    }
+    if filled > MAX_SEND_TEXT {
+        bail!(
+            "The Send's text is longer than {} KiB.",
+            MAX_SEND_TEXT / 1024
+        );
+    }
+    bytes.truncate(filled);
+    let mut text = match String::from_utf8(mem::take(&mut *bytes)) {
+        Ok(text) => Zeroizing::new(text),
+        Err(error) => {
+            drop(Zeroizing::new(error.into_bytes()));
+            bail!("The Send's text must be UTF-8.");
+        }
+    };
     for ending in ["\r\n", "\n"] {
         if text.ends_with(ending) {
             let kept = text.len() - ending.len();
@@ -279,6 +329,21 @@ mod tests {
         assert_eq!(read("secret\r\n"), "secret");
         assert_eq!(read("two\nlines\n\n"), "two\nlines\n");
         assert_eq!(read("as is"), "as is");
+    }
+
+    #[test]
+    fn piped_text_is_capped_and_must_be_utf8() {
+        let longest = "x".repeat(MAX_SEND_TEXT);
+        assert_eq!(
+            read_text(longest.as_bytes()).expect("fits").len(),
+            MAX_SEND_TEXT
+        );
+        let longer = format!("{longest}x");
+        let error = read_text(longer.as_bytes())
+            .expect_err("too long")
+            .to_string();
+        assert!(error.contains("32 KiB"), "{error}");
+        assert!(read_text(&[0xff_u8, 0xfe][..]).is_err());
     }
 
     #[test]
