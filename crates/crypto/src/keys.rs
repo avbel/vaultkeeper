@@ -26,6 +26,15 @@ impl MasterKey {
         Ok(Self(key))
     }
 
+    /// The KDF over `salt` exactly as given, which is how Bitwarden derives the key of a
+    /// password-protected export (the salt is the export's base64 text). Unlike
+    /// [`MasterKey::derive`] nothing is trimmed or lowercased, and stretching it gives the export key.
+    pub fn derive_with_salt(password: &[u8], salt: &[u8], kdf: &Kdf) -> Result<Self> {
+        let mut key = Zeroizing::new([0u8; KEY_LEN]);
+        kdf.derive_into(password, salt, &mut key)?;
+        Ok(Self(key))
+    }
+
     /// Base64 of PBKDF2-SHA256(password = master key, salt = master password, 1 iteration);
     /// sent to the server as the login password.
     #[must_use]
@@ -245,6 +254,25 @@ mod tests {
         };
         let key = MasterKey::derive(b"67t9b5g67$%Dh89n", "test_key", &kdf).expect("valid KDF");
         assert_eq!(*key.0, PBKDF2_MASTER_KEY);
+    }
+
+    #[test]
+    fn export_salt_is_used_verbatim() {
+        let kdf = Kdf::Pbkdf2 {
+            iterations: nz(10_000),
+        };
+        let given =
+            MasterKey::derive_with_salt(b"67t9b5g67$%Dh89n", b"test_key", &kdf).expect("valid KDF");
+        assert_eq!(*given.0, PBKDF2_MASTER_KEY);
+        let mixed =
+            MasterKey::derive_with_salt(b"67t9b5g67$%Dh89n", b"Test_Key", &kdf).expect("valid KDF");
+        assert_ne!(*mixed.0, PBKDF2_MASTER_KEY);
+        let argon =
+            MasterKey::derive_with_salt(b"67t9b5g67$%Dh89n", b"test_key", &argon2(4, 32, 2))
+                .expect("valid KDF");
+        let normalized = MasterKey::derive(b"67t9b5g67$%Dh89n", "test_key", &argon2(4, 32, 2))
+            .expect("valid KDF");
+        assert_eq!(*argon.0, *normalized.0);
     }
 
     // sdk-internal keys/kdf.rs `test_master_key_derive_argon2`.

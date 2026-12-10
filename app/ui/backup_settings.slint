@@ -1,0 +1,280 @@
+import { Theme } from "theme.slint";
+import { Btn, BtnKind, Field, Segmented, Stepper, Toggle } from "kit.slint";
+import { SettingRow } from "setting_row.slint";
+
+// Settings → Backup, filled and handled by `app/settings_backup.rs`.
+export global BackupState {
+    in property <bool> unlocked;
+    in-out property <bool> enabled;
+    // The chosen folder as a path, or "" when none is chosen yet.
+    in property <string> folder;
+    in-out property <int> schedule-index: 1;
+    in-out property <int> keep: 7;
+    in property <int> keep-min: 1;
+    in property <int> keep-max: 99;
+    in property <bool> password-set;
+    // "Last backup 10 Dec, 03:00", or why the last one failed.
+    in property <string> status;
+    in property <bool> status-is-error;
+    // A backup, an export or a password change is running.
+    in property <bool> busy;
+
+    in-out property <bool> password-editing;
+    in-out property <string> master-password;
+    in-out property <string> new-password;
+    in-out property <string> repeat-password;
+    in-out property <string> password-error;
+
+    in-out property <bool> exporting;
+    in-out property <string> export-master-password;
+    in-out property <string> export-password;
+    in-out property <string> export-repeat;
+    in-out property <string> export-error;
+    // Where the last export went, or what it left out.
+    in property <string> export-result;
+
+    callback enabled-toggled(bool);
+    callback choose-folder();
+    callback schedule-selected(int);
+    callback keep-changed(int);
+    // Master password, new password, repeat.
+    callback save-password(string, string, string);
+    callback remove-password(string);
+    callback back-up-now();
+    // Master password, export password, repeat; a folder dialog follows.
+    callback export-vault(string, string, string);
+}
+
+component Hint inherits Text {
+    color: Theme.text-muted;
+    font-size: Theme.font-hint;
+    wrap: word-wrap;
+}
+
+component ErrorText inherits Text {
+    in property <string> name;
+    color: Theme.danger;
+    font-size: Theme.font-hint;
+    wrap: word-wrap;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.name;
+    accessible-value: self.text;
+}
+
+component PasswordForm inherits VerticalLayout {
+    spacing: Theme.s1;
+    Field {
+        placeholder: "Master password";
+        label: "Master password";
+        password: true;
+        text <=> BackupState.master-password;
+        init => { self.focus-input(); }
+    }
+    Field {
+        placeholder: "Backup password";
+        label: "Backup password";
+        password: true;
+        text <=> BackupState.new-password;
+    }
+    Field {
+        placeholder: "Repeat the backup password";
+        label: "Repeat backup password";
+        password: true;
+        text <=> BackupState.repeat-password;
+        accepted => {
+            BackupState.save-password(BackupState.master-password, BackupState.new-password, BackupState.repeat-password);
+        }
+    }
+    if BackupState.password-error != "": ErrorText {
+        name: "Backup password error";
+        text: BackupState.password-error;
+    }
+    HorizontalLayout {
+        spacing: Theme.gap;
+        alignment: end;
+        if BackupState.password-set: Btn {
+            text: "Remove password";
+            kind: BtnKind.danger;
+            enabled: !BackupState.busy;
+            clicked => { BackupState.remove-password(BackupState.master-password); }
+        }
+        Btn {
+            text: "Cancel";
+            kind: BtnKind.ghost;
+            clicked => {
+                BackupState.password-editing = false;
+                BackupState.master-password = "";
+                BackupState.new-password = "";
+                BackupState.repeat-password = "";
+                BackupState.password-error = "";
+            }
+        }
+        Btn {
+            text: "Save password";
+            kind: BtnKind.primary;
+            enabled: !BackupState.busy;
+            clicked => {
+                BackupState.save-password(BackupState.master-password, BackupState.new-password, BackupState.repeat-password);
+            }
+        }
+    }
+}
+
+component ExportForm inherits VerticalLayout {
+    spacing: Theme.s1;
+    Field {
+        placeholder: "Master password";
+        label: "Master password for the export";
+        password: true;
+        text <=> BackupState.export-master-password;
+        init => { self.focus-input(); }
+    }
+    Field {
+        placeholder: "Password for the export file";
+        label: "Export file password";
+        password: true;
+        text <=> BackupState.export-password;
+    }
+    Field {
+        placeholder: "Repeat the export password";
+        label: "Repeat export file password";
+        password: true;
+        text <=> BackupState.export-repeat;
+        accepted => {
+            BackupState.export-vault(BackupState.export-master-password, BackupState.export-password, BackupState.export-repeat);
+        }
+    }
+    if BackupState.export-error != "": ErrorText {
+        name: "Export error";
+        text: BackupState.export-error;
+    }
+    HorizontalLayout {
+        spacing: Theme.gap;
+        alignment: end;
+        Btn {
+            text: "Cancel";
+            kind: BtnKind.ghost;
+            clicked => {
+                BackupState.exporting = false;
+                BackupState.export-master-password = "";
+                BackupState.export-password = "";
+                BackupState.export-repeat = "";
+                BackupState.export-error = "";
+            }
+        }
+        Btn {
+            text: "Choose folder and export…";
+            kind: BtnKind.primary;
+            enabled: !BackupState.busy;
+            clicked => {
+                BackupState.export-vault(BackupState.export-master-password, BackupState.export-password, BackupState.export-repeat);
+            }
+        }
+    }
+}
+
+export component BackupSection inherits VerticalLayout {
+    spacing: Theme.s2;
+    Toggle {
+        text: "Back up automatically";
+        description: "While the vault is unlocked: a password-protected Bitwarden JSON file, plus a zip of the attachments, in a folder you choose";
+        checked <=> BackupState.enabled;
+        toggled(v) => { BackupState.enabled-toggled(v); }
+    }
+    SettingRow {
+        text: "Folder";
+        Text {
+            text: BackupState.folder == "" ? "None chosen" : BackupState.folder;
+            color: Theme.text-muted;
+            font-size: Theme.font-meta;
+            vertical-alignment: center;
+            overflow: elide;
+            max-width: 240px;
+            accessible-role: AccessibleRole.text;
+            accessible-label: "Backup folder";
+            accessible-value: self.text;
+        }
+        Btn {
+            text: "Choose…";
+            label: "Choose the backup folder";
+            clicked => { BackupState.choose-folder(); }
+        }
+    }
+    SettingRow {
+        text: "How often";
+        Segmented {
+            width: 180px;
+            label: "How often";
+            options: ["Daily", "Weekly"];
+            index <=> BackupState.schedule-index;
+            selected(i) => { BackupState.schedule-selected(i); }
+        }
+    }
+    SettingRow {
+        text: "Backups to keep";
+        Stepper {
+            label: "Backups to keep";
+            minimum: BackupState.keep-min;
+            maximum: BackupState.keep-max;
+            value <=> BackupState.keep;
+            changed-value(v) => { BackupState.keep-changed(v); }
+        }
+    }
+    SettingRow {
+        text: BackupState.password-set ? "Backup password is set" : "Backup password";
+        if !BackupState.password-editing: Btn {
+            text: BackupState.password-set ? "Change" : "Set password";
+            label: BackupState.password-set ? "Change the backup password" : "Set the backup password";
+            enabled: BackupState.unlocked;
+            clicked => {
+                BackupState.master-password = "";
+                BackupState.new-password = "";
+                BackupState.repeat-password = "";
+                BackupState.password-error = "";
+                BackupState.password-editing = true;
+            }
+        }
+    }
+    if BackupState.password-editing: PasswordForm { }
+    Hint {
+        text: "Bitwarden and Vaultwarden ask for this password when you import a backup. Nobody can recover it: if you forget it, the backups can't be opened.";
+    }
+    HorizontalLayout {
+        spacing: Theme.gap;
+        min-height: 32px;
+        Text {
+            text: BackupState.status;
+            color: BackupState.status-is-error ? Theme.danger : Theme.text;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.text;
+            accessible-label: "Backup status";
+            accessible-value: self.text;
+        }
+        Btn {
+            text: BackupState.busy ? "Working…" : "Back up now";
+            enabled: BackupState.unlocked && BackupState.password-set && BackupState.folder != "" && !BackupState.busy;
+            clicked => { BackupState.back-up-now(); }
+        }
+    }
+    SettingRow {
+        text: "Export the vault once";
+        if !BackupState.exporting: Btn {
+            text: "Export vault…";
+            enabled: BackupState.unlocked && !BackupState.busy;
+            clicked => {
+                BackupState.export-master-password = "";
+                BackupState.export-password = "";
+                BackupState.export-repeat = "";
+                BackupState.export-error = "";
+                BackupState.exporting = true;
+            }
+        }
+    }
+    if BackupState.exporting: ExportForm { }
+    if BackupState.export-result != "": Hint {
+        text: BackupState.export-result;
+    }
+}

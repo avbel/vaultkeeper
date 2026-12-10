@@ -1,6 +1,6 @@
 //! Decrypted view types shared with the UI.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, path::PathBuf, sync::Arc, time::SystemTime};
 
 use serde::{Deserialize, Serialize};
 use url::Url;
@@ -504,4 +504,55 @@ mod tests {
         assert_eq!(counts.trash, 1);
         assert_eq!(counts.sends, 4);
     }
+}
+
+/// The scheduled backup of the active account, as `backup.json` records it; readable while locked.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BackupStatus {
+    /// A backup password is stored; without one the schedule has nothing to encrypt with.
+    pub password_set: bool,
+    pub last_success: Option<SystemTime>,
+    /// The last scheduled run that failed, until one succeeds.
+    pub last_error: Option<BackupFailure>,
+    /// Items and attachments the last scheduled backup could not read and left out.
+    pub skipped: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupFailure {
+    pub message: String,
+    pub at: SystemTime,
+}
+
+pub enum BackupMode {
+    /// With the stored backup password; keeps the newest `keep` scheduled backups in the folder
+    /// and writes nothing when the vault has not changed since the last one.
+    Scheduled { keep: u32 },
+    /// "Export vault": checks the master password first, encrypts with `password`, never prunes.
+    Export {
+        master_password: Zeroizing<String>,
+        password: Zeroizing<String>,
+    },
+}
+
+pub struct BackupRequest {
+    /// Must exist: a missing folder (an unplugged drive) is an error, never created.
+    pub folder: PathBuf,
+    pub mode: BackupMode,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupOutcome {
+    /// The password-protected JSON.
+    pub file: PathBuf,
+    /// The AES zip of the attachments, when there were any.
+    pub attachments_file: Option<PathBuf>,
+    pub items: usize,
+    /// Items left out: undecryptable, or of a type this client does not know.
+    pub skipped_items: usize,
+    pub attachments: usize,
+    /// Attachments that could not be downloaded or decrypted.
+    pub skipped_attachments: usize,
+    /// Nothing changed since the last scheduled backup, so no new copy was written.
+    pub unchanged: bool,
 }

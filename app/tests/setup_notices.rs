@@ -93,7 +93,7 @@ fn a_failed_ssh_agent_turns_the_setting_off_and_says_why() {
 
     h.app.open_settings();
     let window = h.app.settings_window().expect("settings window");
-    set_size(&window, 520.0, 2400.0);
+    set_size(&window, 520.0, 6000.0);
     assert!(!window.get_ssh_agent());
     assert_eq!(window.get_ssh_notice(), PIPE_TAKEN);
 

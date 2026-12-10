@@ -54,6 +54,10 @@ impl TempFile {
         Self(dir.join(format!(".{}.part", uuid::Uuid::new_v4().simple())))
     }
 
+    pub(crate) fn at(path: PathBuf) -> Self {
+        Self(path)
+    }
+
     pub(crate) fn path(&self) -> &Path {
         &self.0
     }

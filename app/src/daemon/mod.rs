@@ -2,6 +2,7 @@
 //! SSH agent, the lock timer, power events, the tray and the global hotkey. It runs the Slint
 //! event loop on the main thread for the tray alone; windows live in the `--ui` process.
 
+mod backup;
 pub mod browser;
 mod core;
 pub mod device;
@@ -170,24 +171,36 @@ fn sandbox(data_dir: &Path, socket_dir: &Path) -> crate::os::self_protection::Sa
     let data_home = desktop_file::data_home().unwrap_or_else(|| home.join(".local/share"));
     let cache_home = desktop_file::cache_home().unwrap_or_else(|| home.join(".cache"));
     let log_dir = crate::os::log_file::log_dir().unwrap_or_else(|| data_dir.join("logs"));
-    let rules = sandbox::rules(&sandbox::Dirs {
+    let session = sandbox::Session::from_env();
+    let dirs = sandbox::Dirs {
         home: &home,
         data_dir,
         socket_dir,
         log_dir: &log_dir,
         install: &install,
         exec: &exec,
-        session: &sandbox::Session::from_env(),
+        session: &session,
         config_home: &config_home,
         data_home: &data_home,
         cache_home: &cache_home,
-    });
+    };
+    let mut rules = sandbox::rules(&dirs);
     if rules.exec.len() != exec.len() {
         tracing::warn!("a program inside a writable directory is not executable in the sandbox");
     }
     // Pinned before `restrict`, so a file replaced in between is noticed: the worst case is one
     // extra restart. Each grant holds for the file it named now; a replaced one needs a restart.
     create_write_dirs(&rules.write);
+    // Added after the directories are created: a missing backup folder must stay missing.
+    let settings = crate::os::settings_file::SettingsFile::read(
+        &data_dir.join(crate::os::layout::SETTINGS_FILE),
+    );
+    if let Some(folder) = settings.backup.active_folder() {
+        match sandbox::backup_folder_rule(folder, &dirs) {
+            Ok(folder) => rules.write.push(folder),
+            Err(why) => tracing::warn!(why, "backups cannot be written under the sandbox"),
+        }
+    }
     update::upgraded::pin(&rules.exec);
     // A socket rule exists only from Landlock ABI 9; before that a recreated socket stays reachable.
     if vk_linux::probes::landlock_abi().is_ok_and(|abi| abi >= 9) {

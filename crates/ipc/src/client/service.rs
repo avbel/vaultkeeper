@@ -4,11 +4,11 @@ use tokio::sync::watch;
 use vk_vault::{
     Error, Result, TotpCode, VaultService,
     model::{
-        AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, EmergencyReply,
-        EmergencyRequest, Filter, FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary,
-        LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport,
-        ReportChecks, SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial,
-        TwoFactorAnswer,
+        AccountView, AttachmentView, AuthRequestView, BackupMode, BackupOutcome, BackupRequest,
+        BackupStatus, CollectionView, CopyField, EmergencyReply, EmergencyRequest, Filter,
+        FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
+        OrganizationView, PasswordHistoryEntry, PasswordReport, ReportChecks, SendDraft,
+        SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -16,7 +16,9 @@ use zeroize::Zeroizing;
 use super::RemoteVault;
 use crate::{
     ConvertError, IpcError,
+    dto::{BackupModeDto, outcome_from_wire},
     protocol::{Call, Reply, TouchIdFailure},
+    wire_path::{os_path, path_bytes},
 };
 
 fn unexpected() -> Error {
@@ -38,21 +40,6 @@ fn unit(reply: &Reply) -> Result<()> {
         Reply::Unit => Ok(()),
         _ => Err(unexpected()),
     }
-}
-
-#[cfg(unix)]
-fn path_bytes(path: &std::path::Path) -> Vec<u8> {
-    use std::os::unix::ffi::OsStrExt as _;
-
-    path.as_os_str().as_bytes().to_vec()
-}
-
-/// Windows has no byte view of a path; the daemon rebuilds it from UTF-8 (steps 1g, 1o).
-// Not compiled on Linux, where the weekly mutants job runs, so every mutant would survive there.
-#[cfg_attr(test, mutants::skip)]
-#[cfg(not(unix))]
-fn path_bytes(path: &std::path::Path) -> Vec<u8> {
-    path.to_string_lossy().into_owned().into_bytes()
 }
 
 fn convert_all<D, T: From<D>>(items: Vec<D>) -> Vec<T> {
@@ -479,6 +466,49 @@ impl VaultService for RemoteVault {
     async fn emergency(&self, request: EmergencyRequest) -> Result<EmergencyReply> {
         match self.call(Call::Emergency(request.into())).await? {
             Reply::Emergency(answer) => Ok(answer.into()),
+            _ => Err(unexpected()),
+        }
+    }
+
+    fn backup_status(&self) -> Result<BackupStatus> {
+        match self.call_blocking(Call::BackupStatus)? {
+            Reply::BackupStatus(status) => Ok(status.into()),
+            _ => Err(unexpected()),
+        }
+    }
+
+    async fn set_backup_password(
+        &self,
+        master_password: Zeroizing<String>,
+        password: Option<Zeroizing<String>>,
+    ) -> Result<()> {
+        unit(
+            &self
+                .call(Call::SetBackupPassword {
+                    master_password,
+                    password,
+                })
+                .await?,
+        )
+    }
+
+    async fn backup(&self, request: BackupRequest) -> Result<BackupOutcome> {
+        let mode = match request.mode {
+            BackupMode::Scheduled { keep } => BackupModeDto::Scheduled { keep },
+            BackupMode::Export {
+                master_password,
+                password,
+            } => BackupModeDto::Export {
+                master_password,
+                password,
+            },
+        };
+        let call = Call::Backup {
+            folder: path_bytes(&request.folder),
+            mode,
+        };
+        match self.call(call).await? {
+            Reply::Backup(outcome) => Ok(outcome_from_wire(outcome, os_path)),
             _ => Err(unexpected()),
         }
     }

@@ -43,6 +43,19 @@ pub fn open_file() -> Option<PathBuf> {
 }
 
 #[must_use]
+pub fn pick_folder() -> Option<PathBuf> {
+    chosen(run_unbounded(dialog(async {
+        SelectedFiles::open_file()
+            .title("Choose a folder")
+            .directory(true)
+            .modal(true)
+            .send()
+            .await?
+            .response()
+    })))
+}
+
+#[must_use]
 pub fn save_file(suggested_name: &str) -> Option<PathBuf> {
     let name = suggested_name.to_owned();
     chosen(run_unbounded(dialog(async move {

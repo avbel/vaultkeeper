@@ -14,13 +14,14 @@ use url::Url;
 use vk_api::models::{PreloginResponse, SyncResponse};
 use vk_crypto::Kdf;
 
-use crate::{Error, Result};
+use crate::{Error, Result, backup::state::BackupState};
 
 const ACCOUNTS_FILE: &str = "accounts.json";
 const ACCOUNTS_DIR: &str = "accounts";
 const ACCOUNT_FILE: &str = "account.json";
 const VAULT_FILE: &str = "vault.json";
 const TEMP_DIR: &str = "tmp";
+const BACKUP_FILE: &str = "backup.json";
 /// `vault.json` layout version, stored as `cacheFormat`. 2: ciphers keep the properties the
 /// models don't name (passkeys, future fields); a file without it predates that and lost them.
 pub(crate) const CACHE_FORMAT: u32 = 2;
@@ -232,6 +233,22 @@ impl Store {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),
             _ => Ok(()),
         }
+    }
+
+    /// `accounts/<id>/backup.json`; a missing file reads as not set up.
+    pub(crate) fn load_backup(&self, id: &str) -> Result<BackupState> {
+        Ok(read_json(&self.account_dir(id)?.join(BACKUP_FILE))?.unwrap_or_default())
+    }
+
+    pub(crate) fn save_backup(&self, id: &str, state: &BackupState) -> Result<()> {
+        let bytes = serde_json::to_vec(state)?;
+        let dir = self.account_dir(id)?;
+        let _writes = self.lock_writes();
+        if !dir.is_dir() {
+            return Err(Error::LoggedOut);
+        }
+        write_atomic(&dir.join(BACKUP_FILE), &bytes)?;
+        Ok(())
     }
 
     /// `accounts/<id>/tmp`, for attachment transfers; wiped with the account.

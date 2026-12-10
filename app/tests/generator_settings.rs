@@ -103,7 +103,7 @@ fn open_settings(h: &Harness) -> vaultkeeper::ui::SettingsWindow {
     let window = h.app.settings_window().expect("settings");
     window
         .window()
-        .set_size(slint::LogicalSize::new(520.0, 1600.0));
+        .set_size(slint::LogicalSize::new(520.0, 6000.0));
     pump();
     window
 }

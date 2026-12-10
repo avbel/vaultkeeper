@@ -50,7 +50,7 @@ fn a_pin_set_in_settings_unlocks_the_lock_screen() {
     let settings = h.app.settings_window().expect("settings");
     settings
         .window()
-        .set_size(slint::LogicalSize::new(520.0, 2400.0));
+        .set_size(slint::LogicalSize::new(520.0, 6000.0));
     pump();
     click(&settings, "Set PIN");
     type_into(&settings, "New PIN", MOCK_PIN);

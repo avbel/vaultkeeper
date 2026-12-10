@@ -1,0 +1,17 @@
+import { Theme } from "theme.slint";
+
+// A label on the left and its control(s) on the right.
+export component SettingRow inherits HorizontalLayout {
+    in property <string> text;
+    spacing: Theme.gap;
+    min-height: 32px;
+    Text {
+        text: root.text;
+        color: Theme.text;
+        font-size: Theme.font-body;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+        wrap: word-wrap;
+    }
+    @children
+}

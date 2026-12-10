@@ -246,6 +246,45 @@ pub fn rules(dirs: &Dirs<'_>) -> Rules {
     }
 }
 
+/// The backup folder the user chose, as a writable path, or why it is not granted. It must exist
+/// now (a drive mounted later needs a restart). Links and `..` are resolved first, since Landlock
+/// grants what the path really names. Refused: anything holding the home directory, our state or
+/// a program, and inside home the config, data and cache homes and every hidden directory
+/// (`~/.ssh`, `~/.gnupg`, `~/.local/bin`, browser profiles): write access there would undo the
+/// rest of the rule set.
+pub fn backup_folder_rule(folder: &Path, dirs: &Dirs<'_>) -> Result<PathBuf, &'static str> {
+    if !folder.is_absolute() {
+        return Err("the backup folder is not an absolute path");
+    }
+    let Ok(folder) = folder.canonicalize() else {
+        return Err("the backup folder does not exist; restart Vaultkeeper once it is mounted");
+    };
+    if !folder.is_dir() {
+        return Err("the backup folder is not a folder");
+    }
+    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    let home = real(dirs.home);
+    let holds_ours = [dirs.home, dirs.data_dir]
+        .into_iter()
+        .chain(dirs.install.iter().map(PathBuf::as_path))
+        .chain(dirs.exec.iter().map(PathBuf::as_path))
+        .any(|path| real(path).starts_with(&folder));
+    if holds_ours {
+        return Err("the backup folder contains the home directory or Vaultkeeper's own files");
+    }
+    let inside_settings = [dirs.config_home, dirs.data_home, dirs.cache_home]
+        .into_iter()
+        .any(|path| folder.starts_with(real(path)));
+    let hidden_in_home = folder.strip_prefix(&home).is_ok_and(|rest| {
+        rest.components()
+            .any(|part| part.as_os_str().to_string_lossy().starts_with('.'))
+    });
+    if inside_settings || hidden_in_home {
+        return Err("the backup folder is a hidden or settings folder in the home directory");
+    }
+    Ok(folder)
+}
+
 /// Whether the user turned the sandbox on for this start.
 #[must_use]
 pub fn requested() -> bool {
@@ -345,6 +384,78 @@ mod tests {
 
     fn paths(list: &[&str]) -> Vec<PathBuf> {
         list.iter().map(PathBuf::from).collect()
+    }
+
+    #[test]
+    fn a_backup_folder_is_granted_only_outside_home_state_and_programs() {
+        let install = paths(&["/usr"]);
+        let session = session();
+        let dirs = dirs(&install, &session);
+        let tmp = std::env::temp_dir().canonicalize().expect("temp dir");
+        assert_eq!(backup_folder_rule(&tmp, &dirs), Ok(tmp.clone()));
+        for refused in ["/", "/usr"] {
+            assert!(
+                backup_folder_rule(Path::new(refused), &dirs).is_err(),
+                "{refused}"
+            );
+        }
+        assert!(backup_folder_rule(Path::new("relative/dir"), &dirs).is_err());
+        assert!(
+            backup_folder_rule(&tmp.join("vk-no-such-backup-folder"), &dirs).is_err(),
+            "an unmounted drive is not created or granted"
+        );
+    }
+
+    /// A fake home with real directories, so links resolve as they would on a desktop.
+    #[cfg(unix)]
+    #[test]
+    fn links_hidden_folders_and_settings_homes_are_refused() {
+        let base = std::env::temp_dir()
+            .canonicalize()
+            .expect("temp dir")
+            .join(format!("vk-sandbox-{}", std::process::id()));
+        let home = base.join("home");
+        for dir in [".ssh", ".config", "Backups", "Sync"] {
+            std::fs::create_dir_all(home.join(dir)).expect("dir");
+        }
+        let outside = base.join("outside");
+        std::fs::create_dir_all(&outside).expect("dir");
+        std::os::unix::fs::symlink(&home, outside.join("to-home")).expect("link");
+        std::os::unix::fs::symlink(home.join(".ssh"), outside.join("to-ssh")).expect("link");
+        let data = home.join(".local/share/vaultkeeper");
+        std::fs::create_dir_all(&data).expect("dir");
+        let install = paths(&["/usr"]);
+        let session = session();
+        let config = home.join(".config");
+        let data_home = home.join(".local/share");
+        let cache = home.join(".cache");
+        let dirs = Dirs {
+            home: &home,
+            data_dir: &data,
+            config_home: &config,
+            data_home: &data_home,
+            cache_home: &cache,
+            ..dirs(&install, &session)
+        };
+        assert_eq!(
+            backup_folder_rule(&home.join("Backups"), &dirs),
+            Ok(home.join("Backups"))
+        );
+        for refused in [
+            home.clone(),
+            home.join(".ssh"),
+            home.join(".config"),
+            outside.join("to-home"),
+            outside.join("to-ssh"),
+            home.join("Sync/../.ssh"),
+        ] {
+            assert!(
+                backup_folder_rule(&refused, &dirs).is_err(),
+                "{}",
+                refused.display()
+            );
+        }
+        std::fs::remove_dir_all(base).expect("cleanup");
     }
 
     #[test]

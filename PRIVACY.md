@@ -34,6 +34,11 @@ Apart from update checks and the optional breach checks (below), the app connect
 to, and, if you enable website icons, fetches them through that server. Your vault is cached on disk encrypted; the refresh token is kept in the macOS
 keychain. Data sent to your server is governed by whoever runs that server.
 
+Backups and exports are written only to the folder you choose. If that folder is synced (iCloud Drive, OneDrive,
+Syncthing), the sync service receives the encrypted files and their names, which include the account's e-mail address and
+server. The attachments zip encrypts each file's contents, but its listing shows each attachment's file name and the id of
+its item.
+
 With *Update automatically* on (the default), the app asks GitHub's API once a day for the latest Vaultkeeper release
 and downloads it from GitHub when it is newer. Like any web request, this shows GitHub your IP address, and the request
 names the installed Vaultkeeper version; nothing else is sent. With the setting off, the app contacts GitHub only when

@@ -22,7 +22,7 @@ fn hints_disappear_and_return_when_the_option_flips() {
     h.app.open_settings();
     let settings = h.app.settings_window().expect("settings");
     // Tall enough that the whole scroll view is laid out.
-    set_size(&settings, 520.0, 1800.0);
+    set_size(&settings, 520.0, 6000.0);
     assert!(settings.get_show_shortcuts(), "on by default");
     click(&settings, "Show keyboard shortcuts");
     assert!(

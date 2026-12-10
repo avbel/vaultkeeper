@@ -49,6 +49,7 @@ mod server;
 mod site_icons;
 mod touch_id;
 pub mod transport;
+mod wire_path;
 
 pub use client::{BrowserPromptEvent, EventStream, RemoteVault, SshApproval, UiEvent};
 pub use clipboard::ClipboardHost;

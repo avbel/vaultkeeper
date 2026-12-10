@@ -1,6 +1,7 @@
 //! Serde mirrors of the vault model, with conversions both ways. The vault types stay free of
 //! serde; these are the only shapes that cross the socket.
 
+mod backup;
 mod emergency;
 mod error;
 mod report;
@@ -8,6 +9,8 @@ mod secret;
 mod send;
 mod view;
 
+pub use backup::{BackupModeDto, BackupOutcomeDto, BackupStatusDto};
+pub(crate) use backup::{outcome_from_wire, outcome_to_wire};
 pub use emergency::{
     EmergencyAccessTypeDto, EmergencyGrantDto, EmergencyItemDto, EmergencyOverviewDto,
     EmergencyReplyDto, EmergencyRequestDto, EmergencyStatusDto, EmergencyVaultDto,

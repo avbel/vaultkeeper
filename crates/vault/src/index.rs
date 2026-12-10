@@ -441,6 +441,19 @@ impl VaultData {
         })
     }
 
+    /// The encrypted folders and the items outside the trash, for a backup.
+    pub(crate) fn backup_contents(&self) -> crate::backup::export::Contents {
+        crate::backup::export::Contents {
+            folders: self.folders.clone(),
+            ciphers: self
+                .entries
+                .iter()
+                .filter(|entry| !entry.summary.deleted)
+                .map(|entry| entry.cipher.clone())
+                .collect(),
+        }
+    }
+
     pub(crate) fn entry(&self, id: &str) -> Option<&Entry> {
         self.by_id.get(id).map(|&position| &self.entries[position])
     }

@@ -158,7 +158,7 @@
                 <h3 class="title-md">No Electron, no JavaScript</h3>
               </header>
               <p class="body-md">
-                A single native Rust binary drawn by Slint’s software renderer with no web view. Crypto, networking, and vault state run in plain Rust.
+                A single native Rust binary drawn by Slint’s software renderer with no web view. A small background daemon owns the tray icon, live sync, and the SSH agent; windows open on demand.
               </p>
             </article>
 
@@ -166,22 +166,15 @@
               <header class="card__header">
                 <span class="card__icon-box" aria-hidden="true">
                   <svg class="icon icon--lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="4" y="4" width="16" height="16" rx="2"></rect>
-                    <rect x="9" y="9" width="6" height="6"></rect>
-                    <line x1="9" y1="1" x2="9" y2="4"></line>
-                    <line x1="15" y1="1" x2="15" y2="4"></line>
-                    <line x1="9" y1="20" x2="9" y2="23"></line>
-                    <line x1="15" y1="20" x2="15" y2="23"></line>
-                    <line x1="20" y1="9" x2="23" y2="9"></line>
-                    <line x1="20" y1="14" x2="23" y2="14"></line>
-                    <line x1="1" y1="9" x2="4" y2="9"></line>
-                    <line x1="1" y1="14" x2="4" y2="14"></line>
+                    <polyline points="21 8 21 21 3 21 3 8"></polyline>
+                    <rect x="1" y="3" width="22" height="5"></rect>
+                    <line x1="10" y1="12" x2="14" y2="12"></line>
                   </svg>
                 </span>
-                <h3 class="title-md">Tray-only footprint</h3>
+                <h3 class="title-md">Scheduled Encrypted Backups</h3>
               </header>
               <p class="body-md">
-                The background daemon owns the tray icon, live WebSocket sync, and SSH agent.
+                Daily or weekly, a password-protected Bitwarden JSON file and an encrypted zip of attachments go to a folder you choose (iCloud, Syncthing, USB). Keeps the last N; the tray warns when they go stale.
               </p>
             </article>
 
@@ -329,7 +322,7 @@
               <div class="showcase-panel__copy">
                 <h3 class="headline-md">Settings &amp; Hardening</h3>
                 <p class="body-md">
-                  Configure theme, menu bar icon, clipboard auto-clear, biometric and PIN unlock, browser extension integration, opt-in CLI access, and the opt-in breach checks.
+                  Configure theme, menu bar icon, clipboard auto-clear, biometric and PIN unlock, scheduled backups and vault export, browser extension integration, opt-in CLI access, and the opt-in breach checks.
                 </p>
               </div>
             </div>

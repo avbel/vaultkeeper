@@ -9,6 +9,7 @@
 //! network changes through [`Vault::on_sleep`], [`Vault::on_wake`] and
 //! [`Vault::on_network_change`].
 
+mod backup;
 mod config;
 mod emergency;
 mod encrypt;

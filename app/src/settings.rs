@@ -224,6 +224,7 @@ pub struct Settings {
     pub security_accepted: Option<crate::os::security_gate::Accepted>,
     /// Linux: whether the System protection section of Settings is open.
     pub protection_open: bool,
+    pub backup: crate::backup::BackupSettings,
 }
 
 impl Default for Settings {
@@ -267,6 +268,7 @@ impl Default for Settings {
             generator: GeneratorPrefs::default(),
             security_accepted: None,
             protection_open: false,
+            backup: crate::backup::BackupSettings::default(),
         }
     }
 }
@@ -841,6 +843,12 @@ mod tests {
                 issues: vec!["wayland".to_owned()],
             }),
             protection_open: true,
+            backup: crate::backup::BackupSettings {
+                enabled: true,
+                folder: Some(std::path::PathBuf::from("/Volumes/USB/Backups")),
+                schedule: crate::backup::BackupSchedule::Daily,
+                keep: 14,
+            },
             generator: GeneratorPrefs {
                 passphrase_mode: true,
                 length: 40,

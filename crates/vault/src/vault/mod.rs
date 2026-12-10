@@ -9,6 +9,7 @@
 mod attachments;
 mod auth_requests;
 mod background;
+mod backup;
 mod browser;
 mod cli_access;
 mod collections;
@@ -103,6 +104,8 @@ pub(crate) struct Inner {
     site_breaches: Mutex<site_breaches::SiteBreachMemory>,
     /// One PIN attempt at a time, so concurrent tries cannot dodge the failure count.
     pin_lock: tokio::sync::Mutex<()>,
+    /// One backup or export at a time, whichever asked for it.
+    backup_lock: tokio::sync::Mutex<()>,
 }
 
 pub(crate) struct State {
@@ -199,6 +202,7 @@ impl Vault {
             report_cancel: AtomicU64::new(0),
             site_breaches: Mutex::new(site_breaches::SiteBreachMemory::default()),
             pin_lock: tokio::sync::Mutex::new(()),
+            backup_lock: tokio::sync::Mutex::new(()),
             config,
         };
         Ok(Self {

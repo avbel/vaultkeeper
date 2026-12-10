@@ -14,7 +14,7 @@ use std::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
-    time::Duration,
+    time::{Duration, UNIX_EPOCH},
 };
 
 use tokio::sync::{mpsc, watch};
@@ -28,12 +28,13 @@ use vk_ipc::{
 use vk_vault::{
     Error, Result, TotpCode, TwoFactorProvider, VaultService,
     model::{
-        AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, CustomField,
-        EmergencyAccessType, EmergencyGrant, EmergencyOverview, EmergencyReply, EmergencyRequest,
-        EmergencyStatus, Filter, FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemKind,
-        ItemSummary, LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry,
-        PasswordReport, PasswordReportItem, ReportChecks, SendDraft, SendKind, SendSummary,
-        ServerProbe, SessionState, SiteBreachHit, SshKeyMaterial, TwoFactorAnswer,
+        AccountView, AttachmentView, AuthRequestView, BackupMode, BackupOutcome, BackupRequest,
+        BackupStatus, CollectionView, CopyField, CustomField, EmergencyAccessType, EmergencyGrant,
+        EmergencyOverview, EmergencyReply, EmergencyRequest, EmergencyStatus, Filter, FolderView,
+        ItemCounts, ItemData, ItemDraft, ItemId, ItemKind, ItemSummary, LoginRequest, LoginStep,
+        OrganizationView, PasswordHistoryEntry, PasswordReport, PasswordReportItem, ReportChecks,
+        SendDraft, SendKind, SendSummary, ServerProbe, SessionState, SiteBreachHit, SshKeyMaterial,
+        TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -890,6 +891,48 @@ impl VaultService for FakeVault {
 
     fn cancel_password_report(&self) {
         self.record("cancel_password_report".to_owned());
+    }
+
+    fn backup_status(&self) -> Result<BackupStatus> {
+        Ok(BackupStatus {
+            password_set: true,
+            last_success: Some(UNIX_EPOCH + Duration::from_secs(LAST_SYNC_UNIX)),
+            last_error: None,
+            skipped: 0,
+        })
+    }
+
+    async fn set_backup_password(
+        &self,
+        master_password: Zeroizing<String>,
+        password: Option<Zeroizing<String>>,
+    ) -> Result<()> {
+        if *master_password != PASSWORD {
+            return Err(Error::InvalidPassword);
+        }
+        self.record(format!(
+            "set_backup_password {}",
+            password.as_deref().map_or("none", String::as_str)
+        ));
+        Ok(())
+    }
+
+    async fn backup(&self, request: BackupRequest) -> Result<BackupOutcome> {
+        self.require_unlocked()?;
+        let mode = match request.mode {
+            BackupMode::Scheduled { keep } => format!("scheduled {keep}"),
+            BackupMode::Export { password, .. } => format!("export {}", password.as_str()),
+        };
+        self.record(format!("backup {} {mode}", request.folder.display()));
+        Ok(BackupOutcome {
+            file: request.folder.join("backup.json"),
+            attachments_file: Some(request.folder.join("backup_attachments.zip")),
+            items: 12,
+            skipped_items: 1,
+            attachments: 2,
+            skipped_attachments: 0,
+            unchanged: false,
+        })
     }
 
     fn ssh_keys(&self) -> Result<Vec<SshKeyMaterial>> {

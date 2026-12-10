@@ -29,6 +29,7 @@ mod quick;
 mod reprompt;
 mod security_ctl;
 mod security_key;
+mod settings_backup;
 mod settings_browser;
 mod settings_ctl;
 mod settings_hotkeys;

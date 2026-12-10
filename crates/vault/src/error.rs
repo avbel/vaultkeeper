@@ -50,6 +50,9 @@ pub enum Error {
     /// Emergency access refused before or after a server call, with a message for the user.
     #[error("{0}")]
     Emergency(String),
+    /// A backup or export refused or failed, with a message for the user.
+    #[error("{0}")]
+    Backup(String),
     /// Every step of a log out that failed; the other steps still ran.
     #[error(transparent)]
     Logout(LogoutErrors),

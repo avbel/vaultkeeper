@@ -6,11 +6,11 @@ use zeroize::Zeroizing;
 use crate::{
     Result, TotpCode,
     model::{
-        AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, EmergencyReply,
-        EmergencyRequest, Filter, FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary,
-        LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport,
-        ReportChecks, SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial,
-        TwoFactorAnswer,
+        AccountView, AttachmentView, AuthRequestView, BackupOutcome, BackupRequest, BackupStatus,
+        CollectionView, CopyField, EmergencyReply, EmergencyRequest, Filter, FolderView,
+        ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep, OrganizationView,
+        PasswordHistoryEntry, PasswordReport, ReportChecks, SendDraft, SendSummary, ServerProbe,
+        SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 
@@ -248,6 +248,21 @@ pub trait VaultService: Send + Sync + 'static {
         &self,
         request: EmergencyRequest,
     ) -> impl Future<Output = Result<EmergencyReply>> + Send;
+
+    /// The active account's scheduled-backup state; works while locked.
+    fn backup_status(&self) -> Result<BackupStatus>;
+
+    /// Stores (`Some`) or removes (`None`) the active account's backup password, encrypted with
+    /// the user key. A wrong `master_password` is [`crate::Error::InvalidPassword`].
+    fn set_backup_password(
+        &self,
+        master_password: Zeroizing<String>,
+        password: Option<Zeroizing<String>>,
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Writes a password-protected Bitwarden JSON export, plus an AES zip of the attachments, to
+    /// `request.folder`. One run at a time; a lock during the run is [`crate::Error::Locked`].
+    fn backup(&self, request: BackupRequest) -> impl Future<Output = Result<BackupOutcome>> + Send;
 
     /// All non-deleted SSH key items, for the agent.
     fn ssh_keys(&self) -> Result<Vec<SshKeyMaterial>>;

@@ -262,7 +262,7 @@ fn turning_the_breach_check_off_runs_a_shown_report_again_without_it() {
     let settings = h.app.settings_window().expect("settings");
     settings
         .window()
-        .set_size(slint::LogicalSize::new(520.0, 1600.0));
+        .set_size(slint::LogicalSize::new(520.0, 6000.0));
     pump();
     click(&settings, "Check passwords against known breaches");
     assert_eq!(report_calls(&h), [LOCAL, BREACH, LOCAL]);
@@ -347,7 +347,7 @@ fn turning_the_site_check_off_drops_the_entry_and_runs_without_it() {
     let settings = h.app.settings_window().expect("settings");
     settings
         .window()
-        .set_size(slint::LogicalSize::new(520.0, 1600.0));
+        .set_size(slint::LogicalSize::new(520.0, 6000.0));
     pump();
     click(&settings, "Check my sites against known breaches");
     assert_eq!(report_calls(&h), [SITES, BOTH, BREACH]);

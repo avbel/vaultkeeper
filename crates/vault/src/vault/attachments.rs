@@ -12,7 +12,7 @@ use std::{
 use vk_api::models::Attachment;
 use vk_crypto::{EncString, SymmetricKey, enc_buffer};
 
-use super::Inner;
+use super::{Ctx, Inner};
 use crate::{
     Error, Result,
     keys::{copy_key, decrypt_text, encrypt_text, parse},
@@ -169,9 +169,31 @@ impl Inner {
     ) -> Result<()> {
         let ctx = self.unlocked_ctx()?;
         let cipher_key = self.cipher_key_copy(&id.0, false)?;
+        let (temp, file_key) = self
+            .fetch_attachment(&ctx, &id.0, attachment_id, cipher_key)
+            .await?;
+        let encrypted = temp.path().to_owned();
+        self.config
+            .runtime
+            .spawn_blocking(move || decrypt_file(&file_key, &encrypted, &dest))
+            .await
+            .map_err(Error::task)??;
+        drop(temp);
+        Ok(())
+    }
+
+    /// Downloads one attachment, still encrypted, into the account's temp directory and returns
+    /// it with the key that opens it. Nothing is decrypted or verified yet.
+    pub(super) async fn fetch_attachment(
+        self: &Arc<Self>,
+        ctx: &Ctx,
+        id: &str,
+        attachment_id: &str,
+        cipher_key: SymmetricKey,
+    ) -> Result<(TempFile, SymmetricKey)> {
         let info = self
-            .call(&ctx, |client, token| async move {
-                client.attachment_info(&token, &id.0, attachment_id).await
+            .call(ctx, |client, token| async move {
+                client.attachment_info(&token, id, attachment_id).await
             })
             .await?;
         let file_key = match info.key.as_deref() {
@@ -196,18 +218,11 @@ impl Inner {
             if let Err(error) = &downloaded
                 && error.is_offline()
             {
-                self.went_offline(&ctx);
+                self.went_offline(ctx);
             }
             downloaded?;
         }
-        let encrypted = temp.path().to_owned();
-        self.config
-            .runtime
-            .spawn_blocking(move || decrypt_file(&file_key, &encrypted, &dest))
-            .await
-            .map_err(Error::task)??;
-        drop(temp);
-        Ok(())
+        Ok((temp, file_key))
     }
 
     pub(crate) async fn delete_attachment(

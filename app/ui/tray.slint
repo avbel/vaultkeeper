@@ -11,6 +11,9 @@ export component TrayIcon inherits SystemTrayIcon {
     in property <bool> syncing;
     // "Last synced 12:04", or why the last "Sync now" failed; empty hides the line.
     in property <string> sync-label;
+    // A stale or failed backup ("Last backup 9 days ago"); clicking it opens Settings. Empty
+    // hides it.
+    in property <string> backup-label;
     in property <ColorScheme> menu-bar-scheme: ColorScheme.unknown;
     // The brand-blue glyph ignores the bar appearance (the Windows default).
     in property <bool> blue-icon: false;
@@ -82,6 +85,10 @@ export component TrayIcon inherits SystemTrayIcon {
         if root.sync-label != "" && root.logged-in: MenuItem {
             title: root.sync-label;
             enabled: false;
+        }
+        if root.backup-label != "" && root.logged-in: MenuItem {
+            title: root.backup-label;
+            activated => { root.settings(); }
         }
         MenuSeparator { }
         if root.update-label != "": MenuItem {

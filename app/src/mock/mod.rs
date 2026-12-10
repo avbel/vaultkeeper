@@ -123,6 +123,14 @@ pub enum MockCall {
         server: String,
         email: String,
     },
+    /// The passwords themselves are never recorded.
+    SetBackupPassword {
+        set: bool,
+    },
+    Backup {
+        folder: PathBuf,
+        export: bool,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -154,6 +162,7 @@ struct Account {
     /// The PIN set in Settings, and the wrong tries since the last right one.
     pin: Option<String>,
     pin_failures: u8,
+    backup: vk_vault::model::BackupStatus,
 }
 
 /// A "Log in with device" waiting for approval, and how often it was polled.
@@ -209,6 +218,7 @@ fn account(id: &str, server: &str, email: &str, logged_in: bool, data: AccountDa
         data,
         pin: None,
         pin_failures: 0,
+        backup: vk_vault::model::BackupStatus::default(),
     }
 }
 

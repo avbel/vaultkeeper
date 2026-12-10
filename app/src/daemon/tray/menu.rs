@@ -26,6 +26,8 @@ pub struct MenuState {
     pub accounts: Vec<String>,
     pub syncing: bool,
     pub sync_label: String,
+    /// A backup warning; clicking it opens Settings. Empty hides it.
+    pub backup_label: String,
     /// Empty hides the update item.
     pub update_label: String,
     pub update_enabled: bool,
@@ -97,6 +99,9 @@ pub fn build(state: &MenuState) -> Vec<Entry> {
     ];
     if !state.sync_label.is_empty() && state.logged_in {
         entries.push(Entry::Note(state.sync_label.clone()));
+    }
+    if !state.backup_label.is_empty() && state.logged_in {
+        entries.push(item(&state.backup_label, TrayAction::Settings));
     }
     entries.push(Entry::Separator);
     if !state.update_label.is_empty() {
@@ -276,6 +281,31 @@ mod tests {
             }))[7],
             "Syncing…"
         );
+    }
+
+    #[test]
+    fn a_backup_warning_follows_the_sync_line_and_opens_settings() {
+        let state = MenuState {
+            sync_label: "Last synced 12:04".to_owned(),
+            backup_label: "Last backup 9 days ago".to_owned(),
+            ..unlocked()
+        };
+        let entries = build(&state);
+        let shown = labels(&entries);
+        let at = shown
+            .iter()
+            .position(|label| *label == "Last backup 9 days ago")
+            .expect("warning shown");
+        assert_eq!(shown[at - 1], "Last synced 12:04");
+        assert!(matches!(
+            &entries[at],
+            Entry::Item {
+                enabled: true,
+                action: TrayAction::Settings,
+                ..
+            }
+        ));
+        assert!(!labels(&build(&unlocked())).contains(&"Last backup 9 days ago"));
     }
 
     #[test]

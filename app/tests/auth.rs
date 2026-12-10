@@ -26,7 +26,7 @@ fn locked() -> common::Harness {
 fn enrol_touch_id(settings: &impl slint::ComponentHandle) {
     settings
         .window()
-        .set_size(slint::LogicalSize::new(520.0, 1800.0));
+        .set_size(slint::LogicalSize::new(520.0, 6000.0));
     pump();
     click(settings, "Enrol Touch ID");
 }

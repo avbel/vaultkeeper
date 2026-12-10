@@ -325,7 +325,7 @@ fn the_setting_is_offered_only_with_touch_id_enrolled() {
     // Tall enough that the whole scroll view is laid out.
     settings
         .window()
-        .set_size(slint::LogicalSize::new(520.0, 1800.0));
+        .set_size(slint::LogicalSize::new(520.0, 6000.0));
     pump();
     assert!(!enabled(&settings, "Unlock with Touch ID right away"));
     click(&settings, "Enrol Touch ID");
