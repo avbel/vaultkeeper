@@ -133,6 +133,8 @@ struct Snapshot {
     accounts: Vec<String>,
     syncing: bool,
     sync_label: String,
+    /// Empty unless the active account's backups need attention.
+    backup_label: String,
     update_label: String,
     update_enabled: bool,
     #[cfg(target_os = "linux")]
@@ -172,13 +174,22 @@ fn snapshot(daemon: &Daemon) -> Snapshot {
     let update = daemon
         .subscribe_update()
         .map(|status| status.borrow().clone());
-    let update_label = update_item_label(daemon.settings().auto_update, update.as_ref());
+    let settings = daemon.settings();
+    let update_label = update_item_label(settings.auto_update, update.as_ref());
+    let backup_status = vault.backup_status().ok();
+    let backup_label = crate::backup::tray_warning(
+        &settings.backup,
+        backup_status.as_ref(),
+        std::time::SystemTime::now(),
+    )
+    .unwrap_or_default();
     Snapshot {
         locked: !matches!(state, SessionState::Unlocked { .. }),
         logged_in: !matches!(state, SessionState::LoggedOut),
         accounts,
         syncing: sync.running,
         sync_label,
+        backup_label,
         update_label,
         update_enabled: update.is_none_or(|status| status.tray_enabled()),
         #[cfg(target_os = "linux")]
@@ -199,6 +210,7 @@ fn refresh(tray: &TrayIcon, daemon: &Daemon) {
     tray.set_accounts(ModelRc::new(VecModel::from(labels)));
     tray.set_syncing(snapshot.syncing);
     tray.set_sync_label(snapshot.sync_label.into());
+    tray.set_backup_label(snapshot.backup_label.into());
     tray.set_update_label(snapshot.update_label.into());
     tray.set_update_enabled(snapshot.update_enabled);
     refresh_scheme(tray, daemon);
@@ -318,6 +330,7 @@ fn follow_changes(
     let mut sync = daemon.subscribe_tray_sync();
     let mut update = daemon.subscribe_update();
     let mut upgraded = daemon.subscribe_upgraded();
+    let mut backup_clock = daemon.subscribe_backup_clock();
     slint::spawn_local(async move {
         loop {
             tokio::select! {
@@ -326,6 +339,7 @@ fn follow_changes(
                 prefs = settings.changed() => if prefs.is_err() { break },
                 status = sync.changed() => if status.is_err() { break },
                 state = upgraded.changed() => if state.is_err() { break },
+                tick = backup_clock.changed() => if tick.is_err() { break },
                 status = async {
                     match update.as_mut() {
                         Some(update) => update.changed().await,

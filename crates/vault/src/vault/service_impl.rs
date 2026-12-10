@@ -8,10 +8,11 @@ use crate::{
     Error, Result, TotpCode, VaultService,
     index::record_recent,
     model::{
-        AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, EmergencyReply,
-        EmergencyRequest, Filter, FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary,
-        LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport, SendDraft,
-        SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
+        AccountView, AttachmentView, AuthRequestView, BackupOutcome, BackupRequest, BackupStatus,
+        CollectionView, CopyField, EmergencyReply, EmergencyRequest, Filter, FolderView,
+        ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep, OrganizationView,
+        PasswordHistoryEntry, PasswordReport, SendDraft, SendSummary, ServerProbe, SessionState,
+        SshKeyMaterial, TwoFactorAnswer,
     },
     reveal,
     util::unix_now,
@@ -292,6 +293,24 @@ impl VaultService for Vault {
 
     async fn emergency(&self, request: EmergencyRequest) -> Result<EmergencyReply> {
         self.inner.emergency(request).await
+    }
+
+    fn backup_status(&self) -> Result<BackupStatus> {
+        self.inner.backup_status()
+    }
+
+    async fn set_backup_password(
+        &self,
+        master_password: Zeroizing<String>,
+        password: Option<Zeroizing<String>>,
+    ) -> Result<()> {
+        self.inner
+            .set_backup_password(master_password, password)
+            .await
+    }
+
+    async fn backup(&self, request: BackupRequest) -> Result<BackupOutcome> {
+        self.inner.backup(request).await
     }
 
     /// Empty while locked or logged out: the agent serves only the unlocked account's keys.

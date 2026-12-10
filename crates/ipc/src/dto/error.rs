@@ -69,6 +69,7 @@ pub enum WireError {
     PinUnavailable,
     DeviceLogin(String),
     Emergency(String),
+    Backup(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -166,6 +167,7 @@ impl From<&Error> for WireError {
             Error::PinUnavailable => Self::PinUnavailable,
             Error::DeviceLogin(message) => Self::DeviceLogin(message.clone()),
             Error::Emergency(message) => Self::Emergency(message.clone()),
+            Error::Backup(message) => Self::Backup(message.clone()),
         }
     }
 }
@@ -185,6 +187,7 @@ impl From<WireError> for Error {
             WireError::PinUnavailable => Self::PinUnavailable,
             WireError::DeviceLogin(message) => Self::DeviceLogin(message),
             WireError::Emergency(message) => Self::Emergency(message),
+            WireError::Backup(message) => Self::Backup(message),
             WireError::Offline | WireError::Api(ApiErrorDto::Http { offline: true, .. }) => {
                 Self::Offline
             }
@@ -447,6 +450,7 @@ mod tests {
             Error::PinUnavailable,
             Error::DeviceLogin("The login request was denied".to_owned()),
             Error::Emergency("No grant".to_owned()),
+            Error::Backup("The backup folder is not available".to_owned()),
         ] {
             let back = proxied(&error);
             assert_eq!(

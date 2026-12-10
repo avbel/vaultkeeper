@@ -78,6 +78,8 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 url = { version = "2.5.9", features = ["serde"] }
 uuid = { version = "1.29.3", features = ["v4", "serde"] }
+# Backup attachments: AES-256 (WinZip AE-2) entries, stored uncompressed; no compression codecs.
+zip = { version = "9.9.0", default-features = false, features = ["aes-crypto"] }
 # The union of features the Windows plan needs, declared once: Cargo unifies them across the
 # workspace anyway, and a single list keeps parallel Windows steps out of each other's manifests.
 windows-sys = { version = "0.101.0", features = [

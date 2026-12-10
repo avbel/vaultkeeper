@@ -10,13 +10,14 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::dto::{
-    AccountDto, AttachmentDto, AuthRequestDto, CollectionDto, CopyFieldDto, EmergencyReplyDto,
-    EmergencyRequestDto, FilterDto, FolderDto, ItemCountsDto, ItemDraftDto, ItemSummaryDto,
-    LoginRequestDto, LoginStepDto, OrganizationDto, PasswordHistoryEntryDto, PasswordReportDto,
-    SendDraftDto, SendSummaryDto, SessionStateDto, TotpCodeDto, TwoFactorAnswerDto, WireError,
+    AccountDto, AttachmentDto, AuthRequestDto, BackupModeDto, BackupOutcomeDto, BackupStatusDto,
+    CollectionDto, CopyFieldDto, EmergencyReplyDto, EmergencyRequestDto, FilterDto, FolderDto,
+    ItemCountsDto, ItemDraftDto, ItemSummaryDto, LoginRequestDto, LoginStepDto, OrganizationDto,
+    PasswordHistoryEntryDto, PasswordReportDto, SendDraftDto, SendSummaryDto, SessionStateDto,
+    TotpCodeDto, TwoFactorAnswerDto, WireError,
 };
 
-pub const PROTOCOL_VERSION: u32 = 28;
+pub const PROTOCOL_VERSION: u32 = 29;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Login waits on the KDF and the server, sync and attachments on transfers, a Touch ID unlock
@@ -558,6 +559,17 @@ pub enum Call {
     CancelPasswordReport,
     PasswordHistory(Arc<str>),
     Emergency(EmergencyRequestDto),
+    BackupStatus,
+    SetBackupPassword {
+        master_password: Zeroizing<String>,
+        /// `None` removes the stored password.
+        password: Option<Zeroizing<String>>,
+    },
+    /// A scheduled-style backup or an export into `folder` (path bytes).
+    Backup {
+        folder: Vec<u8>,
+        mode: BackupModeDto,
+    },
 }
 
 impl Call {
@@ -580,7 +592,9 @@ impl Call {
             | Self::UploadAttachment { .. }
             | Self::CreateFileSend { .. }
             | Self::DeleteAttachment { .. }
-            | Self::Emergency(_) => LONG_TIMEOUT,
+            | Self::Emergency(_)
+            | Self::SetBackupPassword { .. }
+            | Self::Backup { .. } => LONG_TIMEOUT,
             Self::CopyToClipboard { .. } => CLIPBOARD_TIMEOUT,
             _ => DEFAULT_TIMEOUT,
         }
@@ -622,6 +636,7 @@ impl Call {
                 | Self::CancelPasswordReport
                 | Self::AuthRequests
                 | Self::StartDeviceLogin { .. }
+                | Self::BackupStatus
         )
     }
 
@@ -666,6 +681,8 @@ pub enum Reply {
     AuthRequests(Vec<AuthRequestDto>),
     PasswordHistory(Vec<PasswordHistoryEntryDto>),
     Emergency(EmergencyReplyDto),
+    BackupStatus(BackupStatusDto),
+    Backup(BackupOutcomeDto),
 }
 
 #[cfg(test)]
@@ -694,6 +711,22 @@ mod tests {
             assert!(!call.skips_call_limits());
         }
         assert!(!Call::CancelPasswordReport.changes_state());
+    }
+
+    #[test]
+    fn backups_get_the_long_timeout_and_status_reads_leave_the_snapshot_alone() {
+        let backup = Call::Backup {
+            folder: b"/tmp".to_vec(),
+            mode: BackupModeDto::Scheduled { keep: 7 },
+        };
+        assert_eq!(backup.timeout(), LONG_TIMEOUT);
+        let password = Call::SetBackupPassword {
+            master_password: Zeroizing::new("m".to_owned()),
+            password: None,
+        };
+        assert_eq!(password.timeout(), LONG_TIMEOUT);
+        assert!(!Call::BackupStatus.changes_state());
+        assert_eq!(Call::BackupStatus.timeout(), DEFAULT_TIMEOUT);
     }
 
     #[test]

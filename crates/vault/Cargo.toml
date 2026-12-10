@@ -41,12 +41,14 @@ url.workspace = true
 uuid.workspace = true
 zeroize = { workspace = true, features = ["serde"] }
 zxcvbn.workspace = true
+zip.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 secure_memory.workspace = true
 
 [dev-dependencies]
 chrono.workspace = true
+pbkdf2.workspace = true
 tokio = { workspace = true, features = ["io-util"] }
 vk-webauthn.workspace = true
 wiremock.workspace = true

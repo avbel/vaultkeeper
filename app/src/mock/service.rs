@@ -8,10 +8,11 @@ use tokio::sync::watch;
 use vk_vault::{
     DuoPrompt, Error, Result, TotpCode, TwoFactorProvider, VaultService,
     model::{
-        AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, EmergencyReply,
-        EmergencyRequest, Filter, FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemSummary,
-        LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport, SendDraft,
-        SendKind, SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
+        AccountView, AttachmentView, AuthRequestView, BackupMode, BackupOutcome, BackupRequest,
+        BackupStatus, CollectionView, CopyField, EmergencyReply, EmergencyRequest, Filter,
+        FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
+        OrganizationView, PasswordHistoryEntry, PasswordReport, SendDraft, SendKind, SendSummary,
+        ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -91,6 +92,7 @@ impl MockVault {
                 data: AccountData::default(),
                 pin: None,
                 pin_failures: 0,
+                backup: BackupStatus::default(),
             });
             inner.accounts.len() - 1
         });
@@ -982,6 +984,75 @@ impl VaultService for MockVault {
             exposed: check_exposed,
         });
         Ok(report)
+    }
+
+    fn backup_status(&self) -> Result<BackupStatus> {
+        let inner = self.guard();
+        let index = inner.active.ok_or(Error::LoggedOut)?;
+        Ok(inner.accounts[index].backup.clone())
+    }
+
+    async fn set_backup_password(
+        &self,
+        master_password: Zeroizing<String>,
+        password: Option<Zeroizing<String>>,
+    ) -> Result<()> {
+        self.delay().await;
+        if master_password.as_str() != MOCK_MASTER_PASSWORD {
+            return Err(Error::InvalidPassword);
+        }
+        let mut inner = self.guard();
+        inner.data()?;
+        let index = inner.active.ok_or(Error::LoggedOut)?;
+        inner.accounts[index].backup.password_set = password.is_some();
+        drop(inner);
+        self.record(MockCall::SetBackupPassword {
+            set: password.is_some(),
+        });
+        self.bump();
+        Ok(())
+    }
+
+    async fn backup(&self, request: BackupRequest) -> Result<BackupOutcome> {
+        self.delay().await;
+        let export = match request.mode {
+            BackupMode::Scheduled { .. } => false,
+            BackupMode::Export {
+                master_password, ..
+            } => {
+                if master_password.as_str() != MOCK_MASTER_PASSWORD {
+                    return Err(Error::InvalidPassword);
+                }
+                true
+            }
+        };
+        let mut inner = self.guard();
+        let items = inner.data()?.items.len();
+        let index = inner.active.ok_or(Error::LoggedOut)?;
+        if !export {
+            if !inner.accounts[index].backup.password_set {
+                return Err(Error::Backup(
+                    "Set a backup password in Settings first".into(),
+                ));
+            }
+            inner.accounts[index].backup.last_success = Some(std::time::SystemTime::now());
+            inner.accounts[index].backup.last_error = None;
+        }
+        drop(inner);
+        self.record(MockCall::Backup {
+            folder: request.folder.clone(),
+            export,
+        });
+        self.bump();
+        Ok(BackupOutcome {
+            file: request.folder.join("vaultkeeper-backup.json"),
+            attachments_file: None,
+            items,
+            skipped_items: 0,
+            attachments: 0,
+            skipped_attachments: 0,
+            unchanged: false,
+        })
     }
 
     fn ssh_keys(&self) -> Result<Vec<SshKeyMaterial>> {

@@ -1,17 +1,18 @@
 //! Runs one decoded [`Call`] against the real service.
 
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 
 use vk_vault::{
     VaultService,
-    model::{ItemId, LoginRequest, TwoFactorAnswer},
+    model::{BackupMode, BackupRequest, ItemId, LoginRequest, TwoFactorAnswer},
 };
 
 use super::Backends;
 use crate::{
     ClipboardHost, TouchIdBackend,
-    dto::WireError,
+    dto::{BackupModeDto, WireError, outcome_to_wire},
     protocol::{Call, Reply, TouchIdFailure},
+    wire_path::{os_path, path_bytes},
 };
 
 /// Sync service methods run inline when they only read in-memory views, and on the blocking
@@ -117,6 +118,32 @@ pub(super) async fn dispatch<S: VaultService>(
             report_call(service.as_ref(), call).await
         }
         Call::Emergency(request) => emergency_call(service.as_ref(), request).await,
+        Call::BackupStatus => reply(service.backup_status(), |status| {
+            Reply::BackupStatus(status.into())
+        }),
+        Call::SetBackupPassword {
+            master_password,
+            password,
+        } => unit(service.set_backup_password(master_password, password).await),
+        Call::Backup { folder, mode } => {
+            let mode = match mode {
+                BackupModeDto::Scheduled { keep } => BackupMode::Scheduled { keep },
+                BackupModeDto::Export {
+                    master_password,
+                    password,
+                } => BackupMode::Export {
+                    master_password,
+                    password,
+                },
+            };
+            let request = BackupRequest {
+                folder: os_path(folder),
+                mode,
+            };
+            reply(service.backup(request).await, |outcome| {
+                Reply::Backup(outcome_to_wire(&outcome, path_bytes))
+            })
+        }
         call @ (Call::GeneratedPasswords
         | Call::RevealGenerated(_)
         | Call::SaveGenerated(_)
@@ -439,24 +466,6 @@ fn unit(result: vk_vault::Result<()>) -> Result<Reply, WireError> {
 
 fn convert_all<T, D: From<T>>(items: Vec<T>) -> Vec<D> {
     items.into_iter().map(D::from).collect()
-}
-
-#[cfg(unix)]
-fn os_path(bytes: Vec<u8>) -> PathBuf {
-    use std::{ffi::OsString, os::unix::ffi::OsStringExt as _};
-
-    PathBuf::from(OsString::from_vec(bytes))
-}
-
-/// Windows has no byte view of a path; the client sends UTF-8 (see `service.rs::path_bytes`).
-// Not compiled on Linux, where the weekly mutants job runs, so every mutant would survive there.
-#[cfg_attr(test, mutants::skip)]
-#[cfg(not(unix))]
-fn os_path(bytes: Vec<u8>) -> PathBuf {
-    match String::from_utf8(bytes) {
-        Ok(text) => PathBuf::from(text),
-        Err(error) => PathBuf::from(String::from_utf8_lossy(error.as_bytes()).into_owned()),
-    }
 }
 
 async fn blocking<S, T, F>(service: &Arc<S>, work: F) -> Result<T, WireError>

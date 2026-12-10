@@ -202,6 +202,10 @@ pub struct Daemon {
     setup_issues: Mutex<SetupIssues>,
     activity: Activity,
     lock_wake: Notify,
+    /// Makes the backup schedule look again (vault change, settings change, wake).
+    backup_wake: Notify,
+    /// Ticks hourly so the tray notices a backup going stale while nothing else changes.
+    backup_clock: watch::Sender<u64>,
     was_unlocked: AtomicBool,
     unlocked_once: AtomicBool,
     quitting: AtomicBool,
@@ -353,13 +357,7 @@ impl Daemon {
         let vault = Arc::new(Vault::open(vault_config, secrets).context("open the vault")?);
         let (events, queue) = mpsc::channel(EVENT_QUEUE);
         let (notices, notices_rx) = mpsc::channel(NOTICE_QUEUE);
-        let site_icons = SiteIcons::new({
-            let vault = Arc::clone(&vault);
-            move || match vault.state() {
-                SessionState::Unlocked { server, .. } => Some(server),
-                SessionState::Locked { .. } | SessionState::LoggedOut => None,
-            }
-        });
+        let site_icons = site_icons_of(&vault);
         let options = match peers {
             Peers::SameExecutable => ServeOptions::new().context("identify this executable")?,
             Peers::AnyOfThisUser => ServeOptions::with_verifier(|_: &PeerCredentials| true),
@@ -402,6 +400,8 @@ impl Daemon {
             hang: HangWatch::new(ui_hang_after),
             activity: Activity::new(),
             lock_wake: Notify::new(),
+            backup_wake: Notify::new(),
+            backup_clock: watch::Sender::new(0),
             quitting: AtomicBool::new(false),
             touch_id,
             clipboard,
@@ -451,6 +451,8 @@ impl Daemon {
             self.runtime
                 .spawn(ssh_watch::ssh_watch_loop(Arc::clone(self))),
             self.runtime.spawn(lock_timer(Arc::clone(self))),
+            self.runtime.spawn(super::backup::run(Arc::clone(self))),
+            self.runtime.spawn(super::backup::clock(Arc::clone(self))),
             self.runtime
                 .spawn(login_requests_loop(Arc::clone(self), self.vault.changes())),
         ];
@@ -473,6 +475,20 @@ impl Daemon {
     #[must_use]
     pub const fn vault(&self) -> &Arc<Vault> {
         &self.vault
+    }
+
+    pub(super) const fn backup_wake(&self) -> &Notify {
+        &self.backup_wake
+    }
+
+    pub(super) fn tick_backup_clock(&self) {
+        self.backup_clock
+            .send_modify(|tick| *tick = tick.wrapping_add(1));
+    }
+
+    #[must_use]
+    pub fn subscribe_backup_clock(&self) -> watch::Receiver<u64> {
+        self.backup_clock.subscribe()
     }
 
     #[must_use]
@@ -838,6 +854,9 @@ impl Daemon {
         if browser_settings_changed(&previous, &current) {
             self.reconcile_browser();
         }
+        if previous.backup != current.backup {
+            self.backup_wake.notify_one();
+        }
     }
 
     fn ssh_start_failed(self: &Arc<Self>, error: &anyhow::Error) {
@@ -913,6 +932,7 @@ impl Daemon {
                 self.vault.on_wake();
                 // Tokio's timers stop while asleep; the wall clock decides on wake.
                 self.lock_wake.notify_one();
+                self.backup_wake.notify_one();
                 self.clipboard.recheck();
             }
             PowerEvent::ScreenLocked => self.forget_browser_approvals(),
@@ -1003,6 +1023,8 @@ impl Daemon {
             // Lets the timer see the lock now, so it notices the next unlock as a new session.
             self.lock_wake.notify_one();
         }
+        // Unlocks, finished syncs and backups all change the vault; the schedule re-reads it.
+        self.backup_wake.notify_one();
     }
 
     /// Answers one request of the SSH agent; public so tests can stand in for the agent.
@@ -1356,7 +1378,16 @@ impl HangWatch {
     }
 }
 
-async fn sleep_or_forever(wait: Option<Duration>) {
+/// Icons are fetched through the unlocked account's server only.
+fn site_icons_of(vault: &Arc<Vault>) -> Arc<SiteIcons> {
+    let vault = Arc::clone(vault);
+    SiteIcons::new(move || match vault.state() {
+        SessionState::Unlocked { server, .. } => Some(server),
+        SessionState::Locked { .. } | SessionState::LoggedOut => None,
+    })
+}
+
+pub(super) async fn sleep_or_forever(wait: Option<Duration>) {
     match wait {
         Some(wait) => tokio::time::sleep(wait).await,
         None => std::future::pending().await,
