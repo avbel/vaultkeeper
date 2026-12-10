@@ -3,12 +3,14 @@
 //! never uploads half a backup and a crash leaves only a part file to sweep.
 
 use std::{
+    fmt::Write as _,
     fs, io,
     path::{Path, PathBuf},
     time::{Duration, SystemTime},
 };
 
 use chrono::{DateTime, Utc};
+use sha2::{Digest, Sha256};
 use url::Url;
 
 use crate::util::TempFile;
@@ -38,14 +40,24 @@ pub(crate) struct SetNames {
 }
 
 /// Names the account in file names: e-mail, server host and port, reduced to characters every
-/// file system and sync service accepts.
-pub(crate) fn account_tag(email: &str, server: &Url) -> String {
+/// file system and sync service accepts, and a short hash of the account id. The readable part
+/// can coincide for two accounts (`a_b@` and `a-b@`, two servers under one host); the hash keeps
+/// their retention apart in a shared folder.
+pub(crate) fn account_tag(email: &str, server: &Url, account_id: &str) -> String {
     let host = server.host_str().unwrap_or("server");
     let raw = match server.port() {
         Some(port) => format!("{email}-{host}-{port}"),
         None => format!("{email}-{host}"),
     };
-    raw.chars()
+    let id_hash = Sha256::digest(account_id.as_bytes());
+    let suffix = id_hash[..4]
+        .iter()
+        .fold(String::with_capacity(8), |mut hex, byte| {
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        });
+    let readable: String = raw
+        .chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || matches!(c, '.' | '@' | '-') {
                 c.to_ascii_lowercase()
@@ -53,7 +65,8 @@ pub(crate) fn account_tag(email: &str, server: &Url) -> String {
                 '-'
             }
         })
-        .collect()
+        .collect();
+    format!("{readable}-{suffix}")
 }
 
 pub(crate) fn set_names(kind: Kind, tag: &str, at: DateTime<Utc>) -> SetNames {
@@ -76,28 +89,34 @@ pub(crate) fn part_file(folder: &Path) -> TempFile {
     )))
 }
 
-/// Renames a finished part file to `dest`, refusing to replace a file already there.
+/// Moves a finished part file to `dest`, refusing to replace a file already there. A hard link
+/// fails atomically on an existing name; FAT and exFAT drives have no links, and there a check
+/// and a rename have to do.
 pub(crate) fn publish(part: &Path, dest: &Path) -> io::Result<()> {
-    if dest.exists() {
-        return Err(io::Error::new(
+    let exists = || {
+        io::Error::new(
             io::ErrorKind::AlreadyExists,
             format!("{} already exists", dest.display()),
-        ));
+        )
+    };
+    match fs::hard_link(part, dest) {
+        Ok(()) => fs::remove_file(part),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Err(exists()),
+        Err(_) if dest.exists() => Err(exists()),
+        Err(_) => fs::rename(part, dest),
     }
-    fs::rename(part, dest)
 }
 
-/// Makes the renames durable: without it a power loss can undo them on some file systems.
-pub(crate) fn sync_dir(folder: &Path) -> io::Result<()> {
+/// Makes the renames durable: without it a power loss can undo them on some file systems. The
+/// files are complete either way, so a failure is only logged. Windows has no directory handle
+/// to flush; NTFS journals the rename itself.
+pub(crate) fn sync_dir(folder: &Path) {
     #[cfg(unix)]
-    {
-        fs::File::open(folder)?.sync_all()
+    if let Err(error) = fs::File::open(folder).and_then(|dir| dir.sync_all()) {
+        tracing::warn!(%error, "could not flush the backup folder");
     }
     #[cfg(not(unix))]
-    {
-        let _ = folder;
-        Ok(())
-    }
+    let _ = folder;
 }
 
 /// Removes part files left by a crash at least a day ago.
@@ -192,12 +211,19 @@ mod tests {
     #[test]
     fn tags_name_the_account_safely() {
         let server = Url::parse("https://Vault.Example.com:8443/").expect("url");
-        assert_eq!(
-            account_tag("Alice_B@example.com", &server),
-            "alice-b@example.com-vault.example.com-8443"
+        let tag = account_tag("Alice_B@example.com", &server, "id-1");
+        assert!(
+            tag.starts_with("alice-b@example.com-vault.example.com-8443-"),
+            "{tag}"
         );
         let plain = Url::parse("https://vault.example.com").expect("url");
-        assert_eq!(account_tag("a@b.c", &plain), "a@b.c-vault.example.com");
+        assert!(account_tag("a@b.c", &plain, "id-1").starts_with("a@b.c-vault.example.com-"));
+        assert_ne!(
+            account_tag("a_b@x.com", &plain, "id-1"),
+            account_tag("a-b@x.com", &plain, "id-2"),
+            "two accounts whose names read the same keep apart"
+        );
+        assert_eq!(tag, account_tag("Alice_B@example.com", &server, "id-1"));
     }
 
     #[test]

@@ -235,9 +235,7 @@ impl Store {
         }
     }
 
-    /// `accounts/<id>/tmp`, for attachment transfers; wiped with the account.
-    /// Created under the write lock and without parents, so a transfer racing a log out cannot
-    /// bring the removed account directory back.
+    /// `accounts/<id>/backup.json`; a missing file reads as not set up.
     pub(crate) fn load_backup(&self, id: &str) -> Result<BackupState> {
         Ok(read_json(&self.account_dir(id)?.join(BACKUP_FILE))?.unwrap_or_default())
     }
@@ -253,6 +251,9 @@ impl Store {
         Ok(())
     }
 
+    /// `accounts/<id>/tmp`, for attachment transfers; wiped with the account.
+    /// Created under the write lock and without parents, so a transfer racing a log out cannot
+    /// bring the removed account directory back.
     pub(crate) fn temp_dir(&self, id: &str) -> Result<PathBuf> {
         let temp = self.account_dir(id)?.join(TEMP_DIR);
         let _writes = self.lock_writes();

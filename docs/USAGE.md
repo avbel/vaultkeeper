@@ -290,6 +290,58 @@ characters.
   password, as for Touch ID. On Linux the setting shows once a PIN is set.
 - *Change PIN* replaces it, *Remove* deletes it. Logging out deletes it too.
 
+## Backups and export
+
+Vaultkeeper can keep encrypted copies of your vault in a folder you choose (an iCloud Drive, Syncthing or OneDrive
+folder, a USB drive), so losing the server does not lose your data. Settings → *Backup*:
+
+- *Back up automatically*, the folder, *Daily* or *Weekly*, and how many backups to keep (1 to 99, 7 by default).
+- *Set password*: the backup password, entered with your master password. It is stored in the vault's account folder,
+  encrypted with your account key. Nobody can recover a forgotten backup password: the backups can't be opened without it.
+- *Back up now* runs one at once; the line next to it says when the last one ran, or why it failed.
+- *Export vault…* writes the same kind of file once, with a password you type for it, into a folder you pick. Exports are
+  named `vaultkeeper-export_…` and are never deleted by the schedule.
+
+**When it runs.** The daemon needs the unlocked vault to read it, so a backup runs while the vault is unlocked, online
+and synced, once the last one is a day (or a week) old; a vault that stays locked is backed up at the next unlock. When
+nothing changed since the last backup, no new copy is written. A failed run is tried again after an hour, and so is
+a run that lost the connection to the server: it writes nothing. An item or attachment that can't be read at all (a
+file the server no longer has) is left out and counted; Settings and the tray say how many. The tray menu
+warns when backups are on but not set up, when the last one failed, and when the newest is older than twice the
+schedule; clicking the warning opens Settings.
+
+**What a backup is.** Each backup is one or two files named after the account and the time (UTC):
+
+- `vaultkeeper-backup_<email>-<server>-<id>_<date>-<time>.json` (`<id>` is a short hash of the account id): a password-protected Bitwarden export ("encrypted JSON",
+  the format the Bitwarden clients write with *File password protected*), encrypted with the backup password and your
+  account's KDF settings (PBKDF2 at least 600,000 iterations). It holds every item you can see outside the trash,
+  including organization items and archived ones (Bitwarden's format has no archive flag, so those import as active). Bank account, driver's license and passport items, which Bitwarden's
+  import does not take, become secure notes with their values as custom fields.
+- `…_attachments.zip`, only when items have attachments: the attachments, in folders named by item id, in a zip
+  encrypted with AES-256. Its password is random and is stored in the JSON as a secure note named *Vaultkeeper backup
+  attachments (date)*. A zip password is far cheaper to guess than the JSON's, so it is never the backup password.
+
+Files are written under a hidden `.vaultkeeper-….part` name and renamed when complete, so a sync service never
+uploads half a backup; the JSON is read back and checked before it is published. Only this account's scheduled backups
+in that folder are ever deleted, and only after a backup that left out no more than the one before it, and never after
+one of an emptied vault. Changing the backup password makes a new backup due at once. The file names show the
+account's e-mail and server to anyone who can see the folder; the item names, attachment contents and everything else
+are encrypted. Item ids and attachment file names are visible in the zip's listing.
+
+**Restoring.**
+1. In the web vault of a Bitwarden or Vaultwarden server: *Tools* → *Import data*, format *Bitwarden (json)*, choose the
+   `.json` file and enter the backup password. Organization items land in your personal vault.
+2. For the attachments, find the note *Vaultkeeper backup attachments* among the imported items, copy its password, and
+   open the zip with 7-Zip, Keka or The Unarchiver (macOS's Archive Utility can't open AES zips). Then attach the files
+   to their items again; the folder names are the original item ids.
+
+Try a restore into a test account once, so you know the password and the steps work before you need them.
+
+On Linux with the Landlock sandbox (`VAULTKEEPER_LANDLOCK=1`) the backup folder is allowed when the daemon starts: a
+folder chosen later, or a drive mounted later, needs a restart. Refused, after links are resolved: a folder that
+contains your home directory or Vaultkeeper's own files, and inside your home any hidden folder (`~/.ssh`,
+`~/.config`, …) and the cache folder.
+
 ## Login requests from other devices
 
 When another device uses *Log in with device* for the active account, Vaultkeeper (unlocked) shows
@@ -608,6 +660,7 @@ another app or macOS holds as a global shortcut still never reaches the recorder
 | `~/Library/Application Support/vaultkeeper/` | settings, encrypted vault cache per account, sockets (mode 0600) |
 | `…/vaultkeeper/browsers.json`, `browser.sock` | browser pairings (public keys only) and the browser socket |
 | login keychain, items prefixed `vaultkeeper` | refresh tokens |
+| `…/vaultkeeper/accounts/<id>/backup.json` | the backup password (encrypted with the account key) and the last backup's result |
 | `~/Library/LaunchAgents/vaultkeeper.plist` | only with *Start at login* |
 | `~/Library/Logs/vaultkeeper/daemon.log`, `ui.log`, `browser.log` | logs of the two processes, at most 1 MiB each plus one older `.1` file; not meant to hold secrets |
 
@@ -623,7 +676,8 @@ Compared with the official Bitwarden clients, Vaultkeeper does not do the follow
   not supported; every other method works (see *Log in* above).
 - **Account management:** creating an account, changing the master password or KDF settings, and setting up or
   changing two-step login. Do these in the web vault.
-- **Import and export** of the vault. Use the web vault or another Bitwarden client.
+- **Import** of a vault file. Use the web vault or another Bitwarden client (see *Backups and export* above for
+  exporting).
 - **Organization administration:** policies, members, groups and the admin console. Vaultkeeper only reads
   organizations and assigns items to their collections.
 - **Other sign-in methods:** SSO and API-key login. Use the master password or *Log in with device*.

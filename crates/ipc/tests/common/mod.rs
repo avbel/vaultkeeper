@@ -886,6 +886,7 @@ impl VaultService for FakeVault {
             password_set: true,
             last_success: Some(UNIX_EPOCH + Duration::from_secs(LAST_SYNC_UNIX)),
             last_error: None,
+            skipped: 0,
         })
     }
 

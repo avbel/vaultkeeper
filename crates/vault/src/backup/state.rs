@@ -29,6 +29,9 @@ pub(crate) struct BackupState {
     pub last_file: Option<PathBuf>,
     #[serde(default)]
     pub last_items: usize,
+    /// Items and attachments the last scheduled backup left out.
+    #[serde(default)]
+    pub last_skipped: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -43,6 +46,7 @@ impl BackupState {
         BackupStatus {
             password_set: self.password.is_some(),
             last_success: self.last_success.map(from_unix),
+            skipped: self.last_skipped,
             last_error: self.last_error.as_ref().map(|failure| BackupFailure {
                 message: failure.message.clone(),
                 at: from_unix(failure.at),

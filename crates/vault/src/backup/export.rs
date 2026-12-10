@@ -145,13 +145,14 @@ pub(crate) fn build(
     let folders = contents
         .folders
         .iter()
-        .map(|folder| {
-            Ok(JsonFolder {
-                id: folder.id.clone(),
-                name: decrypt_text(Some(&folder.name), &keys.user())?,
-            })
+        .map(|folder| JsonFolder {
+            id: folder.id.clone(),
+            // A folder is only a label: one that won't decrypt keeps its items together under
+            // its id rather than failing the whole backup.
+            name: decrypt_text(Some(&folder.name), &keys.user())
+                .unwrap_or_else(|_| Zeroizing::new(format!("Folder {}", folder.id))),
         })
-        .collect::<Result<Vec<_>>>()?;
+        .collect::<Vec<_>>();
     let mut items = Vec::with_capacity(contents.ciphers.len() + 1);
     let mut skipped = 0;
     for cipher in &contents.ciphers {
@@ -198,6 +199,17 @@ pub(crate) fn digest(contents: &Contents) -> String {
     for cipher in ciphers {
         hash.update(cipher.id.as_bytes());
         hash.update(cipher.revision_date.as_bytes());
+        // Moving an item to a folder or starring it leaves its revision date alone on the server
+        // (Bitwarden's partial update), so these are hashed themselves.
+        hash.update(cipher.folder_id.as_deref().unwrap_or_default().as_bytes());
+        hash.update(
+            cipher
+                .organization_id
+                .as_deref()
+                .unwrap_or_default()
+                .as_bytes(),
+        );
+        hash.update([u8::from(cipher.favorite), cipher.reprompt]);
         for attachment in cipher.attachments.as_deref().unwrap_or_default() {
             hash.update(attachment.id.as_bytes());
         }
@@ -695,6 +707,23 @@ mod tests {
     }
 
     #[test]
+    fn an_undecryptable_folder_keeps_its_items_under_its_id() {
+        let keys = ring();
+        let mut broken = folder("f9", "Lost", &keys);
+        broken.name = enc("Lost", &vk_crypto::SymmetricKey::generate()).expect("enc");
+        let contents = Contents {
+            folders: vec![broken, folder("f1", "Kept", &keys)],
+            ciphers: vec![note("n1", "Note", &keys)],
+        };
+        let (value, export) = document(&contents, &keys, None);
+        assert_eq!(export.items, 1);
+        assert_eq!(
+            value["folders"],
+            json!([{"id": "f9", "name": "Folder f9"}, {"id": "f1", "name": "Kept"}])
+        );
+    }
+
+    #[test]
     fn unknown_types_are_counted_as_skipped() {
         let keys = ring();
         let (item, _) = testutil::keyed("u1", 42, "Future thing", &keys);
@@ -754,8 +783,22 @@ mod tests {
         let mut edited = a.clone();
         edited.revision_date = "2026-12-01T00:00:00Z".into();
         assert_ne!(base, digest(&contents(vec![edited, b.clone()])));
-        let mut attached = a;
+        let mut attached = a.clone();
         attached.attachments = Some(vec![testutil::attachment("x", "f.txt", &keys.user())]);
-        assert_ne!(base, digest(&contents(vec![attached, b])));
+        assert_ne!(base, digest(&contents(vec![attached, b.clone()])));
+        let mut moved = a.clone();
+        moved.folder_id = Some("f1".into());
+        assert_ne!(
+            base,
+            digest(&contents(vec![moved, b.clone()])),
+            "same revision date"
+        );
+        let mut starred = a;
+        starred.favorite = true;
+        assert_ne!(
+            base,
+            digest(&contents(vec![starred, b])),
+            "same revision date"
+        );
     }
 }

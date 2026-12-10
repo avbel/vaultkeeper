@@ -513,6 +513,8 @@ pub struct BackupStatus {
     pub last_success: Option<SystemTime>,
     /// The last scheduled run that failed, until one succeeds.
     pub last_error: Option<BackupFailure>,
+    /// Items and attachments the last scheduled backup could not read and left out.
+    pub skipped: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

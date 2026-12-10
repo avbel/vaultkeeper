@@ -46,6 +46,8 @@ Screenshots show the demo vault (`vaultkeeper --mock`).
   stays at the tray-only level.
 - **Fast, native Rust.** Crypto, networking and the vault logic are plain Rust, and the Quick Panel stays warm for 120 s
   after use so repeated opens are instant.
+- **Automatic backups.** No Bitwarden client backs up a self-hosted vault on its own. Vaultkeeper writes password-protected
+  copies that any Bitwarden or Vaultwarden server can import, so losing the server does not lose the vault.
 
 The two-process design exists because the window's memory is not fully returned after it closes (about 42 MB 10 s after the
 spike's window was dropped). See the "Step 0 result" section of
@@ -71,6 +73,9 @@ spike's window was dropped). See the "Step 0 result" section of
 - Log in with device: sign in by approving the request in another Bitwarden app, and approve other devices' login
   requests from Vaultkeeper, checking the fingerprint phrase. Vaultwarden takes a request only from a device that has
   logged in to the account before
+- Scheduled encrypted backups: a password-protected Bitwarden JSON file, plus an AES-encrypted zip of the attachments,
+  written daily or weekly to a folder you choose (iCloud, Syncthing, a USB drive), keeping the last N; the tray warns when
+  the newest is stale. The same export can be made once from Settings
 - Multiple accounts
 - Offline mode from an encrypted local cache
 - Live sync over the server websocket

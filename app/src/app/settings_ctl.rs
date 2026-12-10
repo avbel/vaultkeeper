@@ -148,6 +148,7 @@ impl<S: VaultService> App<S> {
             &self.hotkey_bindings.borrow(),
         );
         self.fill_browser_settings(window, &settings);
+        self.fill_backup_settings(window, &settings);
         self.fill_security(window);
     }
 
@@ -292,6 +293,7 @@ impl<S: VaultService> App<S> {
         }));
         self.bind_hotkeys(window);
         self.bind_browser_settings(window);
+        self.bind_backup_settings(window);
         self.bind_security(window);
     }
 

@@ -12,6 +12,7 @@ pub struct BackupStatusDto {
     /// Unix seconds.
     pub last_success: Option<u64>,
     pub last_error: Option<(String, u64)>,
+    pub skipped: u64,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -53,6 +54,7 @@ impl From<BackupStatus> for BackupStatusDto {
             last_error: status
                 .last_error
                 .map(|failure| (failure.message, unix(failure.at))),
+            skipped: u64::try_from(status.skipped).unwrap_or(u64::MAX),
         }
     }
 }
@@ -66,6 +68,7 @@ impl From<BackupStatusDto> for BackupStatus {
                 message,
                 at: from_unix(at),
             }),
+            skipped: usize::try_from(status.skipped).unwrap_or(usize::MAX),
         }
     }
 }
@@ -115,6 +118,7 @@ mod tests {
                 message: "The backup folder is not available".to_owned(),
                 at: from_unix(1_800_000_100),
             }),
+            skipped: 4,
         };
         assert_eq!(
             BackupStatus::from(BackupStatusDto::from(status.clone())),

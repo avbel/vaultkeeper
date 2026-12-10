@@ -192,6 +192,21 @@ impl FileDialogs for FilePanels {
             None
         }
     }
+
+    fn pick_folder(&self) -> Option<PathBuf> {
+        #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
+        {
+            #[cfg(target_os = "linux")]
+            let show = super::linux::file_dialog::pick_folder;
+            #[cfg(not(target_os = "linux"))]
+            let show = || rfd::FileDialog::new().pick_folder();
+            self.modal(show)
+        }
+        #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+        {
+            None
+        }
+    }
 }
 
 /// The daemon registers the shortcut; here it is only checked, before the setting is saved.

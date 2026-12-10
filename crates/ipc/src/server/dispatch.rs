@@ -118,7 +118,7 @@ pub(super) async fn dispatch<S: VaultService>(
             report_call(service.as_ref(), call).await
         }
         Call::Emergency(request) => emergency_call(service.as_ref(), request).await,
-        Call::BackupStatus => reply(service.backup_status(), |status| {
+        Call::BackupStatus => reply(blocking(service, S::backup_status).await?, |status| {
             Reply::BackupStatus(status.into())
         }),
         Call::SetBackupPassword {

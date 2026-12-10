@@ -3,24 +3,11 @@ import { Theme } from "theme.slint";
 import { Btn, BtnKind, CopyBtn, Divider, Field, Segmented, SectionLabel, Select, ShortcutRecorder, Toggle } from "kit.slint";
 import { GeneratorView, GeneratorState } from "generator.slint";
 import { ProtectionRow, SummarySegment, AcceptedIssueRow, SystemProtection } from "security.slint";
+import { SettingRow } from "setting_row.slint";
+import { BackupSection } from "backup_settings.slint";
 
 // `key` is the stored public key, which identifies the pairing to remove.
 export struct PairedBrowserRow { name: string, fingerprint: string, key: string }
-
-component SettingRow inherits HorizontalLayout {
-    in property <string> text;
-    spacing: Theme.gap;
-    min-height: 32px;
-    Text {
-        text: root.text;
-        color: Theme.text;
-        font-size: Theme.font-body;
-        vertical-alignment: center;
-        horizontal-stretch: 1;
-        wrap: word-wrap;
-    }
-    @children
-}
 
 export component SettingsWindow inherits Window {
     title: "Vaultkeeper — settings";
@@ -441,6 +428,9 @@ export component SettingsWindow inherits Window {
                     font-size: Theme.font-hint;
                     wrap: word-wrap;
                 }
+                Divider { }
+                SectionLabel { text: "BACKUP"; }
+                BackupSection { }
                 Divider { }
                 SectionLabel { text: "SSH AGENT"; }
                 Toggle { text: "SSH agent"; checked <=> root.ssh-agent; toggled(v) => { root.ssh-agent-toggled(v); } }

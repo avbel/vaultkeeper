@@ -48,6 +48,9 @@ struct Run {
     outcome: BackupOutcome,
     digest: String,
     items: usize,
+    /// Items and attachments left out; with a lasting cause (an unreadable item or a file the
+    /// server no longer has) every later run leaves them out too.
+    skipped: usize,
 }
 
 /// The attachments zip, written but not yet published.
@@ -95,8 +98,10 @@ impl Inner {
         let _running = self.backup_lock.lock().await;
         let mut state = self.store.load_backup(&ctx.account_id)?;
         state.password = encrypted;
-        // The copy in the folder is under the old password; the next run writes a new one.
+        // The copies in the folder are under the old password: the next run, due at once, writes
+        // one under the new password.
         state.last_digest = None;
+        state.last_success = None;
         state.last_error = None;
         self.store.save_backup(&ctx.account_id, &state)?;
         self.bump();
@@ -131,7 +136,12 @@ impl Inner {
                         state.last_error = None;
                         state.last_digest = Some(run.digest.clone());
                         state.last_file = Some(run.outcome.file.clone());
-                        state.last_items = run.items;
+                        state.last_skipped = run.skipped;
+                        // An emptied vault keeps the old count, so the guard against pruning
+                        // every real backup away holds on the next run too.
+                        if run.items > 0 {
+                            state.last_items = run.items;
+                        }
                     }
                     Err(error) => {
                         state.last_error = Some(StoredFailure {
@@ -166,7 +176,7 @@ impl Inner {
             Ok((
                 unlocked.data.backup_contents(),
                 active.record.kdf.to_kdf()?,
-                files::account_tag(&active.record.email, &active.record.server),
+                files::account_tag(&active.record.email, &active.record.server, &active.id),
             ))
         })?;
         if !self.is_current(ctx.epoch) {
@@ -189,6 +199,7 @@ impl Inner {
                 },
                 digest,
                 items: state.last_items,
+                skipped: state.last_skipped,
             });
         }
 
@@ -196,7 +207,7 @@ impl Inner {
         let now = Utc::now();
         let names = files::set_names(kind, &tag, now);
         let attachments = self
-            .write_attachments(ctx, &contents, &folder, &names.zip, now)
+            .write_attachments(ctx, &contents, &folder, &names.zip, now, kind)
             .await?;
         let (json_part, items, skipped_items) = self
             .write_json(
@@ -209,20 +220,20 @@ impl Inner {
             )
             .await?;
 
-        let attachments_file = match &attachments.archive {
-            Some(archive) => {
-                let dest = folder.join(&archive.name);
-                files::publish(archive.part.path(), &dest)?;
-                Some(dest)
-            }
-            None => None,
-        };
+        // Sealing runs the KDF twice; a lock meanwhile must not publish or record anything.
+        if !self.is_current(ctx.epoch) {
+            return Err(Error::Locked);
+        }
         let file = folder.join(&names.json);
-        files::publish(json_part.path(), &file)?;
-        files::sync_dir(&folder)?;
+        let attachments_file = publish_set(&attachments, &json_part, &folder, &file)?;
 
+        let skipped = skipped_items + attachments.skipped;
         let emptied = items == 0 && previous.as_ref().is_some_and(|state| state.last_items > 0);
-        if kind == Kind::Scheduled && attachments.skipped == 0 && !emptied {
+        // A set that lost more than the one before it must not push out a set that still has it.
+        let no_worse = previous
+            .as_ref()
+            .is_some_and(|state| skipped <= state.last_skipped);
+        if kind == Kind::Scheduled && no_worse && !emptied {
             let keep = usize::try_from(keep).unwrap_or(usize::MAX);
             if let Err(error) = files::prune(&folder, &tag, keep) {
                 tracing::warn!(%error, "could not remove old backups");
@@ -240,6 +251,7 @@ impl Inner {
             },
             digest,
             items,
+            skipped,
         })
     }
 
@@ -334,7 +346,11 @@ impl Inner {
         folder: &Path,
         name: &str,
         now: DateTime<Utc>,
+        kind: Kind,
     ) -> Result<Attachments> {
+        // A scheduled run that loses the server stops and is tried again; an export goes on
+        // without the files it can't fetch and says how many.
+        let stop_when_offline = kind == Kind::Scheduled;
         let wanted = attachment_list(contents, ctx);
         let mut result = Attachments {
             archive: None,
@@ -356,6 +372,9 @@ impl Inner {
                 continue;
             };
             if self.is_offline() {
+                if stop_when_offline {
+                    return Err(Error::Offline);
+                }
                 result.skipped += 1;
                 continue;
             }
@@ -365,6 +384,9 @@ impl Inner {
             let (temp, file_key) = match fetched {
                 Ok(fetched) => fetched,
                 Err(error @ (Error::Locked | Error::LoggedOut)) => return Err(error),
+                Err(error) if stop_when_offline && error.is_offline() => {
+                    return Err(Error::Offline);
+                }
                 Err(error) => {
                     tracing::warn!(%error, "an attachment could not be downloaded for the backup");
                     result.skipped += 1;
@@ -413,6 +435,34 @@ impl Inner {
         });
         Ok(result)
     }
+}
+
+/// Publishes the zip, then the JSON that marks the set complete. Without its JSON the zip's
+/// password is lost, so a zip whose JSON could not be published is removed again.
+fn publish_set(
+    attachments: &Attachments,
+    json_part: &TempFile,
+    folder: &Path,
+    file: &Path,
+) -> Result<Option<PathBuf>> {
+    let zip = match &attachments.archive {
+        Some(archive) => {
+            let dest = folder.join(&archive.name);
+            files::publish(archive.part.path(), &dest)?;
+            Some(dest)
+        }
+        None => None,
+    };
+    if let Err(error) = files::publish(json_part.path(), file) {
+        if let Some(zip) = &zip
+            && let Err(removal) = fs::remove_file(zip)
+        {
+            tracing::warn!(%removal, "could not remove a zip whose backup JSON failed");
+        }
+        return Err(error.into());
+    }
+    files::sync_dir(folder);
+    Ok(zip)
 }
 
 /// The last scheduled copy holds exactly this data and is still in this folder.

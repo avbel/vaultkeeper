@@ -115,6 +115,7 @@ impl Clipboard for RecordingClipboard {
 pub struct FakeFiles {
     pub save_to: Mutex<Option<PathBuf>>,
     pub open: Mutex<Option<PathBuf>>,
+    pub folder: Mutex<Option<PathBuf>>,
 }
 
 impl FileDialogs for FakeFiles {
@@ -127,6 +128,13 @@ impl FileDialogs for FakeFiles {
 
     fn open_file(&self) -> Option<PathBuf> {
         self.open
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    fn pick_folder(&self) -> Option<PathBuf> {
+        self.folder
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()

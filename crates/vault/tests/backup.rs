@@ -13,6 +13,7 @@ use std::{
 
 use common::{Fake, PASSWORD, logged_in};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use vk_api::models::{Attachment, Cipher};
 use vk_crypto::{EncString, Kdf, MasterKey, SymmetricKey, enc_buffer};
 use vk_vault::{
@@ -212,6 +213,106 @@ async fn a_scheduled_backup_writes_an_importable_json_and_an_encrypted_zip() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+/// A login with one attachment whose download answers `status`.
+async fn login_with_failing_attachment(fake: &Fake, status: u16) -> Cipher {
+    let mut cipher = fake.login("item-9", "Broken scan", "pw");
+    let item_key = item_key(&cipher, &fake.user_key);
+    let name = EncString::encrypt(b"scan.pdf", &item_key)
+        .unwrap()
+        .to_string();
+    let wrapped = EncString::encrypt(&SymmetricKey::generate().to_bytes(), &item_key)
+        .unwrap()
+        .to_string();
+    cipher.attachments = Some(vec![Attachment {
+        id: "att-9".into(),
+        url: None,
+        file_name: Some(name.clone()),
+        key: Some(wrapped.clone()),
+        size: Some("100".into()),
+        size_name: None,
+    }]);
+    Mock::given(method("GET"))
+        .and(path("/api/ciphers/item-9/attachment/att-9"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": "att-9",
+            "url": format!("{}/attachments/item-9/att-9?token=t", fake.server.uri()),
+            "fileName": name,
+            "key": wrapped,
+            "size": "100",
+        })))
+        .mount(&fake.server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/attachments/item-9/att-9"))
+        .respond_with(ResponseTemplate::new(status))
+        .mount(&fake.server)
+        .await;
+    cipher
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_scheduled_run_that_loses_the_server_writes_nothing_and_stays_due() {
+    let fake = Fake::start().await;
+    let cipher = login_with_failing_attachment(&fake, 503).await;
+    let harness = logged_in(&fake, vec![cipher]).await;
+    let vault = &harness.vault;
+    let dir = folder();
+    set_password(vault).await;
+    let error = vault.backup(scheduled(&dir, 3)).await.unwrap_err();
+    assert!(matches!(error, Error::Offline), "{error:?}");
+    assert_eq!(
+        files_in(&dir),
+        Vec::<String>::new(),
+        "no partial set is published"
+    );
+    let status = vault.backup_status().unwrap();
+    assert_eq!(status.last_success, None, "still due");
+    assert_eq!(
+        status.last_error, None,
+        "a lost connection is retried, not a failure"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unreadable_attachment_is_counted_and_keeps_older_sets() {
+    let fake = Fake::start().await;
+    let cipher = login_with_failing_attachment(&fake, 404).await;
+    let harness = logged_in(&fake, vec![cipher]).await;
+    let vault = &harness.vault;
+    let dir = folder();
+    set_password(vault).await;
+    // An older complete set of this account, which a worse run must not prune away.
+    let id_hash = Sha256::digest(common::USER_ID.as_bytes());
+    let tag = format!(
+        "user@example.com-127.0.0.1-{}-{:02x}{:02x}{:02x}{:02x}",
+        fake.url().port().unwrap(),
+        id_hash[0],
+        id_hash[1],
+        id_hash[2],
+        id_hash[3]
+    );
+    let old_set = format!("vaultkeeper-backup_{tag}_20200101-000000.json");
+    std::fs::write(dir.join(&old_set), b"{}").unwrap();
+    let first = vault.backup(scheduled(&dir, 1)).await.unwrap();
+    assert_eq!((first.attachments, first.skipped_attachments), (0, 1));
+    assert!(first.attachments_file.is_none(), "nothing readable, no zip");
+    let status = vault.backup_status().unwrap();
+    assert_eq!(status.skipped, 1);
+    assert!(status.last_success.is_some());
+    let older = files_in(&dir);
+    assert_eq!(older.len(), 2, "{older:?}");
+    assert!(
+        older.contains(&old_set),
+        "kept: this run left out more than the last one"
+    );
+
+    // Same data: nothing new is written for the same lasting gap.
+    assert!(vault.backup(scheduled(&dir, 1)).await.unwrap().unchanged);
+    assert_eq!(files_in(&dir), older);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn retention_keeps_the_newest_sets_and_a_new_password_writes_a_new_copy() {
     let fake = Fake::start().await;
@@ -223,7 +324,8 @@ async fn retention_keeps_the_newest_sets_and_a_new_password_writes_a_new_copy() 
     let first = vault.backup(scheduled(&dir, 1)).await.unwrap();
     assert!(first.attachments_file.is_none(), "no attachments, no zip");
 
-    // A new password invalidates the copy in the folder even though the data is the same.
+    // A new password invalidates the copy in the folder even though the data is the same, and
+    // makes a new backup due at once.
     tokio::time::sleep(Duration::from_millis(1100)).await;
     vault
         .set_backup_password(
@@ -232,6 +334,7 @@ async fn retention_keeps_the_newest_sets_and_a_new_password_writes_a_new_copy() 
         )
         .await
         .unwrap();
+    assert_eq!(vault.backup_status().unwrap().last_success, None);
     let second = vault.backup(scheduled(&dir, 1)).await.unwrap();
     assert!(!second.unchanged);
     assert_eq!(

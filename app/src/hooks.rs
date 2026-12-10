@@ -105,6 +105,7 @@ pub trait UrlOpener: Send + Sync {
 pub trait FileDialogs: Send + Sync {
     fn save_file(&self, suggested_name: &str) -> Option<PathBuf>;
     fn open_file(&self) -> Option<PathBuf>;
+    fn pick_folder(&self) -> Option<PathBuf>;
 }
 
 pub trait PasswordGenerator: Send + Sync {
@@ -542,6 +543,11 @@ impl FileDialogs for LogFileDialogs {
 
     fn open_file(&self) -> Option<PathBuf> {
         tracing::info!("open dialog (stub): cancelled");
+        None
+    }
+
+    fn pick_folder(&self) -> Option<PathBuf> {
+        tracing::info!("folder dialog (stub): cancelled");
         None
     }
 }

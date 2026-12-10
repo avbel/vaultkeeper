@@ -128,10 +128,52 @@ pub fn tray_warning(
         return Some("No backup yet — unlock to back up".to_owned());
     };
     let age = now.duration_since(success).unwrap_or_default();
-    (age > settings.schedule.interval() * 2).then(|| {
+    if age > settings.schedule.interval() * 2 {
         let days = age.as_secs() / DAY.as_secs();
-        format!("Last backup {days} days ago")
-    })
+        return Some(format!("Last backup {days} days ago"));
+    }
+    (status.skipped > 0).then(|| left_out(status.skipped))
+}
+
+fn left_out(skipped: usize) -> String {
+    format!("Last backup left out {skipped} unreadable items or files")
+}
+
+/// Shorter passwords are refused; the file may sit in a cloud folder for years.
+pub const MIN_PASSWORD_CHARS: usize = 8;
+
+/// Why a new backup or export password can't be used, if it can't.
+#[must_use]
+pub fn password_problem(password: &str, repeat: &str) -> Option<&'static str> {
+    if password != repeat {
+        Some("The two passwords differ")
+    } else if password.chars().count() < MIN_PASSWORD_CHARS {
+        Some("Use at least 8 characters")
+    } else {
+        None
+    }
+}
+
+/// The Settings line about the active account's backups, and whether it reports a failure.
+#[must_use]
+pub fn status_text(status: &BackupStatus, now: chrono::NaiveDateTime) -> (String, bool) {
+    if let Some(failure) = open_failure(status) {
+        return (format!("Last backup failed: {}", failure.message), true);
+    }
+    if !status.password_set {
+        return ("Set a backup password to start".to_owned(), false);
+    }
+    match status.last_success.map(crate::viewmodel::local_time) {
+        None => ("No backup yet".to_owned(), false),
+        Some(last) if last.date() == now.date() => (
+            format!("Last backup today, {}", last.format("%H:%M")),
+            false,
+        ),
+        Some(last) => (
+            format!("Last backup {}", last.format("%-d %b %Y, %H:%M")),
+            false,
+        ),
+    }
 }
 
 #[cfg(test)]
@@ -161,6 +203,7 @@ mod tests {
                 message: "The backup folder /Volumes/USB is not available".to_owned(),
                 at: at(hours),
             }),
+            skipped: 0,
         }
     }
 
@@ -234,6 +277,61 @@ mod tests {
             Some("Backups are not set up — open Settings")
         );
         assert_eq!(tray_warning(&daily, None, now), None, "logged out");
+        let partial = BackupStatus {
+            skipped: 3,
+            ..status(Some(990), None)
+        };
+        assert_eq!(
+            tray_warning(&daily, Some(&partial), now).as_deref(),
+            Some("Last backup left out 3 unreadable items or files")
+        );
+    }
+
+    #[test]
+    fn passwords_must_match_and_be_long_enough() {
+        assert_eq!(password_problem("abcdefgh", "abcdefgh"), None);
+        assert_eq!(
+            password_problem("abcdefgh", "abcdefgx"),
+            Some("The two passwords differ")
+        );
+        assert_eq!(
+            password_problem("short", "short"),
+            Some("Use at least 8 characters")
+        );
+        assert_eq!(
+            password_problem("ääääääää", "ääääääää"),
+            None,
+            "characters, not bytes"
+        );
+    }
+
+    #[test]
+    fn the_settings_line_names_the_failure_first() {
+        let now = crate::viewmodel::local_time(at(1000));
+        assert_eq!(
+            status_text(&status(Some(990), Some(995)), now),
+            (
+                "Last backup failed: The backup folder /Volumes/USB is not available".to_owned(),
+                true
+            )
+        );
+        let unset = BackupStatus::default();
+        assert_eq!(
+            status_text(&unset, now),
+            ("Set a backup password to start".to_owned(), false)
+        );
+        assert_eq!(
+            status_text(&status(None, None), now),
+            ("No backup yet".to_owned(), false)
+        );
+        let (today, failed) = status_text(&status(Some(1000), None), now);
+        assert!(today.starts_with("Last backup today, "), "{today}");
+        assert!(!failed);
+        let (older, _) = status_text(&status(Some(900), None), now);
+        assert!(
+            older.starts_with("Last backup ") && !older.contains("today"),
+            "{older}"
+        );
     }
 
     #[test]
