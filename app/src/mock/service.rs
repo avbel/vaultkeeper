@@ -846,6 +846,9 @@ impl VaultService for MockVault {
 
     async fn create_folder(&self, name: &str) -> Result<FolderView> {
         self.delay().await;
+        if self.refuse_folders.load(Ordering::SeqCst) {
+            return Err(refused("Folder limit reached"));
+        }
         self.write(MockCall::CreateFolder(name.to_owned()), |inner| {
             inner.next_id += 1;
             let folder = FolderView {

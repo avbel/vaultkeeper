@@ -14,7 +14,7 @@ export component FolderNamer inherits VerticalLayout {
     in property <string> prefix;
     in property <bool> busy;
     in property <bool> online;
-    in property <string> error;
+    in-out property <string> error;
     // "Create folder and move 3 selected items", for screen readers.
     in property <string> purpose;
     callback check(string) -> FolderNameCheck;
@@ -40,7 +40,10 @@ export component FolderNamer inherits VerticalLayout {
         label: "New folder name";
         enabled: !root.busy;
         invalid: root.error != "";
-        edited(text) => { root.verdict = root.check(text); }
+        edited(text) => {
+            root.error = "";
+            root.verdict = root.check(text);
+        }
         accepted(text) => { root.submit(); }
         init => {
             self.text = root.prefix;
@@ -55,7 +58,7 @@ export component FolderNamer inherits VerticalLayout {
         font-size: Theme.font-hint;
         wrap: word-wrap;
         accessible-role: text;
-        accessible-label: "New folder";
+        accessible-label: "Folder name status";
         accessible-value: self.text;
     }
     HorizontalLayout {

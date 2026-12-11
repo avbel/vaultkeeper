@@ -222,3 +222,76 @@ fn return_belongs_to_the_open_field_not_to_the_row_under_the_cursor() {
 
     assert_eq!(manager.get_checked_count(), 0, "the row stays unchecked");
 }
+
+#[test]
+fn editing_closes_the_detail_field_so_escape_cancels_the_edit() {
+    let (_h, manager) = open();
+    manager.invoke_row_clicked(row_of(&manager, "GitHub"));
+    pump();
+    manager.set_detail_naming_folder(true);
+
+    manager.invoke_edit();
+    pump();
+    assert!(!manager.get_detail_naming_folder());
+    let editing = manager.get_detail_mode();
+    assert_ne!(editing, 1, "the edit form is open");
+
+    key(&manager, &special(Key::Escape), common::Mods::default());
+    assert_eq!(manager.get_detail_mode(), 1, "Esc cancelled the edit");
+}
+
+#[test]
+fn a_folder_the_server_refuses_keeps_the_field_open_with_the_error() {
+    let (h, manager) = open();
+    h.vault.refuse_folders(true);
+    select(&manager, &["GitHub"]);
+    manager.set_batch_naming(true);
+
+    manager.invoke_batch_move_new("Trips".into());
+    pump();
+
+    assert!(manager.get_batch_naming(), "the name stays for another try");
+    assert!(
+        manager
+            .get_batch_naming_error()
+            .contains("Couldn't create the folder"),
+        "{}",
+        manager.get_batch_naming_error()
+    );
+    assert!(!manager.get_batch_busy());
+    assert_eq!(batch_actions(&h), Vec::new(), "nothing moved");
+    assert!(manager.get_selecting());
+
+    key(&manager, &special(Key::Escape), common::Mods::default());
+    assert!(!manager.get_batch_naming());
+    assert_eq!(
+        manager.get_batch_naming_error(),
+        "",
+        "a reopened field starts clean"
+    );
+}
+
+#[test]
+fn naming_the_folder_the_item_is_already_in_saves_nothing() {
+    let (h, manager) = open();
+    let in_travel = Filter {
+        folder: Some(Some("f-travel".into())),
+        ..Filter::default()
+    };
+    let item = h.vault.search("", &in_travel).expect("search")[0].clone();
+    manager.invoke_row_clicked(row_of(&manager, &item.name));
+    pump();
+    manager.set_detail_naming_folder(true);
+
+    manager.invoke_move_to_new_folder("travel".into());
+    pump();
+
+    assert!(!manager.get_detail_naming_folder());
+    assert!(
+        !h.vault
+            .calls()
+            .iter()
+            .any(|call| matches!(call, MockCall::Save { .. })),
+        "no save of an unchanged item"
+    );
+}

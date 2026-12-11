@@ -146,6 +146,7 @@ impl<S: VaultService> App<S> {
 
     fn open_edit(&self, id: Option<ItemId>, draft: ItemDraft, title: &str) {
         self.stop_selecting();
+        self.close_detail_naming();
         let mut guard = self.manager.borrow_mut();
         let Some(manager) = guard.as_mut() else {
             return;

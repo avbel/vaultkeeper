@@ -198,6 +198,8 @@ struct Inner {
 pub struct MockVault {
     inner: Mutex<Inner>,
     offline: AtomicBool,
+    /// The server refuses new folders, for tests of a failed create.
+    refuse_folders: AtomicBool,
     latency: Duration,
     changes: watch::Sender<u64>,
     calls: Mutex<Vec<MockCall>>,
@@ -277,6 +279,7 @@ impl MockVault {
                 emergency: emergency::MockEmergency::default(),
             }),
             offline: AtomicBool::new(config.offline),
+            refuse_folders: AtomicBool::new(false),
             latency: config.latency,
             changes: watch::channel(0).0,
             calls: Mutex::new(Vec::new()),
@@ -310,6 +313,10 @@ impl MockVault {
     pub fn set_offline(&self, offline: bool) {
         self.offline.store(offline, Ordering::SeqCst);
         self.bump();
+    }
+
+    pub fn refuse_folders(&self, refuse: bool) {
+        self.refuse_folders.store(refuse, Ordering::SeqCst);
     }
 
     #[must_use]

@@ -70,7 +70,7 @@ export component ListBar inherits VerticalLayout {
     // The new-folder field replaces the action row while it is open.
     in-out property <bool> naming;
     in property <string> naming-prefix;
-    in property <string> naming-error;
+    in-out property <string> naming-error;
     // The action waiting for its inline confirm: 0 trash, 4 permanent delete, -1 none.
     in-out property <int> confirming: -1;
     callback empty();
@@ -172,11 +172,14 @@ export component ListBar inherits VerticalLayout {
             prefix: root.naming-prefix;
             busy: root.busy;
             online: root.online;
-            error: root.naming-error;
+            error <=> root.naming-error;
             purpose: "Create folder and move " + root.checked-items;
             check(text) => { return root.check-name(text); }
             submitted(text) => { root.move-to-new(text); }
-            cancelled => { root.naming = false; }
+            cancelled => {
+                root.naming = false;
+                root.naming-error = "";
+            }
         }
         if !root.naming: HorizontalLayout {
             spacing: Theme.s2;
@@ -185,7 +188,10 @@ export component ListBar inherits VerticalLayout {
                 folders: root.folders;
                 enabled: root.act;
                 picked(i) => { root.move-to(i); }
-                new-folder => { root.naming = true; }
+                new-folder => {
+                    root.naming-error = "";
+                    root.naming = true;
+                }
             }
             if root.view == ListPane.items: Btn {
                 text: "Archive";

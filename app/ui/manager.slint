@@ -173,10 +173,10 @@ export component ManagerWindow inherits Window {
     // for the shown one. While either is open, keys belong to it.
     in-out property <bool> batch-naming;
     in property <string> batch-naming-prefix;
-    in property <string> batch-naming-error;
+    in-out property <string> batch-naming-error;
     in-out property <bool> detail-naming-folder;
     in property <bool> detail-folder-busy;
-    in property <string> detail-folder-error;
+    in-out property <string> detail-folder-error;
     in property <bool> loading: false;
     out property <int> first-visible: max(0, floor(-list.content-y / Theme.row-height));
     out property <int> visible-count: ceil(list.visible-height / Theme.row-height) + 1;
@@ -376,10 +376,13 @@ export component ManagerWindow inherits Window {
                     return accept;
                 }
             }
-            if root.batch-naming || root.detail-naming-folder {
+            // Only a field on screen owns the keys: a flag left behind by a view change must not.
+            if (root.batch-naming && root.selecting) || (root.detail-naming-folder && root.detail-mode == 1) {
                 if event.text == Key.Escape {
                     root.batch-naming = false;
                     root.detail-naming-folder = false;
+                    root.batch-naming-error = "";
+                    root.detail-folder-error = "";
                     return accept;
                 }
                 return reject;
@@ -506,7 +509,7 @@ export component ManagerWindow inherits Window {
                         selecting: root.selecting;
                         naming <=> root.batch-naming;
                         naming-prefix: root.batch-naming-prefix;
-                        naming-error: root.batch-naming-error;
+                        naming-error <=> root.batch-naming-error;
                         check-name(text) => { return root.check-folder-name(text); }
                         move-to-new(text) => { root.batch-move-new(text); }
                         confirming-empty <=> root.confirm-empty-trash;
@@ -652,7 +655,7 @@ export component ManagerWindow inherits Window {
                         folder-index <=> root.detail-folder-index;
                         naming-folder <=> root.detail-naming-folder;
                         folder-busy: root.detail-folder-busy;
-                        folder-error: root.detail-folder-error;
+                        folder-error <=> root.detail-folder-error;
                         check-folder-name(text) => { return root.check-folder-name(text); }
                         move-to-new-folder(text) => { root.move-to-new-folder(text); }
                         assign-visible: root.assign-visible;

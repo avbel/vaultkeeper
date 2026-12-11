@@ -801,6 +801,7 @@ impl<S: VaultService> App<S> {
     }
 
     pub(super) fn open_detail_generator(&self) {
+        self.close_detail_naming();
         let has_result = !self.generator.borrow().current().is_empty();
         if let Some(manager) = self.manager.borrow().as_ref() {
             manager.window.set_detail_mode(3);

@@ -239,7 +239,6 @@ async fn accept(
     }
 }
 
-#[derive(Clone)]
 struct Admission {
     verifier: SameExecutable,
     install_path: Option<PathBuf>,
@@ -584,6 +583,36 @@ mod tests {
             None,
             |_| Duration::from_millis(100),
             |_| Box::pin(std::future::pending::<Response>()),
+        )
+        .expect("listen");
+        assert!(matches!(
+            call(&path, &Request::ListKeys).await.expect("an answer"),
+            Response::TimedOut
+        ));
+        drop(listener);
+    }
+
+    #[tokio::test]
+    async fn the_handling_budget_starts_at_the_accept_not_after_the_peer_check() {
+        let dir = TestDir::new();
+        let path = dir.0.join("cli.sock");
+        let (_publish, changes) = watch::channel(0);
+        // Taking 250 ms of the 300 ms budget stands in for a slow check of the peer, so a handler
+        // needing 150 ms is out of time; counted from after the check it would have answered.
+        let listener = serve_with(
+            path.clone(),
+            changes,
+            None,
+            |_| {
+                std::thread::sleep(Duration::from_millis(250));
+                Duration::from_millis(300)
+            },
+            |_| {
+                Box::pin(async {
+                    sleep(Duration::from_millis(150)).await;
+                    Response::Unavailable
+                })
+            },
         )
         .expect("listen");
         assert!(matches!(

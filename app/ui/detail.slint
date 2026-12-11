@@ -493,7 +493,7 @@ export component DetailView inherits Rectangle {
     in-out property <int> folder-index;
     in-out property <bool> naming-folder;
     in property <bool> folder-busy;
-    in property <string> folder-error;
+    in-out property <string> folder-error;
     in property <bool> assign-visible;
     in property <[string]> assign-org-options;
     in-out property <int> assign-org-index;
@@ -610,7 +610,10 @@ export component DetailView inherits Rectangle {
                     enabled: root.online && !root.folder-busy;
                     action: "New folder…";
                     selected(i) => { root.move-to-folder(i); }
-                    action-picked => { root.naming-folder = true; }
+                    action-picked => {
+                        root.folder-error = "";
+                        root.naming-folder = true;
+                    }
                 }
                 Rectangle { horizontal-stretch: 1; }
             }
@@ -619,11 +622,14 @@ export component DetailView inherits Rectangle {
                 FolderNamer {
                     busy: root.folder-busy;
                     online: root.online;
-                    error: root.folder-error;
+                    error <=> root.folder-error;
                     purpose: "Create folder and move item";
                     check(text) => { return root.check-folder-name(text); }
                     submitted(text) => { root.move-to-new-folder(text); }
-                    cancelled => { root.naming-folder = false; }
+                    cancelled => {
+                        root.naming-folder = false;
+                        root.folder-error = "";
+                    }
                 }
             }
             if !root.header.deleted && (root.header.collections != "" || (root.header.editable && root.header.can-assign)): HorizontalLayout {

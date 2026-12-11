@@ -142,8 +142,13 @@ impl<S: VaultService> App<S> {
             return;
         };
         let existing = self.existing_folder(&name);
+        if existing.as_ref().map(|folder| &folder.id) == draft.folder_id.as_ref() {
+            self.close_detail_naming();
+            return;
+        }
         self.set_detail_folder_busy(true, "");
         let vault = Arc::clone(&self.vault);
+        let item = id.clone();
         self.exec.spawn(
             async move {
                 let (folder, created) = match folder_for(&*vault, &name, existing).await {
@@ -161,27 +166,41 @@ impl<S: VaultService> App<S> {
                     result,
                 }
             },
-            handler!(self, |app, outcome| match outcome {
-                Outcome::Moved {
-                    folder,
-                    created,
-                    result,
-                } => {
-                    app.set_detail_folder_busy(false, "");
-                    app.close_detail_naming();
-                    match result {
-                        Ok(_) if created => {
-                            app.toast(&format!("Moved to new folder {}", folder.name), false);
+            handler!(self, |app, outcome| {
+                // Another item may be shown by now; its field is not this move's to touch.
+                let still_shown = app
+                    .manager
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|manager| manager.selected.as_ref() == Some(&item));
+                match outcome {
+                    Outcome::Moved {
+                        folder,
+                        created,
+                        result,
+                    } => {
+                        app.set_detail_folder_busy(false, "");
+                        if still_shown {
+                            app.close_detail_naming();
                         }
-                        Ok(_) => {}
-                        Err(error) => {
-                            app.toast(&move_failed_text(&folder.name, created, &error), true);
+                        match result {
+                            Ok(_) if created => {
+                                app.toast(&format!("Moved to new folder {}", folder.name), false);
+                            }
+                            Ok(_) => {}
+                            Err(error) => {
+                                app.toast(&move_failed_text(&folder.name, created, &error), true);
+                            }
                         }
+                        app.on_vault_changed();
                     }
-                    app.on_vault_changed();
-                }
-                Outcome::NotCreated(error) => {
-                    app.set_detail_folder_busy(false, &not_created_text(&error));
+                    Outcome::NotCreated(error) if still_shown => {
+                        app.set_detail_folder_busy(false, &not_created_text(&error));
+                    }
+                    Outcome::NotCreated(error) => {
+                        app.set_detail_folder_busy(false, "");
+                        app.toast(&not_created_text(&error), true);
+                    }
                 }
             }),
         );
