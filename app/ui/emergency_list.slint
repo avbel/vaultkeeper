@@ -134,7 +134,8 @@ export component EmergencyList inherits Rectangle {
             content-width: self.visible-width;
             VerticalLayout {
                 alignment: start;
-                for row[i] in EmergencyState.rows: Rectangle {
+                // A layout, not a Rectangle: only a layout passes the row's height up to the list.
+                for row[i] in EmergencyState.rows: VerticalLayout {
                     if row.kind == 0: GroupHeader {
                         entry: row;
                         online: root.online;

@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Harness, Setup, harness, pump, set_size};
+use common::{Harness, Setup, find, harness, pump, set_size};
 use slint::{ComponentHandle, Model};
 use vaultkeeper::{
     mock::MockCall,
@@ -118,6 +118,26 @@ fn the_entry_lists_both_groups_with_status_badges() {
 
     select_sidebar(&manager, "All items");
     assert!(!manager.get_emergency_mode());
+}
+
+#[test]
+fn the_rows_stack_one_under_another() {
+    let (_h, manager) = open();
+
+    // Reported 2026-12-11: each row sat in a bare Rectangle the layout gave no height, so every
+    // row was drawn at the top of the list, one over another.
+    let tops: Vec<f32> = ["Carol, Invited", "Dave, Confirmed", "Frank, Confirmed"]
+        .iter()
+        .map(|label| {
+            let row = find(&manager, label);
+            assert!(row.size().height > 0.0, "{label} has no height");
+            row.absolute_position().y
+        })
+        .collect();
+    assert!(
+        tops.windows(2).all(|pair| pair[1] - pair[0] >= 20.0),
+        "rows overlap: {tops:?}"
+    );
 }
 
 #[test]
