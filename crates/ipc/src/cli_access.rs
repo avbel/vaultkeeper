@@ -15,7 +15,7 @@ use tokio::{
     time::{sleep, timeout},
 };
 use tokio_rustls::{TlsAcceptor, TlsConnector};
-use vk_vault::model::{CliLoginField, CliLoginKey};
+use vk_vault::model::{CliFieldRef, CliLoginField, CliLoginKey, CliValue};
 use zeroize::Zeroizing;
 
 #[cfg(not(target_os = "linux"))]
@@ -36,6 +36,9 @@ const MAX_CERTIFICATE: usize = 4096;
 /// The longest text `vaultkeeper send` takes, in bytes; the request around it fits
 /// [`MAX_REQUEST`].
 pub const MAX_SEND_TEXT: usize = 32 * 1024;
+/// The most fields one `GetValues` request may name; at the longest key and field IDs the request
+/// still fits [`MAX_REQUEST`].
+pub const MAX_VALUES: usize = 100;
 /// Room for a text Send of [`MAX_SEND_TEXT`] and its options.
 const MAX_REQUEST: usize = 64 * 1024;
 /// Creating a Send waits on the server; the CLI waits [`DEADLINE`] longer, so it never gives up
@@ -55,6 +58,13 @@ pub enum Request {
     GetValue {
         key: String,
         field: String,
+        allow_private: bool,
+    },
+    /// Several fields on one connection, for `vaultkeeper run`. On Linux the CLI turns
+    /// non-dumpable after its first exchange, and the daemon can no longer verify it by its
+    /// `/proc/<pid>/exe` for a second one.
+    GetValues {
+        fields: Vec<CliFieldRef>,
         allow_private: bool,
     },
     /// Open the New Send form filled with `send`, or with `immediately` create the Send, copy its
@@ -98,6 +108,8 @@ pub enum Response {
     Keys(Vec<CliLoginKey>),
     Fields(Vec<CliLoginField>),
     Value(Zeroizing<String>),
+    /// One answer for each field of `GetValues`, in its order.
+    Values(Vec<CliValue>),
     Locked,
     LoggedOut,
     Unavailable,
@@ -418,6 +430,23 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_largest_get_values_request_fits_the_request_limit() {
+        let longest = "k".repeat(256);
+        let request = Request::GetValues {
+            fields: vec![
+                CliFieldRef {
+                    key: longest.clone(),
+                    field: longest,
+                };
+                MAX_VALUES
+            ],
+            allow_private: true,
+        };
+        let encoded = frame::encode(&request).expect("encode");
+        assert!(encoded.len() <= MAX_REQUEST, "{} bytes", encoded.len());
+    }
+
     #[tokio::test]
     async fn requires_tls_and_cancels_a_response_on_vault_change() {
         let dir = TestDir::new();
@@ -439,6 +468,7 @@ mod tests {
                     }
                     Response::Value(Zeroizing::new("test-password".to_owned()))
                 }
+                Request::GetValues { .. } => Response::Values(Vec::new()),
                 Request::Send { .. } => Response::SendOpened,
             };
             Box::pin(std::future::ready(response))

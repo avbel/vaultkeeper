@@ -27,9 +27,10 @@ use vaultkeeper::{
     settings::{Settings, SshApproval},
     ui_process::answer,
 };
-use vk_api::models::{Cipher, Field, Login, Profile, SshKey, SyncResponse};
+use vk_api::models::{Cipher, Field, Folder, Login, Profile, SshKey, SyncResponse};
 use vk_crypto::{EncString, SymmetricKey};
 use vk_ipc::cli_access::{self, NewSend, Request, Response};
+use vk_ipc::transport::Endpoint;
 use vk_ipc::{
     ClipboardHost, EventStream, RemoteVault, SshDecision, TypingTarget, UiCommand, UiEvent,
     UiNotice,
@@ -433,39 +434,45 @@ fn cli_test_vault(dir: &DataDir) -> SymmetricKey {
                 .to_string(),
         )
     };
-    let ciphers = [("shared", "true"), ("private", "false")]
-        .into_iter()
-        .map(|(id, allow)| Cipher {
-            id: id.into(),
-            r#type: 1,
-            name: enc(id),
-            notes: enc(""),
-            view_password: true,
-            login: Some(Login {
-                username: enc("test-user"),
-                password: enc("test-password"),
-                totp: enc("test-seed"),
-                ..Login::default()
-            }),
-            fields: Some(
-                [
-                    (2, CLI_ACCESS_FIELD, allow),
-                    (0, "Label", "visible"),
-                    (1, "Label", "hidden\nvalue"),
-                ]
-                .into_iter()
-                .map(|(kind, name, value)| Field {
-                    r#type: kind,
-                    name: enc(name),
-                    value: enc(value),
-                    ..Field::default()
-                })
-                .collect(),
-            ),
-            ..Cipher::default()
-        })
-        .chain(ssh_test_keys(&enc))
-        .collect();
+    // "nested" sits in a subfolder: folders play no part in what the CLI may read.
+    let ciphers = [
+        ("shared", "true", None),
+        ("private", "false", None),
+        ("nested", "true", Some("folder-servers")),
+    ]
+    .into_iter()
+    .map(|(id, allow, folder)| Cipher {
+        id: id.into(),
+        folder_id: folder.map(str::to_owned),
+        r#type: 1,
+        name: enc(id),
+        notes: enc(""),
+        view_password: true,
+        login: Some(Login {
+            username: enc("test-user"),
+            password: enc("test-password"),
+            totp: enc("test-seed"),
+            ..Login::default()
+        }),
+        fields: Some(
+            [
+                (2, CLI_ACCESS_FIELD, allow),
+                (0, "Label", "visible"),
+                (1, "Label", "hidden\nvalue"),
+            ]
+            .into_iter()
+            .map(|(kind, name, value)| Field {
+                r#type: kind,
+                name: enc(name),
+                value: enc(value),
+                ..Field::default()
+            })
+            .collect(),
+        ),
+        ..Cipher::default()
+    })
+    .chain(ssh_test_keys(&enc))
+    .collect();
     let cached = SyncResponse {
         profile: Profile {
             id: ID.into(),
@@ -476,7 +483,14 @@ fn cli_test_vault(dir: &DataDir) -> SymmetricKey {
             organizations: Vec::new(),
         },
         ciphers,
-        folders: Vec::new(),
+        folders: [("folder-work", "Work"), ("folder-servers", "Work/Servers")]
+            .into_iter()
+            .map(|(id, name)| Folder {
+                id: id.into(),
+                name: enc(name).unwrap(),
+                revision_date: "2026-12-11T00:00:00Z".into(),
+            })
+            .collect(),
         collections: Vec::new(),
         sends: Vec::new(),
     };
@@ -538,11 +552,22 @@ async fn cli_follows_settings_and_requests_unlock_in_the_app() {
         panic!("expected available login keys");
     };
     assert_eq!(
-        keys.iter().map(|login| &*login.key).collect::<Vec<_>>(),
-        ["shared"]
+        keys.iter()
+            .map(|login| &*login.key)
+            .collect::<std::collections::BTreeSet<_>>(),
+        ["nested", "shared"].into()
     );
     assert_cli_fields(&socket).await;
+    assert_cli_run_resolves(&socket).await;
     daemon.vault().lock();
+    let locked = vaultkeeper::cli_run::resolve(
+        Endpoint::path(&socket),
+        [("U".to_owned(), "vk://shared/username".to_owned())],
+        false,
+    )
+    .await
+    .expect_err("locked");
+    assert!(format!("{locked:#}").contains("locked"), "{locked:#}");
     assert!(matches!(
         cli_access::call(
             &socket,
@@ -813,6 +838,138 @@ async fn a_key_marked_use_without_approval_signs_without_prompt_or_biometrics() 
         );
     }
     daemon.shutdown().await;
+}
+
+const RUN_CHILD_SOCKET: &str = "VK_CLI_RUN_CHILD_SOCKET";
+
+/// The CLI in its own process, as `vaultkeeper run` is: on Linux it turns non-dumpable after its
+/// first exchange, so the daemon can no longer verify it for a second connection. In-process tests
+/// never see that, since a process can always read its own `/proc/<pid>/exe`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cli_run_reads_several_fields_from_another_process() {
+    if let Some(socket) = std::env::var_os(RUN_CHILD_SOCKET) {
+        let resolved = vaultkeeper::cli_run::resolve(
+            Endpoint::path(PathBuf::from(socket)),
+            [
+                ("USER_NAME", "vk://shared/username"),
+                ("DB_PASS", "vk://shared/password"),
+                ("NESTED_PASS", "vk://nested/password"),
+            ]
+            .map(|(name, value)| (name.to_owned(), value.to_owned())),
+            true,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            resolved
+                .iter()
+                .map(|(name, value)| (name.as_str(), value.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                ("USER_NAME", "test-user"),
+                ("DB_PASS", "test-password"),
+                ("NESTED_PASS", "test-password"),
+            ]
+        );
+        return;
+    }
+    let dir = DataDir::new();
+    let key = cli_test_vault(&dir);
+    let daemon = start(&dir).await;
+    let socket = socket_path(&layout::cli_endpoint(dir.path()));
+    let (vault, _events) = connect(&dir).await;
+    write_settings(
+        dir.path(),
+        &Settings {
+            cli_access: true,
+            ..Settings::default()
+        },
+    );
+    vault.notify(UiNotice::SettingsChanged).unwrap();
+    eventually(|| socket.exists()).await;
+    daemon.vault().unlock_with_user_key(key.to_bytes()).unwrap();
+    let child_socket = socket.clone();
+    let output = tokio::task::spawn_blocking(move || {
+        std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "cli_run_reads_several_fields_from_another_process",
+                "--nocapture",
+            ])
+            .env(RUN_CHILD_SOCKET, child_socket)
+            .output()
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(
+        output.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    daemon.shutdown().await;
+}
+
+async fn assert_cli_run_resolves(socket: &Path) {
+    let vars = |pairs: &[(&str, &str)]| {
+        pairs
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect::<Vec<_>>()
+    };
+    let resolve = |pairs: Vec<(String, String)>, allow_private| {
+        vaultkeeper::cli_run::resolve(Endpoint::path(socket), pairs, allow_private)
+    };
+    let resolved = resolve(
+        vars(&[
+            ("USER_NAME", "vk://shared/username"),
+            ("DB_PASS", "vk://shared/password"),
+            ("SAME_PASS", "vk://shared/password"),
+            ("HIDDEN", "vk://shared/custom:3"),
+            ("NESTED_PASS", "vk://nested/password"),
+            ("PLAIN", "not a reference"),
+        ]),
+        true,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        resolved
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("USER_NAME", "test-user"),
+            ("DB_PASS", "test-password"),
+            ("SAME_PASS", "test-password"),
+            ("HIDDEN", "hidden\nvalue"),
+            ("NESTED_PASS", "test-password"),
+        ]
+    );
+    for (pairs, allow_private, expected) in [
+        (
+            vars(&[
+                ("USER_NAME", "vk://shared/username"),
+                ("DB_PASS", "vk://shared/password"),
+            ]),
+            false,
+            "DB_PASS (vk://shared/password) was not resolved: This field is private. Add --allow-private",
+        ),
+        (
+            vars(&[("TOKEN", "vk://private/password")]),
+            true,
+            "TOKEN (vk://private/password) was not resolved: This login is unavailable to the CLI",
+        ),
+        (
+            vars(&[("TOKEN", "vk://shared/notes")]),
+            true,
+            "TOKEN (vk://shared/notes) was not resolved: This field is missing or empty",
+        ),
+    ] {
+        let error = resolve(pairs, allow_private).await.expect_err(expected);
+        assert!(format!("{error:#}").starts_with(expected), "{error:#}");
+    }
 }
 
 async fn assert_cli_fields(socket: &Path) {

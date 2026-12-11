@@ -3,11 +3,16 @@
 //! and umask, MDWE and non-dumpable processes on Linux (linux-plan.md 1d).
 
 /// Which Vaultkeeper process is hardening. Windows applies a slightly different policy set to the
-/// two; macOS ignores the role.
+/// daemon and the UI; macOS treats them alike.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
     Daemon,
     Ui,
+    /// `vaultkeeper run`, which ends by starting the user's command. It gets only what that command
+    /// does not inherit, plus a soft core limit that [`release_for_command`] lifts again: the hard
+    /// limit, umask and the Windows error mode would carry over. MDWE (cleared by exec with
+    /// `PR_MDWE_NO_INHERIT`) and macOS `PT_DENY_ATTACH` are left out as well.
+    Runner,
 }
 
 /// Call once, first thing in `main`. Failures are logged, not fatal: the app still works,
@@ -18,8 +23,10 @@ pub fn harden_process(role: Role) {
 
     #[cfg(unix)]
     {
-        // macOS has the same posture in both processes, so there is nothing to vary.
-        let _ = role;
+        if role == Role::Runner {
+            core_limit::lower_soft();
+            return;
+        }
         disable_core_dumps();
         #[cfg(target_os = "linux")]
         linux::harden();
@@ -27,6 +34,12 @@ pub fn harden_process(role: Role) {
         #[cfg(all(target_os = "macos", not(debug_assertions)))]
         deny_debugger_attach();
     }
+}
+
+/// Undoes the `Role::Runner` hardening right before the command it starts takes over the process.
+pub fn release_for_command() {
+    #[cfg(unix)]
+    core_limit::restore_soft();
 }
 
 /// Why a process refuses to go on after hardening.
@@ -108,6 +121,60 @@ fn disable_core_dumps() {
     }
 }
 
+#[cfg(unix)]
+mod core_limit {
+    use std::sync::Mutex;
+
+    static SAVED_SOFT: Mutex<Option<libc::rlim_t>> = Mutex::new(None);
+
+    pub(super) fn lower_soft() {
+        let Some(mut limit) = read() else {
+            return;
+        };
+        let previous = limit.rlim_cur;
+        limit.rlim_cur = 0;
+        if write(&limit) {
+            *SAVED_SOFT
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(previous);
+        }
+    }
+
+    pub(super) fn restore_soft() {
+        let saved = SAVED_SOFT
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let (Some(previous), Some(mut limit)) = (saved, read()) {
+            limit.rlim_cur = previous;
+            write(&limit);
+        }
+    }
+
+    fn read() -> Option<libc::rlimit> {
+        let mut limit = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: `limit` is a valid out pointer for the duration of the call.
+        if unsafe { libc::getrlimit(libc::RLIMIT_CORE, &raw mut limit) } == 0 {
+            Some(limit)
+        } else {
+            tracing::warn!(error = %std::io::Error::last_os_error(), "could not read the core limit");
+            None
+        }
+    }
+
+    fn write(limit: &libc::rlimit) -> bool {
+        // SAFETY: `limit` is a valid, initialised rlimit that outlives the call.
+        let written = unsafe { libc::setrlimit(libc::RLIMIT_CORE, limit) } == 0;
+        if !written {
+            tracing::warn!(error = %std::io::Error::last_os_error(), "could not set the core limit");
+        }
+        written
+    }
+}
+
 #[cfg(all(target_os = "macos", not(debug_assertions)))]
 fn deny_debugger_attach() {
     // SAFETY: PT_DENY_ATTACH ignores pid, addr and data; a null addr is what Apple documents.
@@ -174,6 +241,63 @@ mod tests {
         assert!(harden_after_handshake().is_ok());
         drop(finish);
         worker.join().expect("worker");
+    }
+
+    /// Runs in a child process: the hard limit, once lowered, cannot be raised again, and other
+    /// tests in this binary lower it.
+    #[cfg(unix)]
+    #[test]
+    fn the_runner_lowers_only_the_soft_core_limit_and_restores_it() {
+        if std::env::var_os("VK_RUNNER_HARDENING_CHILD").is_none() {
+            let status = std::process::Command::new(std::env::current_exe().expect("test binary"))
+                .args([
+                    "--exact",
+                    "hardening::tests::the_runner_lowers_only_the_soft_core_limit_and_restores_it",
+                    "--nocapture",
+                ])
+                .env("VK_RUNNER_HARDENING_CHILD", "1")
+                .status()
+                .expect("child test");
+            assert!(status.success());
+            return;
+        }
+        let read = || {
+            let mut limit = libc::rlimit {
+                rlim_cur: 0,
+                rlim_max: 0,
+            };
+            // SAFETY: `limit` is a valid out pointer for the duration of the call.
+            assert_eq!(
+                unsafe { libc::getrlimit(libc::RLIMIT_CORE, &raw mut limit) },
+                0
+            );
+            (limit.rlim_cur, limit.rlim_max)
+        };
+        // SAFETY: umask is read by setting it and restoring the old value.
+        let umask = || unsafe {
+            let old = libc::umask(0o022);
+            libc::umask(old);
+            old
+        };
+        let (_, hard) = read();
+        let wanted_soft = hard.min(4096);
+        let raise = libc::rlimit {
+            rlim_cur: wanted_soft,
+            rlim_max: hard,
+        };
+        // SAFETY: `raise` is a valid rlimit within the current hard limit.
+        assert_eq!(
+            unsafe { libc::setrlimit(libc::RLIMIT_CORE, &raw const raise) },
+            0
+        );
+        // SAFETY: umask only replaces the process file mode mask.
+        unsafe { libc::umask(0o022) };
+
+        harden_process(Role::Runner);
+        assert_eq!(read(), (0, hard), "soft limit only");
+        assert_eq!(umask(), 0o022, "the command keeps the caller's umask");
+        release_for_command();
+        assert_eq!(read(), (wanted_soft, hard));
     }
 
     #[test]

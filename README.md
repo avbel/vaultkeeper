@@ -230,6 +230,7 @@ vaultkeeper --mock       demo vault
 | `vaultkeeper list` | JSON array with a `key` and `title` for each eligible login |
 | `vaultkeeper get_fields <key>` | JSON array describing non-empty fields with `field`, `label`, and `private` |
 | `vaultkeeper get <key> <field> [--allow-private]` | The selected field as plain text, without an added newline |
+| `vaultkeeper run [--env-file FILE]... [--allow-private] -- <command>` | Starts the command with every `vk://<key>/<field>` environment value (inherited or from the env files) replaced by that field's value |
 | `vaultkeeper send [options]` | Opens the New Send form filled from the options and piped text; with `--send-immediately` creates the Send and prints its link (needs **Let the CLI create Sends**) |
 | `vaultkeeper --help` | Usage and guidance for AI agents |
 | `vaultkeeper --version` | Installed version |
@@ -244,6 +245,26 @@ accidental disclosure. Privacy follows the field type, so ordinary fields such a
 For a private value, add the flag only when piping the value directly into the intended command's stdin.
 Running that command on its own can expose the value in the terminal or agent transcript. See the
 [Vaultkeeper CLI skill](skills/vaultkeeper-cli/SKILL.md) for a pipeline example.
+
+For a program that reads its credentials from environment variables, keep references in the environment or a `.env`
+file and start it with `vaultkeeper run`, as with 1Password's `op run`:
+
+```sh
+# .env
+DB_USER=vk://KEY/username
+DB_PASSWORD=vk://KEY/password
+
+vaultkeeper run --env-file .env --allow-private -- npm start
+```
+
+A reference is a whole value, `vk://<key>/<field>`, with the key from `list` and the field ID from `get_fields`.
+In env files, `$NAME` and `${NAME}` expand (from the inherited environment first), so single-quote a value that
+contains `$`.
+The values exist only in the started command's environment; nothing is written to disk. The same rules as `get`
+apply: only opted-in logins, and private fields only with `--allow-private`. If any reference cannot be resolved, the
+command does not start. On macOS and Linux the command replaces the `vaultkeeper` process, so it keeps the terminal,
+signals and exit status; on Windows `vaultkeeper` waits and exits with its status. Output is not masked, so a
+command that prints its environment prints the values.
 
 ## Project layout
 

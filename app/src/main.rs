@@ -13,11 +13,15 @@ use vaultkeeper::{
 };
 
 fn main() -> anyhow::Result<()> {
-    let mut raw_args: Vec<String> = std::env::args().skip(1).collect();
-    // Taken out before any parser sees it, so it works with every role and subcommand.
-    let skip = raw_args.iter().any(|arg| arg == security_gate::SKIP_FLAG);
-    raw_args.retain(|arg| arg != security_gate::SKIP_FLAG);
+    let (mut raw_args, skip) = take_skip_flag(std::env::args().skip(1).collect());
     security_gate::set_skip(skip);
+    // Before the usual hardening: the command `run` starts would inherit most of it.
+    if raw_args.first().map(String::as_str) == Some("run") {
+        vk_platform::hardening::harden_process(vk_platform::hardening::Role::Runner);
+        vaultkeeper::os::console::attach_console_for_command();
+        refuse_cli_if_unsafe()?;
+        return vaultkeeper::cli_run::run(&raw_args[1..]);
+    }
     let role = if raw_args.iter().any(|arg| arg == "--ui") {
         vk_platform::hardening::Role::Ui
     } else {
@@ -111,6 +115,20 @@ fn main() -> anyhow::Result<()> {
         }
         Mode::Daemon(launch) => vaultkeeper::daemon::run(launch, args.wait_for),
     }
+}
+
+/// Taken out before any parser sees it, so it works with every role and subcommand; never from
+/// after `--`, where `run` keeps the command's own arguments.
+fn take_skip_flag(mut args: Vec<String>) -> (Vec<String>, bool) {
+    let options_end = args
+        .iter()
+        .position(|arg| arg == "--")
+        .unwrap_or(args.len());
+    let command_args = args.split_off(options_end);
+    let skip = args.iter().any(|arg| arg == security_gate::SKIP_FLAG);
+    args.retain(|arg| arg != security_gate::SKIP_FLAG);
+    args.extend(command_args);
+    (args, skip)
 }
 
 /// The CLI checks only what it needs (kernel, runtime dir) and exits with `EX_CONFIG` on refusal.

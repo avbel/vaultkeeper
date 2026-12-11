@@ -79,6 +79,16 @@ impl Daemon {
                 .vault
                 .cli_login_value(&key, &field, allow_private)
                 .map(|value| value.map_or(Response::PrivateField, Response::Value)),
+            Request::GetValues { fields, .. } if fields.len() > cli_access::MAX_VALUES => {
+                Ok(Response::Unavailable)
+            }
+            Request::GetValues {
+                fields,
+                allow_private,
+            } => self
+                .vault
+                .cli_login_values(&fields, allow_private)
+                .map(Response::Values),
             Request::Send {
                 send,
                 immediately: false,

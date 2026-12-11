@@ -8,6 +8,7 @@ use serde::Serialize;
 use vk_ipc::{
     IpcError,
     cli_access::{self, MAX_SEND_TEXT, NewSend, Request, Response},
+    transport::Endpoint,
 };
 use zeroize::Zeroizing;
 
@@ -18,6 +19,7 @@ use crate::{
 };
 
 const OUTDATED_NOTICE: &str = "Vaultkeeper was updated - restart it to use the new version (tray menu or `vaultkeeper --quit` then start)";
+const UNAVAILABLE_NOTICE: &str = "Vaultkeeper CLI access is unavailable. Check that the app is running and CLI access is enabled.";
 
 pub fn run(args: &[String]) -> anyhow::Result<()> {
     let request = match args {
@@ -44,53 +46,65 @@ pub fn run(args: &[String]) -> anyhow::Result<()> {
         [command, options @ ..] if command == "send" => send_request(options)?,
         _ => bail!("Invalid CLI arguments. See vaultkeeper --help."),
     };
-    let sending = matches!(request, Request::Send { .. });
-    let socket = cli_endpoint(&data_dir()?);
+    let endpoint = cli_endpoint(&data_dir()?);
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    match runtime.block_on(cli_access::call(socket, &request)) {
+    match runtime.block_on(ask(endpoint, &request))? {
+        Response::SendLinkUnavailable(reason) => bail!(
+            "The Send was created, but its link is not available ({reason}). Copy it from the Send list in the app."
+        ),
+        Response::SendOpened => Ok(()),
+        Response::SendLink(link) => {
+            let output = Zeroizing::new(format!("{}\n", link.as_str()));
+            write_output(output.as_bytes())
+        }
+        Response::SendsDisabled => bail!(
+            "Creating Sends from the CLI is off. Turn on \"Let the CLI create Sends\" in Settings, then retry."
+        ),
+        Response::Offline => {
+            bail!("Vaultkeeper can't reach the server, so it can't create a Send now.")
+        }
+        Response::SendFailed(reason) => bail!("The Send was not created: {reason}"),
+        Response::Keys(keys) => write_json(&keys),
+        Response::Fields(fields) => write_json(&fields),
+        Response::Value(value) => write_output(value.as_bytes()),
+        Response::NotFound => {
+            bail!("This login is unavailable to the CLI. Run vaultkeeper list.")
+        }
+        Response::NoSuchField => {
+            bail!("This field is missing or empty. Run vaultkeeper get_fields <key>.")
+        }
+        Response::PrivateField => {
+            bail!(
+                "This field is private. Add --allow-private only when piping its value directly to the intended command in your shell script."
+            )
+        }
+        Response::Values(_)
+        | Response::Locked
+        | Response::LoggedOut
+        | Response::Unavailable
+        | Response::TimedOut => bail!(UNAVAILABLE_NOTICE),
+    }
+}
+
+/// Sends `request` to the running app. Answers about the app itself (outdated, locked, logged out,
+/// late, unreachable) become errors worded the same for every command; the rest are the caller's.
+///
+/// # Errors
+/// When the app cannot answer the request now.
+pub async fn ask(endpoint: Endpoint, request: &Request) -> anyhow::Result<Response> {
+    let sending = matches!(request, Request::Send { .. });
+    match cli_access::call(endpoint, request).await {
         Err(IpcError::DaemonOutdated) => bail!(OUTDATED_NOTICE),
         Err(IpcError::Timeout(_)) | Ok(Response::TimedOut) if sending => bail!(
             "Vaultkeeper did not answer in time. The Send may still be created; check the Send list in the app before trying again."
         ),
         Ok(Response::TimedOut) => bail!("Vaultkeeper did not answer in time. Retry."),
-        Ok(Response::SendLinkUnavailable(reason)) => bail!(
-            "The Send was created, but its link is not available ({reason}). Copy it from the Send list in the app."
-        ),
-        Ok(Response::SendOpened) => Ok(()),
-        Ok(Response::SendLink(link)) => {
-            let output = Zeroizing::new(format!("{}\n", link.as_str()));
-            write_output(output.as_bytes())
-        }
-        Ok(Response::SendsDisabled) => bail!(
-            "Creating Sends from the CLI is off. Turn on \"Let the CLI create Sends\" in Settings, then retry."
-        ),
-        Ok(Response::Offline) => {
-            bail!("Vaultkeeper can't reach the server, so it can't create a Send now.")
-        }
-        Ok(Response::SendFailed(reason)) => bail!("The Send was not created: {reason}"),
-        Ok(Response::Keys(keys)) => write_json(&keys),
-        Ok(Response::Fields(fields)) => write_json(&fields),
-        Ok(Response::Value(value)) => write_output(value.as_bytes()),
         Ok(Response::Locked) => bail!("Vaultkeeper is locked. Unlock it in the app, then retry."),
         Ok(Response::LoggedOut) => bail!("Log in to Vaultkeeper and unlock the vault, then retry."),
-        Ok(Response::NotFound) => {
-            bail!("This login is unavailable to the CLI. Run vaultkeeper list.")
-        }
-        Ok(Response::NoSuchField) => {
-            bail!("This field is missing or empty. Run vaultkeeper get_fields <key>.")
-        }
-        Ok(Response::PrivateField) => {
-            bail!(
-                "This field is private. Add --allow-private only when piping its value directly to the intended command in your shell script."
-            )
-        }
-        Ok(Response::Unavailable) | Err(_) => {
-            bail!(
-                "Vaultkeeper CLI access is unavailable. Check that the app is running and CLI access is enabled."
-            )
-        }
+        Ok(Response::Unavailable) | Err(_) => bail!(UNAVAILABLE_NOTICE),
+        Ok(response) => Ok(response),
     }
 }
 
@@ -244,7 +258,7 @@ fn parse_ttl(text: &str) -> anyhow::Result<i64> {
     Ok(seconds)
 }
 
-fn valid_argument(arg: &str) -> bool {
+pub(crate) fn valid_argument(arg: &str) -> bool {
     !arg.is_empty() && !arg.starts_with('-') && arg.len() <= 256
 }
 

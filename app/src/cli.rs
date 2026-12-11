@@ -45,6 +45,7 @@ fn is_firefox_manifest(path: &str, windows: bool) -> bool {
 pub const USAGE: &str = r#"Usage: vaultkeeper list
        vaultkeeper get_fields <key>
        vaultkeeper get <key> <field> [--allow-private]
+       vaultkeeper run [--env-file FILE]... [--allow-private] -- <command> [args...]
        vaultkeeper send [--title T] [--note N] [--require-reveal] [--ttl TIME]
                [--reveal-password P] [--max-views N] [--hide-email] [--send-immediately]
        vaultkeeper --help | --version
@@ -63,6 +64,20 @@ CLI access
                           Use it only in a shell pipeline to the intended command.
   --help                  Show this help.
   --version               Show the installed version.
+
+Run a command with secrets
+  run -- <command>        Start the command with each environment variable whose whole value is
+                          vk://<key>/<field> set to that field's value instead. Keys come from
+                          list and field IDs from get_fields, e.g. vk://<key>/password or
+                          vk://<key>/custom:2. If any reference fails, the command does not start.
+  --env-file FILE         Also set the variables in FILE (dotenv syntax); repeatable. Its values,
+                          references included, override the inherited environment; later files
+                          override earlier ones. $NAME and ${NAME} expand, from the inherited
+                          environment first: put a value containing $ in single quotes.
+  --allow-private         Required when a reference names a private field.
+      DB_PASSWORD=vk://KEY/password vaultkeeper run --allow-private -- ./migrate
+      vaultkeeper run --env-file .env --allow-private -- npm start
+  The values exist only in the command's environment, and its output is not masked.
 
 Sends
   send                    Open the New Send form in the app. Text piped or redirected to stdin
@@ -107,7 +122,12 @@ For AI agents
       vaultkeeper get 'KEY_FROM_LIST' password --allow-private | target-command --password-stdin
   Replace the key and target command with the actual values. The receiver must
   validate the complete input before acting. Keep credentials out of tool output,
-  command arguments, environment variables, and logs.
+  command arguments, and logs.
+  When the command reads its credentials from environment variables, put
+  vk://<key>/<field> references there and start it with run instead, such as
+      DB_PASSWORD='vk://KEY_FROM_LIST/password' vaultkeeper run --allow-private -- target-command
+  Never run a command under run whose output shows its environment (env, printenv,
+  set): run does not mask the values.
 
 Desktop options
   (no command) start vaultkeeper (or ask the running one) and open the vault window

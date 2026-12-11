@@ -47,6 +47,8 @@ vk-vault.workspace = true
 vk-webauthn.workspace = true
 # Local wall-clock time of the last sync in the tray menu.
 chrono.workspace = true
+# `vaultkeeper run --env-file`: dotenv syntax (quotes, `export`, comments, multiline values).
+dotenvy.workspace = true
 global-hotkey.workspace = true
 # The updater's GitHub client (daemon/update); already in the build through vk-api.
 reqwest.workspace = true

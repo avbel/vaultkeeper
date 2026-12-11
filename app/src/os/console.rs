@@ -27,6 +27,30 @@ pub fn attach_parent_console() {
     }
 }
 
+/// For `vaultkeeper run`: joins the parent's console even when every output is redirected, since
+/// the command it starts inherits it. Without one, a console program gets a window of its own,
+/// never sees the terminal's Ctrl+C, and has no input when stdin is missing.
+#[cfg(windows)]
+pub fn attach_console_for_command() {
+    use windows_sys::Win32::System::Console::{
+        ATTACH_PARENT_PROCESS, AttachConsole, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+    };
+
+    // SAFETY: takes a process id constant and has no pointer arguments; failure (no parent
+    // console, or one already attached) leaves the process as it was.
+    if unsafe { AttachConsole(ATTACH_PARENT_PROCESS) } == 0 {
+        return;
+    }
+    for which in [STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+        if !is_usable(which) {
+            reopen(which);
+        }
+    }
+    if !is_usable(STD_INPUT_HANDLE) {
+        reopen_input();
+    }
+}
+
 #[cfg(windows)]
 fn is_usable(which: u32) -> bool {
     use windows_sys::Win32::{Foundation::INVALID_HANDLE_VALUE, System::Console::GetStdHandle};
@@ -52,5 +76,22 @@ fn reopen(which: u32) {
     unsafe { SetStdHandle(which, raw.cast()) };
 }
 
+#[cfg(windows)]
+fn reopen_input() {
+    use std::{fs::OpenOptions, os::windows::io::IntoRawHandle as _};
+
+    use windows_sys::Win32::System::Console::{STD_INPUT_HANDLE, SetStdHandle};
+
+    let Ok(console) = OpenOptions::new().read(true).write(true).open("CONIN$") else {
+        return;
+    };
+    let raw = console.into_raw_handle();
+    // SAFETY: `raw` is a console handle this process owns and never closes.
+    unsafe { SetStdHandle(STD_INPUT_HANDLE, raw.cast()) };
+}
+
 #[cfg(not(windows))]
 pub const fn attach_parent_console() {}
+
+#[cfg(not(windows))]
+pub const fn attach_console_for_command() {}

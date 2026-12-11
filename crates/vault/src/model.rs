@@ -213,6 +213,23 @@ pub struct CliLoginKey {
     pub title: Arc<str>,
 }
 
+/// One field `vaultkeeper run` asks for: a key from `list` and a field ID from `get_fields`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct CliFieldRef {
+    pub key: String,
+    pub field: String,
+}
+
+/// The answer for one [`CliFieldRef`].
+#[derive(Serialize, Deserialize)]
+pub enum CliValue {
+    Value(Zeroizing<String>),
+    NotFound,
+    NoSuchField,
+    /// The field is private and the request did not allow private fields.
+    Private,
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct CliLoginField {
     pub field: String,

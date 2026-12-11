@@ -750,6 +750,8 @@ vaultkeeper search       open the Quick Panel, as its hotkey does (no vault wind
 vaultkeeper generator    open the password generator, as its hotkey does
 vaultkeeper send         open the New Send form, as its hotkey does; with options or piped text,
                          fill it or create the Send from the terminal (see vaultkeeper --help)
+vaultkeeper run -- CMD   start CMD with vk://<key>/<field> references in its environment (or in
+                         --env-file files) replaced by the values; needs Enable CLI access
 vaultkeeper --mock       run on a built-in demo vault (master password: mock), touches no real data
 ```
 

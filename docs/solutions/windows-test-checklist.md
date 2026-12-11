@@ -96,6 +96,15 @@ Run the daemon and UI from the release build, with Windows Defender first.
 - [ ] From Explorer and the Run dialog (Win+R): `vaultkeeper` and `vaultkeeper tray` do not flash a console window;
       the window or tray appears.
 - [ ] `vaultkeeper tray` from a terminal detaches; closing the terminal leaves the daemon running.
+- [ ] `vaultkeeper run`, in cmd and PowerShell: `set T=vk://K/username` then `vaultkeeper run -- cmd /c "echo %T%"` prints
+      the value; `vaultkeeper run -- cmd /c exit 7` leaves `%ERRORLEVEL%` at 7, and the prompt returns only after the
+      command ends.
+- [ ] `vaultkeeper run -- npm --version` (a `.cmd` shim found through PATHEXT) starts; an interactive child (`python`)
+      keeps the console for input, also with `> out.txt 2>&1` (no new console window opens).
+- [ ] A `.cmd` target with an argument Rust refuses to pass to batch files (one containing `"` or `%`) fails with a
+      clear "cannot start" error, not a hang.
+- [ ] Ctrl+C during `vaultkeeper run -- ping -t localhost` stops ping, then `vaultkeeper` exits; the prompt never comes
+      back while the child still runs.
 
 ## 5. Browsers and native messaging (risk 6)
 

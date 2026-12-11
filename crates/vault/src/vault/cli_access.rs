@@ -3,11 +3,11 @@ use std::sync::Arc;
 use vk_api::models::{Cipher, cipher_type};
 use zeroize::Zeroizing;
 
-use super::{Vault, markers::marker_on};
+use super::{Unlocked, Vault, markers::marker_on};
 use crate::{
     Error, Result,
     keys::{CipherKey, KeyRing, decrypt_text},
-    model::{BOOLEAN_FIELD, CLI_ACCESS_FIELD, CliLoginField, CliLoginKey},
+    model::{BOOLEAN_FIELD, CLI_ACCESS_FIELD, CliFieldRef, CliLoginField, CliLoginKey, CliValue},
 };
 
 impl Vault {
@@ -46,22 +46,52 @@ impl Vault {
         field: &str,
         allow_private: bool,
     ) -> Result<Option<Zeroizing<String>>> {
+        self.inner
+            .read_unlocked(|_, unlocked| login_value(unlocked, id, field, allow_private))
+    }
+
+    /// Every field in `wanted`, read under one lock so the answers come from the same vault state.
+    pub fn cli_login_values(
+        &self,
+        wanted: &[CliFieldRef],
+        allow_private: bool,
+    ) -> Result<Vec<CliValue>> {
         self.inner.read_unlocked(|_, unlocked| {
-            let entry = unlocked.data.entry(id).ok_or(Error::NotFound)?;
-            let key = allowed_key(&entry.cipher, &unlocked.keys).ok_or(Error::NotFound)?;
-            let (field, encrypted) = login_fields(&entry.cipher, &key)
-                .find(|(candidate, _)| candidate.field == field)
-                .ok_or(Error::NoSuchField)?;
-            if field.private && !allow_private {
-                return Ok(None);
-            }
-            let value = decrypt_text(Some(encrypted), &key)?;
-            if value.is_empty() {
-                return Err(Error::NoSuchField);
-            }
-            Ok(Some(value))
+            wanted
+                .iter()
+                .map(|wanted| {
+                    match login_value(unlocked, &wanted.key, &wanted.field, allow_private) {
+                        Ok(Some(value)) => Ok(CliValue::Value(value)),
+                        Ok(None) => Ok(CliValue::Private),
+                        Err(Error::NotFound) => Ok(CliValue::NotFound),
+                        Err(Error::NoSuchField) => Ok(CliValue::NoSuchField),
+                        Err(error) => Err(error),
+                    }
+                })
+                .collect()
         })
     }
+}
+
+fn login_value(
+    unlocked: &Unlocked,
+    id: &str,
+    field: &str,
+    allow_private: bool,
+) -> Result<Option<Zeroizing<String>>> {
+    let entry = unlocked.data.entry(id).ok_or(Error::NotFound)?;
+    let key = allowed_key(&entry.cipher, &unlocked.keys).ok_or(Error::NotFound)?;
+    let (field, encrypted) = login_fields(&entry.cipher, &key)
+        .find(|(candidate, _)| candidate.field == field)
+        .ok_or(Error::NoSuchField)?;
+    if field.private && !allow_private {
+        return Ok(None);
+    }
+    let value = decrypt_text(Some(encrypted), &key)?;
+    if value.is_empty() {
+        return Err(Error::NoSuchField);
+    }
+    Ok(Some(value))
 }
 
 fn login_fields<'a>(

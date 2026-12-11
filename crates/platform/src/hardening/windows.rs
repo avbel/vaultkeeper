@@ -63,8 +63,11 @@ pub(super) static DACL_APPLIED: AtomicBool = AtomicBool::new(false);
 pub(super) fn harden(role: Role) {
     // A crash must end the process at once: the daemon reaps a UI that is stuck in the system's
     // crash dialog only after its 20 s hang timeout, and logs nothing about why.
-    // SAFETY: takes flag values only and changes this process's error mode.
-    unsafe { SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX) };
+    // Child processes inherit the error mode, so the command `run` starts keeps its crash dialogs.
+    if role != Role::Runner {
+        // SAFETY: takes flag values only and changes this process's error mode.
+        unsafe { SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX) };
+    }
     set_loader_search_path();
 
     match current_user_sid() {
