@@ -3,360 +3,544 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Vaultkeeper — Lightweight Native Client for Vaultwarden</title>
-  <meta name="description" content="Vaultkeeper is a lightweight native desktop client for self-hosted Vaultwarden servers, written in Rust with a Slint UI. No Electron, no Chromium, no JavaScript.">
-  <meta property="og:title" content="Vaultkeeper — Lightweight Native Client for Vaultwarden">
-  <meta property="og:description" content="Written in Rust with a Slint UI. Runs in your system tray with a single binary—no Electron, no Chromium, no JavaScript.">
+  <title>Vaultkeeper - Native Password Manager for Vaultwarden &amp; Bitwarden</title>
+  <meta name="description" content="Vaultkeeper is a fast, lightweight native desktop password manager for self-hosted Vaultwarden and Bitwarden servers. Built in Rust for macOS, Windows, and Linux with no Electron, browser autofill, scheduled backups, SSH agent, and CLI.">
+  <meta name="keywords" content="password manager, Vaultwarden client, Bitwarden desktop alternative, native password manager, Rust password manager, self-hosted password manager, open source password manager, macOS password manager, Windows password manager, Linux password manager, SSH agent, password manager CLI">
+  <meta name="author" content="avbel">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://avbel.github.io/vaultkeeper/">
+  <meta property="og:site_name" content="Vaultkeeper">
+  <meta property="og:url" content="https://avbel.github.io/vaultkeeper/">
+  <meta property="og:title" content="Vaultkeeper - Native Password Manager for Vaultwarden">
+  <meta property="og:description" content="Fast, native desktop password manager for self-hosted Vaultwarden on macOS, Windows, and Linux. Browser autofill, automatic backups, SSH agent, and CLI with zero Electron.">
   <meta property="og:type" content="website">
-  <meta property="og:image" content="screenshots/manager-light.webp">
+  <meta property="og:image" content="https://avbel.github.io/vaultkeeper/screenshots/manager-light.webp">
+  <meta property="og:image:width" content="2200">
+  <meta property="og:image:height" content="1400">
+  <meta property="og:image:alt" content="Vaultkeeper native desktop password manager showing folders, logins, and item details">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Vaultkeeper - Native Password Manager for Vaultwarden">
+  <meta name="twitter:description" content="Fast, lightweight native desktop password manager for self-hosted Vaultwarden on macOS, Windows, and Linux. Zero Electron.">
+  <meta name="twitter:image" content="https://avbel.github.io/vaultkeeper/screenshots/manager-light.webp">
+  <meta name="twitter:image:alt" content="Vaultkeeper native desktop password manager window">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "Vaultkeeper",
+      "applicationCategory": "SecurityApplication",
+      "applicationSubCategory": "Password Manager",
+      "operatingSystem": "macOS 13+, Windows 11, Linux (Wayland)",
+      "description": "A fast, lightweight native desktop password manager for self-hosted Vaultwarden servers, built in Rust with zero Electron.",
+      "url": "https://avbel.github.io/vaultkeeper/",
+      "downloadUrl": "https://github.com/avbel/vaultkeeper/releases/latest",
+      "softwareVersion": "0.4.0",
+      "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+      "isAccessibleForFree": true,
+      "screenshot": "https://avbel.github.io/vaultkeeper/screenshots/manager-light.webp",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "featureList": [
+        "Quick Panel with global hotkey and auto-type",
+        "Browser autofill for logins, passkeys, and bank cards",
+        "Quick share login by URL using one-time Send",
+        "Scheduled encrypted backups with attachments",
+        "Touch ID, Windows Hello, PIN, and hardware security key unlock",
+        "Breach and password health reports",
+        "Built-in SSH agent",
+        "Human and AI-agent friendly CLI",
+        "Emergency access and password history"
+      ]
+    }
+  </script>
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fbfcfe">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0e14">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafbfe">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#080a0f">
   <link rel="icon" type="image/svg+xml" href="vaultkeeper-icon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <script>document.documentElement.classList.add('has-js');</script>
-  <link rel="stylesheet" href="styles.css?v=7">
+  <link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
+  <div class="bg-canvas" aria-hidden="true">
+    <div class="bg-grid"></div>
+    <div class="bg-glow bg-glow--1"></div>
+    <div class="bg-glow bg-glow--2"></div>
+  </div>
+
   <div class="page-shell">
-    <!-- Top Navigation -->
+    <!-- Top Header -->
     <header class="site-header">
-      <div class="container header-inner">
+      <div class="wrap header-row">
         <a href="#top" class="brand">
           <img src="vaultkeeper-icon.svg" alt="Vaultkeeper shield icon" width="28" height="28" class="brand-logo">
-          <span class="title-md">Vaultkeeper</span>
+          <span>Vaultkeeper</span>
         </a>
 
-        <nav aria-label="Primary" class="primary-nav">
-          <a href="#architecture" class="nav-link label-lg">Architecture</a>
-          <a href="#screenshots" class="nav-link label-lg">Screenshots</a>
-          <a href="#install" class="nav-link label-lg">Install</a>
-          <a href="#security" class="nav-link label-lg">Security</a>
-          <a href="#donate" class="nav-link label-lg">Donate</a>
-          <a href="https://github.com/avbel/vaultkeeper/issues" target="_blank" rel="noopener noreferrer" class="nav-link label-lg">Issues</a>
+        <nav aria-label="Primary" class="nav">
+          <a href="#features">Features</a>
+          <a href="#interface">Interface</a>
+          <a href="cli.html">CLI</a>
+          <a href="#install">Install</a>
+          <a href="#privacy">Privacy</a>
+          <a href="#donate">Donate</a>
         </nav>
 
         <div class="header-actions">
-          <a href="https://github.com/avbel/vaultkeeper" target="_blank" rel="noopener noreferrer" aria-label="View Vaultkeeper on GitHub" class="btn btn--secondary btn--compact">
+          <a href="cli.html" class="mobile-nav-link">CLI</a>
+          <a href="https://github.com/avbel/vaultkeeper" target="_blank" rel="noopener noreferrer" aria-label="Vaultkeeper on GitHub" class="icon-link">
             <svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M12 0.297C5.37 0.297 0 5.67 0 12.297c0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"></path>
             </svg>
-            <span class="github-btn-label label-lg">GitHub</span>
           </a>
-          <a href="#install" class="btn btn--primary btn--compact">
-            <span class="label-lg">Download</span>
-          </a>
+          <a href="#install" class="btn btn--primary btn--sm">Download</a>
         </div>
       </div>
     </header>
 
     <main id="top" class="main-content">
-      <div class="ambient-warm-orb" aria-hidden="true"></div>
-      <!-- Hero Section -->
-      <section class="section section--hero">
-        <div class="container hero-grid">
-          <div class="hero-copy">
-            <div class="badge-row hero-stagger hero-stagger--1">
-              <span class="badge badge--accent mono-sm">Rust + Slint UI</span>
-              <span class="badge badge--neutral mono-sm">Vaultwarden / Bitwarden API</span>
-            </div>
+      <!-- Hero -->
+      <section class="hero">
+        <div class="wrap hero-inner">
+          <h1 class="hero-title" data-split>The vault, <span class="grad">reimagined light</span></h1>
 
-            <div class="hero-text-group hero-stagger hero-stagger--2">
-              <h1 class="display-title">Native desktop client for self-hosted Vaultwarden</h1>
-              <p class="body-lg hero-lead">
-                Written in Rust with a Slint UI. Vaultkeeper runs in your system tray with a single binary—no Electron, no Chromium, no JavaScript—and opens a window only when you need one.
-              </p>
-            </div>
+          <p class="hero-lede" data-hero>
+            A native password manager for Vaultwarden with fast search, browser autofill, automatic backups, and a built-in CLI. One lean app, no Electron.
+          </p>
 
-            <div class="action-row hero-stagger hero-stagger--3">
-              <a href="https://github.com/avbel/vaultkeeper/releases" target="_blank" rel="noopener noreferrer" class="btn btn--primary">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                  <polyline points="7 10 12 15 17 10"></polyline>
-                  <line x1="12" y1="15" x2="12" y2="3"></line>
+          <div class="hero-cta" data-hero>
+            <a href="#install" class="btn btn--primary btn--lg">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>Download free</span>
+            </a>
+            <a href="cli.html" class="btn btn--ghost btn--lg">CLI &amp; AI docs</a>
+          </div>
+
+          <div class="hero-cmd-wrap" data-hero>
+            <div class="code-bar">
+              <div class="code-bar__content">
+                <span class="code-bar__prompt" aria-hidden="true">$</span>
+                <code id="hero-brew-cmd" class="code-bar__cmd">brew install --cask avbel/tap/vaultkeeper</code>
+              </div>
+              <button type="button" data-copy-target="hero-brew-cmd" aria-label="Copy Homebrew command" class="copy-btn">
+                <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
                 </svg>
-                <span class="label-lg">Download latest release</span>
-              </a>
-              <a href="#install" class="btn btn--secondary">
-                <span class="label-lg">Quickstart &amp; CLI</span>
-              </a>
-            </div>
-
-            <div class="hero-callout hero-stagger hero-stagger--4">
-              <div class="code-bar">
-                <div class="code-bar__content">
-                  <span class="code-bar__prompt mono-sm" aria-hidden="true">$</span>
-                  <code id="hero-brew-cmd" class="code-bar__cmd mono-md">brew install --cask avbel/tap/vaultkeeper</code>
-                </div>
-                <button type="button" data-copy-target="hero-brew-cmd" aria-label="Copy Homebrew command" class="copy-btn">
-                  <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                  </svg>
-                  <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-                    <polyline points="20 6 9 17 4 12"></polyline>
-                  </svg>
-                </button>
-              </div>
-              <p class="body-sm hero-platforms">
-                macOS 13+ (Apple silicon) · Windows 11 (x64 &amp; ARM64) · Linux Wayland
-              </p>
+                <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+              </button>
             </div>
           </div>
 
-          <div class="hero-preview hero-stagger hero-stagger--preview" id="hero-preview">
-            <div class="preview-stage themed-shot">
-              <img
-                src="screenshots/manager-light.webp"
-                alt="Vaultkeeper Manager window in light theme showing folders, item list, and card details"
-                width="2180"
-                height="1388"
-                fetchpriority="high"
-                class="themed-shot__img themed-shot__img--light"
-              >
-              <img
-                src="screenshots/manager-dark.webp"
-                alt="Vaultkeeper Manager window in dark theme showing folders, item list, and login details"
-                width="2200"
-                height="1400"
-                fetchpriority="high"
-                class="themed-shot__img themed-shot__img--dark"
-              >
-            </div>
-            <div class="preview-bar">
+          <ul class="hero-facts" data-hero>
+            <li>Free &amp; open source</li>
+            <li>macOS · Windows 11 · Linux</li>
+            <li>Chrome · Edge · Firefox</li>
+          </ul>
+        </div>
+
+        <div class="wrap">
+          <div class="stage" data-hero>
+            <figure class="frame" id="heroShot">
+              <div class="beam" aria-hidden="true"></div>
+              <div class="themed-shot">
+                <img
+                  src="screenshots/manager-light.webp"
+                  alt="Vaultkeeper Manager window in light theme showing folders, item list, and GitHub login details with Share, History, and Archive actions"
+                  width="2200"
+                  height="1400"
+                  fetchpriority="high"
+                  class="themed-shot__img themed-shot__img--light"
+                >
+                <img
+                  src="screenshots/manager-dark.webp"
+                  alt="Vaultkeeper Manager window in dark theme showing folders, item list, and GitHub login details with Share, History, and Archive actions"
+                  width="2200"
+                  height="1400"
+                  fetchpriority="high"
+                  class="themed-shot__img themed-shot__img--dark"
+                >
+              </div>
+            </figure>
+            <div class="stage-bar">
               <div class="segmented" role="group" aria-label="Screenshot appearance">
-                <button type="button" data-screenshot-theme-btn="system" aria-pressed="true" class="segmented__btn label-sm is-active">System</button>
-                <button type="button" data-screenshot-theme-btn="light" aria-pressed="false" class="segmented__btn label-sm">Light</button>
-                <button type="button" data-screenshot-theme-btn="dark" aria-pressed="false" class="segmented__btn label-sm">Dark</button>
+                <button type="button" data-screenshot-theme-btn="system" aria-pressed="true" class="segmented__btn is-active">System</button>
+                <button type="button" data-screenshot-theme-btn="light" aria-pressed="false" class="segmented__btn">Light</button>
+                <button type="button" data-screenshot-theme-btn="dark" aria-pressed="false" class="segmented__btn">Dark</button>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Architecture Highlights -->
-      <section id="architecture" class="section section--tinted">
-        <div class="container section-stack">
-          <div class="section-intro" data-reveal>
-            <span class="eyebrow mono-sm">Architecture</span>
-            <h2 class="headline-lg">Why not Bitwarden Desktop?</h2>
-            <p class="body-lg">
-              Electron apps ship a full Chromium and Node.js runtime. Vaultkeeper splits a lean background daemon from an on-demand Slint UI.
-            </p>
+      <!-- Works-with Marquee -->
+      <section class="strip" aria-label="Works with">
+        <p class="strip-label">Works with</p>
+        <div class="marquee">
+          <div class="marquee-track">
+            <span>Vaultwarden</span>
+            <span>Bitwarden API</span>
+            <span>macOS</span>
+            <span>Windows 11</span>
+            <span>Linux Wayland</span>
+            <span>Firefox</span>
+            <span>Chrome &amp; Edge</span>
+            <span>Touch ID</span>
+            <span>Windows Hello</span>
+            <span>YubiKey &amp; FIDO2</span>
+            <span>SSH Agent</span>
+            <span>AI Agents &amp; CLI</span>
+            <span aria-hidden="true">Vaultwarden</span>
+            <span aria-hidden="true">Bitwarden API</span>
+            <span aria-hidden="true">macOS</span>
+            <span aria-hidden="true">Windows 11</span>
+            <span aria-hidden="true">Linux Wayland</span>
+            <span aria-hidden="true">Firefox</span>
+            <span aria-hidden="true">Chrome &amp; Edge</span>
+            <span aria-hidden="true">Touch ID</span>
+            <span aria-hidden="true">Windows Hello</span>
+            <span aria-hidden="true">YubiKey &amp; FIDO2</span>
+            <span aria-hidden="true">SSH Agent</span>
+            <span aria-hidden="true">AI Agents &amp; CLI</span>
           </div>
+        </div>
+      </section>
 
-          <div class="cards-grid">
-            <article class="card" data-reveal style="--stagger: 0">
-              <header class="card__header">
-                <span class="card__icon-box card__icon-box--warm" aria-hidden="true">
-                  <svg class="icon icon--lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-                  </svg>
-                </span>
-                <h3 class="title-md">No Electron, no JavaScript</h3>
-              </header>
-              <p class="body-md">
-                A single native Rust binary drawn by Slint’s software renderer with no web view. A small background daemon owns the tray icon, live sync, and the SSH agent; windows open on demand.
-              </p>
+      <!-- Proof Stats -->
+      <section class="stats" aria-label="At a glance">
+        <div class="wrap stats-row">
+          <div class="stat" data-rv>
+            <b>&lt;&nbsp;<span data-count="20">20</span>&nbsp;MB</b>
+            <span>memory in the tray. Windows open only when you need them.</span>
+          </div>
+          <div class="stat" data-rv>
+            <b><span data-count="0">0</span></b>
+            <span>Electron runtimes, hidden browsers, trackers, or ads</span>
+          </div>
+          <div class="stat" data-rv>
+            <b><span data-count="3">3</span></b>
+            <span>native desktop platforms: macOS, Windows 11, and Linux</span>
+          </div>
+          <div class="stat" data-rv>
+            <b><span data-count="100">100</span>%</b>
+            <span>open source, local-first, and built for your own server</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Features -->
+      <section id="features" class="sec">
+        <div class="wrap">
+          <header class="sec-head" data-rv>
+            <p class="kicker">Features</p>
+            <h2>Everything you need. Nothing you don’t.</h2>
+            <p>Fast when you need a login. Out of your way when you don’t.</p>
+          </header>
+
+          <div class="feat-grid">
+            <article class="card" data-rv>
+              <div class="card-ic card-ic--warm" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+              </div>
+              <h3>Quick Panel &amp; Auto-Type</h3>
+              <p>Search from anywhere with a global hotkey. Copy usernames, passwords, or 2FA codes, or auto-type right into any app.</p>
             </article>
 
-            <article class="card" data-reveal style="--stagger: 1">
-              <header class="card__header">
-                <span class="card__icon-box" aria-hidden="true">
-                  <svg class="icon icon--lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="21 8 21 21 3 21 3 8"></polyline>
-                    <rect x="1" y="3" width="22" height="5"></rect>
-                    <line x1="10" y1="12" x2="14" y2="12"></line>
-                  </svg>
-                </span>
-                <h3 class="title-md">Scheduled Encrypted Backups</h3>
-              </header>
-              <p class="body-md">
-                Daily or weekly, a password-protected Bitwarden JSON file and an encrypted zip of attachments go to a folder you choose (iCloud, Syncthing, USB). Keeps the last N; the tray warns when they go stale.
-              </p>
+            <article class="card" data-rv>
+              <div class="card-ic" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+              </div>
+              <h3>Unlock Your Way</h3>
+              <p>Unlock with Touch ID, Windows Hello, or a PIN. Sign in by approving from another device, or with USB, NFC, and Bluetooth keys, YubiKey, or Duo.</p>
             </article>
 
-            <article class="card" data-reveal style="--stagger: 2">
-              <header class="card__header">
-                <span class="card__icon-box" aria-hidden="true">
-                  <svg class="icon icon--lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"></path>
-                  </svg>
-                </span>
-                <h3 class="title-md">Quick Panel &amp; Auto-Type</h3>
-              </header>
-              <p class="body-md">
-                Summon fuzzy search from anywhere, copy passwords, usernames, or TOTP codes from the keyboard, or auto-type directly without touching the clipboard.
-              </p>
+            <article class="card" data-rv>
+              <div class="card-ic" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="22" y1="2" x2="11" y2="13"></line>
+                  <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                </svg>
+              </div>
+              <h3>Quick share login by URL using one time Send</h3>
+              <p>Share any login in one click with a self-deleting link, or send private notes and files up to 100 MB with view limits and expiry.</p>
             </article>
 
-            <article class="card" data-reveal style="--stagger: 3">
-              <header class="card__header">
-                <span class="card__icon-box" aria-hidden="true">
-                  <svg class="icon icon--lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <line x1="22" y1="2" x2="11" y2="13"></line>
-                    <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-                  </svg>
-                </span>
-                <h3 class="title-md">Send &amp; One-Time Login Share</h3>
-              </header>
-              <p class="body-md">
-                Share text or files up to 100 MB via encrypted, self-deleting Send links, or share login data directly as a one-time readable encrypted note.
-              </p>
+            <article class="card" data-rv>
+              <div class="card-ic" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <line x1="2" y1="12" x2="22" y2="12"></line>
+                  <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                </svg>
+              </div>
+              <h3>Browser Autofill</h3>
+              <p>Fill logins, passkeys, and bank cards with confirmation across Firefox, Chrome, and Edge. Save new accounts as you go.</p>
             </article>
 
-            <article class="card" data-reveal style="--stagger: 4">
-              <header class="card__header">
-                <span class="card__icon-box" aria-hidden="true">
-                  <svg class="icon icon--lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="4 17 10 11 4 5"></polyline>
-                    <line x1="12" y1="19" x2="20" y2="19"></line>
-                  </svg>
-                </span>
-                <h3 class="title-md">SSH Agent &amp; Opt-In CLI</h3>
-              </header>
-              <p class="body-md">
-                Built-in SSH agent with approval prompts and optional biometric verification, plus read-only CLI access for individual logins you choose to share.
-              </p>
+            <article class="card" data-rv>
+              <div class="card-ic" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="21 8 21 21 3 21 3 8"></polyline>
+                  <rect x="1" y="3" width="22" height="5"></rect>
+                  <line x1="10" y1="12" x2="14" y2="12"></line>
+                </svg>
+              </div>
+              <h3>Scheduled Encrypted Backups</h3>
+              <p>Back up your vault and attachments daily or weekly to iCloud, Syncthing, or a USB drive. Get a tray alert if backups fall behind.</p>
             </article>
 
-            <article class="card" data-reveal style="--stagger: 5">
-              <header class="card__header">
-                <span class="card__icon-box" aria-hidden="true">
-                  <svg class="icon icon--lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                  </svg>
-                </span>
-                <h3 class="title-md">Quick Unlock &amp; Browser Extension</h3>
-              </header>
-              <p class="body-md">
-                Quick unlock with Touch ID, Windows Hello or a PIN, log in by approving from another device, offline encrypted cache, and a native browser extension for Chrome, Edge, and Firefox.
-              </p>
+            <article class="card" data-rv>
+              <div class="card-ic" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                  <line x1="12" y1="8" x2="12" y2="12"></line>
+                  <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                </svg>
+              </div>
+              <h3>Breach &amp; Password Health</h3>
+              <p>Find weak, reused, or leaked passwords, and see if a site was breached after you last changed your password.</p>
+            </article>
+
+            <article class="card" data-rv>
+              <div class="card-ic" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path>
+                </svg>
+              </div>
+              <h3>Built-In SSH Agent</h3>
+              <p>Keep SSH keys safe inside your vault. Approve requests with a click, require biometrics, or allow trusted keys without prompts.</p>
+            </article>
+
+            <article class="card" data-rv>
+              <div class="card-ic card-ic--warm" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="4 17 10 11 4 5"></polyline>
+                  <line x1="12" y1="19" x2="20" y2="19"></line>
+                </svg>
+              </div>
+              <h3>Powerful CLI (AI Agent &amp; Human Friendly)</h3>
+              <p>Pass vault secrets to commands, pipe credentials safely, or create encrypted Sends from your terminal. Only logins marked with Allow CLI access are visible.</p>
+              <a href="cli.html" class="card-link">Read CLI documentation &rarr;</a>
+            </article>
+
+            <article class="card" data-rv>
+              <div class="card-ic" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                </svg>
+              </div>
+              <h3>Organized Vault &amp; Password History</h3>
+              <p>Stay tidy with nested folders, Archive, teams and collections, file attachments, multiple accounts, and one-click password history restore.</p>
+            </article>
+
+            <article class="card" data-rv>
+              <div class="card-ic" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                  <circle cx="9" cy="7" r="4"></circle>
+                  <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                  <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                </svg>
+              </div>
+              <h3>Emergency Access</h3>
+              <p>Pick trusted contacts who can request view or recovery access to your vault if something happens.</p>
+            </article>
+
+            <article class="card" data-rv>
+              <div class="card-ic" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"></path>
+                </svg>
+              </div>
+              <h3>Instant Password Generator</h3>
+              <p>Create strong passwords or readable passphrases in one click from your tray icon or its own global hotkey.</p>
+            </article>
+
+            <article class="card" data-rv>
+              <div class="card-ic" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="23 4 23 10 17 10"></polyline>
+                  <polyline points="1 20 1 14 7 14"></polyline>
+                  <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                </svg>
+              </div>
+              <h3>Live Sync, Offline &amp; Clean Clipboard</h3>
+              <p>Changes sync in real time, your vault works offline, and copied secrets clear themselves without staying in clipboard history.</p>
             </article>
           </div>
         </div>
       </section>
 
-      <!-- Interactive Screenshots Showcase -->
-      <section id="screenshots" class="section">
-        <div class="container section-stack">
-          <div class="section-intro" data-reveal>
-            <span class="eyebrow mono-sm">Interface</span>
-            <h2 class="headline-lg">Every window, built for speed</h2>
-            <p class="body-lg">
-              Inspect the Manager, global Quick Panel, Password Generator, and Settings windows.
-            </p>
-          </div>
+      <!-- Interface Showcase -->
+      <section id="interface" class="sec sec--alt">
+        <div class="wrap">
+          <header class="sec-head" data-rv>
+            <p class="kicker">Interface</p>
+            <h2>One keystroke away.</h2>
+            <p>Native windows that open right away and follow your system theme.</p>
+          </header>
 
-          <div data-tab-group="screenshots" class="tabs-container" data-reveal>
+          <div data-tab-group="screenshots" class="tabs-container" data-rv>
             <div class="showcase-toolbar">
-              <div role="tablist" aria-label="Application screenshots" class="tablist">
-                <button role="tab" id="tab-ss-quick" aria-selected="true" aria-controls="panel-ss-quick" tabindex="0" class="tab-btn label-lg">Quick Panel</button>
-                <button role="tab" id="tab-ss-generator" aria-selected="false" aria-controls="panel-ss-generator" tabindex="-1" class="tab-btn label-lg">Password Generator</button>
-                <button role="tab" id="tab-ss-manager" aria-selected="false" aria-controls="panel-ss-manager" tabindex="-1" class="tab-btn label-lg">Manager</button>
-                <button role="tab" id="tab-ss-settings" aria-selected="false" aria-controls="panel-ss-settings" tabindex="-1" class="tab-btn label-lg">Settings</button>
+              <div role="tablist" aria-label="Application windows" class="tablist">
+                <button role="tab" id="tab-ss-quick" aria-selected="true" aria-controls="panel-ss-quick" tabindex="0" class="tab-btn">Quick Panel</button>
+                <button role="tab" id="tab-ss-generator" aria-selected="false" aria-controls="panel-ss-generator" tabindex="-1" class="tab-btn">Generator</button>
+                <button role="tab" id="tab-ss-manager" aria-selected="false" aria-controls="panel-ss-manager" tabindex="-1" class="tab-btn">Manager</button>
+                <button role="tab" id="tab-ss-settings" aria-selected="false" aria-controls="panel-ss-settings" tabindex="-1" class="tab-btn">Settings</button>
               </div>
 
-              <div class="segmented segmented--toolbar" role="group" aria-label="Screenshot appearance">
-                <button type="button" data-screenshot-theme-btn="system" aria-pressed="true" class="segmented__btn label-lg is-active">System</button>
-                <button type="button" data-screenshot-theme-btn="light" aria-pressed="false" class="segmented__btn label-lg">Light</button>
-                <button type="button" data-screenshot-theme-btn="dark" aria-pressed="false" class="segmented__btn label-lg">Dark</button>
+              <div class="segmented" role="group" aria-label="Screenshot appearance">
+                <button type="button" data-screenshot-theme-btn="system" aria-pressed="true" class="segmented__btn is-active">System</button>
+                <button type="button" data-screenshot-theme-btn="light" aria-pressed="false" class="segmented__btn">Light</button>
+                <button type="button" data-screenshot-theme-btn="dark" aria-pressed="false" class="segmented__btn">Dark</button>
               </div>
             </div>
 
             <div role="tabpanel" id="panel-ss-quick" aria-labelledby="tab-ss-quick" tabindex="0" class="showcase-panel">
               <div class="showcase-panel__media">
-                <div class="themed-shot themed-shot--showcase">
+                <div class="themed-shot">
                   <img src="screenshots/quick-light.webp" alt="Vaultkeeper Quick Panel in light theme with fuzzy search and keyboard shortcuts" width="1120" height="724" loading="lazy" class="themed-shot__img themed-shot__img--light">
                   <img src="screenshots/quick.webp" alt="Vaultkeeper Quick Panel in dark theme with fuzzy search and keyboard shortcuts" width="1120" height="724" loading="lazy" class="themed-shot__img themed-shot__img--dark">
                 </div>
               </div>
               <div class="showcase-panel__copy">
-                <h3 class="headline-md">Quick Panel</h3>
-                <p class="body-md">
-                  Fuzzy search across logins, cards, notes, and SSH keys. Copy passwords, TOTP codes, or auto-type straight into the previous app without leaving the keyboard.
-                </p>
+                <h3>Quick Panel</h3>
+                <p>Type a few letters, press Enter, and move on. Copy usernames, passwords, or 2FA codes, or auto-type without touching the clipboard.</p>
               </div>
             </div>
 
             <div role="tabpanel" id="panel-ss-generator" aria-labelledby="tab-ss-generator" tabindex="0" hidden class="showcase-panel">
               <div class="showcase-panel__media">
-                <div class="themed-shot themed-shot--showcase">
+                <div class="themed-shot">
                   <img src="screenshots/generator-light.webp" alt="Vaultkeeper Password and Passphrase Generator in light theme" width="840" height="824" loading="lazy" class="themed-shot__img themed-shot__img--light">
-                  <img src="screenshots/generator.webp" alt="Vaultkeeper Password and Passphrase Generator in dark theme" width="836" height="820" loading="lazy" class="themed-shot__img themed-shot__img--dark">
+                  <img src="screenshots/generator.webp" alt="Vaultkeeper Password and Passphrase Generator in dark theme" width="840" height="824" loading="lazy" class="themed-shot__img themed-shot__img--dark">
                 </div>
               </div>
               <div class="showcase-panel__copy">
-                <h3 class="headline-md">Password Generator</h3>
-                <p class="body-md">
-                  Launch directly from the system tray or its own global hotkey. Configure length, character sets, minimum counts, and ambiguous character exclusions.
-                </p>
+                <h3>Password &amp; Passphrase Generator</h3>
+                <p>Open it straight from the tray or a hotkey. Switch between random passwords and readable passphrases with one click.</p>
               </div>
             </div>
 
             <div role="tabpanel" id="panel-ss-manager" aria-labelledby="tab-ss-manager" tabindex="0" hidden class="showcase-panel">
               <div class="showcase-panel__media">
-                <div class="themed-shot themed-shot--showcase">
-                  <img src="screenshots/manager-light.webp" alt="Vaultkeeper Manager window in light theme" width="2180" height="1388" loading="lazy" class="themed-shot__img themed-shot__img--light">
+                <div class="themed-shot">
+                  <img src="screenshots/manager-light.webp" alt="Vaultkeeper Manager window in light theme" width="2200" height="1400" loading="lazy" class="themed-shot__img themed-shot__img--light">
                   <img src="screenshots/manager-dark.webp" alt="Vaultkeeper Manager window in dark theme" width="2200" height="1400" loading="lazy" class="themed-shot__img themed-shot__img--dark">
                 </div>
               </div>
               <div class="showcase-panel__copy">
-                <h3 class="headline-md">Full Vault Manager</h3>
-                <p class="body-md">
-                  Browse types, folders, and organization collections. Move items between collections, manage file attachments, and follow your system light or dark appearance. Password reports flag reused and weak passwords, and, if you opt in, exposed passwords and logins on sites breached after the password was last set — matched on your computer against Have I Been Pwned's public breach list.
-                </p>
+                <h3>Full Vault Manager</h3>
+                <p>Browse folders, organizations, reports, and Archive. Share a login with a one-time Send, restore old passwords, or attach files in one clean window.</p>
               </div>
             </div>
 
             <div role="tabpanel" id="panel-ss-settings" aria-labelledby="tab-ss-settings" tabindex="0" hidden class="showcase-panel">
               <div class="showcase-panel__media">
-                <div class="themed-shot themed-shot--showcase">
-                  <img src="screenshots/settings-light.webp" alt="Vaultkeeper Settings window in light theme, Security tab" width="1280" height="1280" loading="lazy" class="themed-shot__img themed-shot__img--light">
-                  <img src="screenshots/settings-dark.webp" alt="Vaultkeeper Settings window in dark theme, Security tab" width="1280" height="1280" loading="lazy" class="themed-shot__img themed-shot__img--dark">
+                <div class="themed-shot">
+                  <img src="screenshots/settings-light.webp" alt="Vaultkeeper Settings window in light theme" width="1280" height="1280" loading="lazy" class="themed-shot__img themed-shot__img--light">
+                  <img src="screenshots/settings-dark.webp" alt="Vaultkeeper Settings window in dark theme" width="1280" height="1280" loading="lazy" class="themed-shot__img themed-shot__img--dark">
                 </div>
               </div>
               <div class="showcase-panel__copy">
-                <h3 class="headline-md">Settings &amp; Hardening</h3>
-                <p class="body-md">
-                  Configure theme, menu bar icon, clipboard auto-clear, biometric and PIN unlock, scheduled backups and vault export, browser extension integration, opt-in CLI access, and the opt-in breach checks.
-                </p>
+                <h3>Clear, Honest Controls</h3>
+                <p>Adjust locking, biometrics, PIN unlock, scheduled backups, browser pairing, SSH agent, and CLI access. Everything is opt-in and easy to find.</p>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Install & Quickstart -->
-      <section id="install" class="section section--tinted">
-        <div class="container section-stack">
-          <div class="section-intro" data-reveal>
-            <span class="eyebrow mono-sm">Get started</span>
-            <h2 class="headline-lg">Install &amp; Quickstart</h2>
-            <p class="body-lg">
-              Prebuilt binaries with SHA-256 checksums are published on GitHub Releases. Choose your platform below.
+      <!-- CLI Spotlight -->
+      <section id="cli" class="sec">
+        <div class="wrap cli-spotlight">
+          <div data-rv>
+            <p class="kicker">Command line &amp; AI</p>
+            <h2 class="sec-head" style="margin-bottom: 14px; font-family: var(--font-display); font-size: clamp(1.9rem, 1.15rem + 2.4vw, 2.9rem); font-weight: 800; line-height: 1.08; letter-spacing: -0.032em;">A powerful CLI for humans and AI agents.</h2>
+            <p style="color: var(--text-secondary); font-size: 1.05rem;">
+              Give scripts and coding agents access to the exact credentials they need, without storing plaintext secrets on disk.
             </p>
+            <ul class="cli-points">
+              <li>Run any command with <code class="inline-code">vk://</code> secret references injected into its environment</li>
+              <li>Pipe credentials cleanly to stdin with explicit private-field guardrails</li>
+              <li>Create self-deleting encrypted Sends right from your shell</li>
+            </ul>
+            <div class="cli-security-note">
+              <svg class="icon cli-security-note__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              </svg>
+              <div>
+                <strong>Not all logins are available in the CLI.</strong> Only logins where you explicitly check <strong>Allow CLI access</strong> can be read by scripts or AI agents. Everything else stays hidden.
+              </div>
+            </div>
+            <div class="action-row">
+              <a href="cli.html" class="btn btn--primary">Read CLI docs &rarr;</a>
+              <a href="https://github.com/avbel/vaultkeeper/blob/main/skills/vaultkeeper-cli/SKILL.md" target="_blank" rel="noopener noreferrer" class="btn btn--ghost">AI Agent Skill</a>
+            </div>
           </div>
 
-          <div class="install-card" data-reveal>
+          <div class="terminal" data-rv>
+            <div class="terminal__bar">
+              <div class="terminal__dots" aria-hidden="true"><span></span><span></span><span></span></div>
+              <span class="terminal__title">vaultkeeper cli</span>
+            </div>
+            <pre class="terminal__body"><code><span class="t-dim"># Inject vault secrets into a command's environment</span>
+<span class="t-cmd">$</span> vaultkeeper run <span class="t-flag">--env-file</span> .env <span class="t-flag">--allow-private</span> -- npm start
+
+<span class="t-dim"># Share a secret via a one-time expiring Send link</span>
+<span class="t-cmd">$</span> printf <span class="t-str">'staging-token'</span> | vaultkeeper send \
+    <span class="t-flag">--title</span> <span class="t-str">'Staging access'</span> <span class="t-flag">--max-views</span> 1 <span class="t-flag">--ttl</span> 1h <span class="t-flag">--send-immediately</span>
+<span class="t-str">https://vault.example.com/#/send/...</span>
+
+<span class="t-dim"># Structured JSON output for scripts &amp; AI agents</span>
+<span class="t-cmd">$</span> vaultkeeper list
+[{"key":"prod-db","title":"Production DB"}]</code></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- Install & Browser Extensions -->
+      <section id="install" class="sec sec--alt">
+        <div class="wrap">
+          <header class="sec-head" data-rv>
+            <p class="kicker">Get started</p>
+            <h2>Up and running in a minute.</h2>
+            <p>Native installers for every desktop, plus verified checksums on every release.</p>
+          </header>
+
+          <div class="install-card" data-rv>
             <div data-tab-group="install" class="tabs-container">
               <div role="tablist" aria-label="Operating system install instructions" class="tablist">
-                <button role="tab" id="tab-os-macos" aria-selected="true" aria-controls="panel-os-macos" tabindex="0" class="tab-btn label-lg">macOS (Apple silicon)</button>
-                <button role="tab" id="tab-os-windows" aria-selected="false" aria-controls="panel-os-windows" tabindex="-1" class="tab-btn label-lg">Windows 11</button>
-                <button role="tab" id="tab-os-linux" aria-selected="false" aria-controls="panel-os-linux" tabindex="-1" class="tab-btn label-lg">Linux (Wayland)</button>
-                <button role="tab" id="tab-os-browser" aria-selected="false" aria-controls="panel-os-browser" tabindex="-1" class="tab-btn label-lg">Browser Extension</button>
+                <button role="tab" id="tab-os-macos" aria-selected="true" aria-controls="panel-os-macos" tabindex="0" class="tab-btn">macOS</button>
+                <button role="tab" id="tab-os-windows" aria-selected="false" aria-controls="panel-os-windows" tabindex="-1" class="tab-btn">Windows 11</button>
+                <button role="tab" id="tab-os-linux" aria-selected="false" aria-controls="panel-os-linux" tabindex="-1" class="tab-btn">Linux (Wayland)</button>
               </div>
 
-              <!-- macOS Panel -->
+              <!-- macOS -->
               <div role="tabpanel" id="panel-os-macos" aria-labelledby="tab-os-macos" tabindex="0" class="install-panel">
-                <p class="body-md">
-                  Requires macOS 13 or newer on Apple silicon. Install via Homebrew Cask or download the <code class="inline-code">arm64.dmg</code> installer directly.
-                </p>
-                <div class="code-bar code-bar--padded">
-                  <code id="cmd-macos" class="code-bar__cmd mono-md">brew install --cask avbel/tap/vaultkeeper</code>
+                <p>Requires macOS 13 or newer on Apple silicon. Install with Homebrew or grab the disk image directly.</p>
+                <div class="code-bar code-bar--soft">
+                  <div class="code-bar__content">
+                    <span class="code-bar__prompt" aria-hidden="true">$</span>
+                    <code id="cmd-macos" class="code-bar__cmd">brew install --cask avbel/tap/vaultkeeper</code>
+                  </div>
                   <button type="button" data-copy-target="cmd-macos" aria-label="Copy macOS install command" class="copy-btn">
                     <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
@@ -368,8 +552,8 @@
                   </button>
                 </div>
                 <div class="action-row">
-                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="-arm64.dmg" target="_blank" rel="noopener noreferrer" class="btn btn--primary btn--compact">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="-arm64.dmg" target="_blank" rel="noopener noreferrer" class="btn btn--primary btn--sm">
+                    <svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                       <polyline points="7 10 12 15 17 10"></polyline>
                       <line x1="12" y1="15" x2="12" y2="3"></line>
@@ -377,43 +561,39 @@
                     <span>Download .dmg (Apple silicon)</span>
                   </a>
                 </div>
-                <p class="body-md">
-                  First-launch note: Vaultkeeper uses a self-signed certificate rather than an Apple Developer ID. Choose <strong>Open Anyway</strong> in System Settings → Privacy &amp; Security, or run <code class="inline-code">xattr -dr com.apple.quarantine /Applications/Vaultkeeper.app</code>.
+                <p style="font-size: 0.86rem; color: var(--text-muted);">
+                  First launch: signed with a self-signed certificate. Choose <strong>Open Anyway</strong> in System Settings &rarr; Privacy &amp; Security, or run <code class="inline-code">xattr -dr com.apple.quarantine /Applications/Vaultkeeper.app</code>.
                 </p>
               </div>
 
-              <!-- Windows Panel -->
+              <!-- Windows -->
               <div role="tabpanel" id="panel-os-windows" aria-labelledby="tab-os-windows" tabindex="0" hidden class="install-panel">
-                <p class="body-md">
-                  Requires Windows 11 24H2 or newer on x64 or ARM64. Download the installer below, or grab a portable ZIP from <a href="https://github.com/avbel/vaultkeeper/releases/latest" target="_blank" rel="noopener noreferrer" style="color: var(--accent);">GitHub Releases</a>.
+                <p>
+                  Requires Windows 11 24H2 or newer on x64 or ARM64. Pick an installer below, or grab a portable ZIP from <a href="https://github.com/avbel/vaultkeeper/releases/latest" target="_blank" rel="noopener noreferrer" class="text-link">GitHub Releases</a>.
                 </p>
                 <div class="action-row">
-                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="-x64-setup.exe" target="_blank" rel="noopener noreferrer" class="btn btn--primary btn--compact">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="-x64-setup.exe" target="_blank" rel="noopener noreferrer" class="btn btn--primary btn--sm">
+                    <svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                       <polyline points="7 10 12 15 17 10"></polyline>
                       <line x1="12" y1="15" x2="12" y2="3"></line>
                     </svg>
                     <span>Download Installer (x64)</span>
                   </a>
-                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="-arm64-setup.exe" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--compact">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                      <polyline points="7 10 12 15 17 10"></polyline>
-                      <line x1="12" y1="15" x2="12" y2="3"></line>
-                    </svg>
+                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="-arm64-setup.exe" target="_blank" rel="noopener noreferrer" class="btn btn--ghost btn--sm">
                     <span>Download Installer (ARM64)</span>
                   </a>
                 </div>
               </div>
 
-              <!-- Linux Panel -->
+              <!-- Linux -->
               <div role="tabpanel" id="panel-os-linux" aria-labelledby="tab-os-linux" tabindex="0" hidden class="install-panel">
-                <p class="body-md">
-                  Wayland only on GNOME, KDE Plasma, Sway, and Hyprland (Ubuntu, Fedora, Arch Linux) for x86_64 and ARM64.
-                </p>
-                <div class="code-bar code-bar--padded">
-                  <code id="cmd-linux" class="code-bar__cmd mono-md">brew install avbel/tap/vaultkeeper &amp;&amp; vaultkeeper</code>
+                <p>Wayland on GNOME, KDE Plasma, Sway, and Hyprland (Ubuntu, Fedora, Arch Linux) for x86_64 and ARM64.</p>
+                <div class="code-bar code-bar--soft">
+                  <div class="code-bar__content">
+                    <span class="code-bar__prompt" aria-hidden="true">$</span>
+                    <code id="cmd-linux" class="code-bar__cmd">brew install avbel/tap/vaultkeeper &amp;&amp; vaultkeeper</code>
+                  </div>
                   <button type="button" data-copy-target="cmd-linux" aria-label="Copy Linux install command" class="copy-btn">
                     <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
@@ -425,109 +605,89 @@
                   </button>
                 </div>
                 <div class="action-row">
-                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="_amd64.deb" target="_blank" rel="noopener noreferrer" class="btn btn--primary btn--compact">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                      <polyline points="7 10 12 15 17 10"></polyline>
-                      <line x1="12" y1="15" x2="12" y2="3"></line>
-                    </svg>
+                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="_amd64.deb" target="_blank" rel="noopener noreferrer" class="btn btn--primary btn--sm">
                     <span>Download .deb (x86_64)</span>
                   </a>
-                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset=".x86_64.rpm" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--compact">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                      <polyline points="7 10 12 15 17 10"></polyline>
-                      <line x1="12" y1="15" x2="12" y2="3"></line>
-                    </svg>
+                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset=".x86_64.rpm" target="_blank" rel="noopener noreferrer" class="btn btn--ghost btn--sm">
                     <span>Download .rpm (x86_64)</span>
                   </a>
-                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="PKGBUILD" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--compact">
+                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="PKGBUILD" target="_blank" rel="noopener noreferrer" class="btn btn--ghost btn--sm">
                     <span>Arch PKGBUILD</span>
                   </a>
-                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--compact">
+                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn--ghost btn--sm">
                     <span>ARM64 &amp; .tar.gz</span>
                   </a>
                 </div>
-                <p class="body-md">
-                  Install with <code class="inline-code">sudo apt install ./vaultkeeper_*.deb</code>, <code class="inline-code">sudo dnf install ./vaultkeeper-*.rpm</code>, or download <code class="inline-code">PKGBUILD</code> on Arch Linux and run <code class="inline-code">makepkg -si</code> (not published to the AUR). Built-in auto-update is off for <code class="inline-code">.deb</code>, <code class="inline-code">.rpm</code>, Arch, and Homebrew installs — updates come from your package manager.
-                </p>
               </div>
+            </div>
+          </div>
 
-              <!-- Browser Extension Panel -->
-              <div role="tabpanel" id="panel-os-browser" aria-labelledby="tab-os-browser" tabindex="0" hidden class="install-panel">
-                <p class="body-md">
-                  Fills and saves logins through native Vaultkeeper windows. Install from Firefox Add-ons or the Chrome Web Store (Chrome &amp; Edge — coming soon), or download the packaged extension from Releases, then enable browser integration in Settings.
-                </p>
-                <div class="action-row">
-                  <a href="https://addons.mozilla.org/firefox/addon/vaultkeeper-app/" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--compact">
-                    <span>Firefox Add-ons</span>
-                  </a>
-                  <a href="https://github.com/avbel/vaultkeeper/releases" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--compact">
-                    <span>Signed .xpi in Releases</span>
-                  </a>
-                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset-prefix="vaultkeeper-chrome-" data-release-asset=".zip" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--compact">
-                    <svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                      <polyline points="7 10 12 15 17 10"></polyline>
-                      <line x1="12" y1="15" x2="12" y2="3"></line>
-                    </svg>
-                    <span>Download Chrome .zip</span>
-                  </a>
-                  <span class="btn btn--secondary btn--compact btn--disabled" aria-disabled="true">
-                    <span>Chrome Web Store</span>
-                    <span class="badge badge--neutral label-sm">Coming soon</span>
+          <!-- Browser Extension Store Badges -->
+          <div class="browser-band" data-rv>
+            <div class="browser-band__copy">
+              <h3>Browser Extension</h3>
+              <p>Autofill logins, passkeys, and bank cards through native Vaultkeeper windows so web pages never touch your vault.</p>
+            </div>
+
+            <div class="browser-band__stores">
+              <div class="store-badges">
+                <!-- Firefox Add-ons Store Badge -->
+                <a href="https://addons.mozilla.org/firefox/addon/vaultkeeper-app/" target="_blank" rel="noopener noreferrer" class="store-badge store-badge--firefox">
+                  <svg class="store-badge__icon" viewBox="0 0 32 32" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="ff-bg" x1="0.8" y1="0.1" x2="0.15" y2="0.9">
+                        <stop offset="0" stop-color="#FFBD4F"></stop>
+                        <stop offset="0.45" stop-color="#FF5A36"></stop>
+                        <stop offset="1" stop-color="#9059FF"></stop>
+                      </linearGradient>
+                      <linearGradient id="ff-core" x1="0.2" y1="0.1" x2="0.8" y2="0.9">
+                        <stop offset="0" stop-color="#45A1FF"></stop>
+                        <stop offset="1" stop-color="#20126B"></stop>
+                      </linearGradient>
+                    </defs>
+                    <circle cx="16" cy="16" r="14.5" fill="url(#ff-bg)"></circle>
+                    <circle cx="16.4" cy="16.4" r="7.4" fill="url(#ff-core)"></circle>
+                    <path d="M23.5 11.4c-1.1-2.5-3.4-4.2-6.1-4.5 1.8 1.2 2.7 3 2.5 5-.2 2.4-2.1 4.1-4.5 4.1-2.1 0-3.7-1.4-4-3.3-.6 1.2-.8 2.6-.5 4.1.7 3.4 4.1 5.6 7.5 4.9 3.9-.8 6.4-4.8 5.1-10.3Z" fill="#FFD56B" fill-opacity="0.92"></path>
+                  </svg>
+                  <span class="store-badge__text">
+                    <span class="store-badge__sub">Get the add-on</span>
+                    <span class="store-badge__name">Firefox Add-ons</span>
                   </span>
-                </div>
+                </a>
+
+                <!-- Chrome Web Store Badge -->
+                <span class="store-badge store-badge--chrome store-badge--soon" aria-disabled="true">
+                  <svg class="store-badge__icon" viewBox="0 0 32 32" aria-hidden="true">
+                    <circle cx="16" cy="16" r="14.5" fill="#4285F4"></circle>
+                    <path d="M16 1.5A14.5 14.5 0 0 1 28.6 8.8H16a7.2 7.2 0 0 0-6.2 3.6L5.1 4.3A14.4 14.4 0 0 1 16 1.5Z" fill="#EA4335"></path>
+                    <path d="M28.6 8.8A14.5 14.5 0 0 1 16 30.5l4.7-8.1A7.2 7.2 0 0 0 16 8.8h12.6Z" fill="#FBBC04"></path>
+                    <path d="M16 30.5A14.5 14.5 0 0 1 5.1 4.3l4.7 8.1A7.2 7.2 0 0 0 20.7 22.4L16 30.5Z" fill="#34A853"></path>
+                    <circle cx="16" cy="16" r="6.8" fill="#ffffff"></circle>
+                    <circle cx="16" cy="16" r="5.1" fill="#4285F4"></circle>
+                  </svg>
+                  <span class="store-badge__text">
+                    <span class="store-badge__sub">Chrome &amp; Edge</span>
+                    <span class="store-badge__name">Chrome Web Store</span>
+                  </span>
+                  <span class="store-badge__tag">Coming soon</span>
+                </span>
+              </div>
+
+              <div class="browser-alt-links">
+                <span>Direct packages:</span>
+                <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset-prefix="vaultkeeper-chrome-" data-release-asset=".zip" target="_blank" rel="noopener noreferrer">Download Chrome .zip</a>
+                <span>&middot;</span>
+                <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset-prefix="vaultkeeper-firefox-" data-release-asset=".xpi" target="_blank" rel="noopener noreferrer">Signed Firefox .xpi</a>
               </div>
             </div>
           </div>
 
-          <!-- CLI Quickstart Reference Table -->
-          <div class="cli-block" data-reveal>
-            <h3 class="headline-md">Quickstart CLI flags</h3>
-            <div class="table-wrap">
-              <table class="cli-table">
-                <thead>
-                  <tr>
-                    <th scope="col" class="label-sm">Command</th>
-                    <th scope="col" class="label-sm">Behavior</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td><code class="mono-md cli-table__cmd">vaultkeeper</code></td>
-                    <td class="body-md cli-table__desc">Start (or ask the running daemon) and open the vault window</td>
-                  </tr>
-                  <tr>
-                    <td><code class="mono-md cli-table__cmd">vaultkeeper tray</code></td>
-                    <td class="body-md cli-table__desc">Run in the system tray only</td>
-                  </tr>
-                  <tr>
-                    <td><code class="mono-md cli-table__cmd">vaultkeeper search</code></td>
-                    <td class="body-md cli-table__desc">Open the Quick Panel directly (no vault window)</td>
-                  </tr>
-                  <tr>
-                    <td><code class="mono-md cli-table__cmd">vaultkeeper generator</code></td>
-                    <td class="body-md cli-table__desc">Open the password and passphrase generator</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Try Offline (Low-Accent Section) -->
-      <section id="try-offline" class="section section--quiet" aria-labelledby="try-offline-heading">
-        <div class="container">
-          <div class="quiet-callout" data-reveal>
-            <div class="quiet-callout__copy">
-              <h2 id="try-offline-heading" class="title-sm">Evaluating locally without a server?</h2>
-              <p class="body-sm">
-                Try offline with <code id="cmd-mock" class="inline-code inline-code--pill">vaultkeeper --mock</code> (password: <code class="inline-code inline-code--pill">mock</code>) to inspect the windows with local sample data.
-              </p>
-            </div>
-            <button type="button" data-copy-target="cmd-mock" aria-label="Copy offline mock command" class="copy-btn copy-btn--subtle">
+          <!-- Try Offline -->
+          <div class="quiet-callout" data-rv>
+            <p>
+              <strong>No server handy?</strong> Try the demo vault offline with <code id="cmd-mock" class="inline-code">vaultkeeper --mock</code> (password: <code class="inline-code">mock</code>).
+            </p>
+            <button type="button" data-copy-target="cmd-mock" aria-label="Copy offline demo command" class="copy-btn">
               <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                 <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -540,33 +700,67 @@
         </div>
       </section>
 
-      <!-- Security Model -->
-      <section id="security" class="section">
-        <div class="container security-grid">
-          <div class="security-intro" data-reveal>
-            <span class="eyebrow mono-sm">Security</span>
-            <h2 class="headline-lg">Security model</h2>
-            <p class="body-md">
-              Vaultkeeper is an independent GPL-3.0 project tested against Vaultwarden. It is not affiliated with Bitwarden Inc. or the Vaultwarden project, and has not had an independent security audit.
-            </p>
+      <!-- Private by Design -->
+      <section id="privacy" class="sec">
+        <div class="wrap">
+          <header class="sec-head" data-rv>
+            <p class="kicker">Private by design</p>
+            <h2>Your secrets stay yours.</h2>
+            <p>No cloud lock-in, no tracking, no background noise. Just your self-hosted server and your machine.</p>
+          </header>
+
+          <div class="trust-grid">
+            <article class="card" data-rv>
+              <div class="card-ic" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                </svg>
+              </div>
+              <h3>Unlocked only when you ask</h3>
+              <p>Your vault stays encrypted at rest and secrets are revealed only the moment you copy, fill, or inspect them.</p>
+            </article>
+
+            <article class="card" data-rv>
+              <div class="card-ic" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
+                  <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
+                  <line x1="6" y1="6" x2="6.01" y2="6"></line>
+                  <line x1="6" y1="18" x2="6.01" y2="18"></line>
+                </svg>
+              </div>
+              <h3>Made for self-hosting</h3>
+              <p>Connects directly to your own Vaultwarden server and stays usable offline whenever you lose connection.</p>
+            </article>
+
+            <article class="card" data-rv>
+              <div class="card-ic" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="16 18 22 12 16 6"></polyline>
+                  <polyline points="8 6 2 12 8 18"></polyline>
+                </svg>
+              </div>
+              <h3>Open source, start to finish</h3>
+              <p>Licensed under GPL-3.0, built in the open on GitHub, and published with verifiable checksums for every release.</p>
+            </article>
           </div>
 
-          <div class="security-cards">
-            <div class="security-card" data-reveal style="--stagger: 0">
-              <h3 class="title-md">On-demand decryption</h3>
-              <p class="body-md">Only item names and list metadata decrypt at unlock; secrets decrypt on demand as zeroizing values.</p>
-            </div>
-            <div class="security-card" data-reveal style="--stagger: 1">
-              <h3 class="title-md">OS-sealed local cache</h3>
-              <p class="body-md">Sealed via Keychain on macOS, DPAPI on Windows, and <code class="inline-code">systemd-creds</code> / TPM on Linux.</p>
-            </div>
-            <div class="security-card" data-reveal style="--stagger: 2">
-              <h3 class="title-md">Peer-verified IPC</h3>
-              <p class="body-md">Daemon and UI verify peer UID and code signature over Unix sockets or named pipes.</p>
-            </div>
-            <div class="security-card" data-reveal style="--stagger: 3">
-              <h3 class="title-md">Hardened Linux checks</h3>
-              <p class="body-md">Verifies swap/dump protections, private runtime directory, and memory-read restrictions at startup.</p>
+          <p class="trust-note" data-rv>
+            Vaultkeeper is an independent open-source project tested against Vaultwarden. It is not affiliated with Bitwarden Inc. or the Vaultwarden project, and has not had an independent security audit.
+          </p>
+        </div>
+      </section>
+
+      <!-- Closing CTA -->
+      <section class="sec sec--tight">
+        <div class="wrap">
+          <div class="final-card">
+            <img src="vaultkeeper-icon.svg" alt="" width="38" height="38" class="final-logo" aria-hidden="true">
+            <h2>Passwords at native speed.</h2>
+            <p>Free, open source, and ready in a minute.</p>
+            <div class="hero-cta">
+              <a href="#install" class="btn btn--primary">Download Vaultkeeper</a>
+              <a href="https://github.com/avbel/vaultkeeper" target="_blank" rel="noopener noreferrer" class="btn btn--ghost">View on GitHub</a>
             </div>
           </div>
         </div>
@@ -575,29 +769,29 @@
 
     <!-- Footer -->
     <footer id="donate" class="site-footer">
-      <div class="container">
+      <div class="wrap">
         <div class="footer-inner">
           <div class="footer-brand">
             <img src="vaultkeeper-icon.svg" alt="Vaultkeeper shield icon" width="20" height="20" class="footer-logo">
-            <span class="body-sm">Vaultkeeper · GPL-3.0</span>
+            <span>Vaultkeeper &middot; GPL-3.0</span>
           </div>
           <div class="footer-links">
-            <a href="https://github.com/avbel/vaultkeeper" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">Repository</a>
-            <a href="https://github.com/avbel/vaultkeeper/releases" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">Releases</a>
-            <a href="https://github.com/avbel/vaultkeeper/issues" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">Issues</a>
-            <a href="https://github.com/avbel/vaultkeeper/blob/main/docs/USAGE.md" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">User Guide</a>
-            <a href="https://github.com/avbel/vaultkeeper/blob/main/docs/solutions/vaultkeeper-architecture.md" target="_blank" rel="noopener noreferrer" class="footer-link label-lg">Architecture</a>
+            <a href="https://github.com/avbel/vaultkeeper" target="_blank" rel="noopener noreferrer" class="footer-link">Repository</a>
+            <a href="https://github.com/avbel/vaultkeeper/releases" target="_blank" rel="noopener noreferrer" class="footer-link">Releases</a>
+            <a href="cli.html" class="footer-link">CLI Docs</a>
+            <a href="https://github.com/avbel/vaultkeeper/blob/main/docs/USAGE.md" target="_blank" rel="noopener noreferrer" class="footer-link">User Guide</a>
+            <a href="https://github.com/avbel/vaultkeeper/issues" target="_blank" rel="noopener noreferrer" class="footer-link">Issues</a>
             <button
               type="button"
               id="donate-toggle"
-              class="btn btn--secondary btn--compact donate-toggle"
+              class="btn btn--ghost donate-toggle"
               aria-expanded="false"
               aria-controls="donate-panel"
             >
               <svg class="icon icon--sm donate-toggle__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
               </svg>
-              <span class="label-lg">Donate</span>
+              <span>Donate</span>
               <svg class="icon icon--sm donate-toggle__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="6 9 12 15 18 9"></polyline>
               </svg>
@@ -606,14 +800,14 @@
         </div>
 
         <div id="donate-panel" class="donate-card" hidden>
-              <div class="donate-intro">
-                <h2 class="title-lg">Support Vaultkeeper</h2>
-                <p class="body-sm">
-                  I’m a solo developer building Vaultkeeper on my own. If it makes your day a little easier, a coffee means a lot — pick any coin below to copy an address.
-                </p>
-              </div>
+          <div class="donate-intro">
+            <h2>Support Vaultkeeper</h2>
+            <p>
+              I’m a solo developer building Vaultkeeper on my own. If it makes your day a little easier, a coffee means a lot. Pick any coin below to copy an address.
+            </p>
+          </div>
 
-              <div class="donate-list" data-donate-group>
+          <div class="donate-list" data-donate-group>
             <!-- USDT -->
             <div class="donate-item" data-donate-item>
               <button type="button" class="donate-trigger" aria-expanded="false" aria-haspopup="true" aria-controls="donate-menu-usdt" title="USDT (Tron, Ethereum, BNB Smart Chain)">
@@ -623,17 +817,17 @@
                     <path d="M9.5 8.8h13v2.8h-5v11.9h-3V11.6h-5V8.8z" fill="#ffffff"></path>
                     <ellipse cx="16" cy="16.5" rx="7.2" ry="1.9" fill="none" stroke="#ffffff" stroke-width="1.6"></ellipse>
                   </svg>
-                  <span class="donate-icon-count mono-sm" aria-hidden="true">3</span>
+                  <span class="donate-icon-count" aria-hidden="true">3</span>
                 </span>
                 <span class="donate-trigger__label">
-                  <span class="donate-trigger__name label-sm">USDT</span>
+                  <span class="donate-trigger__name">USDT</span>
                   <svg class="icon donate-trigger__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <polyline points="6 9 12 15 18 9"></polyline>
                   </svg>
                 </span>
               </button>
               <div id="donate-menu-usdt" class="donate-menu" role="region" aria-label="USDT donation networks" hidden>
-                <p class="donate-menu__heading label-sm">USDT · Select network to copy</p>
+                <p class="donate-menu__heading">USDT &middot; Select network to copy</p>
                 <div class="donate-menu__list">
                   <button type="button" class="donate-option" data-copy-address="TG8BtjjRkcovUWqafGDac6L3oVjQQAd4KL" data-copy-label="USDT (Tron TRC-20)">
                     <span class="donate-option__top">
@@ -643,20 +837,15 @@
                           <path d="M8.6 9.6L20.2 10.8L23.2 13.4L14.6 24.0Z" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"></path>
                           <path d="M8.6 9.6L16.2 15.0M20.2 10.8L16.2 15.0M23.2 13.4L16.2 15.0M14.6 24.0L16.2 15.0" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round"></path>
                         </svg>
-                        <span class="donate-option__network label-lg">Tron (TRC-20)</span>
+                        <span class="donate-option__network">Tron (TRC-20)</span>
                       </span>
-                      <span class="donate-option__badge label-sm">
-                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                        </svg>
-                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-                          <polyline points="20 6 9 17 4 12"></polyline>
-                        </svg>
+                      <span class="donate-option__badge">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><polyline points="20 6 9 17 4 12"></polyline></svg>
                         <span class="donate-option__status">Copy</span>
                       </span>
                     </span>
-                    <code class="donate-option__addr mono-sm">TG8BtjjRkcovUWqafGDac6L3oVjQQAd4KL</code>
+                    <code class="donate-option__addr">TG8BtjjRkcovUWqafGDac6L3oVjQQAd4KL</code>
                   </button>
                   <button type="button" class="donate-option" data-copy-address="0xd9dc5eDF087709f48bF176293ADa5F1996a1682a" data-copy-label="USDT (Ethereum ERC-20)">
                     <span class="donate-option__top">
@@ -668,20 +857,15 @@
                           <polygon points="16,21.2 10,17.7 16,26" fill="#ffffff" fill-opacity="0.75"></polygon>
                           <polygon points="16,21.2 22,17.7 16,26" fill="#ffffff"></polygon>
                         </svg>
-                        <span class="donate-option__network label-lg">Ethereum (ERC-20)</span>
+                        <span class="donate-option__network">Ethereum (ERC-20)</span>
                       </span>
-                      <span class="donate-option__badge label-sm">
-                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                        </svg>
-                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-                          <polyline points="20 6 9 17 4 12"></polyline>
-                        </svg>
+                      <span class="donate-option__badge">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><polyline points="20 6 9 17 4 12"></polyline></svg>
                         <span class="donate-option__status">Copy</span>
                       </span>
                     </span>
-                    <code class="donate-option__addr mono-sm">0xd9dc5eDF087709f48bF176293ADa5F1996a1682a</code>
+                    <code class="donate-option__addr">0xd9dc5eDF087709f48bF176293ADa5F1996a1682a</code>
                   </button>
                   <button type="button" class="donate-option" data-copy-address="0xd9dc5eDF087709f48bF176293ADa5F1996a1682a" data-copy-label="USDT (BNB Smart Chain BEP-20)">
                     <span class="donate-option__top">
@@ -690,20 +874,15 @@
                           <circle cx="16" cy="16" r="16" fill="#F0B90B"></circle>
                           <path d="M16 7.4l4.1 4.1-1.9 1.9L16 11.2l-2.2 2.2-1.9-1.9L16 7.4zm0 17.2l-4.1-4.1 1.9-1.9 2.2 2.2 2.2-2.2 1.9 1.9L16 24.6zm0-11l2.4 2.4-2.4 2.4-2.4-2.4L16 13.6zm-6.2 0l2.4 2.4-2.4 2.4-2.4-2.4 2.4-2.4zm12.4 0l2.4 2.4-2.4 2.4-2.4-2.4 2.4-2.4z" fill="#ffffff"></path>
                         </svg>
-                        <span class="donate-option__network label-lg">BNB Smart Chain (BEP-20)</span>
+                        <span class="donate-option__network">BNB Smart Chain (BEP-20)</span>
                       </span>
-                      <span class="donate-option__badge label-sm">
-                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                        </svg>
-                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-                          <polyline points="20 6 9 17 4 12"></polyline>
-                        </svg>
+                      <span class="donate-option__badge">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><polyline points="20 6 9 17 4 12"></polyline></svg>
                         <span class="donate-option__status">Copy</span>
                       </span>
                     </span>
-                    <code class="donate-option__addr mono-sm">0xd9dc5eDF087709f48bF176293ADa5F1996a1682a</code>
+                    <code class="donate-option__addr">0xd9dc5eDF087709f48bF176293ADa5F1996a1682a</code>
                   </button>
                 </div>
               </div>
@@ -720,17 +899,17 @@
                     <path d="M16 9.5v13" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round"></path>
                     <path d="M18.4 13.2c0-1.15-1.05-2-2.4-2s-2.4.85-2.4 2c0 1.25 1.15 1.7 2.4 2.05 1.25.35 2.4.85 2.4 2.1 0 1.2-1.05 2.05-2.4 2.05s-2.4-.85-2.4-2.05" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round"></path>
                   </svg>
-                  <span class="donate-icon-count mono-sm" aria-hidden="true">3</span>
+                  <span class="donate-icon-count" aria-hidden="true">3</span>
                 </span>
                 <span class="donate-trigger__label">
-                  <span class="donate-trigger__name label-sm">USDC</span>
+                  <span class="donate-trigger__name">USDC</span>
                   <svg class="icon donate-trigger__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <polyline points="6 9 12 15 18 9"></polyline>
                   </svg>
                 </span>
               </button>
               <div id="donate-menu-usdc" class="donate-menu" role="region" aria-label="USDC donation networks" hidden>
-                <p class="donate-menu__heading label-sm">USDC · Select network to copy</p>
+                <p class="donate-menu__heading">USDC &middot; Select network to copy</p>
                 <div class="donate-menu__list">
                   <button type="button" class="donate-option" data-copy-address="0xd9dc5eDF087709f48bF176293ADa5F1996a1682a" data-copy-label="USDC (Base)">
                     <span class="donate-option__top">
@@ -739,20 +918,15 @@
                           <circle cx="16" cy="16" r="16" fill="#0052FF"></circle>
                           <path d="M8.12 14.65A8 8 0 1 1 8.12 17.35H16v-2.7H8.12Z" fill="#ffffff"></path>
                         </svg>
-                        <span class="donate-option__network label-lg">Base</span>
+                        <span class="donate-option__network">Base</span>
                       </span>
-                      <span class="donate-option__badge label-sm">
-                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                        </svg>
-                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-                          <polyline points="20 6 9 17 4 12"></polyline>
-                        </svg>
+                      <span class="donate-option__badge">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><polyline points="20 6 9 17 4 12"></polyline></svg>
                         <span class="donate-option__status">Copy</span>
                       </span>
                     </span>
-                    <code class="donate-option__addr mono-sm">0xd9dc5eDF087709f48bF176293ADa5F1996a1682a</code>
+                    <code class="donate-option__addr">0xd9dc5eDF087709f48bF176293ADa5F1996a1682a</code>
                   </button>
                   <button type="button" class="donate-option" data-copy-address="8MjyFxfWsSP3hccQMbeF3hdYoE48t5Qjb1xVuHp8BhCH" data-copy-label="USDC (Solana)">
                     <span class="donate-option__top">
@@ -763,20 +937,15 @@
                           <path d="M8.5 14.9h11l2 2.2h-11l-2-2.2z" fill="#5CC7D7"></path>
                           <path d="M10.5 22.4l2-2.2h11l-2 2.2h-11z" fill="#9945FF"></path>
                         </svg>
-                        <span class="donate-option__network label-lg">Solana</span>
+                        <span class="donate-option__network">Solana</span>
                       </span>
-                      <span class="donate-option__badge label-sm">
-                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                        </svg>
-                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-                          <polyline points="20 6 9 17 4 12"></polyline>
-                        </svg>
+                      <span class="donate-option__badge">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><polyline points="20 6 9 17 4 12"></polyline></svg>
                         <span class="donate-option__status">Copy</span>
                       </span>
                     </span>
-                    <code class="donate-option__addr mono-sm">8MjyFxfWsSP3hccQMbeF3hdYoE48t5Qjb1xVuHp8BhCH</code>
+                    <code class="donate-option__addr">8MjyFxfWsSP3hccQMbeF3hdYoE48t5Qjb1xVuHp8BhCH</code>
                   </button>
                   <button type="button" class="donate-option" data-copy-address="0xd9dc5eDF087709f48bF176293ADa5F1996a1682a" data-copy-label="USDC (Ethereum ERC-20)">
                     <span class="donate-option__top">
@@ -788,20 +957,15 @@
                           <polygon points="16,21.2 10,17.7 16,26" fill="#ffffff" fill-opacity="0.75"></polygon>
                           <polygon points="16,21.2 22,17.7 16,26" fill="#ffffff"></polygon>
                         </svg>
-                        <span class="donate-option__network label-lg">Ethereum (ERC-20)</span>
+                        <span class="donate-option__network">Ethereum (ERC-20)</span>
                       </span>
-                      <span class="donate-option__badge label-sm">
-                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                        </svg>
-                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-                          <polyline points="20 6 9 17 4 12"></polyline>
-                        </svg>
+                      <span class="donate-option__badge">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><polyline points="20 6 9 17 4 12"></polyline></svg>
                         <span class="donate-option__status">Copy</span>
                       </span>
                     </span>
-                    <code class="donate-option__addr mono-sm">0xd9dc5eDF087709f48bF176293ADa5F1996a1682a</code>
+                    <code class="donate-option__addr">0xd9dc5eDF087709f48bF176293ADa5F1996a1682a</code>
                   </button>
                 </div>
               </div>
@@ -823,14 +987,14 @@
                   </svg>
                 </span>
                 <span class="donate-trigger__label">
-                  <span class="donate-trigger__name label-sm">BTC</span>
+                  <span class="donate-trigger__name">BTC</span>
                   <svg class="icon donate-trigger__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <polyline points="6 9 12 15 18 9"></polyline>
                   </svg>
                 </span>
               </button>
               <div id="donate-menu-btc" class="donate-menu" role="region" aria-label="Bitcoin donation address" hidden>
-                <p class="donate-menu__heading label-sm">Bitcoin · Click to copy</p>
+                <p class="donate-menu__heading">Bitcoin &middot; Click to copy</p>
                 <div class="donate-menu__list">
                   <button type="button" class="donate-option" data-copy-address="bc1q92n6mdlpl4ztnsv0uqz4j9gfcmqx898hgjdpwr" data-copy-label="Bitcoin (BTC)">
                     <span class="donate-option__top">
@@ -845,20 +1009,15 @@
                             <rect x="16.8" y="21.1" width="1.6" height="3" rx="0.4"></rect>
                           </g>
                         </svg>
-                        <span class="donate-option__network label-lg">Bitcoin</span>
+                        <span class="donate-option__network">Bitcoin</span>
                       </span>
-                      <span class="donate-option__badge label-sm">
-                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                        </svg>
-                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-                          <polyline points="20 6 9 17 4 12"></polyline>
-                        </svg>
+                      <span class="donate-option__badge">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><polyline points="20 6 9 17 4 12"></polyline></svg>
                         <span class="donate-option__status">Copy</span>
                       </span>
                     </span>
-                    <code class="donate-option__addr mono-sm">bc1q92n6mdlpl4ztnsv0uqz4j9gfcmqx898hgjdpwr</code>
+                    <code class="donate-option__addr">bc1q92n6mdlpl4ztnsv0uqz4j9gfcmqx898hgjdpwr</code>
                   </button>
                 </div>
               </div>
@@ -877,14 +1036,14 @@
                   </svg>
                 </span>
                 <span class="donate-trigger__label">
-                  <span class="donate-trigger__name label-sm">ETH</span>
+                  <span class="donate-trigger__name">ETH</span>
                   <svg class="icon donate-trigger__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <polyline points="6 9 12 15 18 9"></polyline>
                   </svg>
                 </span>
               </button>
               <div id="donate-menu-eth" class="donate-menu" role="region" aria-label="Ethereum donation address" hidden>
-                <p class="donate-menu__heading label-sm">Ethereum · Click to copy</p>
+                <p class="donate-menu__heading">Ethereum &middot; Click to copy</p>
                 <div class="donate-menu__list">
                   <button type="button" class="donate-option" data-copy-address="0xd9dc5eDF087709f48bF176293ADa5F1996a1682a" data-copy-label="Ethereum (ETH)">
                     <span class="donate-option__top">
@@ -896,20 +1055,15 @@
                           <polygon points="16,21.2 10,17.7 16,26" fill="#ffffff" fill-opacity="0.75"></polygon>
                           <polygon points="16,21.2 22,17.7 16,26" fill="#ffffff"></polygon>
                         </svg>
-                        <span class="donate-option__network label-lg">Ethereum</span>
+                        <span class="donate-option__network">Ethereum</span>
                       </span>
-                      <span class="donate-option__badge label-sm">
-                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                        </svg>
-                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-                          <polyline points="20 6 9 17 4 12"></polyline>
-                        </svg>
+                      <span class="donate-option__badge">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><polyline points="20 6 9 17 4 12"></polyline></svg>
                         <span class="donate-option__status">Copy</span>
                       </span>
                     </span>
-                    <code class="donate-option__addr mono-sm">0xd9dc5eDF087709f48bF176293ADa5F1996a1682a</code>
+                    <code class="donate-option__addr">0xd9dc5eDF087709f48bF176293ADa5F1996a1682a</code>
                   </button>
                 </div>
               </div>
@@ -927,14 +1081,14 @@
                   </svg>
                 </span>
                 <span class="donate-trigger__label">
-                  <span class="donate-trigger__name label-sm">SOL</span>
+                  <span class="donate-trigger__name">SOL</span>
                   <svg class="icon donate-trigger__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <polyline points="6 9 12 15 18 9"></polyline>
                   </svg>
                 </span>
               </button>
               <div id="donate-menu-sol" class="donate-menu" role="region" aria-label="Solana donation address" hidden>
-                <p class="donate-menu__heading label-sm">Solana · Click to copy</p>
+                <p class="donate-menu__heading">Solana &middot; Click to copy</p>
                 <div class="donate-menu__list">
                   <button type="button" class="donate-option" data-copy-address="8MjyFxfWsSP3hccQMbeF3hdYoE48t5Qjb1xVuHp8BhCH" data-copy-label="Solana (SOL)">
                     <span class="donate-option__top">
@@ -945,20 +1099,15 @@
                           <path d="M8.5 14.9h11l2 2.2h-11l-2-2.2z" fill="#5CC7D7"></path>
                           <path d="M10.5 22.4l2-2.2h11l-2 2.2h-11z" fill="#9945FF"></path>
                         </svg>
-                        <span class="donate-option__network label-lg">Solana</span>
+                        <span class="donate-option__network">Solana</span>
                       </span>
-                      <span class="donate-option__badge label-sm">
-                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                        </svg>
-                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-                          <polyline points="20 6 9 17 4 12"></polyline>
-                        </svg>
+                      <span class="donate-option__badge">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><polyline points="20 6 9 17 4 12"></polyline></svg>
                         <span class="donate-option__status">Copy</span>
                       </span>
                     </span>
-                    <code class="donate-option__addr mono-sm">8MjyFxfWsSP3hccQMbeF3hdYoE48t5Qjb1xVuHp8BhCH</code>
+                    <code class="donate-option__addr">8MjyFxfWsSP3hccQMbeF3hdYoE48t5Qjb1xVuHp8BhCH</code>
                   </button>
                 </div>
               </div>
@@ -975,14 +1124,14 @@
                   </svg>
                 </span>
                 <span class="donate-trigger__label">
-                  <span class="donate-trigger__name label-sm">TRX</span>
+                  <span class="donate-trigger__name">TRX</span>
                   <svg class="icon donate-trigger__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <polyline points="6 9 12 15 18 9"></polyline>
                   </svg>
                 </span>
               </button>
               <div id="donate-menu-trx" class="donate-menu" role="region" aria-label="Tron donation address" hidden>
-                <p class="donate-menu__heading label-sm">Tron · Click to copy</p>
+                <p class="donate-menu__heading">Tron &middot; Click to copy</p>
                 <div class="donate-menu__list">
                   <button type="button" class="donate-option" data-copy-address="TG8BtjjRkcovUWqafGDac6L3oVjQQAd4KL" data-copy-label="Tron (TRX)">
                     <span class="donate-option__top">
@@ -992,20 +1141,15 @@
                           <path d="M8.6 9.6L20.2 10.8L23.2 13.4L14.6 24.0Z" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"></path>
                           <path d="M8.6 9.6L16.2 15.0M20.2 10.8L16.2 15.0M23.2 13.4L16.2 15.0M14.6 24.0L16.2 15.0" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round"></path>
                         </svg>
-                        <span class="donate-option__network label-lg">Tron</span>
+                        <span class="donate-option__network">Tron</span>
                       </span>
-                      <span class="donate-option__badge label-sm">
-                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                        </svg>
-                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-                          <polyline points="20 6 9 17 4 12"></polyline>
-                        </svg>
+                      <span class="donate-option__badge">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><polyline points="20 6 9 17 4 12"></polyline></svg>
                         <span class="donate-option__status">Copy</span>
                       </span>
                     </span>
-                    <code class="donate-option__addr mono-sm">TG8BtjjRkcovUWqafGDac6L3oVjQQAd4KL</code>
+                    <code class="donate-option__addr">TG8BtjjRkcovUWqafGDac6L3oVjQQAd4KL</code>
                   </button>
                 </div>
               </div>
@@ -1022,14 +1166,14 @@
                   </svg>
                 </span>
                 <span class="donate-trigger__label">
-                  <span class="donate-trigger__name label-sm">DASH</span>
+                  <span class="donate-trigger__name">DASH</span>
                   <svg class="icon donate-trigger__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <polyline points="6 9 12 15 18 9"></polyline>
                   </svg>
                 </span>
               </button>
               <div id="donate-menu-dash" class="donate-menu" role="region" aria-label="Dash donation address" hidden>
-                <p class="donate-menu__heading label-sm">Dash · Click to copy</p>
+                <p class="donate-menu__heading">Dash &middot; Click to copy</p>
                 <div class="donate-menu__list">
                   <button type="button" class="donate-option" data-copy-address="XordcUZq4CnsRbnzxpaQkqsMA3MBt47ZgQ" data-copy-label="Dash (DASH)">
                     <span class="donate-option__top">
@@ -1039,20 +1183,15 @@
                           <path d="M11.6 10.2h7.8c2.9 0 4.5 1.6 3.8 4.4l-.8 3c-.7 2.8-2.9 4.2-5.8 4.2H8.8l.9-3.1h6.7c1.4 0 2.2-.6 2.6-2l.4-1.5c.4-1.4-.2-2-1.6-2h-7.1l.9-3z" fill="#ffffff"></path>
                           <path d="M7.5 14.6h6.4l-.8 2.8H6.7l.8-2.8z" fill="#ffffff"></path>
                         </svg>
-                        <span class="donate-option__network label-lg">Dash</span>
+                        <span class="donate-option__network">Dash</span>
                       </span>
-                      <span class="donate-option__badge label-sm">
-                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                        </svg>
-                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-                          <polyline points="20 6 9 17 4 12"></polyline>
-                        </svg>
+                      <span class="donate-option__badge">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><polyline points="20 6 9 17 4 12"></polyline></svg>
                         <span class="donate-option__status">Copy</span>
                       </span>
                     </span>
-                    <code class="donate-option__addr mono-sm">XordcUZq4CnsRbnzxpaQkqsMA3MBt47ZgQ</code>
+                    <code class="donate-option__addr">XordcUZq4CnsRbnzxpaQkqsMA3MBt47ZgQ</code>
                   </button>
                 </div>
               </div>
@@ -1069,14 +1208,14 @@
                   </svg>
                 </span>
                 <span class="donate-trigger__label">
-                  <span class="donate-trigger__name label-sm">SUI</span>
+                  <span class="donate-trigger__name">SUI</span>
                   <svg class="icon donate-trigger__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <polyline points="6 9 12 15 18 9"></polyline>
                   </svg>
                 </span>
               </button>
               <div id="donate-menu-sui" class="donate-menu" role="region" aria-label="Sui donation address" hidden>
-                <p class="donate-menu__heading label-sm">Sui · Click to copy</p>
+                <p class="donate-menu__heading">Sui &middot; Click to copy</p>
                 <div class="donate-menu__list">
                   <button type="button" class="donate-option" data-copy-address="0xc733c5da1b2d2c7d0f0aa7ac5445fe754838dd865c5df2e968915246b9885d0d" data-copy-label="Sui (SUI)">
                     <span class="donate-option__top">
@@ -1086,20 +1225,15 @@
                           <path d="M16 7.4C16 7.4 10 14 10 18.2a6 6 0 1 0 12 0C22 14 16 7.4 16 7.4Z" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"></path>
                           <path d="M10.4 17.6c1.6-1.4 3.4-1.2 5.6.4 2.1 1.5 3.9 1.6 5.5.2" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round"></path>
                         </svg>
-                        <span class="donate-option__network label-lg">Sui</span>
+                        <span class="donate-option__network">Sui</span>
                       </span>
-                      <span class="donate-option__badge label-sm">
-                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                        </svg>
-                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-                          <polyline points="20 6 9 17 4 12"></polyline>
-                        </svg>
+                      <span class="donate-option__badge">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><polyline points="20 6 9 17 4 12"></polyline></svg>
                         <span class="donate-option__status">Copy</span>
                       </span>
                     </span>
-                    <code class="donate-option__addr mono-sm">0xc733c5da1b2d2c7d0f0aa7ac5445fe754838dd865c5df2e968915246b9885d0d</code>
+                    <code class="donate-option__addr">0xc733c5da1b2d2c7d0f0aa7ac5445fe754838dd865c5df2e968915246b9885d0d</code>
                   </button>
                 </div>
               </div>
@@ -1115,14 +1249,14 @@
                   </svg>
                 </span>
                 <span class="donate-trigger__label">
-                  <span class="donate-trigger__name label-sm">APT</span>
+                  <span class="donate-trigger__name">APT</span>
                   <svg class="icon donate-trigger__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <polyline points="6 9 12 15 18 9"></polyline>
                   </svg>
                 </span>
               </button>
               <div id="donate-menu-apt" class="donate-menu" role="region" aria-label="Aptos donation address" hidden>
-                <p class="donate-menu__heading label-sm">Aptos · Click to copy</p>
+                <p class="donate-menu__heading">Aptos &middot; Click to copy</p>
                 <div class="donate-menu__list">
                   <button type="button" class="donate-option" data-copy-address="0xb6d1f9a31500bbf66d6df858064e595acbd76f51ead3456d3127e40aefec52ad" data-copy-label="Aptos (APT)">
                     <span class="donate-option__top">
@@ -1131,20 +1265,15 @@
                           <circle cx="16" cy="16" r="16" fill="#1A1B23"></circle>
                           <path d="M8 9.5h12.2l-1.8 2.8H8V9.5zm14.2 0H24v2.8h-3.6l1.8-2.8zM7 14.6h8.8l-1.8 2.8H7v-2.8zm10.8 0H25v2.8h-9l1.8-2.8zM8 19.7h4.2l-1.8 2.8H8v-2.8zm6.2 0H24v2.8H12.4l1.8-2.8z" fill="#ffffff"></path>
                         </svg>
-                        <span class="donate-option__network label-lg">Aptos</span>
+                        <span class="donate-option__network">Aptos</span>
                       </span>
-                      <span class="donate-option__badge label-sm">
-                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                        </svg>
-                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-                          <polyline points="20 6 9 17 4 12"></polyline>
-                        </svg>
+                      <span class="donate-option__badge">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><polyline points="20 6 9 17 4 12"></polyline></svg>
                         <span class="donate-option__status">Copy</span>
                       </span>
                     </span>
-                    <code class="donate-option__addr mono-sm">0xb6d1f9a31500bbf66d6df858064e595acbd76f51ead3456d3127e40aefec52ad</code>
+                    <code class="donate-option__addr">0xb6d1f9a31500bbf66d6df858064e595acbd76f51ead3456d3127e40aefec52ad</code>
                   </button>
                 </div>
               </div>
@@ -1161,14 +1290,14 @@
                   </svg>
                 </span>
                 <span class="donate-trigger__label">
-                  <span class="donate-trigger__name label-sm">TON</span>
+                  <span class="donate-trigger__name">TON</span>
                   <svg class="icon donate-trigger__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <polyline points="6 9 12 15 18 9"></polyline>
                   </svg>
                 </span>
               </button>
               <div id="donate-menu-ton" class="donate-menu" role="region" aria-label="GRAM and TON donation address" hidden>
-                <p class="donate-menu__heading label-sm">GRAM / TON · Click to copy</p>
+                <p class="donate-menu__heading">GRAM / TON &middot; Click to copy</p>
                 <div class="donate-menu__list">
                   <button type="button" class="donate-option" data-copy-address="UQAATGyfQ097BWxmru2GIm-V7elQiiL4w_UFLTweFOzwyF6p" data-copy-label="GRAM / TON">
                     <span class="donate-option__top">
@@ -1178,25 +1307,20 @@
                           <path d="M11 10.5h10c1.4 0 2.2 1.5 1.5 2.7l-5.6 9.6c-.4.7-1.4.7-1.8 0l-5.6-9.6c-.7-1.2.1-2.7 1.5-2.7z" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"></path>
                           <line x1="16" y1="10.5" x2="16" y2="23" stroke="#ffffff" stroke-width="1.8"></line>
                         </svg>
-                        <span class="donate-option__network label-lg">GRAM / TON</span>
+                        <span class="donate-option__network">GRAM / TON</span>
                       </span>
-                      <span class="donate-option__badge label-sm">
-                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                        </svg>
-                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-                          <polyline points="20 6 9 17 4 12"></polyline>
-                        </svg>
+                      <span class="donate-option__badge">
+                        <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                        <svg class="icon icon--sm icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><polyline points="20 6 9 17 4 12"></polyline></svg>
                         <span class="donate-option__status">Copy</span>
                       </span>
                     </span>
-                    <code class="donate-option__addr mono-sm">UQAATGyfQ097BWxmru2GIm-V7elQiiL4w_UFLTweFOzwyF6p</code>
+                    <code class="donate-option__addr">UQAATGyfQ097BWxmru2GIm-V7elQiiL4w_UFLTweFOzwyF6p</code>
                   </button>
                 </div>
               </div>
             </div>
-            </div>
+          </div>
         </div>
 
         <div id="donate-status" class="sr-only" aria-live="polite"></div>
@@ -1204,6 +1328,6 @@
     </footer>
   </div>
 
-  <script src="app.js?v=6" defer></script>
+  <script src="app.js?v=9" defer></script>
 </body>
 </html>

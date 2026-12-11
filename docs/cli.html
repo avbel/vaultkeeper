@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vaultkeeper CLI Documentation - Password Manager CLI for Humans &amp; AI Agents</title>
+  <meta name="description" content="Vaultkeeper password manager CLI documentation for developers and AI agents: inject vk:// secrets into commands, pipe credentials safely, and create encrypted Sends.">
+  <meta name="keywords" content="password manager CLI, Vaultwarden CLI, AI agent secrets CLI, vk:// secret injection, op run alternative, Bitwarden Send CLI, Vaultkeeper">
+  <meta name="author" content="avbel">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://avbel.github.io/vaultkeeper/cli.html">
+  <meta property="og:site_name" content="Vaultkeeper">
+  <meta property="og:url" content="https://avbel.github.io/vaultkeeper/cli.html">
+  <meta property="og:title" content="Vaultkeeper CLI - Password Manager CLI for Humans &amp; AI Agents">
+  <meta property="og:description" content="Inject vault secrets into commands, pipe credentials safely to stdin, and create encrypted Sends from your terminal.">
+  <meta property="og:type" content="article">
+  <meta property="og:image" content="https://avbel.github.io/vaultkeeper/screenshots/manager-light.webp">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Vaultkeeper CLI - Password Manager CLI for Humans &amp; AI Agents">
+  <meta name="twitter:description" content="Inject vault secrets into commands, pipe credentials safely to stdin, and create encrypted Sends from your terminal.">
+  <meta name="twitter:image" content="https://avbel.github.io/vaultkeeper/screenshots/manager-light.webp">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "TechArticle",
+      "headline": "Vaultkeeper CLI Documentation",
+      "description": "Use the Vaultkeeper password manager CLI to inject vk:// secrets into commands, pipe credentials safely, and create encrypted Sends.",
+      "url": "https://avbel.github.io/vaultkeeper/cli.html",
+      "author": {
+        "@type": "Person",
+        "name": "avbel"
+      },
+      "about": {
+        "@type": "SoftwareApplication",
+        "name": "Vaultkeeper",
+        "applicationCategory": "SecurityApplication"
+      }
+    }
+  </script>
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafbfe">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#080a0f">
+  <link rel="icon" type="image/svg+xml" href="vaultkeeper-icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>document.documentElement.classList.add('has-js');</script>
+  <link rel="stylesheet" href="styles.css?v=10">
+</head>
+<body>
+  <div class="bg-canvas" aria-hidden="true">
+    <div class="bg-grid"></div>
+    <div class="bg-glow bg-glow--1"></div>
+    <div class="bg-glow bg-glow--2"></div>
+  </div>
+
+  <div class="page-shell">
+    <!-- Top Header -->
+    <header class="site-header">
+      <div class="wrap header-row">
+        <a href="index.html" class="brand">
+          <img src="vaultkeeper-icon.svg" alt="Vaultkeeper shield icon" width="28" height="28" class="brand-logo">
+          <span>Vaultkeeper</span>
+        </a>
+
+        <nav aria-label="Primary" class="nav">
+          <a href="index.html#features">Features</a>
+          <a href="index.html#interface">Interface</a>
+          <a href="cli.html" aria-current="page">CLI</a>
+          <a href="index.html#install">Install</a>
+          <a href="index.html#privacy">Privacy</a>
+        </nav>
+
+        <div class="header-actions">
+          <a href="index.html" class="mobile-nav-link">Home</a>
+          <a href="https://github.com/avbel/vaultkeeper" target="_blank" rel="noopener noreferrer" aria-label="Vaultkeeper on GitHub" class="icon-link">
+            <svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 0.297C5.37 0.297 0 5.67 0 12.297c0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"></path>
+            </svg>
+          </a>
+          <a href="index.html#install" class="btn btn--primary btn--sm">Download</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top" class="main-content">
+      <!-- CLI Hero -->
+      <section class="cli-hero">
+        <div class="wrap">
+          <p class="kicker" data-hero>Command Line &amp; AI Agents</p>
+          <h1 data-split>One CLI. Built for <span class="grad">humans and agents.</span></h1>
+          <p data-hero>
+            Pass credentials cleanly to scripts, dev servers, and AI coding agents. Only logins you approve are visible, with clear guardrails against accidental leaks.
+          </p>
+          <div class="action-row" style="margin-top: 26px;" data-hero>
+            <a href="#setup" class="btn btn--primary">Quick setup</a>
+            <a href="https://github.com/avbel/vaultkeeper/blob/main/skills/vaultkeeper-cli/SKILL.md" target="_blank" rel="noopener noreferrer" class="btn btn--ghost">AI Agent Skill (SKILL.md)</a>
+            <a href="index.html" class="btn btn--ghost">&larr; Back to home</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Setup -->
+      <section id="setup" class="sec sec--tight">
+        <div class="wrap">
+          <header class="sec-head" data-rv>
+            <p class="kicker">Setup</p>
+            <h2>Ready in two steps.</h2>
+            <p>CLI access is off by default. The Windows and Linux installers add <code class="inline-code">vaultkeeper</code> to your PATH; on macOS, turning on CLI access adds it to <code class="inline-code">~/.zshrc</code> (other shells: copy the command from Settings).</p>
+          </header>
+
+          <div class="cli-security-note" data-rv>
+            <svg class="icon cli-security-note__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            </svg>
+            <div>
+              <strong>Not all logins are available in the CLI.</strong> Scripts and AI agents can only see logins where you explicitly check <strong>Allow CLI access</strong>. Logins with a master-password re-prompt are always excluded, and the rest of your vault stays hidden.
+            </div>
+          </div>
+
+          <ol class="steps-list" data-rv>
+            <li>
+              <strong>Enable CLI access in Vaultkeeper.</strong> Keep the desktop app running and turn on <strong>Enable CLI access</strong> in Settings &rarr; SSH &amp; CLI.
+            </li>
+            <li>
+              <strong>Check Allow CLI access on specific logins.</strong> Open any login you want scripts or agents to reach, check <strong>Allow CLI access</strong>, and save.
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- Commands Reference -->
+      <section id="commands" class="sec sec--alt">
+        <div class="wrap">
+          <header class="sec-head" data-rv>
+            <p class="kicker">Commands</p>
+            <h2>Everything you can run.</h2>
+            <p>Predictable JSON output for discovery, raw values for piping, and one-line secret injection.</p>
+          </header>
+
+          <div class="table-wrap" data-rv>
+            <table class="cli-table">
+              <thead>
+                <tr>
+                  <th scope="col">Command</th>
+                  <th scope="col">What it does</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code class="cli-table__cmd">vaultkeeper list</code></td>
+                  <td>Prints a JSON array of opted-in logins with their <code class="inline-code">key</code> and <code class="inline-code">title</code>.</td>
+                </tr>
+                <tr>
+                  <td><code class="cli-table__cmd">vaultkeeper get_fields &lt;key&gt;</code></td>
+                  <td>Lists non-empty fields as JSON (<code class="inline-code">field</code>, <code class="inline-code">label</code>, and <code class="inline-code">private</code> flag).</td>
+                </tr>
+                <tr>
+                  <td><code class="cli-table__cmd">vaultkeeper get &lt;key&gt; &lt;field&gt; [--allow-private]</code></td>
+                  <td>Writes one field’s value to stdout with no trailing newline. Private fields require <code class="inline-code">--allow-private</code>.</td>
+                </tr>
+                <tr>
+                  <td><code class="cli-table__cmd">vaultkeeper run [--env-file FILE]... [--allow-private] -- &lt;cmd&gt;</code></td>
+                  <td>Starts <code class="inline-code">&lt;cmd&gt;</code> with every <code class="inline-code">vk://&lt;key&gt;/&lt;field&gt;</code> env value replaced in memory. Nothing is written to disk.</td>
+                </tr>
+                <tr>
+                  <td><code class="cli-table__cmd">vaultkeeper send [options]</code></td>
+                  <td>Opens the New Send form pre-filled from options and piped stdin. Add <code class="inline-code">--send-immediately</code> to create and print the link headlessly.</td>
+                </tr>
+                <tr>
+                  <td><code class="cli-table__cmd">vaultkeeper search | generator | tray</code></td>
+                  <td>Launches the Quick Panel, Password Generator, or tray-only mode directly from a shortcut or script.</td>
+                </tr>
+                <tr>
+                  <td><code class="cli-table__cmd">vaultkeeper --help | --version</code></td>
+                  <td>Shows full CLI usage (including built-in instructions for AI agents) or installed version.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Practical Workflows -->
+      <section id="workflows" class="sec">
+        <div class="wrap">
+          <header class="sec-head" data-rv>
+            <p class="kicker">Workflows</p>
+            <h2>Real examples, copy and go.</h2>
+            <p>Keep real credentials out of dotfiles, shell history, and AI chat transcripts.</p>
+          </header>
+
+          <div class="example-grid">
+            <article class="example-card" data-rv>
+              <h3>Inject secrets into any command</h3>
+              <p>Store <code class="inline-code">vk://&lt;key&gt;/&lt;field&gt;</code> references in a safe <code class="inline-code">.env</code> file (or inline) and launch with <code class="inline-code">vaultkeeper run</code>. If any reference fails, the command never starts.</p>
+              <div class="terminal">
+                <div class="terminal__bar">
+                  <div class="terminal__dots" aria-hidden="true"><span></span><span></span><span></span></div>
+                  <span class="terminal__title">.env &rarr; run</span>
+                </div>
+                <pre class="terminal__body"><code><span class="t-dim"># .env (safe to share or commit)</span>
+DB_USER=vk://prod-db/username
+DB_PASSWORD=vk://prod-db/password
+
+<span class="t-cmd">$</span> vaultkeeper run <span class="t-flag">--env-file</span> .env <span class="t-flag">--allow-private</span> -- npm start</code></pre>
+              </div>
+            </article>
+
+            <article class="example-card" data-rv>
+              <h3>Pipe private values straight to stdin</h3>
+              <p>For tools that accept passwords on stdin, pipe directly without printing secrets to the screen or an agent log.</p>
+              <div class="terminal">
+                <div class="terminal__bar">
+                  <div class="terminal__dots" aria-hidden="true"><span></span><span></span><span></span></div>
+                  <span class="terminal__title">stdin pipeline</span>
+                </div>
+                <pre class="terminal__body"><code><span class="t-cmd">$</span> set -o pipefail
+<span class="t-cmd">$</span> vaultkeeper get prod-registry password <span class="t-flag">--allow-private</span> \
+    | docker login ghcr.io -u octocat <span class="t-flag">--password-stdin</span></code></pre>
+              </div>
+            </article>
+
+            <article class="example-card" data-rv>
+              <h3>Create an encrypted Send from your shell</h3>
+              <p>Pipe text into <code class="inline-code">vaultkeeper send</code> to review in the app first, or pass <code class="inline-code">--send-immediately</code> (opt-in setting) to copy and print the link right away.</p>
+              <div class="terminal">
+                <div class="terminal__bar">
+                  <div class="terminal__dots" aria-hidden="true"><span></span><span></span><span></span></div>
+                  <span class="terminal__title">send</span>
+                </div>
+                <pre class="terminal__body"><code><span class="t-dim"># Review in the app window</span>
+<span class="t-cmd">$</span> printf <span class="t-str">'door code 4711'</span> | vaultkeeper send <span class="t-flag">--title</span> <span class="t-str">'Door'</span> <span class="t-flag">--ttl</span> 1d
+
+<span class="t-dim"># Share a vault password as a one-time link</span>
+<span class="t-cmd">$</span> vaultkeeper get office-wifi password <span class="t-flag">--allow-private</span> \
+    | vaultkeeper send <span class="t-flag">--title</span> <span class="t-str">'Guest Wi-Fi'</span> <span class="t-flag">--max-views</span> 1 <span class="t-flag">--send-immediately</span></code></pre>
+              </div>
+            </article>
+
+            <article class="example-card" data-rv>
+              <h3>Designed for AI coding agents</h3>
+              <p>Structured JSON makes account lookup unambiguous. Private fields are blocked unless <code class="inline-code">--allow-private</code> is passed, errors never leak secrets, and locked vaults prompt you directly in the desktop app.</p>
+              <div class="terminal">
+                <div class="terminal__bar">
+                  <div class="terminal__dots" aria-hidden="true"><span></span><span></span><span></span></div>
+                  <span class="terminal__title">agent discovery</span>
+                </div>
+                <pre class="terminal__body"><code><span class="t-cmd">$</span> vaultkeeper list
+[{"key":"prod-db","title":"Production DB"}]
+
+<span class="t-cmd">$</span> vaultkeeper get_fields prod-db
+[
+  {"field":"username","label":"Username","private":false},
+  {"field":"password","label":"Password","private":true}
+]</code></pre>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Send Options Quick Reference -->
+      <section class="sec sec--alt">
+        <div class="wrap">
+          <header class="sec-head" data-rv>
+            <p class="kicker">Send flags</p>
+            <h2>Fine-tune every shared link.</h2>
+            <p>All options work for both interactive review and <code class="inline-code">--send-immediately</code>.</p>
+          </header>
+
+          <div class="table-wrap" data-rv>
+            <table class="cli-table">
+              <thead>
+                <tr>
+                  <th scope="col">Flag</th>
+                  <th scope="col">Effect</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code class="cli-table__cmd">--title T</code></td>
+                  <td>Name of the Send (defaults to “Send” and today’s date).</td>
+                </tr>
+                <tr>
+                  <td><code class="cli-table__cmd">--ttl TIME</code></td>
+                  <td>Auto-delete after <code class="inline-code">TIME</code>, from <code class="inline-code">1h</code> to <code class="inline-code">30d</code> (e.g. <code class="inline-code">90m</code>, <code class="inline-code">12h</code>, <code class="inline-code">7d</code>).</td>
+                </tr>
+                <tr>
+                  <td><code class="cli-table__cmd">--max-views N</code></td>
+                  <td>Expire the link automatically after <code class="inline-code">N</code> views (use <code class="inline-code">1</code> for a one-time share).</td>
+                </tr>
+                <tr>
+                  <td><code class="cli-table__cmd">--require-reveal</code></td>
+                  <td>Keep text hidden behind a Reveal button when opened.</td>
+                </tr>
+                <tr>
+                  <td><code class="cli-table__cmd">--hide-email</code></td>
+                  <td>Hide your email address from recipients.</td>
+                </tr>
+                <tr>
+                  <td><code class="cli-table__cmd">--note N</code></td>
+                  <td>Private note stored in your vault; recipients never see it.</td>
+                </tr>
+                <tr>
+                  <td><code class="cli-table__cmd">--send-immediately</code></td>
+                  <td>Create the Send with no window, copy its link, and print it (requires <strong>Let the CLI create Sends</strong> in Settings).</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Closing CTA -->
+      <section class="sec sec--tight">
+        <div class="wrap">
+          <div class="final-card">
+            <h2>Ready to wire up your terminal?</h2>
+            <p>Install Vaultkeeper and add the official CLI skill to your AI agent.</p>
+            <div class="hero-cta">
+              <a href="index.html#install" class="btn btn--primary">Download Vaultkeeper</a>
+              <a href="https://github.com/avbel/vaultkeeper/blob/main/skills/vaultkeeper-cli/SKILL.md" target="_blank" rel="noopener noreferrer" class="btn btn--ghost">View Agent Skill</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+      <div class="wrap">
+        <div class="footer-inner">
+          <div class="footer-brand">
+            <img src="vaultkeeper-icon.svg" alt="Vaultkeeper shield icon" width="20" height="20" class="footer-logo">
+            <span>Vaultkeeper &middot; GPL-3.0</span>
+          </div>
+          <div class="footer-links">
+            <a href="index.html" class="footer-link">Home</a>
+            <a href="https://github.com/avbel/vaultkeeper" target="_blank" rel="noopener noreferrer" class="footer-link">Repository</a>
+            <a href="https://github.com/avbel/vaultkeeper/releases" target="_blank" rel="noopener noreferrer" class="footer-link">Releases</a>
+            <a href="https://github.com/avbel/vaultkeeper/blob/main/docs/USAGE.md" target="_blank" rel="noopener noreferrer" class="footer-link">User Guide</a>
+            <a href="index.html#donate" class="footer-link">Donate</a>
+          </div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script src="app.js?v=9" defer></script>
+</body>
+</html>

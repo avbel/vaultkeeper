@@ -1,79 +1,186 @@
 (() => {
   'use strict';
 
-  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
-  // Glide ambient warm orange orb from Hero top-left to Architecture upper-right on scroll,
-  // then let it scroll naturally with Architecture when continuing down (and reverse on scroll up)
-  const mainEl = document.querySelector('.main-content');
-  const heroSection = document.querySelector('.section--hero');
-  const archSection = document.getElementById('architecture');
-  const warmOrb = document.querySelector('.ambient-warm-orb');
-
-  if (mainEl && heroSection && archSection && warmOrb) {
-    let metrics = null;
-    let rafId = null;
-
-    const measureOrbTrack = () => {
-      const mainWidth = mainEl.clientWidth || window.innerWidth;
-      const heroHeight = heroSection.offsetHeight || 600;
-      const archPaddingTop = parseFloat(window.getComputedStyle(archSection).paddingTop) || 96;
-      const archDocTop = archSection.getBoundingClientRect().top + window.scrollY;
-
-      const startX = Math.max(mainWidth * 0.18, mainWidth / 2 - 420);
-      const startY = Math.min(200, heroHeight * 0.24);
-      const endX = Math.min(mainWidth * 0.82, mainWidth / 2 + 400);
-      const endY = archSection.offsetTop + archPaddingTop + 56;
-      const scrollStop = Math.max(1, archDocTop - 84);
-
-      metrics = { startX, startY, endX, endY, scrollStop };
+  // 1. Word-by-word headline split for staggered hero entrance
+  const splitHeading = $('[data-split]');
+  if (splitHeading) {
+    let idx = 0;
+    const wrapTextNodes = (node) => {
+      Array.from(node.childNodes).forEach((child) => {
+        if (child.nodeType === 3) {
+          const frag = document.createDocumentFragment();
+          child.textContent.split(/(\s+)/).forEach((part) => {
+            if (!part) return;
+            if (/^\s+$/.test(part)) {
+              frag.append(part);
+            } else {
+              const span = document.createElement('span');
+              span.className = 'w';
+              span.style.setProperty('--i', idx++);
+              span.textContent = part;
+              frag.append(span);
+            }
+          });
+          child.replaceWith(frag);
+        } else if (child.nodeType === 1) {
+          wrapTextNodes(child);
+        }
+      });
     };
+    wrapTextNodes(splitHeading);
+    document.documentElement.classList.add('split');
+  }
 
-    const updateWarmOrb = () => {
-      rafId = null;
-      if (!metrics) measureOrbTrack();
-      const { startX, startY, endX, endY, scrollStop } = metrics;
-
-      if (reducedMotionQuery.matches) {
-        warmOrb.style.setProperty('--orb-x', `${startX.toFixed(1)}px`);
-        warmOrb.style.setProperty('--orb-y', `${startY.toFixed(1)}px`);
-        return;
-      }
-
-      const t = Math.min(1, Math.max(0, window.scrollY / scrollStop));
-      const easeX = t * t * (3 - 2 * t);
-      const x = startX + (endX - startX) * easeX;
-      const y = startY + (endY - startY) * t;
-
-      warmOrb.style.setProperty('--orb-x', `${x.toFixed(1)}px`);
-      warmOrb.style.setProperty('--orb-y', `${y.toFixed(1)}px`);
+  // 2. Hero entrance once fonts and hero screenshot are ready (capped at 700ms)
+  {
+    const waits = [];
+    if (document.fonts && document.fonts.ready) {
+      waits.push(document.fonts.ready);
+    }
+    const visibleHeroImg = $('#heroShot img');
+    if (visibleHeroImg && visibleHeroImg.decode) {
+      waits.push(visibleHeroImg.decode().catch(() => {}));
+    }
+    let revealed = false;
+    const markReady = () => {
+      if (revealed) return;
+      revealed = true;
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => document.documentElement.classList.add('ready'))
+      );
+      setTimeout(() => document.documentElement.classList.add('ready'), 120);
     };
+    Promise.race([Promise.all(waits), new Promise((r) => setTimeout(r, 700))]).then(markReady);
+  }
 
-    const scheduleOrbUpdate = () => {
-      if (rafId === null) {
-        rafId = window.requestAnimationFrame(updateWarmOrb);
-      }
-    };
+  // 3. Sticky header glass state + scroll-driven 3D hero screenshot straightening
+  const siteHeader = $('.site-header');
+  const heroShot = $('#heroShot');
+  let scrollRaf = null;
 
-    measureOrbTrack();
-    updateWarmOrb();
+  const updateOnScroll = () => {
+    scrollRaf = null;
+    if (siteHeader) {
+      siteHeader.classList.toggle('scrolled', window.scrollY > 16);
+    }
+    if (reduceMotion || !heroShot) return;
 
-    window.addEventListener('scroll', scheduleOrbUpdate, { passive: true });
-    window.addEventListener('resize', () => {
-      measureOrbTrack();
-      scheduleOrbUpdate();
+    const rect = heroShot.getBoundingClientRect();
+    const vh = window.innerHeight || 800;
+    const progress = Math.min(1, Math.max(0, (vh - rect.top) / (vh * 0.82)));
+    const eased = 1 - Math.pow(1 - progress, 3);
+    heroShot.style.setProperty('--tilt', `${(14 * (1 - eased)).toFixed(2)}deg`);
+    heroShot.style.setProperty('--lift', (0.93 + 0.07 * eased).toFixed(4));
+  };
+
+  const scheduleScroll = () => {
+    if (scrollRaf === null) {
+      scrollRaf = requestAnimationFrame(updateOnScroll);
+    }
+  };
+
+  window.addEventListener('scroll', scheduleScroll, { passive: true });
+  window.addEventListener('resize', scheduleScroll, { passive: true });
+  updateOnScroll();
+
+  // 4. Bi-directional staggered scroll reveals
+  const revealNodes = $$('[data-rv]');
+  if (revealNodes.length > 0) {
+    revealNodes.forEach((el) => {
+      const siblings = Array.from(el.parentElement.children).filter((c) =>
+        c.hasAttribute('data-rv')
+      );
+      el.style.setProperty('--i', Math.min(siblings.indexOf(el), 5));
     });
-    window.addEventListener('load', () => {
-      measureOrbTrack();
-      updateWarmOrb();
+
+    if (reduceMotion || !('IntersectionObserver' in window)) {
+      revealNodes.forEach((el) => el.classList.add('in'));
+    } else {
+      const revealObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            entry.target.classList.toggle('in', entry.isIntersecting);
+          });
+        },
+        { rootMargin: '120px 0px -24px 0px', threshold: 0.04 }
+      );
+      revealNodes.forEach((el) => revealObserver.observe(el));
+    }
+  }
+
+  // 5. Scroll-triggered count-up numbers
+  const animateCount = (el) => {
+    const target = Number(el.dataset.count);
+    if (!Number.isFinite(target)) return;
+    const start = performance.now();
+    const duration = 1200;
+    const tick = (now) => {
+      const k = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - k, 4);
+      el.textContent = String(Math.round(target * eased));
+      if (k < 1) {
+        el._countRaf = requestAnimationFrame(tick);
+      }
+    };
+    cancelAnimationFrame(el._countRaf);
+    el._countRaf = requestAnimationFrame(tick);
+  };
+
+  if (!reduceMotion && 'IntersectionObserver' in window) {
+    const statEls = $$('.stat');
+    if (statEls.length > 0) {
+      $$('[data-count]').forEach((el) => {
+        el.textContent = '0';
+      });
+      const countObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            const num = entry.target.querySelector('[data-count]');
+            if (!num) return;
+            if (entry.isIntersecting) {
+              animateCount(num);
+            } else {
+              cancelAnimationFrame(num._countRaf);
+              num.textContent = '0';
+            }
+          });
+        },
+        { threshold: 0.35 }
+      );
+      statEls.forEach((s) => countObserver.observe(s));
+    }
+  }
+
+  // 6. Pointer-tracking glow on cards
+  if (!reduceMotion) {
+    $$('.card').forEach((card) => {
+      card.addEventListener('pointermove', (event) => {
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty('--mx', `${(event.clientX - rect.left).toFixed(1)}px`);
+        card.style.setProperty('--my', `${(event.clientY - rect.top).toFixed(1)}px`);
+      });
     });
   }
 
-  // Global screenshot theme switchers (System | Light | Dark), default: System
-  const screenshotThemeButtons = Array.from(
-    document.querySelectorAll('[data-screenshot-theme-btn]')
-  );
+  // 7. Pause ambient animations when off-screen
+  if ('IntersectionObserver' in window) {
+    const pauseObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          entry.target.classList.toggle('off', !entry.isIntersecting);
+        });
+      },
+      { rootMargin: '120px' }
+    );
+    $$('.frame, .final-card, .marquee').forEach((el) => pauseObserver.observe(el));
+  }
 
+  // 8. Global screenshot theme switchers (System | Light | Dark)
+  const screenshotThemeButtons = $$('[data-screenshot-theme-btn]');
   const setScreenshotTheme = (mode) => {
     const normalized = mode === 'light' || mode === 'dark' ? mode : 'system';
     document.documentElement.setAttribute('data-screenshot-theme', normalized);
@@ -88,7 +195,6 @@
     setScreenshotTheme(
       document.documentElement.getAttribute('data-screenshot-theme') || 'system'
     );
-
     screenshotThemeButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
         setScreenshotTheme(btn.getAttribute('data-screenshot-theme-btn'));
@@ -96,32 +202,7 @@
     });
   }
 
-  // Progressive scroll-reveal for sections and cards
-  const revealElements = Array.from(document.querySelectorAll('[data-reveal]'));
-  if (revealElements.length > 0) {
-    if (reducedMotionQuery.matches || !('IntersectionObserver' in window)) {
-      revealElements.forEach((el) => el.classList.add('is-visible'));
-    } else {
-      const revealObserver = new IntersectionObserver(
-        (entries, observer) => {
-          entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-              entry.target.classList.add('is-visible');
-              observer.unobserve(entry.target);
-            }
-          });
-        },
-        {
-          threshold: 0.08,
-          rootMargin: '0px 0px -32px 0px',
-        }
-      );
-
-      revealElements.forEach((el) => revealObserver.observe(el));
-    }
-  }
-
-  // Detect desktop OS to pre-select the matching Install tab
+  // 9. Accessible tab groups + desktop OS auto-detection for Install
   const detectDesktopOsTabId = () => {
     const platform = (
       (navigator.userAgentData && navigator.userAgentData.platform) ||
@@ -130,13 +211,8 @@
     ).toLowerCase();
     const ua = (navigator.userAgent || '').toLowerCase();
 
-    if (platform.includes('win') || ua.includes('windows')) {
-      return 'tab-os-windows';
-    }
-    if (
-      !ua.includes('android') &&
-      (platform.includes('linux') || ua.includes('linux'))
-    ) {
+    if (platform.includes('win') || ua.includes('windows')) return 'tab-os-windows';
+    if (!ua.includes('android') && (platform.includes('linux') || ua.includes('linux'))) {
       return 'tab-os-linux';
     }
     if (platform.includes('mac') || ua.includes('macintosh') || ua.includes('mac os x')) {
@@ -145,9 +221,8 @@
     return null;
   };
 
-  // Accessible tab groups (click + arrow/home/end keyboard navigation + subtle transition)
-  document.querySelectorAll('[data-tab-group]').forEach((group) => {
-    const tabs = Array.from(group.querySelectorAll('[role="tab"]'));
+  $$('[data-tab-group]').forEach((group) => {
+    const tabs = $$('[role="tab"]', group);
 
     const activateTab = (tab, moveFocus, animate = true) => {
       const targetId = tab.getAttribute('aria-controls');
@@ -160,39 +235,30 @@
         if (panel) {
           const wasHidden = panel.hidden;
           panel.hidden = panelId !== targetId;
-          if (animate && !panel.hidden && wasHidden && !reducedMotionQuery.matches) {
+          if (animate && !panel.hidden && wasHidden && !reduceMotion) {
             panel.classList.remove('is-switching');
             void panel.offsetWidth;
             panel.classList.add('is-switching');
           }
         }
       });
-      if (moveFocus) {
-        tab.focus();
-      }
+      if (moveFocus) tab.focus();
     };
 
     if (group.getAttribute('data-tab-group') === 'install') {
       const osTabId = detectDesktopOsTabId();
       const osTab = osTabId ? tabs.find((t) => t.id === osTabId) : null;
-      if (osTab) {
-        activateTab(osTab, false, false);
-      }
+      if (osTab) activateTab(osTab, false, false);
     }
 
     tabs.forEach((tab, index) => {
       tab.addEventListener('click', () => activateTab(tab, false));
       tab.addEventListener('keydown', (event) => {
         let nextIndex = null;
-        if (event.key === 'ArrowRight') {
-          nextIndex = (index + 1) % tabs.length;
-        } else if (event.key === 'ArrowLeft') {
-          nextIndex = (index - 1 + tabs.length) % tabs.length;
-        } else if (event.key === 'Home') {
-          nextIndex = 0;
-        } else if (event.key === 'End') {
-          nextIndex = tabs.length - 1;
-        }
+        if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length;
+        else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + tabs.length) % tabs.length;
+        else if (event.key === 'Home') nextIndex = 0;
+        else if (event.key === 'End') nextIndex = tabs.length - 1;
         if (nextIndex !== null) {
           event.preventDefault();
           activateTab(tabs[nextIndex], true);
@@ -201,17 +267,22 @@
     });
   });
 
-  // Resolve direct download URLs from the latest GitHub Release (with session cache)
-  const releaseLinks = Array.from(document.querySelectorAll('a[data-release-asset]'));
-  if (releaseLinks.length > 0) {
-    const cacheKey = 'vaultkeeper:latest-release-assets';
-    const applyReleaseAssets = (assets) => {
-      if (!Array.isArray(assets)) return;
+  // 10. Resolve direct GitHub Release asset URLs and latest version tag
+  const releaseLinks = $$('a[data-release-asset]');
+  const verEl = $('#ver');
+  if (releaseLinks.length > 0 || verEl) {
+    const cacheKey = 'vaultkeeper:latest-release-v2';
+    const applyRelease = (release) => {
+      if (!release) return;
+      if (verEl && typeof release.tag_name === 'string' && release.tag_name) {
+        verEl.textContent = release.tag_name;
+      }
+      if (!Array.isArray(release.assets)) return;
       releaseLinks.forEach((link) => {
         const suffix = link.getAttribute('data-release-asset');
         const prefix = link.getAttribute('data-release-asset-prefix') || '';
         if (!suffix) return;
-        const match = assets.find(
+        const match = release.assets.find(
           (asset) =>
             typeof asset.name === 'string' &&
             typeof asset.browser_download_url === 'string' &&
@@ -231,7 +302,7 @@
     } catch (_) {}
 
     if (cached && Array.isArray(cached.assets)) {
-      applyReleaseAssets(cached.assets);
+      applyRelease(cached);
     } else if (typeof window.fetch === 'function') {
       window
         .fetch('https://api.github.com/repos/avbel/vaultkeeper/releases/latest', {
@@ -239,21 +310,26 @@
         })
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
-          if (!data || !Array.isArray(data.assets)) return;
-          applyReleaseAssets(data.assets);
+          if (!data) return;
+          const minimal = {
+            tag_name: data.tag_name || '',
+            assets: Array.isArray(data.assets)
+              ? data.assets.map((a) => ({
+                  name: a.name,
+                  browser_download_url: a.browser_download_url,
+                }))
+              : [],
+          };
+          applyRelease(minimal);
           try {
-            const minimal = data.assets.map((a) => ({
-              name: a.name,
-              browser_download_url: a.browser_download_url,
-            }));
-            window.sessionStorage.setItem(cacheKey, JSON.stringify({ assets: minimal }));
+            window.sessionStorage.setItem(cacheKey, JSON.stringify(minimal));
           } catch (_) {}
         })
         .catch(() => {});
     }
   }
 
-  // Copy-to-clipboard buttons with fallback for non-secure contexts
+  // 11. Copy-to-clipboard buttons
   const copyText = (text) => {
     if (navigator.clipboard && window.isSecureContext) {
       return navigator.clipboard.writeText(text);
@@ -278,7 +354,7 @@
     });
   };
 
-  document.querySelectorAll('.copy-btn').forEach((btn) => {
+  $$('.copy-btn').forEach((btn) => {
     let resetTimer = null;
     btn.addEventListener('click', () => {
       const targetId = btn.getAttribute('data-copy-target');
@@ -307,11 +383,11 @@
     });
   });
 
-  // Expandable crypto donation menus
-  const donateToggle = document.getElementById('donate-toggle');
-  const donatePanel = document.getElementById('donate-panel');
-  const donateItems = Array.from(document.querySelectorAll('[data-donate-item]'));
-  const donateStatus = document.getElementById('donate-status');
+  // 12. Expandable crypto donation panel & popovers
+  const donateToggle = $('#donate-toggle');
+  const donatePanel = $('#donate-panel');
+  const donateItems = $$('[data-donate-item]');
+  const donateStatus = $('#donate-status');
 
   const positionDonateMenu = (trigger, menu) => {
     menu.classList.remove('donate-menu--above');
@@ -331,9 +407,7 @@
     const spaceAbove = triggerRect.top - headerClearance - gap;
     const openAbove = spaceBelow < menuHeight && spaceAbove > spaceBelow;
 
-    if (openAbove) {
-      menu.classList.add('donate-menu--above');
-    }
+    if (openAbove) menu.classList.add('donate-menu--above');
 
     const availableHeight = Math.max(140, Math.floor(openAbove ? spaceAbove : spaceBelow));
     if (menuHeight > availableHeight) {
@@ -371,7 +445,7 @@
     if (open) {
       if (scroll) {
         donatePanel.scrollIntoView({
-          behavior: reducedMotionQuery.matches ? 'auto' : 'smooth',
+          behavior: reduceMotion ? 'auto' : 'smooth',
           block: 'nearest',
         });
       }
@@ -385,7 +459,7 @@
       setDonatePanelOpen(donatePanel.hidden, { scroll: true });
     });
 
-    document.querySelectorAll('a[href="#donate"]').forEach((link) => {
+    $$('a[href="#donate"]').forEach((link) => {
       link.addEventListener('click', (event) => {
         event.preventDefault();
         setDonatePanelOpen(true, { scroll: true });
@@ -411,7 +485,7 @@
     const menu = item.querySelector('.donate-menu');
     if (!trigger || !menu) return;
 
-    const options = Array.from(menu.querySelectorAll('.donate-option'));
+    const options = $$('.donate-option', menu);
 
     trigger.addEventListener('click', () => {
       const willOpen = menu.hidden;
@@ -435,7 +509,6 @@
 
     options.forEach((option, index) => {
       let resetTimer = null;
-
       option.addEventListener('click', () => {
         const address = option.getAttribute('data-copy-address');
         if (!address) return;
@@ -451,9 +524,7 @@
               copyIcon.hidden = true;
               checkIcon.hidden = false;
             }
-            if (statusText) {
-              statusText.textContent = 'Copied';
-            }
+            if (statusText) statusText.textContent = 'Copied';
             if (donateStatus) {
               donateStatus.textContent = `Copied ${label} address to clipboard`;
             }
@@ -464,12 +535,10 @@
                 copyIcon.hidden = false;
                 checkIcon.hidden = true;
               }
-              if (statusText) {
-                statusText.textContent = 'Copy';
-              }
+              if (statusText) statusText.textContent = 'Copy';
             }, 1800);
           })
-        .catch(() => {});
+          .catch(() => {});
       });
 
       option.addEventListener('keydown', (event) => {

@@ -1,7 +1,7 @@
 # Vaultkeeper
 
 <p align="center">
-  <img src="docs/vaultkeeper-logo.png" alt="An orange Rust crab holding Vaultkeeper’s blue keyhole shield" width="220">
+  <img src="docs/vaultkeeper-icon.svg" alt="Vaultkeeper blue keyhole shield icon" width="128">
 </p>
 
 Vaultkeeper is a lightweight native desktop client for self-hosted
@@ -19,7 +19,7 @@ Vaultwarden project**. It is tested against Vaultwarden 1.37.5 (see `tests/e2e/c
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/manager-dark.webp">
-  <img src="docs/screenshots/manager-light.webp" alt="The Vaultkeeper Manager window with the sidebar of types, folders and collections, the item list and a selected card's details">
+  <img src="docs/screenshots/manager-light.webp" alt="The Vaultkeeper Manager window with the sidebar of types and folders, the item list, and a selected login's details">
 </picture>
 
 <table>
@@ -56,20 +56,24 @@ spike's window was dropped). See the "Step 0 result" section of
 ## Features
 
 - Quick Panel with a global hotkey and fuzzy search: copy password, username or TOTP code from the keyboard
-- Manager window: folders, organizations and collections, moving items into an organization or between collections,
-  attachments, trash
+- Manager window: nested folders, Archive, password history with one-click restore, organizations and collections, moving
+  items into an organization or between collections, attachments, trash
+- Emergency access (grantor and grantee): invite trusted contacts, confirm fingerprints, request and approve recovery, view
+  a grantor's items or take over an account
 - Password reports in the sidebar: reused and weak passwords (computed locally), and, only if you opt in, passwords found
   in known breaches (sends just a 5-character hash prefix to api.pwnedpasswords.com) and logins whose site was breached
   after the password was last set (downloads the public list of breached sites from haveibeenpwned.com and matches it
   locally; nothing from the vault is sent)
-- Send: share text or a file up to 100 MB through an encrypted, self-deleting link (optional password and view limit)
+- Send: share text or a file up to 100 MB through an encrypted, self-deleting link (optional password and view limit), from
+  the Manager, tray, CLI or a global New Send hotkey
 - One-time login sharing via Send: share a login's credentials directly as a one-time readable encrypted note (with reveal protection)
 - TOTP codes with a countdown
 - Password and passphrase generator, from the tray or its own hotkey
 - Auto-type of username and password into the previous app (key presses, no clipboard)
-- SSH agent for the vault's SSH keys, with approval prompts and optional biometric verification
-- [CLI access](#cli-access): read individual logins you choose to share, and create Sends
-- Chrome, Edge and Firefox extension that fills and saves logins through native Vaultkeeper windows (see `docs/USAGE.md`)
+- SSH agent for the vault's SSH keys, with approval prompts, optional biometric verification, and per-key "Use without approval"
+- [CLI access](#cli-access): read individual logins you choose to share, inject `vk://` secrets into commands with `vaultkeeper run`, and create Sends
+- Chrome, Edge and Firefox extension that fills logins, passkeys, and bank cards (with explicit confirmation) and saves new logins through native Vaultkeeper windows (see `docs/USAGE.md`)
+- Two-step login: authenticator app, email, Duo (Universal Prompt), YubiKey OTP, recovery codes, and hardware security keys over USB, NFC, and Bluetooth (Linux and macOS)
 - Quick unlock with Touch ID on macOS or Windows Hello on Windows, or with a PIN on every platform (five wrong PINs
   turn it off)
 - Log in with device: sign in by approving the request in another Bitwarden app, and approve other devices' login
