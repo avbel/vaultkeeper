@@ -1,0 +1,63 @@
+import { Theme } from "theme.slint";
+import { Segmented, Toggle } from "kit.slint";
+import { SettingRow } from "setting_row.slint";
+
+/// The Appearance tab of Settings.
+export component AppearanceTab inherits VerticalLayout {
+    in-out property <int> theme-index;
+    callback theme-selected(int);
+    in property <string> tray-icon-label;
+    in-out property <int> tray-icon-index;
+    callback tray-icon-selected(int);
+    in-out property <int> scale-index;
+    callback scale-selected(int);
+    in-out property <bool> show-site-icons;
+    callback site-icons-toggled(bool);
+    in-out property <bool> show-shortcuts;
+    callback shortcuts-toggled(bool);
+
+    vertical-stretch: 0;
+    spacing: Theme.s2;
+    SettingRow {
+        text: "Theme";
+        Segmented {
+            width: 220px;
+            label: "Theme";
+            options: ["System", "Light", "Dark"];
+            index <=> root.theme-index;
+            selected(i) => { root.theme-selected(i); }
+        }
+    }
+    SettingRow {
+        text: root.tray-icon-label;
+        Segmented {
+            width: 240px;
+            label: root.tray-icon-label;
+            options: ["Auto", "White", "Black", "Blue"];
+            index <=> root.tray-icon-index;
+            selected(i) => { root.tray-icon-selected(i); }
+        }
+    }
+    SettingRow {
+        text: "Text size";
+        Segmented {
+            width: 220px;
+            label: "Text size";
+            options: ["Default", "Large", "Larger"];
+            index <=> root.scale-index;
+            selected(i) => { root.scale-selected(i); }
+        }
+    }
+    Toggle {
+        text: "Show site icons";
+        description: "Loaded through your server, which learns your sites and may pass them to its icon service";
+        checked <=> root.show-site-icons;
+        toggled(v) => { root.site-icons-toggled(v); }
+    }
+    Toggle {
+        text: "Show keyboard shortcuts";
+        description: "Hints next to buttons and in fields; the shortcuts work either way";
+        checked <=> root.show-shortcuts;
+        toggled(v) => { root.shortcuts-toggled(v); }
+    }
+}

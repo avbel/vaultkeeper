@@ -5,7 +5,7 @@ mod common;
 
 use std::time::Duration;
 
-use common::{Harness, Setup, block_on, click, elapse, harness, pump, set_size};
+use common::{Harness, Setup, block_on, click, elapse, harness, pump, set_size, settings_tab};
 use slint::{ComponentHandle, Model};
 use vaultkeeper::{
     mock::{MockCall, MockSiteList},
@@ -264,6 +264,7 @@ fn turning_the_breach_check_off_runs_a_shown_report_again_without_it() {
         .window()
         .set_size(slint::LogicalSize::new(520.0, 6000.0));
     pump();
+    settings_tab(&settings, "Security");
     click(&settings, "Check passwords against known breaches");
     assert_eq!(report_calls(&h), [LOCAL, BREACH, LOCAL]);
     assert_eq!(row_names(&manager), ["Short pw"], "Weak is still listed");
@@ -349,6 +350,7 @@ fn turning_the_site_check_off_drops_the_entry_and_runs_without_it() {
         .window()
         .set_size(slint::LogicalSize::new(520.0, 6000.0));
     pump();
+    settings_tab(&settings, "Security");
     click(&settings, "Check my sites against known breaches");
     assert_eq!(report_calls(&h), [SITES, BOTH, BREACH]);
     assert!(!has_sidebar_entry(&manager, "Breached"));

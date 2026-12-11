@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 #[cfg(target_os = "linux")]
 use common::click;
-use common::{Harness, Setup, harness, pump};
+use common::{Harness, Setup, harness, pump, settings_tab};
 use slint::ComponentHandle;
 use vaultkeeper::{
     hooks::{
@@ -121,6 +121,7 @@ fn open_with(daemon: &Arc<FakeDaemon>, settings: Settings) -> (Harness, Settings
         .window()
         .set_size(slint::LogicalSize::new(520.0, 6000.0));
     pump();
+    settings_tab(&window, "Security");
     (h, window)
 }
 

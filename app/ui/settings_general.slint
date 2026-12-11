@@ -1,0 +1,52 @@
+import { Theme } from "theme.slint";
+import { Divider, SectionLabel, Toggle } from "kit.slint";
+import { SettingRow } from "setting_row.slint";
+
+/// The General tab of Settings: the account and what happens at start.
+export component GeneralTab inherits VerticalLayout {
+    in property <string> server;
+    in-out property <bool> start-at-login;
+    callback start-at-login-toggled(bool);
+    in property <string> updates-managed-note;
+    in property <string> auto-update-description;
+    in-out property <bool> auto-update;
+    callback auto-update-toggled(bool);
+    in-out property <bool> ask-unlock-on-start;
+    callback ask-unlock-toggled(bool);
+
+    vertical-stretch: 0;
+    spacing: Theme.s2;
+    SectionLabel { text: "ACCOUNT"; }
+    SettingRow {
+        text: "Server";
+        Text {
+            text: root.server;
+            color: Theme.text-muted;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: AccessibleRole.text;
+            accessible-label: "Server";
+            accessible-value: self.text;
+        }
+    }
+    Divider { }
+    SectionLabel { text: "STARTUP"; }
+    Toggle { text: "Start at login"; checked <=> root.start-at-login; toggled(v) => { root.start-at-login-toggled(v); } }
+    if root.updates-managed-note == "": Toggle {
+        text: "Update automatically";
+        description: root.auto-update-description;
+        checked <=> root.auto-update;
+        toggled(v) => { root.auto-update-toggled(v); }
+    }
+    if root.updates-managed-note != "": SettingRow {
+        text: "Updates";
+        Text {
+            text: root.updates-managed-note;
+            color: Theme.text-muted;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+        }
+    }
+    Toggle { text: "Ask to unlock on start"; checked <=> root.ask-unlock-on-start; toggled(v) => { root.ask-unlock-toggled(v); } }
+}

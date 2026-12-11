@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Harness, Setup, click, harness, pump, special};
+use common::{Harness, Setup, click, harness, pump, settings_tab, special};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::{
     ComponentHandle, SharedString,
@@ -65,7 +65,7 @@ fn open(setup: Setup) -> (Harness, vaultkeeper::ui::SettingsWindow) {
     window
         .window()
         .set_size(slint::LogicalSize::new(520.0, 6000.0));
-    pump();
+    settings_tab(&window, "Shortcuts");
     (h, window)
 }
 
@@ -266,6 +266,55 @@ fn recording_pauses_the_daemon_hotkeys_until_it_ends() {
         [true, false, true, false],
         "Esc ends it too"
     );
+}
+
+#[test]
+fn switching_tabs_mid_recording_ends_the_pause() {
+    let (h, window) = open(Setup::default());
+    click(&window, GENERATOR);
+    assert_eq!(window.get_recording_slot(), 2);
+    assert_eq!(h.hotkey.pauses(), [true]);
+    settings_tab(&window, "General");
+    assert_eq!(window.get_recording_slot(), 0);
+    assert_eq!(h.hotkey.pauses(), [true, false]);
+    settings_tab(&window, "Shortcuts");
+    assert_eq!(
+        value_of(&window, GENERATOR),
+        "None",
+        "nothing waits for a key"
+    );
+    assert_eq!(h.hotkey.pauses(), [true, false]);
+}
+
+#[test]
+fn stopping_a_recording_on_the_shortcuts_tab_releases_the_recorder() {
+    let (h, window) = open(Setup::default());
+    click(&window, GENERATOR);
+    assert_eq!(value_of(&window, GENERATOR), "Press a shortcut…");
+    window.invoke_stop_recording();
+    pump();
+    assert_eq!(window.get_recording_slot(), 0);
+    assert_eq!(h.hotkey.pauses(), [true, false]);
+    assert_eq!(
+        value_of(&window, GENERATOR),
+        "None",
+        "the recorder lost focus"
+    );
+    press(&window, &[Key::Control, Key::Alt], "g");
+    assert_eq!(
+        value_of(&window, GENERATOR),
+        "None",
+        "a later press records nothing"
+    );
+}
+
+#[test]
+fn moving_from_one_recorder_to_another_keeps_recording() {
+    let (h, window) = open(Setup::default());
+    click(&window, QUICK);
+    click(&window, GENERATOR);
+    assert_eq!(window.get_recording_slot(), 2);
+    assert_eq!(h.hotkey.pauses().last(), Some(&true));
 }
 
 #[test]

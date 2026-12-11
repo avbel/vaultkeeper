@@ -5,7 +5,8 @@ mod common;
 use std::time::Duration;
 
 use common::{
-    CMD, Harness, Mods, Setup, click, elapse, harness, hotkey_view, key, pump, special, type_into,
+    CMD, Harness, Mods, Setup, click, elapse, harness, hotkey_view, key, pump, settings_tab,
+    special, type_into,
 };
 use slint::{ComponentHandle, platform::Key};
 use vaultkeeper::hooks::SettingsStore;
@@ -121,6 +122,7 @@ fn settings_theme_switch_applies_to_open_windows_and_persists() {
     theme.set_system_dark(false);
     assert_eq!(theme.get_mode(), ThemeMode::System);
     assert_eq!(theme.get_bg(), slint::Color::from_rgb_u8(0xF6, 0xF7, 0xF9));
+    settings_tab(&settings, "Appearance");
     click(&settings, "Dark");
     assert_eq!(theme.get_mode(), ThemeMode::Dark);
     assert_eq!(
@@ -170,6 +172,7 @@ fn saved_theme_and_text_size_apply_to_new_windows() {
         "40 px rows scale to 52"
     );
     let settings = open_settings(&h);
+    settings_tab(&settings, "Appearance");
     click(&settings, "Default");
     assert!((theme.get_scale() - 1.0).abs() < f32::EPSILON);
     assert_eq!(h.settings.load().text_scale, TextScale::Default);
@@ -180,6 +183,7 @@ fn settings_toggles_persist_through_the_store() {
     let h = harness(Setup::default());
     let settings = open_settings(&h);
     click(&settings, "Start at login");
+    settings_tab(&settings, "SSH & CLI");
     click(&settings, "SSH requires Touch ID");
     let saved = h.settings.load();
     assert!(saved.start_at_login);
@@ -195,6 +199,7 @@ fn settings_toggles_persist_through_the_store() {
         vaultkeeper::settings::LockTimeout::Never
     );
     assert!(settings.get_lock_on_sleep(), "on by default");
+    settings_tab(&settings, "Security");
     click(&settings, "Lock on sleep or screen lock");
     assert!(!h.settings.load().lock_on_sleep);
     assert_eq!(
@@ -210,6 +215,7 @@ fn checking_passwords_against_breaches_is_off_until_the_user_agrees() {
     let settings = open_settings(&h);
     assert!(!settings.get_check_exposed_passwords());
     assert!(!h.settings.load().check_exposed_passwords);
+    settings_tab(&settings, "Security");
     click(&settings, "Check passwords against known breaches");
     assert!(h.settings.load().check_exposed_passwords);
     click(&settings, "Check passwords against known breaches");

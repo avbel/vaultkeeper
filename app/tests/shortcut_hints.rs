@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Mods, Setup, click, exists, harness, key, pump, set_size};
+use common::{Mods, Setup, click, exists, harness, key, pump, set_size, settings_tab};
 use slint::ComponentHandle;
 use vaultkeeper::{settings::Settings, ui::Theme};
 
@@ -24,6 +24,7 @@ fn hints_disappear_and_return_when_the_option_flips() {
     // Tall enough that the whole scroll view is laid out.
     set_size(&settings, 520.0, 6000.0);
     assert!(settings.get_show_shortcuts(), "on by default");
+    settings_tab(&settings, "Appearance");
     click(&settings, "Show keyboard shortcuts");
     assert!(
         !h.settings

@@ -716,6 +716,15 @@ fn find_role(
         .unwrap_or_else(|| panic!("no control labelled {label:?}"))
 }
 
+/// Settings shows one tab at a time, so a control is found only once its tab is open.
+pub fn settings_tab(window: &impl ElementRoot, name: &str) {
+    ElementHandle::find_by_accessible_label(window, name)
+        .find(|element| element.accessible_role() == Some(AccessibleRole::Tab))
+        .unwrap_or_else(|| panic!("no settings tab {name:?}"))
+        .invoke_accessible_default_action();
+    pump();
+}
+
 pub fn exists(root: &impl ElementRoot, label: &str) -> bool {
     ElementHandle::find_by_accessible_label(root, &localised(label))
         .next()

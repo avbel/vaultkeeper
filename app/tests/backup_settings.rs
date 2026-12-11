@@ -5,7 +5,7 @@ mod common;
 
 use std::path::PathBuf;
 
-use common::{Setup, click, enabled, harness, set_size, type_into};
+use common::{Setup, click, enabled, harness, set_size, settings_tab, type_into};
 use slint::ComponentHandle as _;
 use vaultkeeper::{
     backup::BackupSchedule,
@@ -18,6 +18,7 @@ fn open(h: &common::Harness) -> SettingsWindow {
     h.app.open_settings();
     let window = h.app.settings_window().expect("settings window");
     set_size(&window, 520.0, 6000.0);
+    settings_tab(&window, "Backup");
     window
 }
 

@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Setup, click, harness, hotkey_view, pump, set_size};
+use common::{Setup, click, harness, hotkey_view, pump, set_size, settings_tab};
 use vaultkeeper::{
     UiCommand,
     hooks::SettingsStore as _,
@@ -100,6 +100,7 @@ fn a_failed_ssh_agent_turns_the_setting_off_and_says_why() {
     assert!(!window.get_ssh_agent());
     assert_eq!(window.get_ssh_notice(), PIPE_TAKEN);
 
+    settings_tab(&window, "SSH & CLI");
     click(&window, "SSH agent");
     assert!(h.settings.load().ssh_agent);
     assert_eq!(window.get_ssh_notice(), "");

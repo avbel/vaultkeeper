@@ -12,7 +12,7 @@ use std::{
     time::Duration,
 };
 
-use common::{Setup, click, elapse, harness, pump, set_size, type_into};
+use common::{Setup, click, elapse, harness, pump, set_size, settings_tab, type_into};
 use image::{ImageFormat, Rgba, RgbaImage};
 use slint::{ComponentHandle, Model};
 use tokio::sync::oneshot;
@@ -167,6 +167,7 @@ fn switching_icons_off_hides_them_and_stops_requests() {
     elapse(SETTLE);
     h.app.open_settings();
     let settings = h.app.settings_window().expect("settings");
+    settings_tab(&settings, "Appearance");
     click(&settings, "Show site icons");
     assert!(
         !manager.global::<Theme>().get_site_icons(),

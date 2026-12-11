@@ -7,7 +7,7 @@ use std::{cell::Cell, rc::Rc};
 
 use common::{
     CMD_SHIFT, Harness, Setup, TouchIdOutcome, click, during_next_prompt, enabled, harness, key,
-    pump, safari, special, type_into, value_of,
+    pump, safari, settings_tab, special, type_into, value_of,
 };
 use slint::ComponentHandle;
 use slint::platform::Key;
@@ -327,6 +327,7 @@ fn the_setting_is_offered_only_with_touch_id_enrolled() {
         .window()
         .set_size(slint::LogicalSize::new(520.0, 6000.0));
     pump();
+    settings_tab(&settings, "Security");
     assert!(!enabled(&settings, "Unlock with Touch ID right away"));
     click(&settings, "Enrol Touch ID");
     assert!(enabled(&settings, "Unlock with Touch ID right away"));

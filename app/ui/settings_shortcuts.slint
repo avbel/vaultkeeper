@@ -1,0 +1,123 @@
+import { Theme } from "theme.slint";
+import { Btn, CopyBtn, ShortcutRecorder } from "kit.slint";
+import { SettingRow } from "setting_row.slint";
+
+/// One global shortcut as Settings shows it: the saved accelerator, the same in symbols, and the
+/// line under the recorder (an OS refusal is an error; a hint is not).
+export struct HotkeyView { accelerator: string, shown: string, note: string, note-is-error: bool }
+
+/// A shortcut recorder with its label and note; Settings has one per global shortcut.
+component HotkeyField inherits VerticalLayout {
+    in property <string> label;
+    in property <HotkeyView> view;
+    in property <bool> clearable: true;
+    out property <bool> recording: recorder.recording;
+    callback pressed(text: string, control: bool, meta: bool, alt: bool, shift: bool) -> bool;
+    // A validated accelerator to save; empty clears it.
+    callback accepted(string);
+
+    spacing: Theme.s2;
+    SettingRow {
+        text: root.label;
+        recorder := ShortcutRecorder {
+            width: 200px;
+            label: root.label;
+            shown: root.view.shown;
+            clearable: root.clearable;
+            pressed(text, control, meta, alt, shift) => {
+                return root.pressed(text, control, meta, alt, shift);
+            }
+            entered(accelerator) => { root.accepted(accelerator); }
+            cleared => { root.accepted(""); }
+        }
+    }
+    if root.view.note != "": Text {
+        text: root.view.note;
+        color: root.view.note-is-error ? Theme.danger-small : Theme.text-muted;
+        font-size: Theme.font-hint;
+        wrap: word-wrap;
+        accessible-role: AccessibleRole.text;
+        accessible-label: root.label + " note";
+        accessible-value: self.text;
+    }
+}
+
+/// The Shortcuts tab of Settings: the global hotkeys.
+export component ShortcutsTab inherits VerticalLayout {
+    in property <[HotkeyView]> hotkeys;
+    callback hotkey-pressed(int, string, bool, bool, bool, bool) -> bool;
+    callback hotkey-accepted(int, string);
+    in property <bool> shortcuts-configurable;
+    callback configure-shortcuts();
+    in property <string> shortcut-lines-hint;
+    in property <string> shortcut-lines;
+    callback copy-shortcut-lines() -> bool;
+    // A recorder (its slot plus one) started or stopped waiting for a key.
+    callback recording-reported(int, bool);
+
+    vertical-stretch: 0;
+    spacing: Theme.s2;
+    HotkeyField {
+        changed recording => { root.recording-reported(1, self.recording); }
+        label: "Quick Panel hotkey";
+        view: root.hotkeys[0];
+        clearable: false;
+        pressed(text, control, meta, alt, shift) => { return root.hotkey-pressed(0, text, control, meta, alt, shift); }
+        accepted(accelerator) => { root.hotkey-accepted(0, accelerator); }
+    }
+    HotkeyField {
+        changed recording => { root.recording-reported(2, self.recording); }
+        label: "Generator hotkey";
+        view: root.hotkeys[1];
+        pressed(text, control, meta, alt, shift) => { return root.hotkey-pressed(1, text, control, meta, alt, shift); }
+        accepted(accelerator) => { root.hotkey-accepted(1, accelerator); }
+    }
+    HotkeyField {
+        changed recording => { root.recording-reported(3, self.recording); }
+        label: "New Send hotkey";
+        view: root.hotkeys[2];
+        pressed(text, control, meta, alt, shift) => { return root.hotkey-pressed(2, text, control, meta, alt, shift); }
+        accepted(accelerator) => { root.hotkey-accepted(2, accelerator); }
+    }
+    if root.shortcuts-configurable: Btn {
+        text: "Change in system settings…";
+        clicked => { root.configure-shortcuts(); }
+    }
+    if root.shortcut-lines-hint != "": VerticalLayout {
+        spacing: Theme.s1;
+        Text {
+            text: root.shortcut-lines-hint;
+            color: Theme.text-muted;
+            font-size: Theme.font-hint;
+            wrap: word-wrap;
+        }
+        if root.shortcut-lines != "": Rectangle {
+            background: Theme.surface-raised;
+            border-radius: Theme.radius-control;
+            border-width: 1px;
+            border-color: Theme.border;
+            HorizontalLayout {
+                padding: Theme.s2;
+                spacing: Theme.s2;
+                Text {
+                    text: root.shortcut-lines;
+                    font-family: Theme.mono;
+                    font-size: Theme.font-meta;
+                    color: Theme.text;
+                    horizontal-stretch: 1;
+                    wrap: word-wrap;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: "Shortcut binding lines";
+                    accessible-value: self.text;
+                }
+                CopyBtn {
+                    y: 0px;
+                    code: 3;
+                    label: "Copy shortcut binding lines";
+                    emphasized: true;
+                    copy => { return root.copy-shortcut-lines(); }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,126 @@
+import { Theme } from "theme.slint";
+import { Btn, BtnKind, Segmented, SectionLabel, Toggle } from "kit.slint";
+import { SettingRow } from "setting_row.slint";
+
+// `key` is the stored public key, which identifies the pairing to remove.
+export struct PairedBrowserRow { name: string, fingerprint: string, key: string }
+
+/// The Browsers tab of Settings: the extension integration and the paired browsers.
+export component BrowsersTab inherits VerticalLayout {
+    in property <string> browser-state;
+    in-out property <bool> browser-integration;
+    callback browser-integration-toggled(bool);
+    in property <bool> chrome-installed;
+    in-out property <bool> browser-chrome;
+    callback browser-chrome-toggled(bool);
+    in property <bool> edge-installed;
+    in-out property <bool> browser-edge;
+    callback browser-edge-toggled(bool);
+    in property <bool> firefox-installed;
+    in-out property <bool> browser-firefox;
+    callback browser-firefox-toggled(bool);
+    in property <bool> biometric-available;
+    in-out property <bool> browser-biometric;
+    callback browser-biometric-toggled(bool);
+    in-out property <bool> browser-save-prompts;
+    callback browser-save-prompts-toggled(bool);
+    in-out property <bool> browser-copy-totp;
+    callback browser-copy-totp-toggled(bool);
+    in-out property <bool> browser-fill-single;
+    callback browser-fill-single-toggled(bool);
+    in-out property <bool> browser-autofill;
+    callback browser-autofill-toggled(bool);
+    in-out property <bool> browser-passkeys;
+    callback browser-passkeys-toggled(bool);
+    in-out property <int> browser-match-index;
+    callback browser-match-selected(int);
+    in property <[PairedBrowserRow]> paired-browsers;
+    callback paired-browser-removed(string);
+
+    vertical-stretch: 0;
+    spacing: Theme.s2;
+    Toggle {
+        text: "Browser integration";
+        description: root.browser-state;
+        checked <=> root.browser-integration;
+        toggled(v) => { root.browser-integration-toggled(v); }
+    }
+    if root.chrome-installed: Toggle {
+        text: "Install for Google Chrome";
+        enabled: root.browser-integration;
+        checked <=> root.browser-chrome;
+        toggled(v) => { root.browser-chrome-toggled(v); }
+    }
+    if root.edge-installed: Toggle {
+        text: "Install for Microsoft Edge";
+        enabled: root.browser-integration;
+        checked <=> root.browser-edge;
+        toggled(v) => { root.browser-edge-toggled(v); }
+    }
+    if root.firefox-installed: Toggle {
+        text: "Install for Firefox";
+        enabled: root.browser-integration;
+        checked <=> root.browser-firefox;
+        toggled(v) => { root.browser-firefox-toggled(v); }
+    }
+    if root.biometric-available: Toggle {
+        text: "Require " + Theme.biometric-label + " to fill";
+        checked <=> root.browser-biometric;
+        toggled(v) => { root.browser-biometric-toggled(v); }
+    }
+    Toggle { text: "Offer to save logins"; checked <=> root.browser-save-prompts; toggled(v) => { root.browser-save-prompts-toggled(v); } }
+    Toggle { text: "Copy TOTP code after filling"; checked <=> root.browser-copy-totp; toggled(v) => { root.browser-copy-totp-toggled(v); } }
+    Toggle {
+        text: "Fill at once when only one login matches";
+        description: "Skips the picker when a single saved login matches the site. " + Theme.biometric-label + " still applies.";
+        checked <=> root.browser-fill-single;
+        toggled(v) => { root.browser-fill-single-toggled(v); }
+    }
+    Toggle {
+        text: "Fill remembered logins when a page opens";
+        description: "Fills a login you picked before as the page loads, only while unlocked and with " + Theme.biometric-label + " off. Scripts on the page can read it.";
+        checked <=> root.browser-autofill;
+        toggled(v) => { root.browser-autofill-toggled(v); }
+    }
+    Toggle {
+        text: "Save and use passkeys";
+        description: "Sites create and sign in with passkeys kept in the vault, after " + Theme.biometric-label + ". Off: the browser's own passkeys answer.";
+        checked <=> root.browser-passkeys;
+        toggled(v) => { root.browser-passkeys-toggled(v); }
+    }
+    SettingRow {
+        text: "Match sites by";
+        Segmented {
+            width: 220px;
+            label: "Match sites by";
+            options: ["Domain", "Exact host"];
+            index <=> root.browser-match-index;
+            selected(i) => { root.browser-match-selected(i); }
+        }
+    }
+    SectionLabel { text: "PAIRED BROWSERS"; }
+    if root.paired-browsers.length == 0: Text {
+        text: "No browser is connected yet";
+        color: Theme.text-muted;
+        font-size: Theme.font-hint;
+    }
+    for paired in root.paired-browsers: SettingRow {
+        text: paired.name;
+        Text {
+            text: paired.fingerprint;
+            font-family: Theme.mono;
+            font-size: Theme.font-meta;
+            color: Theme.text-muted;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.text;
+            accessible-label: paired.name + " fingerprint";
+            accessible-value: self.text;
+        }
+        Btn {
+            text: "Remove";
+            label: "Remove " + paired.name;
+            kind: BtnKind.danger;
+            clicked => { root.paired-browser-removed(paired.key); }
+        }
+    }
+}

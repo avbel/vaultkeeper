@@ -1,0 +1,231 @@
+import { Theme } from "theme.slint";
+import { Btn, BtnKind, Divider, Field, SectionLabel, Select, Toggle } from "kit.slint";
+import { SettingRow } from "setting_row.slint";
+import { SystemProtection, ProtectionRow, SummarySegment, AcceptedIssueRow } from "security.slint";
+
+/// The Security tab of Settings: locking, unlock methods, breach checks and, on Linux, system protection.
+export component SecurityTab inherits VerticalLayout {
+    in property <[string]> lock-options;
+    in-out property <int> lock-index;
+    callback lock-selected(int);
+    in-out property <bool> lock-on-sleep;
+    callback lock-on-sleep-toggled(bool);
+    in property <[string]> clipboard-options;
+    in-out property <int> clipboard-index;
+    callback clipboard-selected(int);
+    in property <bool> capture-exclusion-available;
+    in-out property <bool> hide-from-capture;
+    callback hide-from-capture-toggled(bool);
+    in property <bool> no-biometric-platform;
+    in property <bool> pin-enabled;
+    in property <string> quick-unlock;
+    in-out property <bool> require-master-password;
+    callback require-master-password-toggled(bool);
+    in property <bool> biometric-row-visible;
+    in property <bool> biometric-enrolled;
+    in property <bool> biometric-available;
+    in property <bool> unlocked;
+    callback biometric-enroll();
+    callback biometric-remove();
+    in-out property <bool> biometric-right-away;
+    callback biometric-right-away-toggled(bool);
+    in-out property <bool> pin-editing;
+    in-out property <string> new-pin;
+    in-out property <string> repeat-pin;
+    in-out property <string> pin-error;
+    in property <bool> pin-busy;
+    callback pin-remove();
+    callback pin-set(string, string);
+    in-out property <bool> check-exposed-passwords;
+    callback check-exposed-passwords-toggled(bool);
+    in-out property <bool> check-site-breaches;
+    callback check-site-breaches-toggled(bool);
+    in property <string> security-summary;
+    in property <[SummarySegment]> security-segments;
+    in property <string> security-badge-tone;
+    in property <string> security-badge-icon;
+    in property <[ProtectionRow]> security-rows;
+    in property <[AcceptedIssueRow]> security-accepted;
+    in property <bool> security-checking;
+    in-out property <bool> security-open;
+    callback security-open-changed(bool);
+    callback security-recheck();
+    callback security-copy-details();
+    callback security-learn-more();
+    callback security-action(string);
+    callback security-copy(string) -> bool;
+    callback security-forget(string);
+    // The section's y in this tab, after a click opened or closed it.
+    callback protection-toggled(length);
+
+    vertical-stretch: 0;
+    spacing: Theme.s2;
+    SectionLabel { text: "LOCKING"; }
+    SettingRow {
+        text: "Lock after";
+        Select {
+            width: 200px;
+            label: "Lock after";
+            options: root.lock-options;
+            index <=> root.lock-index;
+            selected(i) => { root.lock-selected(i); }
+        }
+    }
+    Toggle { text: "Lock on sleep or screen lock"; checked <=> root.lock-on-sleep; toggled(v) => { root.lock-on-sleep-toggled(v); } }
+    SettingRow {
+        text: "Clear clipboard";
+        Select {
+            width: 200px;
+            label: "Clear clipboard";
+            options: root.clipboard-options;
+            index <=> root.clipboard-index;
+            selected(i) => { root.clipboard-selected(i); }
+        }
+    }
+    if root.capture-exclusion-available: Toggle {
+        text: "Hide Vaultkeeper from screenshots and screen sharing";
+        description: "Windows shows the windows as black in captures and keeps them out of Recall";
+        checked <=> root.hide-from-capture;
+        toggled(v) => { root.hide-from-capture-toggled(v); }
+    }
+    Divider { }
+    SectionLabel { text: "UNLOCK"; }
+    if !root.no-biometric-platform || root.pin-enabled: Toggle {
+        text: "Require master password on app start";
+        description: "Off: " + root.quick-unlock + " alone unlocks after a restart";
+        checked <=> root.require-master-password;
+        toggled(v) => { root.require-master-password-toggled(v); }
+    }
+    if root.biometric-row-visible: SettingRow {
+        text: root.biometric-enrolled ? Theme.biometric-label + " is enrolled" : root.biometric-available ? Theme.biometric-label : Theme.biometric-label + " is not available";
+        if root.biometric-available && !root.biometric-enrolled: Btn {
+            text: "Enrol";
+            label: "Enrol " + Theme.biometric-label;
+            enabled: root.unlocked;
+            clicked => { root.biometric-enroll(); }
+        }
+        if root.biometric-enrolled: Btn {
+            text: "Remove";
+            label: "Remove " + Theme.biometric-label;
+            kind: BtnKind.danger;
+            clicked => { root.biometric-remove(); }
+        }
+    }
+    if root.biometric-row-visible: Toggle {
+        text: "Unlock with " + Theme.biometric-label + " right away";
+        description: root.biometric-enrolled ? "Skips the lock screen; it opens if " + Theme.biometric-label + " is cancelled" : "Enrol " + Theme.biometric-label + " to use this";
+        enabled: root.biometric-enrolled;
+        checked <=> root.biometric-right-away;
+        toggled(v) => { root.biometric-right-away-toggled(v); }
+    }
+    SettingRow {
+        text: root.pin-enabled ? "PIN unlock is on" : "Unlock with PIN";
+        if !root.pin-editing: Btn {
+            text: root.pin-enabled ? "Change PIN" : "Set PIN";
+            label: root.pin-enabled ? "Change PIN" : "Set PIN";
+            enabled: root.unlocked;
+            clicked => {
+                root.new-pin = "";
+                root.repeat-pin = "";
+                root.pin-error = "";
+                root.pin-editing = true;
+            }
+        }
+        if root.pin-enabled && !root.pin-editing: Btn {
+            text: "Remove";
+            label: "Remove PIN";
+            kind: BtnKind.danger;
+            enabled: !root.pin-busy;
+            clicked => { root.pin-remove(); }
+        }
+    }
+    if root.pin-editing: VerticalLayout {
+        spacing: Theme.s1;
+        Field {
+            placeholder: "New PIN (4 or more characters)";
+            label: "New PIN";
+            password: true;
+            text <=> root.new-pin;
+            init => { self.focus-input(); }
+        }
+        Field {
+            placeholder: "Repeat the PIN";
+            label: "Repeat PIN";
+            password: true;
+            text <=> root.repeat-pin;
+            accepted => { root.pin-set(root.new-pin, root.repeat-pin); }
+        }
+        if root.pin-error != "": Text {
+            text: root.pin-error;
+            color: Theme.danger;
+            font-size: Theme.font-hint;
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.text;
+            accessible-label: "PIN error";
+            accessible-value: self.text;
+        }
+        HorizontalLayout {
+            spacing: Theme.gap;
+            alignment: end;
+            Btn {
+                text: "Cancel";
+                kind: BtnKind.ghost;
+                clicked => {
+                    root.pin-editing = false;
+                    root.new-pin = "";
+                    root.repeat-pin = "";
+                    root.pin-error = "";
+                }
+            }
+            Btn {
+                text: "Save PIN";
+                kind: BtnKind.primary;
+                enabled: !root.pin-busy;
+                clicked => { root.pin-set(root.new-pin, root.repeat-pin); }
+            }
+        }
+    }
+    Text {
+        text: "The PIN unlocks this computer only. Five wrong PINs turn it off until you set it again. With \"Require master password on app start\" on, the first unlock after a start still needs the master password.";
+        color: Theme.text-muted;
+        font-size: Theme.font-hint;
+        wrap: word-wrap;
+    }
+    Divider { }
+    SectionLabel { text: "BREACH CHECKS"; }
+    Toggle {
+        text: "Check passwords against known breaches";
+        description: "The Exposed report then sends the first 5 characters of each password's SHA-1 hash to api.pwnedpasswords.com; never the password itself";
+        checked <=> root.check-exposed-passwords;
+        toggled(v) => { root.check-exposed-passwords-toggled(v); }
+    }
+    Toggle {
+        text: "Check my sites against known breaches";
+        description: "The Breached report downloads the public list of breached sites from haveibeenpwned.com and compares it on this computer; nothing from the vault is sent";
+        checked <=> root.check-site-breaches;
+        toggled(v) => { root.check-site-breaches-toggled(v); }
+    }
+    if root.security-summary != "": Divider { }
+    if root.security-summary != "": SectionLabel { text: "SYSTEM PROTECTION"; }
+    if root.security-summary != "": protection := SystemProtection {
+        summary: root.security-summary;
+        segments: root.security-segments;
+        badge-tone: root.security-badge-tone;
+        badge-icon: root.security-badge-icon;
+        rows: root.security-rows;
+        accepted: root.security-accepted;
+        checking: root.security-checking;
+        open: root.security-open;
+        toggled(y) => {
+            root.security-open = !root.security-open;
+            root.protection-toggled(y);
+            root.security-open-changed(root.security-open);
+        }
+        recheck => { root.security-recheck(); }
+        copy-details => { root.security-copy-details(); }
+        learn-more => { root.security-learn-more(); }
+        action(id) => { root.security-action(id); }
+        copy(text) => { return root.security-copy(text); }
+        forget(id) => { root.security-forget(id); }
+    }
+}

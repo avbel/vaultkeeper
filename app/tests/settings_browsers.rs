@@ -1,6 +1,6 @@
 mod common;
 
-use common::{Setup, click, exists, harness, set_size};
+use common::{Setup, click, exists, harness, set_size, settings_tab};
 use slint::Model as _;
 use vaultkeeper::{
     browser_status::{start_blocker, state_line},
@@ -17,6 +17,7 @@ fn the_browsers_section_writes_every_setting() {
     let h = harness(Setup::default());
     h.app.open_settings();
     let window = h.app.settings_window().expect("settings window");
+    settings_tab(&window, "Browsers");
     set_size(&window, 520.0, 6000.0);
     assert_eq!(window.get_browser_state(), "Off");
     assert!(window.get_chrome_installed());
@@ -62,6 +63,7 @@ fn removing_a_paired_browser_updates_the_list() {
     let h = harness(Setup::default());
     h.app.open_settings();
     let window = h.app.settings_window().expect("settings window");
+    settings_tab(&window, "Browsers");
     set_size(&window, 520.0, 6000.0);
     let rows = window.get_paired_browsers();
     assert_eq!(rows.row_count(), 2);

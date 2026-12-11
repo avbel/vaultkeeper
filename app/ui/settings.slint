@@ -1,64 +1,22 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Btn, BtnKind, CopyBtn, Divider, Field, Segmented, SectionLabel, Select, ShortcutRecorder, Toggle } from "kit.slint";
+import { Segmented } from "kit.slint";
 import { GeneratorView, GeneratorState } from "generator.slint";
-import { ProtectionRow, SummarySegment, AcceptedIssueRow, SystemProtection } from "security.slint";
-import { SettingRow } from "setting_row.slint";
+import { ProtectionRow, SummarySegment, AcceptedIssueRow } from "security.slint";
 import { BackupSection } from "backup_settings.slint";
-
-// `key` is the stored public key, which identifies the pairing to remove.
-export struct PairedBrowserRow { name: string, fingerprint: string, key: string }
-
-/// One global shortcut as Settings shows it: the saved accelerator, the same in symbols, and the
-/// line under the recorder (an OS refusal is an error; a hint is not).
-export struct HotkeyView { accelerator: string, shown: string, note: string, note-is-error: bool }
-
-/// A shortcut recorder with its label and note; Settings has one per global shortcut.
-component HotkeyField inherits VerticalLayout {
-    in property <string> label;
-    in property <HotkeyView> view;
-    in property <bool> clearable: true;
-    out property <bool> recording: recorder.recording;
-    callback pressed(text: string, control: bool, meta: bool, alt: bool, shift: bool) -> bool;
-    // A validated accelerator to save; empty clears it.
-    callback accepted(string);
-
-    public function stop() {
-        recorder.stop();
-    }
-
-    spacing: Theme.s2;
-    SettingRow {
-        text: root.label;
-        recorder := ShortcutRecorder {
-            width: 200px;
-            label: root.label;
-            shown: root.view.shown;
-            clearable: root.clearable;
-            pressed(text, control, meta, alt, shift) => {
-                return root.pressed(text, control, meta, alt, shift);
-            }
-            entered(accelerator) => { root.accepted(accelerator); }
-            cleared => { root.accepted(""); }
-        }
-    }
-    if root.view.note != "": Text {
-        text: root.view.note;
-        color: root.view.note-is-error ? Theme.danger-small : Theme.text-muted;
-        font-size: Theme.font-hint;
-        wrap: word-wrap;
-        accessible-role: AccessibleRole.text;
-        accessible-label: root.label + " note";
-        accessible-value: self.text;
-    }
-}
+import { GeneralTab } from "settings_general.slint";
+import { AppearanceTab } from "settings_appearance.slint";
+import { SecurityTab } from "settings_security.slint";
+import { BrowsersTab, PairedBrowserRow } from "settings_browsers.slint";
+import { HotkeyView, ShortcutsTab } from "settings_shortcuts.slint";
+import { SshCliTab } from "settings_ssh_cli.slint";
 
 export component SettingsWindow inherits Window {
     title: "Vaultkeeper — settings";
     icon: @image-url("icons/tray-blue.svg");
-    preferred-width: 520px;
+    preferred-width: 640px;
     preferred-height: 640px;
-    min-width: 440px;
+    min-width: 560px;
     min-height: 420px;
     background: Theme.bg;
     default-font-size: Theme.font-body;
@@ -128,8 +86,12 @@ export component SettingsWindow inherits Window {
     // Why the daemon could not start the SSH agent; empty when it could.
     in property <string> ssh-notice;
     // Which recorder waits for a key: 0 none, else the slot index plus one. Read by the winit key
-    // filter, which records by physical key.
-    out property <int> recording-slot: quick-field.recording ? 1 : generator-field.recording ? 2 : new-send-field.recording ? 3 : 0;
+    // filter, which records by physical key. The recorders live on the Shortcuts tab, which exists
+    // only while shown, so they report here instead of being read.
+    out property <int> recording-slot;
+    // The open tab, in the order of the tab bar; Settings opens on General.
+    property <int> tab;
+    property <int> tab-count: 7;
     in-out property <bool> browser-integration;
     // The muted line under the master switch: "Off", "On" or why it cannot start.
     in property <string> browser-state;
@@ -231,567 +193,230 @@ export component SettingsWindow inherits Window {
         }
     }
 
-    public function stop-recording() {
-        quick-field.stop();
-        generator-field.stop();
-        new-send-field.stop();
+    function track-recording(slot: int, recording: bool) {
+        if recording {
+            root.recording-slot = slot;
+        } else if root.recording-slot == slot {
+            root.recording-slot = 0;
+        }
     }
 
-    VerticalLayout {
-        // The window title, drawn in the transparent title bar beside the traffic lights.
-        Rectangle {
-            height: 28px;
-            WindowMoveArea { }
-            Text {
-                text: "Settings";
-                color: Theme.text;
-                font-size: Theme.font-body;
-                font-weight: 600;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+    // Taking focus from a recorder ends its recording at once; the recorders live on the
+    // Shortcuts tab and cannot be called from here.
+    public function stop-recording() {
+        keys.focus();
+        root.recording-slot = 0;
+    }
+
+    // A recorder on a closed tab is gone without reporting the stop, so every switch ends it.
+    changed tab => {
+        root.stop-recording();
+        scroll.content-y = 0;
+    }
+
+    forward-focus: keys;
+    keys := FocusScope {
+        focus-on-tab-navigation: false;
+        // Ctrl+Tab and Ctrl+Shift+Tab switch tabs, as in other tabbed windows. On macOS Slint reports
+        // ⌃ as meta.
+        capture-key-pressed(event) => {
+            if (event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt {
+                if event.text == Key.Tab && !event.modifiers.shift {
+                    root.tab = Math.mod(root.tab + 1, root.tab-count);
+                    return accept;
+                }
+                if event.text == Key.Backtab || event.text == Key.Tab {
+                    root.tab = Math.mod(root.tab - 1 + root.tab-count, root.tab-count);
+                    return accept;
+                }
             }
+            reject
         }
-        scroll := ScrollView {
-            VerticalLayout {
-                padding: Theme.s5;
-                padding-top: Theme.s3;
-                spacing: Theme.s2;
-                SectionLabel { text: "ACCOUNT"; }
-                SettingRow {
-                    text: "Server";
-                    Text {
-                        text: root.server;
-                        color: Theme.text-muted;
-                        font-size: Theme.font-body;
-                        vertical-alignment: center;
-                        overflow: elide;
-                        accessible-role: AccessibleRole.text;
-                        accessible-label: "Server";
-                        accessible-value: self.text;
-                    }
-                }
-                Divider { }
-                SectionLabel { text: "APPEARANCE"; }
-                SettingRow {
-                    text: "Theme";
-                    Segmented {
-                        width: 220px;
-                        label: "Theme";
-                        options: ["System", "Light", "Dark"];
-                        index <=> root.theme-index;
-                        selected(i) => { root.theme-selected(i); }
-                    }
-                }
-                SettingRow {
-                    text: root.tray-icon-label;
-                    Segmented {
-                        width: 240px;
-                        label: root.tray-icon-label;
-                        options: ["Auto", "White", "Black", "Blue"];
-                        index <=> root.tray-icon-index;
-                        selected(i) => { root.tray-icon-selected(i); }
-                    }
-                }
-                SettingRow {
-                    text: "Text size";
-                    Segmented {
-                        width: 220px;
-                        label: "Text size";
-                        options: ["Default", "Large", "Larger"];
-                        index <=> root.scale-index;
-                        selected(i) => { root.scale-selected(i); }
-                    }
-                }
-                Toggle {
-                    text: "Show site icons";
-                    description: "Loaded through your server, which learns your sites and may pass them to its icon service";
-                    checked <=> root.show-site-icons;
-                    toggled(v) => { root.site-icons-toggled(v); }
-                }
-                Toggle {
-                    text: "Show keyboard shortcuts";
-                    description: "Hints next to buttons and in fields; the shortcuts work either way";
-                    checked <=> root.show-shortcuts;
-                    toggled(v) => { root.shortcuts-toggled(v); }
-                }
-                Divider { }
-                SectionLabel { text: "SECURITY"; }
-                SettingRow {
-                    text: "Lock after";
-                    Select {
-                        width: 200px;
-                        label: "Lock after";
-                        options: root.lock-options;
-                        index <=> root.lock-index;
-                        selected(i) => { root.lock-selected(i); }
-                    }
-                }
-                if root.capture-exclusion-available: Toggle {
-                    text: "Hide Vaultkeeper from screenshots and screen sharing";
-                    description: "Windows shows the windows as black in captures and keeps them out of Recall";
-                    checked <=> root.hide-from-capture;
-                    toggled(v) => { root.hide-from-capture-toggled(v); }
-                }
-                Toggle { text: "Lock on sleep or screen lock"; checked <=> root.lock-on-sleep; toggled(v) => { root.lock-on-sleep-toggled(v); } }
-                Toggle {
-                    text: "Check passwords against known breaches";
-                    description: "The Exposed report then sends the first 5 characters of each password's SHA-1 hash to api.pwnedpasswords.com; never the password itself";
-                    checked <=> root.check-exposed-passwords;
-                    toggled(v) => { root.check-exposed-passwords-toggled(v); }
-                }
-                Toggle {
-                    text: "Check my sites against known breaches";
-                    description: "The Breached report downloads the public list of breached sites from haveibeenpwned.com and compares it on this computer; nothing from the vault is sent";
-                    checked <=> root.check-site-breaches;
-                    toggled(v) => { root.check-site-breaches-toggled(v); }
-                }
-                SettingRow {
-                    text: "Clear clipboard";
-                    Select {
-                        width: 200px;
-                        label: "Clear clipboard";
-                        options: root.clipboard-options;
-                        index <=> root.clipboard-index;
-                        selected(i) => { root.clipboard-selected(i); }
-                    }
-                }
-                Toggle { text: "Start at login"; checked <=> root.start-at-login; toggled(v) => { root.start-at-login-toggled(v); } }
-                if root.updates-managed-note == "": Toggle {
-                    text: "Update automatically";
-                    description: root.auto-update-description;
-                    checked <=> root.auto-update;
-                    toggled(v) => { root.auto-update-toggled(v); }
-                }
-                if root.updates-managed-note != "": SettingRow {
-                    text: "Updates";
-                    Text {
-                        text: root.updates-managed-note;
-                        color: Theme.text-muted;
-                        font-size: Theme.font-body;
-                        vertical-alignment: center;
-                    }
-                }
-                Toggle { text: "Ask to unlock on start"; checked <=> root.ask-unlock-on-start; toggled(v) => { root.ask-unlock-toggled(v); } }
-                if !root.no-biometric-platform || root.pin-enabled: Toggle {
-                    text: "Require master password on app start";
-                    description: "Off: " + root.quick-unlock + " alone unlocks after a restart";
-                    checked <=> root.require-master-password;
-                    toggled(v) => { root.require-master-password-toggled(v); }
-                }
-                if root.biometric-row-visible: SettingRow {
-                    text: root.biometric-enrolled ? Theme.biometric-label + " is enrolled" : root.biometric-available ? Theme.biometric-label : Theme.biometric-label + " is not available";
-                    if root.biometric-available && !root.biometric-enrolled: Btn {
-                        text: "Enrol";
-                        label: "Enrol " + Theme.biometric-label;
-                        enabled: root.unlocked;
-                        clicked => { root.biometric-enroll(); }
-                    }
-                    if root.biometric-enrolled: Btn {
-                        text: "Remove";
-                        label: "Remove " + Theme.biometric-label;
-                        kind: BtnKind.danger;
-                        clicked => { root.biometric-remove(); }
-                    }
-                }
-                if root.biometric-row-visible: Toggle {
-                    text: "Unlock with " + Theme.biometric-label + " right away";
-                    description: root.biometric-enrolled ? "Skips the lock screen; it opens if " + Theme.biometric-label + " is cancelled" : "Enrol " + Theme.biometric-label + " to use this";
-                    enabled: root.biometric-enrolled;
-                    checked <=> root.biometric-right-away;
-                    toggled(v) => { root.biometric-right-away-toggled(v); }
-                }
-                SettingRow {
-                    text: root.pin-enabled ? "PIN unlock is on" : "Unlock with PIN";
-                    if !root.pin-editing: Btn {
-                        text: root.pin-enabled ? "Change PIN" : "Set PIN";
-                        label: root.pin-enabled ? "Change PIN" : "Set PIN";
-                        enabled: root.unlocked;
-                        clicked => {
-                            root.new-pin = "";
-                            root.repeat-pin = "";
-                            root.pin-error = "";
-                            root.pin-editing = true;
-                        }
-                    }
-                    if root.pin-enabled && !root.pin-editing: Btn {
-                        text: "Remove";
-                        label: "Remove PIN";
-                        kind: BtnKind.danger;
-                        enabled: !root.pin-busy;
-                        clicked => { root.pin-remove(); }
-                    }
-                }
-                if root.pin-editing: VerticalLayout {
-                    spacing: Theme.s1;
-                    Field {
-                        placeholder: "New PIN (4 or more characters)";
-                        label: "New PIN";
-                        password: true;
-                        text <=> root.new-pin;
-                        init => { self.focus-input(); }
-                    }
-                    Field {
-                        placeholder: "Repeat the PIN";
-                        label: "Repeat PIN";
-                        password: true;
-                        text <=> root.repeat-pin;
-                        accepted => { root.pin-set(root.new-pin, root.repeat-pin); }
-                    }
-                    if root.pin-error != "": Text {
-                        text: root.pin-error;
-                        color: Theme.danger;
-                        font-size: Theme.font-hint;
-                        wrap: word-wrap;
-                        accessible-role: AccessibleRole.text;
-                        accessible-label: "PIN error";
-                        accessible-value: self.text;
-                    }
-                    HorizontalLayout {
-                        spacing: Theme.gap;
-                        alignment: end;
-                        Btn {
-                            text: "Cancel";
-                            kind: BtnKind.ghost;
-                            clicked => {
-                                root.pin-editing = false;
-                                root.new-pin = "";
-                                root.repeat-pin = "";
-                                root.pin-error = "";
-                            }
-                        }
-                        Btn {
-                            text: "Save PIN";
-                            kind: BtnKind.primary;
-                            enabled: !root.pin-busy;
-                            clicked => { root.pin-set(root.new-pin, root.repeat-pin); }
-                        }
-                    }
-                }
+        VerticalLayout {
+            // The window title, drawn in the transparent title bar beside the traffic lights.
+            Rectangle {
+                height: 28px;
+                WindowMoveArea { }
                 Text {
-                    text: "The PIN unlocks this computer only. Five wrong PINs turn it off until you set it again. With \"Require master password on app start\" on, the first unlock after a start still needs the master password.";
-                    color: Theme.text-muted;
-                    font-size: Theme.font-hint;
-                    wrap: word-wrap;
+                    text: "Settings";
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
                 }
-                Divider { }
-                SectionLabel { text: "BACKUP"; }
-                BackupSection { }
-                Divider { }
-                SectionLabel { text: "SSH AGENT"; }
-                Toggle { text: "SSH agent"; checked <=> root.ssh-agent; toggled(v) => { root.ssh-agent-toggled(v); } }
-                if root.ssh-notice != "": Text {
-                    text: root.ssh-notice;
-                    color: Theme.danger-small;
-                    font-size: Theme.font-hint;
-                    wrap: word-wrap;
-                    accessible-role: AccessibleRole.text;
-                    accessible-label: "SSH agent error";
-                    accessible-value: self.text;
+            }
+            HorizontalLayout {
+                padding-left: Theme.s5;
+                padding-right: Theme.s5;
+                padding-bottom: Theme.s2;
+                Segmented {
+                    label: "Settings sections";
+                    options: ["General", "Appearance", "Security", "Browsers", "Shortcuts", "Backup", "SSH & CLI"];
+                    index <=> root.tab;
                 }
-                SettingRow {
-                    text: root.ssh-hint != "" ? "Pipe" : "Socket";
-                    Text {
-                        text: root.ssh-socket;
-                        font-family: Theme.mono;
-                        font-size: Theme.font-meta;
-                        color: Theme.text-muted;
-                        vertical-alignment: center;
-                        overflow: elide;
-                        max-width: 260px;
-                    }
-                    CopyBtn {
-                        y: 4px;
-                        code: 3;
-                        label: "Copy socket path";
-                        emphasized: true;
-                        copy => { return root.copy-socket(); }
-                    }
-                }
-                if root.ssh-hint != "": Text {
-                    text: root.ssh-hint;
-                    color: Theme.text-muted;
-                    font-size: Theme.font-hint;
-                    wrap: word-wrap;
-                }
-                if root.ssh-hint == "": VerticalLayout {
-                    spacing: Theme.s1;
-                    Text {
-                        text: "To use it, add to ~/.ssh/config:";
-                        color: Theme.text-muted;
-                        font-size: Theme.font-hint;
-                    }
-                    Rectangle {
-                        background: Theme.surface-raised;
-                        border-radius: Theme.radius-control;
-                        border-width: 1px;
-                        border-color: Theme.border;
-                        HorizontalLayout {
-                            padding: Theme.s2;
-                            spacing: Theme.s2;
-                            Text {
-                                text: root.ssh-config;
-                                font-family: Theme.mono;
-                                font-size: Theme.font-meta;
-                                color: Theme.text;
-                                horizontal-stretch: 1;
-                                wrap: word-wrap;
-                                accessible-role: AccessibleRole.text;
-                                accessible-label: "SSH config lines";
-                                accessible-value: self.text;
-                            }
-                            CopyBtn {
-                                y: 0px;
-                                code: 3;
-                                label: "Copy SSH config lines";
-                                emphasized: true;
-                                copy => { return root.copy-ssh-config(); }
-                            }
-                        }
-                    }
-                }
-                SettingRow {
-                    text: "SSH requires approval";
-                    Select {
-                        width: 200px;
-                        label: "SSH requires approval";
-                        options: ["Always", "Remember until lock"];
-                        index <=> root.ssh-approval-index;
-                        selected(i) => { root.ssh-approval-selected(i); }
-                    }
-                }
-                if root.biometric-row-visible: Toggle { text: "SSH requires " + Theme.biometric-label; checked <=> root.ssh-biometric; toggled(v) => { root.ssh-biometric-toggled(v); } }
-                Text {
-                    text: root.biometric-row-visible
-                        ? "SSH keys marked “Use without approval” in their edit form sign without asking, and without " + Theme.biometric-label + "."
-                        : "SSH keys marked “Use without approval” in their edit form sign without asking.";
-                    color: Theme.text-muted;
-                    font-size: Theme.font-hint;
-                    wrap: word-wrap;
-                    accessible-role: AccessibleRole.text;
-                    accessible-label: "SSH approval exceptions";
-                    accessible-value: self.text;
-                }
-                Divider { }
-                SectionLabel { text: "CLI ACCESS"; }
-                Toggle {
-                    text: "Enable CLI access";
-                    checked <=> root.cli-access;
-                    description: "When enabled, CLI commands can read logins marked “Allow CLI access.” Vaultkeeper prompts you to unlock the vault when needed.";
-                    toggled(v) => { root.cli-access-toggled(v); }
-                }
-                Toggle {
-                    text: "Let the CLI create Sends";
-                    enabled: root.cli-access;
-                    checked <=> root.cli-sends;
-                    description: "vaultkeeper send --send-immediately creates a Send and copies its link with no window. Any program running as you can then publish text through your account.";
-                    toggled(v) => { root.cli-sends-toggled(v); }
-                }
-                Text {
-                    text: "Apart from creating Sends, CLI access is read-only. Programs can retain credentials they read. Manage access in Vaultkeeper.";
-                    color: Theme.text-muted;
-                    font-size: Theme.font-hint;
-                    wrap: word-wrap;
-                }
-                if root.cli-path-setup != "": Text {
-                    text: "Copy and paste this command into your terminal (sh, Bash, or Zsh). It adds Vaultkeeper to PATH for that shell. To keep it available in new terminals, add the command to your shell startup file. Run it in the agent’s shell too if it uses a separate one. Then run vaultkeeper --help.";
-                    color: Theme.text-muted;
-                    font-size: Theme.font-hint;
-                    wrap: word-wrap;
-                }
-                if root.cli-path-setup != "": HorizontalLayout {
+            }
+            scroll := ScrollView {
+                VerticalLayout {
+                    padding: Theme.s5;
+                    padding-top: Theme.s3;
                     spacing: Theme.s2;
-                    Text {
-                        text: root.cli-path-setup;
-                        font-family: Theme.mono;
-                        font-size: Theme.font-meta;
-                        color: Theme.text;
-                        horizontal-stretch: 1;
-                        wrap: char-wrap;
-                        accessible-role: AccessibleRole.text;
-                        accessible-label: "CLI setup command";
-                        accessible-value: self.text;
+                    if root.tab == 0: GeneralTab {
+                        server: root.server;
+                        start-at-login <=> root.start-at-login;
+                        start-at-login-toggled(a) => { root.start-at-login-toggled(a); }
+                        updates-managed-note: root.updates-managed-note;
+                        auto-update-description: root.auto-update-description;
+                        auto-update <=> root.auto-update;
+                        auto-update-toggled(a) => { root.auto-update-toggled(a); }
+                        ask-unlock-on-start <=> root.ask-unlock-on-start;
+                        ask-unlock-toggled(a) => { root.ask-unlock-toggled(a); }
                     }
-                    CopyBtn {
-                        y: 0px;
-                        code: 3;
-                        label: "Copy CLI setup command";
-                        emphasized: true;
-                        copy => { return root.copy-cli-path-setup(); }
+                    if root.tab == 1: AppearanceTab {
+                        theme-index <=> root.theme-index;
+                        theme-selected(a) => { root.theme-selected(a); }
+                        tray-icon-label: root.tray-icon-label;
+                        tray-icon-index <=> root.tray-icon-index;
+                        tray-icon-selected(a) => { root.tray-icon-selected(a); }
+                        scale-index <=> root.scale-index;
+                        scale-selected(a) => { root.scale-selected(a); }
+                        show-site-icons <=> root.show-site-icons;
+                        site-icons-toggled(a) => { root.site-icons-toggled(a); }
+                        show-shortcuts <=> root.show-shortcuts;
+                        shortcuts-toggled(a) => { root.shortcuts-toggled(a); }
                     }
-                }
-                Divider { }
-                SectionLabel { text: "BROWSERS"; }
-                Toggle {
-                    text: "Browser integration";
-                    description: root.browser-state;
-                    checked <=> root.browser-integration;
-                    toggled(v) => { root.browser-integration-toggled(v); }
-                }
-                if root.chrome-installed: Toggle {
-                    text: "Install for Google Chrome";
-                    enabled: root.browser-integration;
-                    checked <=> root.browser-chrome;
-                    toggled(v) => { root.browser-chrome-toggled(v); }
-                }
-                if root.edge-installed: Toggle {
-                    text: "Install for Microsoft Edge";
-                    enabled: root.browser-integration;
-                    checked <=> root.browser-edge;
-                    toggled(v) => { root.browser-edge-toggled(v); }
-                }
-                if root.firefox-installed: Toggle {
-                    text: "Install for Firefox";
-                    enabled: root.browser-integration;
-                    checked <=> root.browser-firefox;
-                    toggled(v) => { root.browser-firefox-toggled(v); }
-                }
-                if root.biometric-available: Toggle {
-                    text: "Require " + Theme.biometric-label + " to fill";
-                    checked <=> root.browser-biometric;
-                    toggled(v) => { root.browser-biometric-toggled(v); }
-                }
-                Toggle { text: "Offer to save logins"; checked <=> root.browser-save-prompts; toggled(v) => { root.browser-save-prompts-toggled(v); } }
-                Toggle { text: "Copy TOTP code after filling"; checked <=> root.browser-copy-totp; toggled(v) => { root.browser-copy-totp-toggled(v); } }
-                Toggle {
-                    text: "Fill at once when only one login matches";
-                    description: "Skips the picker when a single saved login matches the site. " + Theme.biometric-label + " still applies.";
-                    checked <=> root.browser-fill-single;
-                    toggled(v) => { root.browser-fill-single-toggled(v); }
-                }
-                Toggle {
-                    text: "Fill remembered logins when a page opens";
-                    description: "Fills a login you picked before as the page loads, only while unlocked and with " + Theme.biometric-label + " off. Scripts on the page can read it.";
-                    checked <=> root.browser-autofill;
-                    toggled(v) => { root.browser-autofill-toggled(v); }
-                }
-                Toggle {
-                    text: "Save and use passkeys";
-                    description: "Sites create and sign in with passkeys kept in the vault, after " + Theme.biometric-label + ". Off: the browser's own passkeys answer.";
-                    checked <=> root.browser-passkeys;
-                    toggled(v) => { root.browser-passkeys-toggled(v); }
-                }
-                SettingRow {
-                    text: "Match sites by";
-                    Segmented {
-                        width: 220px;
-                        label: "Match sites by";
-                        options: ["Domain", "Exact host"];
-                        index <=> root.browser-match-index;
-                        selected(i) => { root.browser-match-selected(i); }
-                    }
-                }
-                SectionLabel { text: "PAIRED BROWSERS"; }
-                if root.paired-browsers.length == 0: Text {
-                    text: "No browser is connected yet";
-                    color: Theme.text-muted;
-                    font-size: Theme.font-hint;
-                }
-                for paired in root.paired-browsers: SettingRow {
-                    text: paired.name;
-                    Text {
-                        text: paired.fingerprint;
-                        font-family: Theme.mono;
-                        font-size: Theme.font-meta;
-                        color: Theme.text-muted;
-                        vertical-alignment: center;
-                        accessible-role: AccessibleRole.text;
-                        accessible-label: paired.name + " fingerprint";
-                        accessible-value: self.text;
-                    }
-                    Btn {
-                        text: "Remove";
-                        label: "Remove " + paired.name;
-                        kind: BtnKind.danger;
-                        clicked => { root.paired-browser-removed(paired.key); }
-                    }
-                }
-                Divider { }
-                SectionLabel { text: "SHORTCUTS"; }
-                quick-field := HotkeyField {
-                    label: "Quick Panel hotkey";
-                    view: root.hotkeys[0];
-                    clearable: false;
-                    pressed(text, control, meta, alt, shift) => { return root.hotkey-pressed(0, text, control, meta, alt, shift); }
-                    accepted(accelerator) => { root.hotkey-accepted(0, accelerator); }
-                }
-                generator-field := HotkeyField {
-                    label: "Generator hotkey";
-                    view: root.hotkeys[1];
-                    pressed(text, control, meta, alt, shift) => { return root.hotkey-pressed(1, text, control, meta, alt, shift); }
-                    accepted(accelerator) => { root.hotkey-accepted(1, accelerator); }
-                }
-                new-send-field := HotkeyField {
-                    label: "New Send hotkey";
-                    view: root.hotkeys[2];
-                    pressed(text, control, meta, alt, shift) => { return root.hotkey-pressed(2, text, control, meta, alt, shift); }
-                    accepted(accelerator) => { root.hotkey-accepted(2, accelerator); }
-                }
-                if root.shortcuts-configurable: Btn {
-                    text: "Change in system settings…";
-                    clicked => { root.configure-shortcuts(); }
-                }
-                if root.shortcut-lines-hint != "": VerticalLayout {
-                    spacing: Theme.s1;
-                    Text {
-                        text: root.shortcut-lines-hint;
-                        color: Theme.text-muted;
-                        font-size: Theme.font-hint;
-                        wrap: word-wrap;
-                    }
-                    if root.shortcut-lines != "": Rectangle {
-                        background: Theme.surface-raised;
-                        border-radius: Theme.radius-control;
-                        border-width: 1px;
-                        border-color: Theme.border;
-                        HorizontalLayout {
-                            padding: Theme.s2;
-                            spacing: Theme.s2;
-                            Text {
-                                text: root.shortcut-lines;
-                                font-family: Theme.mono;
-                                font-size: Theme.font-meta;
-                                color: Theme.text;
-                                horizontal-stretch: 1;
-                                wrap: word-wrap;
-                                accessible-role: AccessibleRole.text;
-                                accessible-label: "Shortcut binding lines";
-                                accessible-value: self.text;
-                            }
-                            CopyBtn {
-                                y: 0px;
-                                code: 3;
-                                label: "Copy shortcut binding lines";
-                                emphasized: true;
-                                copy => { return root.copy-shortcut-lines(); }
-                            }
+                    if root.tab == 2: SecurityTab {
+                        lock-options: root.lock-options;
+                        lock-index <=> root.lock-index;
+                        lock-selected(a) => { root.lock-selected(a); }
+                        lock-on-sleep <=> root.lock-on-sleep;
+                        lock-on-sleep-toggled(a) => { root.lock-on-sleep-toggled(a); }
+                        clipboard-options: root.clipboard-options;
+                        clipboard-index <=> root.clipboard-index;
+                        clipboard-selected(a) => { root.clipboard-selected(a); }
+                        capture-exclusion-available: root.capture-exclusion-available;
+                        hide-from-capture <=> root.hide-from-capture;
+                        hide-from-capture-toggled(a) => { root.hide-from-capture-toggled(a); }
+                        no-biometric-platform: root.no-biometric-platform;
+                        pin-enabled: root.pin-enabled;
+                        quick-unlock: root.quick-unlock;
+                        require-master-password <=> root.require-master-password;
+                        require-master-password-toggled(a) => { root.require-master-password-toggled(a); }
+                        biometric-row-visible: root.biometric-row-visible;
+                        biometric-enrolled: root.biometric-enrolled;
+                        biometric-available: root.biometric-available;
+                        unlocked: root.unlocked;
+                        biometric-enroll() => { root.biometric-enroll(); }
+                        biometric-remove() => { root.biometric-remove(); }
+                        biometric-right-away <=> root.biometric-right-away;
+                        biometric-right-away-toggled(a) => { root.biometric-right-away-toggled(a); }
+                        pin-editing <=> root.pin-editing;
+                        new-pin <=> root.new-pin;
+                        repeat-pin <=> root.repeat-pin;
+                        pin-error <=> root.pin-error;
+                        pin-busy: root.pin-busy;
+                        pin-remove() => { root.pin-remove(); }
+                        pin-set(a, b) => { root.pin-set(a, b); }
+                        check-exposed-passwords <=> root.check-exposed-passwords;
+                        check-exposed-passwords-toggled(a) => { root.check-exposed-passwords-toggled(a); }
+                        check-site-breaches <=> root.check-site-breaches;
+                        check-site-breaches-toggled(a) => { root.check-site-breaches-toggled(a); }
+                        security-summary: root.security-summary;
+                        security-segments: root.security-segments;
+                        security-badge-tone: root.security-badge-tone;
+                        security-badge-icon: root.security-badge-icon;
+                        security-rows: root.security-rows;
+                        security-accepted: root.security-accepted;
+                        security-checking: root.security-checking;
+                        security-open <=> root.security-open;
+                        security-open-changed(a) => { root.security-open-changed(a); }
+                        security-recheck() => { root.security-recheck(); }
+                        security-copy-details() => { root.security-copy-details(); }
+                        security-learn-more() => { root.security-learn-more(); }
+                        security-action(a) => { root.security-action(a); }
+                        security-copy(a) => { return root.security-copy(a); }
+                        security-forget(a) => { root.security-forget(a); }
+                        protection-toggled(y) => {
+                            root.protection-y = y + self.y;
+                            root.scroll-to-protection = root.security-open;
                         }
                     }
-                }
-                if root.security-summary != "": Divider { }
-                if root.security-summary != "": SectionLabel { text: "SYSTEM PROTECTION"; }
-                if root.security-summary != "": protection := SystemProtection {
-                    summary: root.security-summary;
-                    segments: root.security-segments;
-                    badge-tone: root.security-badge-tone;
-                    badge-icon: root.security-badge-icon;
-                    rows: root.security-rows;
-                    accepted: root.security-accepted;
-                    checking: root.security-checking;
-                    open: root.security-open;
-                    toggled(y) => {
-                        root.security-open = !root.security-open;
-                        root.protection-y = y;
-                        root.scroll-to-protection = root.security-open;
-                        root.security-open-changed(root.security-open);
+                    if root.tab == 3: BrowsersTab {
+                        browser-state: root.browser-state;
+                        browser-integration <=> root.browser-integration;
+                        browser-integration-toggled(a) => { root.browser-integration-toggled(a); }
+                        chrome-installed: root.chrome-installed;
+                        browser-chrome <=> root.browser-chrome;
+                        browser-chrome-toggled(a) => { root.browser-chrome-toggled(a); }
+                        edge-installed: root.edge-installed;
+                        browser-edge <=> root.browser-edge;
+                        browser-edge-toggled(a) => { root.browser-edge-toggled(a); }
+                        firefox-installed: root.firefox-installed;
+                        browser-firefox <=> root.browser-firefox;
+                        browser-firefox-toggled(a) => { root.browser-firefox-toggled(a); }
+                        biometric-available: root.biometric-available;
+                        browser-biometric <=> root.browser-biometric;
+                        browser-biometric-toggled(a) => { root.browser-biometric-toggled(a); }
+                        browser-save-prompts <=> root.browser-save-prompts;
+                        browser-save-prompts-toggled(a) => { root.browser-save-prompts-toggled(a); }
+                        browser-copy-totp <=> root.browser-copy-totp;
+                        browser-copy-totp-toggled(a) => { root.browser-copy-totp-toggled(a); }
+                        browser-fill-single <=> root.browser-fill-single;
+                        browser-fill-single-toggled(a) => { root.browser-fill-single-toggled(a); }
+                        browser-autofill <=> root.browser-autofill;
+                        browser-autofill-toggled(a) => { root.browser-autofill-toggled(a); }
+                        browser-passkeys <=> root.browser-passkeys;
+                        browser-passkeys-toggled(a) => { root.browser-passkeys-toggled(a); }
+                        browser-match-index <=> root.browser-match-index;
+                        browser-match-selected(a) => { root.browser-match-selected(a); }
+                        paired-browsers: root.paired-browsers;
+                        paired-browser-removed(a) => { root.paired-browser-removed(a); }
                     }
-                    recheck => { root.security-recheck(); }
-                    copy-details => { root.security-copy-details(); }
-                    learn-more => { root.security-learn-more(); }
-                    action(id) => { root.security-action(id); }
-                    copy(text) => { return root.security-copy(text); }
-                    forget(id) => { root.security-forget(id); }
+                    if root.tab == 4: ShortcutsTab {
+                        hotkeys: root.hotkeys;
+                        hotkey-pressed(a, b, c, d, e, f) => { return root.hotkey-pressed(a, b, c, d, e, f); }
+                        hotkey-accepted(a, b) => { root.hotkey-accepted(a, b); }
+                        shortcuts-configurable: root.shortcuts-configurable;
+                        configure-shortcuts() => { root.configure-shortcuts(); }
+                        shortcut-lines-hint: root.shortcut-lines-hint;
+                        shortcut-lines: root.shortcut-lines;
+                        copy-shortcut-lines() => { return root.copy-shortcut-lines(); }
+                        recording-reported(slot, recording) => { root.track-recording(slot, recording); }
+                    }
+                    if root.tab == 5: VerticalLayout {
+                        vertical-stretch: 0;
+                        spacing: Theme.s2;
+                        BackupSection { }
+                    }
+                    if root.tab == 6: SshCliTab {
+                        ssh-agent <=> root.ssh-agent;
+                        ssh-agent-toggled(a) => { root.ssh-agent-toggled(a); }
+                        ssh-notice: root.ssh-notice;
+                        ssh-hint: root.ssh-hint;
+                        ssh-socket: root.ssh-socket;
+                        copy-socket() => { return root.copy-socket(); }
+                        ssh-config: root.ssh-config;
+                        copy-ssh-config() => { return root.copy-ssh-config(); }
+                        ssh-approval-index <=> root.ssh-approval-index;
+                        ssh-approval-selected(a) => { root.ssh-approval-selected(a); }
+                        biometric-row-visible: root.biometric-row-visible;
+                        ssh-biometric <=> root.ssh-biometric;
+                        ssh-biometric-toggled(a) => { root.ssh-biometric-toggled(a); }
+                        cli-access <=> root.cli-access;
+                        cli-access-toggled(a) => { root.cli-access-toggled(a); }
+                        cli-sends <=> root.cli-sends;
+                        cli-sends-toggled(a) => { root.cli-sends-toggled(a); }
+                        cli-path-setup: root.cli-path-setup;
+                        copy-cli-path-setup() => { return root.copy-cli-path-setup(); }
+                    }
+                    Rectangle { vertical-stretch: 1; }
                 }
-                if root.error-text != "": Text {
+            }
+            if root.error-text != "": HorizontalLayout {
+                padding-left: Theme.s5;
+                padding-right: Theme.s5;
+                padding-bottom: Theme.s3;
+                Text {
                     text: root.error-text;
                     color: Theme.danger;
                     font-size: Theme.font-hint;
@@ -800,9 +425,22 @@ export component SettingsWindow inherits Window {
                     accessible-label: "Settings error";
                     accessible-value: self.text;
                 }
-                Rectangle { vertical-stretch: 1; }
             }
         }
+    }
+
+    // The style's own scrollbar is a faint 2px line until hovered, so a tab taller than the window
+    // would not show that it scrolls. Drawn on top of it, as an indicator only: the style's bar
+    // under it still takes the mouse.
+    if scroll.content-height > scroll.visible-height: Rectangle {
+        property <length> track: scroll.visible-height - 4px;
+        x: scroll.x + scroll.width - 7px;
+        y: scroll.y + 2px + (self.track - self.height) * (-scroll.content-y) / (scroll.content-height - scroll.visible-height);
+        width: 4px;
+        height: max(24px, self.track * scroll.visible-height / scroll.content-height);
+        border-radius: 2px;
+        background: Theme.text-muted;
+        opacity: 0.6;
     }
 }
 

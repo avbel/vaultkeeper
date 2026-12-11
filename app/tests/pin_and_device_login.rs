@@ -5,7 +5,9 @@ mod common;
 
 use std::time::Duration;
 
-use common::{Setup, block_on, click, elapse, exists, harness, pump, type_into, value_of};
+use common::{
+    Setup, block_on, click, elapse, exists, harness, pump, settings_tab, type_into, value_of,
+};
 use slint::ComponentHandle as _;
 use vaultkeeper::UiCommand;
 use vaultkeeper::mock::{
@@ -52,6 +54,7 @@ fn a_pin_set_in_settings_unlocks_the_lock_screen() {
         .window()
         .set_size(slint::LogicalSize::new(520.0, 6000.0));
     pump();
+    settings_tab(&settings, "Security");
     click(&settings, "Set PIN");
     type_into(&settings, "New PIN", MOCK_PIN);
     type_into(&settings, "Repeat PIN", "1357");

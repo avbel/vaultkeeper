@@ -3,7 +3,8 @@
 mod common;
 
 use common::{
-    Setup, click, control_exists, enabled, exists, harness, has_role, pump, type_into, value_of,
+    Setup, click, control_exists, enabled, exists, harness, has_role, pump, settings_tab,
+    type_into, value_of,
 };
 use slint::{ComponentHandle as _, Model};
 use vaultkeeper::hooks::{HookError, KeyEvent};
@@ -28,6 +29,7 @@ fn enrol_touch_id(settings: &impl slint::ComponentHandle) {
         .window()
         .set_size(slint::LogicalSize::new(520.0, 6000.0));
     pump();
+    settings_tab(settings, "Security");
     click(settings, "Enrol Touch ID");
 }
 

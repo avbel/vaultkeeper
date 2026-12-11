@@ -1,0 +1,171 @@
+import { Theme } from "theme.slint";
+import { CopyBtn, Divider, SectionLabel, Select, Toggle } from "kit.slint";
+import { SettingRow } from "setting_row.slint";
+
+/// The SSH & CLI tab of Settings.
+export component SshCliTab inherits VerticalLayout {
+    in-out property <bool> ssh-agent;
+    callback ssh-agent-toggled(bool);
+    in property <string> ssh-notice;
+    in property <string> ssh-hint;
+    in property <string> ssh-socket;
+    callback copy-socket() -> bool;
+    in property <string> ssh-config;
+    callback copy-ssh-config() -> bool;
+    in-out property <int> ssh-approval-index;
+    callback ssh-approval-selected(int);
+    in property <bool> biometric-row-visible;
+    in-out property <bool> ssh-biometric;
+    callback ssh-biometric-toggled(bool);
+    in-out property <bool> cli-access;
+    callback cli-access-toggled(bool);
+    in-out property <bool> cli-sends;
+    callback cli-sends-toggled(bool);
+    in property <string> cli-path-setup;
+    callback copy-cli-path-setup() -> bool;
+
+    vertical-stretch: 0;
+    spacing: Theme.s2;
+    SectionLabel { text: "SSH AGENT"; }
+    Toggle { text: "SSH agent"; checked <=> root.ssh-agent; toggled(v) => { root.ssh-agent-toggled(v); } }
+    if root.ssh-notice != "": Text {
+        text: root.ssh-notice;
+        color: Theme.danger-small;
+        font-size: Theme.font-hint;
+        wrap: word-wrap;
+        accessible-role: AccessibleRole.text;
+        accessible-label: "SSH agent error";
+        accessible-value: self.text;
+    }
+    SettingRow {
+        text: root.ssh-hint != "" ? "Pipe" : "Socket";
+        Text {
+            text: root.ssh-socket;
+            font-family: Theme.mono;
+            font-size: Theme.font-meta;
+            color: Theme.text-muted;
+            vertical-alignment: center;
+            overflow: elide;
+            max-width: 260px;
+        }
+        CopyBtn {
+            y: 4px;
+            code: 3;
+            label: "Copy socket path";
+            emphasized: true;
+            copy => { return root.copy-socket(); }
+        }
+    }
+    if root.ssh-hint != "": Text {
+        text: root.ssh-hint;
+        color: Theme.text-muted;
+        font-size: Theme.font-hint;
+        wrap: word-wrap;
+    }
+    if root.ssh-hint == "": VerticalLayout {
+        spacing: Theme.s1;
+        Text {
+            text: "To use it, add to ~/.ssh/config:";
+            color: Theme.text-muted;
+            font-size: Theme.font-hint;
+        }
+        Rectangle {
+            background: Theme.surface-raised;
+            border-radius: Theme.radius-control;
+            border-width: 1px;
+            border-color: Theme.border;
+            HorizontalLayout {
+                padding: Theme.s2;
+                spacing: Theme.s2;
+                Text {
+                    text: root.ssh-config;
+                    font-family: Theme.mono;
+                    font-size: Theme.font-meta;
+                    color: Theme.text;
+                    horizontal-stretch: 1;
+                    wrap: word-wrap;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: "SSH config lines";
+                    accessible-value: self.text;
+                }
+                CopyBtn {
+                    y: 0px;
+                    code: 3;
+                    label: "Copy SSH config lines";
+                    emphasized: true;
+                    copy => { return root.copy-ssh-config(); }
+                }
+            }
+        }
+    }
+    SettingRow {
+        text: "SSH requires approval";
+        Select {
+            width: 200px;
+            label: "SSH requires approval";
+            options: ["Always", "Remember until lock"];
+            index <=> root.ssh-approval-index;
+            selected(i) => { root.ssh-approval-selected(i); }
+        }
+    }
+    if root.biometric-row-visible: Toggle { text: "SSH requires " + Theme.biometric-label; checked <=> root.ssh-biometric; toggled(v) => { root.ssh-biometric-toggled(v); } }
+    Text {
+        text: root.biometric-row-visible
+            ? "SSH keys marked “Use without approval” in their edit form sign without asking, and without " + Theme.biometric-label + "."
+            : "SSH keys marked “Use without approval” in their edit form sign without asking.";
+        color: Theme.text-muted;
+        font-size: Theme.font-hint;
+        wrap: word-wrap;
+        accessible-role: AccessibleRole.text;
+        accessible-label: "SSH approval exceptions";
+        accessible-value: self.text;
+    }
+    Divider { }
+    SectionLabel { text: "CLI ACCESS"; }
+    Toggle {
+        text: "Enable CLI access";
+        checked <=> root.cli-access;
+        description: "When enabled, CLI commands can read logins marked “Allow CLI access.” Vaultkeeper prompts you to unlock the vault when needed.";
+        toggled(v) => { root.cli-access-toggled(v); }
+    }
+    Toggle {
+        text: "Let the CLI create Sends";
+        enabled: root.cli-access;
+        checked <=> root.cli-sends;
+        description: "vaultkeeper send --send-immediately creates a Send and copies its link with no window. Any program running as you can then publish text through your account.";
+        toggled(v) => { root.cli-sends-toggled(v); }
+    }
+    Text {
+        text: "Apart from creating Sends, CLI access is read-only. Programs can retain credentials they read. Manage access in Vaultkeeper.";
+        color: Theme.text-muted;
+        font-size: Theme.font-hint;
+        wrap: word-wrap;
+    }
+    if root.cli-path-setup != "": Text {
+        text: "Copy and paste this command into your terminal (sh, Bash, or Zsh). It adds Vaultkeeper to PATH for that shell. To keep it available in new terminals, add the command to your shell startup file. Run it in the agent’s shell too if it uses a separate one. Then run vaultkeeper --help.";
+        color: Theme.text-muted;
+        font-size: Theme.font-hint;
+        wrap: word-wrap;
+    }
+    if root.cli-path-setup != "": HorizontalLayout {
+        spacing: Theme.s2;
+        Text {
+            text: root.cli-path-setup;
+            font-family: Theme.mono;
+            font-size: Theme.font-meta;
+            color: Theme.text;
+            horizontal-stretch: 1;
+            wrap: char-wrap;
+            accessible-role: AccessibleRole.text;
+            accessible-label: "CLI setup command";
+            accessible-value: self.text;
+        }
+        CopyBtn {
+            y: 0px;
+            code: 3;
+            label: "Copy CLI setup command";
+            emphasized: true;
+            copy => { return root.copy-cli-path-setup(); }
+        }
+    }
+}
