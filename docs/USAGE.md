@@ -113,7 +113,7 @@ clipboard if it holds a copied secret.
   link button or Enter copies it again. Recipients open the link in your server's web vault.
   Share any password separately. You can edit a Text Send and keep its link working.
   *Remove password* and *Delete* are available for both types.
-  The tray's *New Send…*, the *New Send hotkey* (Settings → Shortcuts, none by default) and
+  The tray's *New Send*, the *New Send hotkey* (Settings → Shortcuts, none by default) and
   `vaultkeeper send` open the same form from anywhere. Given options or piped text,
   `vaultkeeper send` fills the form from them; with
   `--send-immediately` it creates the Send with no window, copies the link and prints it. That
@@ -124,7 +124,7 @@ clipboard if it holds a copied secret.
   the windows have closed, and also on lock, log out, account switch and Quit. Time asleep counts.
 - **Generator:** in the tray menu, its own global hotkey if you set one (Settings → Shortcuts), and
   the *Generate* button on the password field when editing an item.
-- **Settings:** tray menu → *Settings…*, or ⌘, in the Manager.
+- **Settings:** tray menu → *Settings*, or ⌘, in the Manager.
 - **Sync:**
   - live through the server websocket;
   - also on unlock, every 30 min and *Sync now*;
