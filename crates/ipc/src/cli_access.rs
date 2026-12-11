@@ -12,7 +12,7 @@ use tokio::{
     io::AsyncWriteExt,
     sync::watch,
     task::{JoinHandle, JoinSet},
-    time::{sleep, timeout},
+    time::{Instant, sleep, timeout},
 };
 use tokio_rustls::{TlsAcceptor, TlsConnector};
 use vk_vault::model::{CliFieldRef, CliLoginField, CliLoginKey, CliValue};
@@ -159,6 +159,17 @@ pub fn serve(
     install_path: Option<PathBuf>,
     handle: impl Fn(Request) -> Pending + Send + Sync + 'static,
 ) -> Result<Listener, IpcError> {
+    serve_with(endpoint, changes, install_path, Request::deadline, handle)
+}
+
+/// [`serve`] with how long a request may take to handle; tests shorten it.
+fn serve_with(
+    endpoint: impl Into<Endpoint>,
+    changes: watch::Receiver<u64>,
+    install_path: Option<PathBuf>,
+    deadline: fn(&Request) -> Duration,
+    handle: impl Fn(Request) -> Pending + Send + Sync + 'static,
+) -> Result<Listener, IpcError> {
     let endpoint = endpoint.into();
     let admission = Admission {
         verifier: SameExecutable::current()?,
@@ -177,25 +188,30 @@ pub fn serve(
     .with_single_cert(vec![certificate.clone()], key.into())
     .map_err(io::Error::other)?;
     tls.send_tls13_tickets = 0;
-    let acceptor = TlsAcceptor::from(Arc::new(tls));
+    let terms = Arc::new(Terms {
+        admission,
+        acceptor: TlsAcceptor::from(Arc::new(tls)),
+        certificate,
+        deadline,
+    });
     server::prepare_endpoint(&endpoint)?;
     let socket = server::bind_endpoint(&endpoint)?;
-    let task = tokio::spawn(accept(
-        socket,
-        admission,
-        acceptor,
-        certificate,
-        changes,
-        Arc::new(handle),
-    ));
+    let task = tokio::spawn(accept(socket, terms, changes, Arc::new(handle)));
     Ok(Listener { endpoint, task })
+}
+
+/// What every connection to one listener shares.
+struct Terms {
+    admission: Admission,
+    acceptor: TlsAcceptor,
+    certificate: CertificateDer<'static>,
+    /// How long a request may take to handle, counted from the accept.
+    deadline: fn(&Request) -> Duration,
 }
 
 async fn accept(
     socket: TransportListener,
-    admission: Admission,
-    acceptor: TlsAcceptor,
-    certificate: CertificateDer<'static>,
+    terms: Arc<Terms>,
     changes: watch::Receiver<u64>,
     handle: Arc<impl Fn(Request) -> Pending + Send + Sync + 'static>,
 ) {
@@ -206,13 +222,11 @@ async fn accept(
             Some(_) = connections.join_next() => {}
             accepted = socket.accept() => match accepted {
                 Ok((stream, peer)) if connections.len() < MAX_CONNECTIONS => {
-                    let admission = admission.clone();
-                    let acceptor = acceptor.clone();
-                    let certificate = certificate.clone();
+                    let terms = Arc::clone(&terms);
                     let changes = changes.clone();
                     let handle = Arc::clone(&handle);
                     connections.spawn(async move {
-                        let _ = respond(stream, peer, &admission, acceptor, &certificate, changes, &*handle).await;
+                        let _ = respond(stream, peer, &terms, changes, &*handle).await;
                     });
                 }
                 Ok(_) => {}
@@ -283,17 +297,16 @@ async fn admit(
 async fn respond(
     mut stream: Stream,
     peer: PeerCredentials,
-    admission: &Admission,
-    acceptor: TlsAcceptor,
-    certificate: &[u8],
+    terms: &Terms,
     mut changes: watch::Receiver<u64>,
     handle: &impl Fn(Request) -> Pending,
 ) -> Result<(), IpcError> {
+    let accepted = Instant::now();
     let receive = async {
-        admit(&mut stream, &peer, admission).await?;
+        admit(&mut stream, &peer, &terms.admission).await?;
         // Only the public certificate crosses the kernel-authenticated socket before TLS.
-        write_frame_bytes(&mut stream, certificate).await?;
-        let mut tls = acceptor.accept(stream).await?;
+        write_frame_bytes(&mut stream, &terms.certificate).await?;
+        let mut tls = terms.acceptor.accept(stream).await?;
         let body = Zeroizing::new(
             frame::read_frame_with_limit(&mut tls, MAX_REQUEST)
                 .await?
@@ -305,7 +318,9 @@ async fn respond(
     let (mut tls, request) = timeout(DEADLINE, receive)
         .await
         .map_err(|_| IpcError::Timeout(DEADLINE))??;
-    let deadline = request.deadline();
+    // Counted from the accept, not from here: verifying the peer's executable can take seconds,
+    // and the CLI's own wait started when it connected.
+    let deadline = (terms.deadline)(&request).saturating_sub(accepted.elapsed());
     changes.borrow_and_update();
     // Answered, not dropped: the CLI then knows the daemon is there and still at work.
     let response = timeout(deadline, handle(request))
@@ -561,9 +576,15 @@ mod tests {
         let dir = TestDir::new();
         let path = dir.0.join("cli.sock");
         let (_publish, changes) = watch::channel(0);
-        let listener = serve(path.clone(), changes, None, |_| {
-            Box::pin(std::future::pending::<Response>())
-        })
+        // A short handling deadline leaves the CLI's whole wait as slack, however long the
+        // peer check takes.
+        let listener = serve_with(
+            path.clone(),
+            changes,
+            None,
+            |_| Duration::from_millis(100),
+            |_| Box::pin(std::future::pending::<Response>()),
+        )
         .expect("listen");
         assert!(matches!(
             call(&path, &Request::ListKeys).await.expect("an answer"),
