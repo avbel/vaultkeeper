@@ -4,4 +4,5 @@ pub(crate) mod archive;
 pub(crate) mod envelope;
 pub(crate) mod export;
 pub(crate) mod files;
+pub(crate) mod restore;
 pub(crate) mod state;

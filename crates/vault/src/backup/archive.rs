@@ -135,7 +135,7 @@ impl Archive {
 
 /// Keeps a name every file system accepts: no separators, reserved or control characters, no
 /// leading dots that would hide the file.
-fn sanitize(name: &str) -> String {
+pub(crate) fn sanitize(name: &str) -> String {
     let cleaned: String = name
         .chars()
         .map(|c| match c {

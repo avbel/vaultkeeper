@@ -43,6 +43,7 @@ mod unlock;
 
 use std::{
     cell::{Cell, RefCell},
+    path::PathBuf,
     rc::{Rc, Weak},
     sync::Arc,
     time::Duration,
@@ -173,6 +174,8 @@ pub struct App<S: VaultService> {
     touch_id_in_flight: Cell<bool>,
     /// A native file picker is open; see [`file_pick`].
     file_dialog: Rc<file_pick::DialogGate>,
+    /// The backup a restore asks the password for.
+    restore_file: RefCell<Option<PathBuf>>,
     /// A right-away Touch ID prompt runs with no window open, and what to show if it fails.
     right_away: Cell<Option<unlock::UnlockView>>,
     /// A right-away attempt was cancelled or failed and its lock view is still open.
@@ -253,6 +256,7 @@ impl<S: VaultService> App<S> {
             first_unlock: Cell::new(true),
             touch_id_in_flight: Cell::new(false),
             file_dialog: Rc::default(),
+            restore_file: RefCell::default(),
             right_away: Cell::new(None),
             right_away_declined: Cell::new(false),
             login: RefCell::new(None),

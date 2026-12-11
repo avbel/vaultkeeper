@@ -335,7 +335,20 @@ one of an emptied vault. Changing the backup password makes a new backup due at 
 account's e-mail and server to anyone who can see the folder; the item names, attachment contents and everything else
 are encrypted. Item ids and attachment file names are visible in the zip's listing.
 
-**Restoring.**
+**Restoring in Vaultkeeper.** Settings → Backup → *Restore…*, then choose the file:
+- a Vaultkeeper backup's `.json` (its `_attachments.zip` is found next to it, and its attachments are restored too);
+- a Bitwarden export: `.json` (plain, password protected, or "account restricted" when it comes from this same
+  account) or the `.zip` with attachments.
+
+Vaultkeeper asks for the file's password only when it needs one; for its own scheduled backups it tries the stored
+backup password first. Restore only adds: items already in the vault (the same item, or one with the same content) are
+left as they are, items in the trash are counted but not brought back (restore them from the trash), and folders are
+matched by name. Organization items land in your personal vault. Running a restore again is safe: it adds only what is
+still missing, and gives an item an earlier restore created the attachments that run left out. A restore stops when
+the vault locks or the server can't be reached; run it again to continue. Keep a Vaultkeeper backup's file names as
+they are: the attachments zip is found by its name.
+
+**Restoring elsewhere.**
 1. In the web vault of a Bitwarden or Vaultwarden server: *Tools* → *Import data*, format *Bitwarden (json)*, choose the
    `.json` file and enter the backup password. Organization items land in your personal vault.
 2. For the attachments, find the note *Vaultkeeper backup attachments* among the imported items, copy its password, and
@@ -344,7 +357,8 @@ are encrypted. Item ids and attachment file names are visible in the zip's listi
 
 Try a restore into a test account once, so you know the password and the steps work before you need them.
 
-On Linux with the Landlock sandbox (`VAULTKEEPER_LANDLOCK=1`) the backup folder is allowed when the daemon starts: a
+On Linux with the Landlock sandbox (`VAULTKEEPER_LANDLOCK=1`) a restore can read files in the backup folder only. The
+backup folder is allowed when the daemon starts: a
 folder chosen later, or a drive mounted later, needs a restart. Refused, after links are resolved: a folder that
 contains your home directory or Vaultkeeper's own files, and inside your home any hidden folder (`~/.ssh`,
 `~/.config`, …) and the cache folder.

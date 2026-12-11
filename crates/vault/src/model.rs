@@ -684,6 +684,33 @@ pub struct BackupRequest {
     pub mode: BackupMode,
 }
 
+pub struct RestoreRequest {
+    /// A Bitwarden JSON export, a Vaultkeeper backup's JSON, or Bitwarden's zip with attachments.
+    pub file: PathBuf,
+    /// The file's password. `None` (or empty) tries the stored backup password; a protected file
+    /// it doesn't open is [`crate::Error::InvalidPassword`].
+    pub password: Option<Zeroizing<String>>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RestoreOutcome {
+    pub restored: usize,
+    pub folders_created: usize,
+    pub attachments: usize,
+    /// Items of the file already in the vault (same id or same content); none were changed.
+    pub already_present: usize,
+    /// Items of the file that are in the trash; restoring them from the trash is up to the user.
+    pub in_trash: usize,
+    /// Items that could not be read or created, or have a type this client can't create.
+    pub skipped_items: usize,
+    /// Attachments that could not be matched to an item, read or uploaded.
+    pub skipped_attachments: usize,
+    /// A Vaultkeeper backup whose attachments zip was not next to it.
+    pub attachments_missing: bool,
+    /// Why the run ended early; running it again continues, as restored items are found.
+    pub stopped: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BackupOutcome {
     /// The password-protected JSON.

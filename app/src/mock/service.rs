@@ -11,16 +11,17 @@ use vk_vault::{
         AccountView, AttachmentView, AuthRequestView, BackupMode, BackupOutcome, BackupRequest,
         BackupStatus, CollectionView, CopyField, EmergencyReply, EmergencyRequest, Filter,
         FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
-        OrganizationView, PasswordHistoryEntry, PasswordReport, ReportChecks, SendDraft, SendKind,
-        SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
+        OrganizationView, PasswordHistoryEntry, PasswordReport, ReportChecks, RestoreOutcome,
+        RestoreRequest, SendDraft, SendKind, SendSummary, ServerProbe, SessionState,
+        SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
 
 use super::{
-    Account, DeviceLogin, Inner, MOCK_2FA_CODE, MOCK_DEVICE_CODE, MOCK_DUO_ANSWER,
-    MOCK_DUO_AUTH_URL, MOCK_FINGERPRINT, MOCK_KEY_ID, MOCK_MASTER_PASSWORD, MOCK_SERVER_VERSION,
-    MockCall, MockVault,
+    Account, DeviceLogin, Inner, MOCK_2FA_CODE, MOCK_BACKUP_PASSWORD, MOCK_DEVICE_CODE,
+    MOCK_DUO_ANSWER, MOCK_DUO_AUTH_URL, MOCK_FINGERPRINT, MOCK_KEY_ID, MOCK_MASTER_PASSWORD,
+    MOCK_SERVER_VERSION, MockCall, MockVault,
     data::{self, AccountData, MockItem},
     emergency::MockEmergency,
     sends::{MockSend, summarize as summarize_send},
@@ -1069,6 +1070,27 @@ impl VaultService for MockVault {
             attachments: 0,
             skipped_attachments: 0,
             unchanged: false,
+        })
+    }
+
+    async fn restore_backup(&self, request: RestoreRequest) -> Result<RestoreOutcome> {
+        self.delay().await;
+        let protected = request
+            .file
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().contains("protected"));
+        let password = request.password.as_deref().map(String::as_str);
+        if protected && password != Some(MOCK_BACKUP_PASSWORD) {
+            return Err(Error::InvalidPassword);
+        }
+        self.guard().data()?;
+        self.record(MockCall::RestoreBackup { file: request.file });
+        self.bump();
+        Ok(RestoreOutcome {
+            restored: 3,
+            folders_created: 1,
+            already_present: 2,
+            ..RestoreOutcome::default()
         })
     }
 

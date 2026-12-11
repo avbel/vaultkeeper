@@ -31,7 +31,7 @@ use crate::{
     util::{TempFile, unix_now},
 };
 
-const ALREADY_RUNNING: &str = "A backup is already running";
+pub(super) const ALREADY_RUNNING: &str = "A backup or restore is already running";
 const NO_PASSWORD: &str = "Set a backup password in Settings first";
 const EMPTY_PASSWORD: &str = "The backup password can't be empty";
 const UNREADABLE_PASSWORD: &str = "The stored backup password can't be read any more (the account key changed); set it again in Settings";
@@ -95,7 +95,10 @@ impl Inner {
         let encrypted = password
             .map(|password| encrypt_text(&password, &ctx.keys.user()))
             .transpose()?;
-        let _running = self.backup_lock.lock().await;
+        // A restore holds the lock for as long as it runs.
+        let Ok(_running) = self.backup_lock.try_lock() else {
+            return Err(Error::Backup(ALREADY_RUNNING.to_owned()));
+        };
         let mut state = self.store.load_backup(&ctx.account_id)?;
         state.password = encrypted;
         // The copies in the folder are under the old password: the next run, due at once, writes
@@ -253,6 +256,12 @@ impl Inner {
             items,
             skipped,
         })
+    }
+
+    /// The stored backup password, if one is set and still opens with the user key.
+    pub(super) fn stored_backup_password(&self, ctx: &Ctx) -> Option<Zeroizing<String>> {
+        let state = self.store.load_backup(&ctx.account_id).ok()?;
+        decrypt_text(Some(state.password.as_deref()?), &ctx.keys.user()).ok()
     }
 
     /// The password and the rules of this run: the stored password for a scheduled backup, the

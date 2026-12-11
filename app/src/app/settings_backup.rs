@@ -1,13 +1,15 @@
 //! Settings → Backup: the schedule (stored in `settings.json`, run by the daemon), the backup
-//! password (stored in the vault, encrypted with the user key), "Back up now" and the one-off
-//! export.
+//! password (stored in the vault, encrypted with the user key), "Back up now", the one-off
+//! export and the restore.
 
 use std::{path::PathBuf, sync::Arc};
 
 use slint::{ComponentHandle, SharedString};
 use vk_vault::{
-    VaultService,
-    model::{BackupMode, BackupOutcome, BackupRequest, SessionState},
+    Error, VaultService,
+    model::{
+        BackupMode, BackupOutcome, BackupRequest, RestoreOutcome, RestoreRequest, SessionState,
+    },
 };
 use zeroize::Zeroizing;
 
@@ -37,6 +39,42 @@ fn outcome_text(outcome: &BackupOutcome) -> String {
         "{saved}. Left out: {} items and {} attachments that could not be read",
         outcome.skipped_items, outcome.skipped_attachments
     )
+}
+
+/// What a restore reports under the buttons.
+fn restore_text(outcome: &RestoreOutcome) -> String {
+    let mut parts = vec![format!(
+        "Restored {} items, {} folders and {} attachments",
+        outcome.restored, outcome.folders_created, outcome.attachments
+    )];
+    if outcome.already_present > 0 {
+        parts.push(format!("Already in the vault: {}", outcome.already_present));
+    }
+    if outcome.in_trash > 0 {
+        parts.push(format!(
+            "In the trash: {} (restore them from there)",
+            outcome.in_trash
+        ));
+    }
+    if outcome.skipped_items + outcome.skipped_attachments > 0 {
+        parts.push(format!(
+            "Left out: {} items and {} attachments that could not be read or matched",
+            outcome.skipped_items, outcome.skipped_attachments
+        ));
+    }
+    if outcome.attachments_missing {
+        parts.push(
+            "The attachments zip was not found next to the backup under its original name"
+                .to_owned(),
+        );
+    }
+    let summary = parts.join(". ");
+    match &outcome.stopped {
+        Some(reason) => {
+            format!("Restore stopped because {reason}; run it again to continue. {summary}")
+        }
+        None => summary,
+    }
 }
 
 impl<S: VaultService> App<S> {
@@ -103,6 +141,10 @@ impl<S: VaultService> App<S> {
         state.on_back_up_now(handler!(self, |app| app.back_up_now()));
         state.on_export_vault(handler!(self, |app, master, password, repeat| {
             app.export_vault(&master, &password, &repeat);
+        }));
+        state.on_restore_backup(handler!(self, |app| app.choose_restore_file()));
+        state.on_restore_with_password(handler!(self, |app, password| {
+            app.restore_with_password(&password);
         }));
     }
 
@@ -247,6 +289,93 @@ impl<S: VaultService> App<S> {
     }
 }
 
+impl<S: VaultService> App<S> {
+    fn choose_restore_file(&self) {
+        self.pick_file(
+            |files| files.open_file(),
+            |app, file| {
+                app.with_backup_state(|state| {
+                    state.set_restore_asking(false);
+                    state.set_export_result(SharedString::new());
+                });
+                app.run_restore(file, None);
+            },
+        );
+    }
+
+    fn restore_with_password(&self, password: &str) {
+        let Some(file) = self.restore_file.borrow().clone() else {
+            return;
+        };
+        if password.is_empty() {
+            self.with_backup_state(|state| {
+                state.set_restore_error("Enter the backup's password".into());
+            });
+            return;
+        }
+        self.run_restore(file, Some(Zeroizing::new(password.to_owned())));
+    }
+
+    fn run_restore(&self, file: PathBuf, password: Option<Zeroizing<String>>) {
+        let typed = password.is_some();
+        self.restore_file.replace(Some(file.clone()));
+        self.with_backup_state(|state| {
+            state.set_busy(true);
+            state.set_restore_error(SharedString::new());
+        });
+        let vault = Arc::clone(&self.vault);
+        self.exec.spawn(
+            async move {
+                vault
+                    .restore_backup(RestoreRequest { file, password })
+                    .await
+            },
+            handler!(self, |app, result| app.restore_finished(&result, typed)),
+        );
+    }
+
+    fn restore_finished(&self, result: &vk_vault::Result<RestoreOutcome>, typed: bool) {
+        let file_name = self
+            .restore_file
+            .borrow()
+            .as_deref()
+            .and_then(|file| file.file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if !matches!(result, Err(Error::InvalidPassword)) {
+            self.restore_file.replace(None);
+        }
+        self.with_backup_state(|state| {
+            state.set_busy(false);
+            match result {
+                Ok(outcome) => {
+                    state.set_restore_asking(false);
+                    state.set_restore_password(SharedString::new());
+                    state.set_export_result(restore_text(outcome).into());
+                }
+                Err(Error::InvalidPassword) => {
+                    state.set_restore_asking(true);
+                    state.set_restore_file(file_name.into());
+                    state.set_restore_error(
+                        if typed {
+                            "Wrong password for this backup"
+                        } else {
+                            "Enter the password this backup was saved with"
+                        }
+                        .into(),
+                    );
+                }
+                Err(error) => {
+                    state.set_restore_asking(false);
+                    state.set_restore_password(SharedString::new());
+                    state
+                        .set_export_result(format!("Restore failed: {}", error_text(error)).into());
+                }
+            }
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -261,6 +390,37 @@ mod tests {
             skipped_attachments: 0,
             unchanged: false,
         }
+    }
+
+    #[test]
+    fn the_restore_result_says_what_was_added_skipped_and_why_it_stopped() {
+        let plain = RestoreOutcome {
+            restored: 12,
+            folders_created: 2,
+            attachments: 3,
+            ..RestoreOutcome::default()
+        };
+        assert_eq!(
+            restore_text(&plain),
+            "Restored 12 items, 2 folders and 3 attachments"
+        );
+        let full = RestoreOutcome {
+            already_present: 30,
+            in_trash: 1,
+            skipped_items: 2,
+            skipped_attachments: 1,
+            attachments_missing: true,
+            stopped: Some("the vault was locked".to_owned()),
+            ..plain
+        };
+        assert_eq!(
+            restore_text(&full),
+            "Restore stopped because the vault was locked; run it again to continue. Restored 12 \
+             items, 2 folders and 3 attachments. Already in the vault: 30. In the trash: 1 \
+             (restore them from there). Left out: 2 items and 1 attachments that could not be \
+             read or matched. The attachments zip was not found next to the backup under its original \
+             name"
+        );
     }
 
     #[test]

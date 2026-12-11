@@ -3,7 +3,7 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use vk_vault::model::{BackupFailure, BackupOutcome, BackupStatus};
+use vk_vault::model::{BackupFailure, BackupOutcome, BackupStatus, RestoreOutcome};
 use zeroize::Zeroizing;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,6 +35,59 @@ pub struct BackupOutcomeDto {
     pub attachments: u64,
     pub skipped_attachments: u64,
     pub unchanged: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RestoreOutcomeDto {
+    pub restored: u64,
+    pub folders_created: u64,
+    pub attachments: u64,
+    pub already_present: u64,
+    pub in_trash: u64,
+    pub skipped_items: u64,
+    pub skipped_attachments: u64,
+    pub attachments_missing: bool,
+    pub stopped: Option<String>,
+}
+
+fn count_to_wire(value: usize) -> u64 {
+    u64::try_from(value).unwrap_or(u64::MAX)
+}
+
+fn count_from_wire(value: u64) -> usize {
+    usize::try_from(value).unwrap_or(usize::MAX)
+}
+
+impl From<RestoreOutcome> for RestoreOutcomeDto {
+    fn from(outcome: RestoreOutcome) -> Self {
+        Self {
+            restored: count_to_wire(outcome.restored),
+            folders_created: count_to_wire(outcome.folders_created),
+            attachments: count_to_wire(outcome.attachments),
+            already_present: count_to_wire(outcome.already_present),
+            in_trash: count_to_wire(outcome.in_trash),
+            skipped_items: count_to_wire(outcome.skipped_items),
+            skipped_attachments: count_to_wire(outcome.skipped_attachments),
+            attachments_missing: outcome.attachments_missing,
+            stopped: outcome.stopped,
+        }
+    }
+}
+
+impl From<RestoreOutcomeDto> for RestoreOutcome {
+    fn from(outcome: RestoreOutcomeDto) -> Self {
+        Self {
+            restored: count_from_wire(outcome.restored),
+            folders_created: count_from_wire(outcome.folders_created),
+            attachments: count_from_wire(outcome.attachments),
+            already_present: count_from_wire(outcome.already_present),
+            in_trash: count_from_wire(outcome.in_trash),
+            skipped_items: count_from_wire(outcome.skipped_items),
+            skipped_attachments: count_from_wire(outcome.skipped_attachments),
+            attachments_missing: outcome.attachments_missing,
+            stopped: outcome.stopped,
+        }
+    }
 }
 
 fn unix(time: SystemTime) -> u64 {
@@ -127,6 +180,25 @@ mod tests {
         assert_eq!(
             BackupStatus::from(BackupStatusDto::from(BackupStatus::default())),
             BackupStatus::default()
+        );
+    }
+
+    #[test]
+    fn restore_outcome_round_trips() {
+        let outcome = RestoreOutcome {
+            restored: 12,
+            folders_created: 2,
+            attachments: 3,
+            already_present: 40,
+            in_trash: 1,
+            skipped_items: 4,
+            skipped_attachments: 5,
+            attachments_missing: true,
+            stopped: Some("the vault was locked".to_owned()),
+        };
+        assert_eq!(
+            RestoreOutcome::from(RestoreOutcomeDto::from(outcome.clone())),
+            outcome
         );
     }
 }

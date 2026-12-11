@@ -168,6 +168,15 @@ fn check_update(draft: &ItemDraft, base: &Cipher, kind: u8) -> Result<()> {
     Ok(())
 }
 
+/// A fresh item key and its copy wrapped by the user key, for a new personal item.
+pub(crate) fn new_item_key(keys: &KeyRing) -> Result<(SymmetricKey, String)> {
+    let item = ItemKeys::new_item(&keys.user())?;
+    let wrapped = item
+        .wrapped
+        .ok_or_else(|| Error::unsupported("A new item key has no wrapped copy"))?;
+    Ok((item.key, wrapped))
+}
+
 pub(crate) fn prepare(
     draft: &ItemDraft,
     base: Option<&Cipher>,

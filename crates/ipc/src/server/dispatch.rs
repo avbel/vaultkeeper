@@ -4,7 +4,10 @@ use std::{sync::Arc, time::Duration};
 
 use vk_vault::{
     VaultService,
-    model::{BackupMode, BackupRequest, ItemId, LoginRequest, ReportChecks, TwoFactorAnswer},
+    model::{
+        BackupMode, BackupRequest, ItemId, LoginRequest, ReportChecks, RestoreRequest,
+        TwoFactorAnswer,
+    },
 };
 
 use super::Backends;
@@ -143,6 +146,15 @@ pub(super) async fn dispatch<S: VaultService>(
             };
             reply(service.backup(request).await, |outcome| {
                 Reply::Backup(outcome_to_wire(&outcome, path_bytes))
+            })
+        }
+        Call::RestoreBackup { file, password } => {
+            let request = RestoreRequest {
+                file: os_path(file),
+                password,
+            };
+            reply(service.restore_backup(request).await, |outcome| {
+                Reply::RestoreBackup(outcome.into())
             })
         }
         call @ (Call::GeneratedPasswords

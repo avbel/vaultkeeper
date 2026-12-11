@@ -22,6 +22,7 @@ mod passkeys;
 mod pin;
 mod probe;
 mod report;
+mod restore;
 mod sends;
 mod service_impl;
 mod session;

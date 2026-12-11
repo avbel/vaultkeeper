@@ -9,8 +9,8 @@ use crate::{
         AccountView, AttachmentView, AuthRequestView, BackupOutcome, BackupRequest, BackupStatus,
         CollectionView, CopyField, EmergencyReply, EmergencyRequest, Filter, FolderView,
         ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep, OrganizationView,
-        PasswordHistoryEntry, PasswordReport, ReportChecks, SendDraft, SendSummary, ServerProbe,
-        SessionState, SshKeyMaterial, TwoFactorAnswer,
+        PasswordHistoryEntry, PasswordReport, ReportChecks, RestoreOutcome, RestoreRequest,
+        SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 
@@ -266,6 +266,14 @@ pub trait VaultService: Send + Sync + 'static {
     /// Writes a password-protected Bitwarden JSON export, plus an AES zip of the attachments, to
     /// `request.folder`. One run at a time; a lock during the run is [`crate::Error::Locked`].
     fn backup(&self, request: BackupRequest) -> impl Future<Output = Result<BackupOutcome>> + Send;
+
+    /// Creates the items of a backup file that the vault doesn't hold yet, with their folders and
+    /// attachments; nothing in the vault is changed. Shares [`Self::backup`]'s one-at-a-time
+    /// lock. A password-protected file it can't open is [`crate::Error::InvalidPassword`].
+    fn restore_backup(
+        &self,
+        request: RestoreRequest,
+    ) -> impl Future<Output = Result<RestoreOutcome>> + Send;
 
     /// All non-deleted SSH key items, for the agent.
     fn ssh_keys(&self) -> Result<Vec<SshKeyMaterial>>;

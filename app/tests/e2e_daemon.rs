@@ -33,7 +33,8 @@ use vk_ipc::{
 use vk_vault::{
     VaultService,
     model::{
-        CopyField, Filter, ItemData, ItemDraft, ItemKind, LoginRequest, LoginStep, SessionState,
+        BackupMode, BackupRequest, CopyField, Filter, ItemData, ItemDraft, ItemKind, LoginRequest,
+        LoginStep, RestoreRequest, SessionState,
     },
 };
 use zeroize::Zeroizing;
@@ -505,6 +506,73 @@ async fn remember_until_lock_is_kept_by_the_daemon_and_forgotten_on_lock() {
         .unwrap();
     assert!(sign_with_agent(&socket, &sandbox.dir, &public_key).await);
     assert_eq!(approvals.load(Ordering::SeqCst), 2, "lock forgot it");
+
+    vault.logout().await.unwrap();
+    drop(vault);
+    terminate(daemon).await;
+}
+
+/// Export one account's vault through the daemon, then restore that file into another account
+/// through the daemon too, the way Settings → Backup does it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn an_export_restores_into_another_account_through_the_daemon() {
+    let server = server();
+    let source = register(&server).await;
+    let target = register(&server).await;
+    let sandbox = Sandbox::new();
+    let daemon = sandbox.daemon();
+    let (vault, events) = sandbox.connect().await;
+    auto_approver(events, Arc::new(AtomicBool::new(true)), false);
+
+    log_in(&vault, &server, &source).await;
+    vault
+        .save(None, login_draft("restored-login", "hunter2"))
+        .await
+        .unwrap();
+    let mut note = login_draft("restored-note", "");
+    note.data = ItemData::SecureNote;
+    note.notes = Zeroizing::new("note body".to_owned());
+    vault.save(None, note).await.unwrap();
+    let export = vault
+        .backup(BackupRequest {
+            folder: sandbox.dir.clone(),
+            mode: BackupMode::Export {
+                master_password: Zeroizing::new(source.password.clone()),
+                password: Zeroizing::new("export password".to_owned()),
+            },
+        })
+        .await
+        .unwrap();
+    assert_eq!(export.items, 2);
+    vault.logout().await.unwrap();
+
+    log_in(&vault, &server, &target).await;
+    let request = || RestoreRequest {
+        file: export.file.clone(),
+        password: Some(Zeroizing::new("export password".to_owned())),
+    };
+    let first = vault.restore_backup(request()).await.unwrap();
+    assert_eq!((first.restored, first.already_present), (2, 0), "{first:?}");
+    let items = vault.search("", &Filter::default()).unwrap();
+    let login = items
+        .iter()
+        .find(|item| &*item.name == "restored-login")
+        .unwrap();
+    assert_eq!(
+        vault
+            .reveal(&login.id, CopyField::Password)
+            .unwrap()
+            .as_str(),
+        "hunter2"
+    );
+    assert!(items.iter().any(|item| &*item.name == "restored-note"));
+
+    let second = vault.restore_backup(request()).await.unwrap();
+    assert_eq!(
+        (second.restored, second.already_present),
+        (0, 2),
+        "{second:?}"
+    );
 
     vault.logout().await.unwrap();
     drop(vault);

@@ -10,7 +10,7 @@ use slint::ComponentHandle as _;
 use vaultkeeper::{
     backup::BackupSchedule,
     hooks::SettingsStore as _,
-    mock::{MOCK_MASTER_PASSWORD, MockCall},
+    mock::{MOCK_BACKUP_PASSWORD, MOCK_MASTER_PASSWORD, MockCall},
     ui::{BackupState, SettingsWindow},
 };
 
@@ -146,6 +146,52 @@ fn an_export_checks_both_passwords_then_asks_for_a_folder() {
     assert!(!state.get_exporting());
     assert_eq!(state.get_export_password(), "");
     assert_eq!(state.get_export_result(), saved_in("/exports"));
+}
+
+#[test]
+fn a_restore_asks_for_the_password_only_when_the_file_needs_one() {
+    let h = harness(Setup::default());
+    let window = open(&h);
+    let state = window.global::<BackupState>();
+    let restored = |file: &str| {
+        h.vault.calls().contains(&MockCall::RestoreBackup {
+            file: PathBuf::from(file),
+        })
+    };
+
+    *h.files.open.lock().expect("lock") = Some(PathBuf::from("/b/bitwarden_export.json"));
+    click(&window, "Choose a backup to restore");
+    assert!(restored("/b/bitwarden_export.json"));
+    assert!(!state.get_restore_asking());
+    assert_eq!(
+        state.get_export_result(),
+        "Restored 3 items, 1 folders and 0 attachments. Already in the vault: 2"
+    );
+
+    *h.files.open.lock().expect("lock") = Some(PathBuf::from("/b/protected.json"));
+    click(&window, "Choose a backup to restore");
+    assert!(state.get_restore_asking());
+    assert_eq!(state.get_restore_file(), "protected.json");
+    assert_eq!(
+        state.get_restore_error(),
+        "Enter the password this backup was saved with"
+    );
+    assert!(!restored("/b/protected.json"));
+
+    type_into(&window, "Backup file password", "wrong");
+    click(&window, "Restore");
+    assert_eq!(state.get_restore_error(), "Wrong password for this backup");
+
+    type_into(&window, "Backup file password", MOCK_BACKUP_PASSWORD);
+    click(&window, "Restore");
+    assert!(restored("/b/protected.json"));
+    assert!(!state.get_restore_asking());
+    assert_eq!(
+        state.get_restore_password(),
+        "",
+        "the form forgets the password"
+    );
+    assert!(!state.get_busy());
 }
 
 /// The mock joins with the platform separator, so Windows shows `/backups\vaultkeeper-backup.json`.

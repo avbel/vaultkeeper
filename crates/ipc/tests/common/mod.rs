@@ -33,8 +33,8 @@ use vk_vault::{
         EmergencyOverview, EmergencyReply, EmergencyRequest, EmergencyStatus, Filter, FolderView,
         ItemCounts, ItemData, ItemDraft, ItemId, ItemKind, ItemSummary, LoginRequest, LoginStep,
         OrganizationView, PasswordHistoryEntry, PasswordReport, PasswordReportItem, ReportChecks,
-        SendDraft, SendKind, SendSummary, ServerProbe, SessionState, SiteBreachHit, SshKeyMaterial,
-        TwoFactorAnswer,
+        RestoreOutcome, RestoreRequest, SendDraft, SendKind, SendSummary, ServerProbe,
+        SessionState, SiteBreachHit, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -940,6 +940,23 @@ impl VaultService for FakeVault {
             attachments: 2,
             skipped_attachments: 0,
             unchanged: false,
+        })
+    }
+
+    async fn restore_backup(&self, request: RestoreRequest) -> Result<RestoreOutcome> {
+        self.require_unlocked()?;
+        let password = request.password.as_deref().map_or("-", String::as_str);
+        self.record(format!("restore {} {password}", request.file.display()));
+        Ok(RestoreOutcome {
+            restored: 7,
+            folders_created: 1,
+            attachments: 2,
+            already_present: 30,
+            in_trash: 1,
+            skipped_items: 0,
+            skipped_attachments: 1,
+            attachments_missing: false,
+            stopped: Some("the vault was locked".to_owned()),
         })
     }
 

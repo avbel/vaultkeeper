@@ -20,7 +20,7 @@ const EXPORT_PREFIX: &str = "vaultkeeper-export";
 const PART_PREFIX: &str = ".vaultkeeper-";
 const PART_SUFFIX: &str = ".part";
 const JSON_SUFFIX: &str = ".json";
-const ZIP_SUFFIX: &str = "_attachments.zip";
+pub(crate) const ZIP_SUFFIX: &str = "_attachments.zip";
 const STAMP_FORMAT: &str = "%Y%m%d-%H%M%S";
 const STAMP_LEN: usize = "20261210-030000".len();
 /// Another device may be writing into a shared folder; only leftovers this old are removed.

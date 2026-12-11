@@ -13,16 +13,19 @@ use crate::dto::{
     AccountDto, AttachmentDto, AuthRequestDto, BackupModeDto, BackupOutcomeDto, BackupStatusDto,
     CollectionDto, CopyFieldDto, EmergencyReplyDto, EmergencyRequestDto, FilterDto, FolderDto,
     ItemCountsDto, ItemDraftDto, ItemSummaryDto, LoginRequestDto, LoginStepDto, OrganizationDto,
-    PasswordHistoryEntryDto, PasswordReportDto, SendDraftDto, SendSummaryDto, SessionStateDto,
-    TotpCodeDto, TwoFactorAnswerDto, WireError,
+    PasswordHistoryEntryDto, PasswordReportDto, RestoreOutcomeDto, SendDraftDto, SendSummaryDto,
+    SessionStateDto, TotpCodeDto, TwoFactorAnswerDto, WireError,
 };
 
-pub const PROTOCOL_VERSION: u32 = 32;
+pub const PROTOCOL_VERSION: u32 = 33;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Login waits on the KDF and the server, sync and attachments on transfers, a Touch ID unlock
 /// on the user.
 const LONG_TIMEOUT: Duration = Duration::from_mins(10);
+/// A restore creates items one request at a time and uploads every attachment; a large vault
+/// takes well over the long timeout, and the daemon goes on after the client stops waiting.
+const RESTORE_TIMEOUT: Duration = Duration::from_hours(4);
 
 /// On Linux a first copy waits for the user to answer the desktop's clipboard permission dialog;
 /// the daemon gives up on that after four minutes and must be the one to say so.
@@ -644,6 +647,11 @@ pub enum Call {
         mode: BackupModeDto,
     },
     EmptyTrash,
+    /// Restores the backup `file` (path bytes) into the active account.
+    RestoreBackup {
+        file: Vec<u8>,
+        password: Option<Zeroizing<String>>,
+    },
 }
 
 impl Call {
@@ -670,6 +678,7 @@ impl Call {
             | Self::SetBackupPassword { .. }
             | Self::Backup { .. }
             | Self::EmptyTrash => LONG_TIMEOUT,
+            Self::RestoreBackup { .. } => RESTORE_TIMEOUT,
             Self::CopyToClipboard { .. } => CLIPBOARD_TIMEOUT,
             _ => DEFAULT_TIMEOUT,
         }
@@ -759,6 +768,7 @@ pub enum Reply {
     BackupStatus(BackupStatusDto),
     Backup(BackupOutcomeDto),
     Count(u64),
+    RestoreBackup(RestoreOutcomeDto),
 }
 
 #[cfg(test)]
@@ -806,6 +816,13 @@ mod tests {
         assert_eq!(password.timeout(), LONG_TIMEOUT);
         assert!(!Call::BackupStatus.changes_state());
         assert_eq!(Call::BackupStatus.timeout(), DEFAULT_TIMEOUT);
+        let restore = Call::RestoreBackup {
+            file: b"/tmp/backup.json".to_vec(),
+            password: None,
+        };
+        assert_eq!(restore.timeout(), RESTORE_TIMEOUT);
+        assert!(restore.timeout() > LONG_TIMEOUT);
+        assert!(restore.changes_state());
     }
 
     #[test]

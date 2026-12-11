@@ -42,6 +42,8 @@ pub fn mock_user_key(account_id: &str) -> zeroize::Zeroizing<Vec<u8>> {
     zeroize::Zeroizing::new(format!("mock-user-key:{account_id}").into_bytes())
 }
 pub const MOCK_2FA_CODE: &str = "123456";
+/// A mock restore of a file whose name contains "protected" needs this password.
+pub const MOCK_BACKUP_PASSWORD: &str = "backup";
 /// The Duo prompt the mock offers to emails with "duo", and the `code|state` it accepts.
 pub const MOCK_DUO_AUTH_URL: &str =
     "https://api-mock.duosecurity.com/oauth/v1/authorize?client_id=mock&request=mock";
@@ -131,6 +133,9 @@ pub enum MockCall {
     Backup {
         folder: PathBuf,
         export: bool,
+    },
+    RestoreBackup {
+        file: PathBuf,
     },
 }
 

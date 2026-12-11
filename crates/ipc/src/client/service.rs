@@ -7,8 +7,9 @@ use vk_vault::{
         AccountView, AttachmentView, AuthRequestView, BackupMode, BackupOutcome, BackupRequest,
         BackupStatus, CollectionView, CopyField, EmergencyReply, EmergencyRequest, Filter,
         FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
-        OrganizationView, PasswordHistoryEntry, PasswordReport, ReportChecks, SendDraft,
-        SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
+        OrganizationView, PasswordHistoryEntry, PasswordReport, ReportChecks, RestoreOutcome,
+        RestoreRequest, SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial,
+        TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -516,6 +517,17 @@ impl VaultService for RemoteVault {
         };
         match self.call(call).await? {
             Reply::Backup(outcome) => Ok(outcome_from_wire(outcome, os_path)),
+            _ => Err(unexpected()),
+        }
+    }
+
+    async fn restore_backup(&self, request: RestoreRequest) -> Result<RestoreOutcome> {
+        let call = Call::RestoreBackup {
+            file: path_bytes(&request.file),
+            password: request.password,
+        };
+        match self.call(call).await? {
+            Reply::RestoreBackup(outcome) => Ok(outcome.into()),
             _ => Err(unexpected()),
         }
     }

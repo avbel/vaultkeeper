@@ -89,57 +89,12 @@ impl Inner {
             .await
             .map_err(Error::task)??;
 
-        // The sync lock covers only the server state changes; the data transfer can take minutes
-        // and must not hold syncs and other writes back.
-        let serial = self.sync_lock.lock().await;
-        let (enc_name_ref, enc_key_ref) = (enc_name.as_str(), enc_key.as_str());
-        let upload = self
-            .call(&ctx, |client, token| async move {
-                client
-                    .create_attachment(&token, &id.0, enc_name_ref, enc_key_ref, size)
-                    .await
-            })
+        let attachment = self
+            .send_attachment(&ctx, &id.0, enc_name, enc_key, temp.path(), size)
             .await?;
-        drop(serial);
-        let attachment_id = upload.attachment_id.as_str();
-        let encrypted = temp.path();
-        let sent = self
-            .call(&ctx, |client, token| async move {
-                let file = tokio::fs::File::open(encrypted).await?;
-                client
-                    .upload_attachment_data(
-                        &token,
-                        &id.0,
-                        attachment_id,
-                        reqwest::Body::from(file),
-                        size,
-                    )
-                    .await
-            })
-            .await;
-        if let Err(error) = sent {
-            // Without its data the attachment record is useless; remove it if the server lets us.
-            let _serial = self.sync_lock.lock().await;
-            let cleanup = self
-                .call(&ctx, |client, token| async move {
-                    client.delete_attachment(&token, &id.0, attachment_id).await
-                })
-                .await;
-            if let Err(cleanup) = cleanup {
-                tracing::warn!(%cleanup, "could not remove a half-uploaded attachment");
-            }
-            return Err(error);
-        }
         drop(temp);
+        let attachment_id = attachment.id.clone();
 
-        let attachment = Attachment {
-            id: upload.attachment_id.clone(),
-            url: None,
-            file_name: Some(enc_name),
-            key: Some(enc_key),
-            size: Some(size.to_string()),
-            size_name: None,
-        };
         let serial = self.sync_lock.lock().await;
         self.apply(&ctx, |data, keys| {
             if let Some(entry) = data.entry(&id.0) {
@@ -155,9 +110,73 @@ impl Inner {
         let finished = self.finish_write(&ctx).await;
         drop(serial);
         finished.map(|()| AttachmentView {
-            id: Arc::from(upload.attachment_id.as_str()),
+            id: Arc::from(attachment_id.as_str()),
             file_name: Arc::from(file_name.as_str()),
             size_bytes: size,
+        })
+    }
+
+    /// Registers and uploads the encrypted file `encrypted` (`size` bytes) as a new attachment of
+    /// item `item_id`; returns its row for the caller to add to its copy of the cipher. A failed
+    /// transfer removes the half-made row again when the server allows it.
+    pub(super) async fn send_attachment(
+        self: &Arc<Self>,
+        ctx: &Ctx,
+        item_id: &str,
+        enc_name: String,
+        enc_key: String,
+        encrypted: &Path,
+        size: u64,
+    ) -> Result<Attachment> {
+        // The sync lock covers only the server state changes; the data transfer can take minutes
+        // and must not hold syncs and other writes back.
+        let serial = self.sync_lock.lock().await;
+        let (enc_name_ref, enc_key_ref) = (enc_name.as_str(), enc_key.as_str());
+        let upload = self
+            .call(ctx, |client, token| async move {
+                client
+                    .create_attachment(&token, item_id, enc_name_ref, enc_key_ref, size)
+                    .await
+            })
+            .await?;
+        drop(serial);
+        let attachment_id = upload.attachment_id.as_str();
+        let sent = self
+            .call(ctx, |client, token| async move {
+                let file = tokio::fs::File::open(encrypted).await?;
+                client
+                    .upload_attachment_data(
+                        &token,
+                        item_id,
+                        attachment_id,
+                        reqwest::Body::from(file),
+                        size,
+                    )
+                    .await
+            })
+            .await;
+        if let Err(error) = sent {
+            // Without its data the attachment record is useless; remove it if the server lets us.
+            let _serial = self.sync_lock.lock().await;
+            let cleanup = self
+                .call(ctx, |client, token| async move {
+                    client
+                        .delete_attachment(&token, item_id, attachment_id)
+                        .await
+                })
+                .await;
+            if let Err(cleanup) = cleanup {
+                tracing::warn!(%cleanup, "could not remove a half-uploaded attachment");
+            }
+            return Err(error);
+        }
+        Ok(Attachment {
+            id: upload.attachment_id,
+            url: None,
+            file_name: Some(enc_name),
+            key: Some(enc_key),
+            size: Some(size.to_string()),
+            size_name: None,
         })
     }
 

@@ -25,6 +25,16 @@ const PASSKEY_CREATED: &str = "creationDate";
 const FIELD_TEXT: u8 = 0;
 const FIELD_HIDDEN: u8 = 1;
 const NOTE_GENERIC: u8 = 0;
+/// The archive note: its name starts with this, its notes with `Password of <zip name>,`, and the
+/// password is the value of its [`ARCHIVE_PASSWORD_FIELD`].
+pub(crate) const ARCHIVE_NOTE_NAME: &str = "Vaultkeeper backup attachments";
+pub(crate) const ARCHIVE_PASSWORD_FIELD: &str = "Password";
+
+pub(crate) const ARCHIVE_NOTE_INTRO: &str = "Password of ";
+
+pub(crate) fn archive_note_intro(archive_name: &str) -> String {
+    format!("{ARCHIVE_NOTE_INTRO}{archive_name},")
+}
 
 /// What the export holds; the encrypted cipher and folder rows of the vault at one moment.
 pub(crate) struct Contents {
@@ -63,7 +73,7 @@ struct JsonFolder {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct JsonItem {
+pub(crate) struct JsonItem {
     id: String,
     folder_id: Option<String>,
     organization_id: Option<String>,
@@ -223,7 +233,8 @@ pub(crate) fn digest(contents: &Contents) -> String {
         })
 }
 
-fn item(cipher: &Cipher, keys: &KeyRing) -> Result<Option<JsonItem>> {
+/// One cipher as the plain export writes it; `None` for a type the export leaves out.
+pub(crate) fn item(cipher: &Cipher, keys: &KeyRing) -> Result<Option<JsonItem>> {
     let key = keys.cipher_key(cipher)?;
     let mut item = JsonItem {
         id: cipher.id.clone(),
@@ -334,16 +345,16 @@ fn archive_note(note: &ArchiveNote) -> JsonItem {
     let created = note.created.to_rfc3339_opts(SecondsFormat::Millis, true);
     let when = note.created.format("%Y-%m-%d %H:%M UTC");
     let notes = format!(
-        "Password of {}, the attachments of the Vaultkeeper backup made {when}. Open the zip \
-         with 7-Zip, Keka or The Unarchiver and paste this password.",
-        note.archive_name
+        "{} the attachments of the Vaultkeeper backup made {when}. Open the zip with 7-Zip, Keka \
+         or The Unarchiver and paste this password.",
+        archive_note_intro(&note.archive_name)
     );
     JsonItem {
         id: uuid::Uuid::new_v4().hyphenated().to_string(),
         folder_id: None,
         organization_id: None,
         collection_ids: None,
-        name: Zeroizing::new(format!("Vaultkeeper backup attachments ({when})")),
+        name: Zeroizing::new(format!("{ARCHIVE_NOTE_NAME} ({when})")),
         notes: Some(Zeroizing::new(notes)),
         r#type: cipher_type::SECURE_NOTE,
         login: None,
@@ -356,7 +367,7 @@ fn archive_note(note: &ArchiveNote) -> JsonItem {
         favorite: false,
         reprompt: 0,
         fields: vec![JsonField {
-            name: Some(Zeroizing::new("Password".to_owned())),
+            name: Some(Zeroizing::new(ARCHIVE_PASSWORD_FIELD.to_owned())),
             value: Some(note.password.clone()),
             r#type: FIELD_HIDDEN,
             linked_id: None,

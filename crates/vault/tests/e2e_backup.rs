@@ -84,10 +84,16 @@ async fn a_backup_of_a_real_account_holds_its_items_and_attachments() {
         // The zip password is checked by hand with a zip tool, from the note the import creates.
         return;
     }
-    let mut entry = zip.by_index(0).unwrap();
+    // zip 9 refuses to open an AES entry without a password; older versions failed the read.
     let mut sink = Vec::new();
-    assert!(
-        entry.read_to_end(&mut sink).is_err(),
-        "no password, no plaintext"
-    );
+    let read = zip
+        .by_index(0)
+        .map_err(|error| error.to_string())
+        .and_then(|mut entry| {
+            entry
+                .read_to_end(&mut sink)
+                .map_err(|error| error.to_string())
+        });
+    assert!(read.is_err(), "no password, no plaintext");
+    assert_eq!(sink.len(), 0);
 }

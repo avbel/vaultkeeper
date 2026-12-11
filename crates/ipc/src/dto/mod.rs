@@ -9,7 +9,7 @@ mod secret;
 mod send;
 mod view;
 
-pub use backup::{BackupModeDto, BackupOutcomeDto, BackupStatusDto};
+pub use backup::{BackupModeDto, BackupOutcomeDto, BackupStatusDto, RestoreOutcomeDto};
 pub(crate) use backup::{outcome_from_wire, outcome_to_wire};
 pub use emergency::{
     EmergencyAccessTypeDto, EmergencyGrantDto, EmergencyItemDto, EmergencyOverviewDto,

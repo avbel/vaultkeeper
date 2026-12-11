@@ -463,6 +463,14 @@ impl VaultData {
             .collect()
     }
 
+    /// Every cipher with whether it is in the trash, for a restore to compare against.
+    pub(crate) fn all_ciphers(&self) -> Vec<(Cipher, bool)> {
+        self.entries
+            .iter()
+            .map(|entry| (entry.cipher.clone(), entry.summary.deleted))
+            .collect()
+    }
+
     pub(crate) fn entry(&self, id: &str) -> Option<&Entry> {
         self.by_id.get(id).map(|&position| &self.entries[position])
     }

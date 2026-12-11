@@ -30,8 +30,14 @@ export global BackupState {
     in-out property <string> export-password;
     in-out property <string> export-repeat;
     in-out property <string> export-error;
-    // Where the last export went, or what it left out.
+    // What the last backup, export or restore did.
     in property <string> export-result;
+
+    // A restore waiting for the password of `restore-file` (its name).
+    in-out property <bool> restore-asking;
+    in property <string> restore-file;
+    in-out property <string> restore-password;
+    in-out property <string> restore-error;
 
     callback enabled-toggled(bool);
     callback choose-folder();
@@ -43,6 +49,9 @@ export global BackupState {
     callback back-up-now();
     // Master password, export password, repeat; a folder dialog follows.
     callback export-vault(string, string, string);
+    // A file dialog follows; the password is asked only when the file needs one.
+    callback restore-backup();
+    callback restore-with-password(string);
 }
 
 component Hint inherits Text {
@@ -173,6 +182,45 @@ component ExportForm inherits VerticalLayout {
     }
 }
 
+component RestoreForm inherits VerticalLayout {
+    spacing: Theme.s1;
+    Hint {
+        text: "\{BackupState.restore-file} is password protected";
+    }
+    Field {
+        placeholder: "Backup file password";
+        label: "Backup file password";
+        password: true;
+        text <=> BackupState.restore-password;
+        init => { self.focus-input(); }
+        accepted => { BackupState.restore-with-password(BackupState.restore-password); }
+    }
+    if BackupState.restore-error != "": ErrorText {
+        name: "Restore error";
+        text: BackupState.restore-error;
+    }
+    HorizontalLayout {
+        spacing: Theme.gap;
+        alignment: end;
+        Btn {
+            text: "Cancel";
+            label: "Cancel the restore";
+            kind: BtnKind.ghost;
+            clicked => {
+                BackupState.restore-asking = false;
+                BackupState.restore-password = "";
+                BackupState.restore-error = "";
+            }
+        }
+        Btn {
+            text: "Restore";
+            kind: BtnKind.primary;
+            enabled: !BackupState.busy;
+            clicked => { BackupState.restore-with-password(BackupState.restore-password); }
+        }
+    }
+}
+
 export component BackupSection inherits VerticalLayout {
     spacing: Theme.s2;
     Toggle {
@@ -274,6 +322,19 @@ export component BackupSection inherits VerticalLayout {
         }
     }
     if BackupState.exporting: ExportForm { }
+    SettingRow {
+        text: "Restore from a backup";
+        if !BackupState.restore-asking: Btn {
+            text: "Restore…";
+            label: "Choose a backup to restore";
+            enabled: BackupState.unlocked && !BackupState.busy;
+            clicked => { BackupState.restore-backup(); }
+        }
+    }
+    if BackupState.restore-asking: RestoreForm { }
+    Hint {
+        text: "Adds what this vault doesn't have from a Bitwarden export (.json or .zip) or a Vaultkeeper backup (.json, with its attachments zip next to it): items, folders and attachments. Items already in the vault are left as they are.";
+    }
     if BackupState.export-result != "": Hint {
         text: BackupState.export-result;
     }

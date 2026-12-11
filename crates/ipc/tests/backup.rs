@@ -12,7 +12,7 @@ use std::{
 use common::{Daemon, FakeVault, LAST_SYNC_UNIX, PASSWORD, locked, unlocked};
 use vk_vault::{
     Error, VaultService,
-    model::{BackupMode, BackupRequest},
+    model::{BackupMode, BackupRequest, RestoreOutcome, RestoreRequest},
 };
 use zeroize::Zeroizing;
 
@@ -91,4 +91,46 @@ async fn backup_calls_cross_the_socket() {
         .await
         .expect_err("locked");
     assert!(matches!(refused, Error::Locked), "{refused:?}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_restore_crosses_the_socket_with_its_path_and_password() {
+    let daemon = Daemon::start(FakeVault::new(unlocked(), 3)).await;
+    let (vault, _events) = daemon.connect().await;
+    let file = PathBuf::from("/Volumes/USB stick/Backups/vaultkeeper-backup.json");
+    let outcome = vault
+        .restore_backup(RestoreRequest {
+            file: file.clone(),
+            password: Some(Zeroizing::new("backup pw".into())),
+        })
+        .await
+        .expect("restore");
+    assert_eq!(
+        outcome,
+        RestoreOutcome {
+            restored: 7,
+            folders_created: 1,
+            attachments: 2,
+            already_present: 30,
+            in_trash: 1,
+            skipped_items: 0,
+            skipped_attachments: 1,
+            attachments_missing: false,
+            stopped: Some("the vault was locked".to_owned()),
+        }
+    );
+    vault
+        .restore_backup(RestoreRequest {
+            file,
+            password: None,
+        })
+        .await
+        .expect("restore without a password");
+    assert_eq!(
+        daemon.fake.log(),
+        [
+            "restore /Volumes/USB stick/Backups/vaultkeeper-backup.json backup pw",
+            "restore /Volumes/USB stick/Backups/vaultkeeper-backup.json -",
+        ]
+    );
 }

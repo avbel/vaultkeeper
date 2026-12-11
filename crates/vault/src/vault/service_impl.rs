@@ -11,8 +11,8 @@ use crate::{
         AccountView, AttachmentView, AuthRequestView, BackupOutcome, BackupRequest, BackupStatus,
         CollectionView, CopyField, EmergencyReply, EmergencyRequest, Filter, FolderView,
         ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep, OrganizationView,
-        PasswordHistoryEntry, PasswordReport, ReportChecks, SendDraft, SendSummary, ServerProbe,
-        SessionState, SshKeyMaterial, TwoFactorAnswer,
+        PasswordHistoryEntry, PasswordReport, ReportChecks, RestoreOutcome, RestoreRequest,
+        SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
     reveal,
     util::unix_now,
@@ -315,6 +315,10 @@ impl VaultService for Vault {
 
     async fn backup(&self, request: BackupRequest) -> Result<BackupOutcome> {
         self.inner.backup(request).await
+    }
+
+    async fn restore_backup(&self, request: RestoreRequest) -> Result<RestoreOutcome> {
+        self.inner.restore_backup(request).await
     }
 
     /// Empty while locked or logged out: the agent serves only the unlocked account's keys.
