@@ -83,8 +83,8 @@ clipboard if it holds a copied secret.
 
 - **Quick Panel:** ⌘⇧Space (Settings → Shortcuts), the tray icon → *Quick search*, or
   `vaultkeeper search` (bind it to a launcher shortcut). Type, then:
-  - Enter copies the password;
   - ⇧Enter copies the username;
+  - Enter copies the password;
   - ⌘Enter copies the TOTP code;
   - ⌘⇧Enter, or the *Auto-type* button on a login row, types the username, Tab and the password
     into the app that was in front when you opened the panel (see *Auto-type* below).
