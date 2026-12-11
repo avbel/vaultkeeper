@@ -495,6 +495,8 @@ export component ManagerWindow inherits Window {
                     list-bar := ListBar {
                         y: 0;
                         width: parent.width;
+                        // Without it the bar takes the pane's height and the namer's field stretches.
+                        height: self.preferred-height;
                         visible: parent.list-bar;
                         view: root.list-pane;
                         item-count: root.item-count;

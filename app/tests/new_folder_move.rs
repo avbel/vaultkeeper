@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{Harness, Setup, click, harness, key, pump, set_size, special};
+use common::{Harness, Setup, click, find, harness, key, pump, set_size, special};
 use slint::{Model, platform::Key};
 use vaultkeeper::{mock::MockCall, ui::ManagerWindow};
 use vk_vault::{
@@ -101,6 +101,31 @@ fn the_checked_items_move_into_a_folder_created_for_them() {
     assert!(!manager.get_batch_naming());
     let draft = h.vault.draft(&id_of(&h, "GitHub")).expect("draft");
     assert_eq!(draft.folder_id.as_deref(), Some(trips.as_str()));
+}
+
+#[test]
+fn the_batch_field_keeps_its_height_instead_of_filling_the_list() {
+    let (_h, manager) = open();
+    select(&manager, &["GitHub", "Slack"]);
+    manager.set_batch_naming(true);
+    pump();
+
+    // Reported 2026-12-11: the list bar had no height of its own, so it took the whole pane and
+    // the field stretched behind the rows with its buttons at the bottom of the window.
+    let field = find(&manager, "New folder name");
+    let button = find(&manager, "Cancel new folder");
+    let field_bottom = field.absolute_position().y + field.size().height;
+    assert!(
+        field.size().height < 64.0,
+        "field is {}px high",
+        field.size().height
+    );
+    assert!(
+        button.absolute_position().y - field_bottom < 64.0,
+        "buttons sit {}px under the field",
+        button.absolute_position().y - field_bottom
+    );
+    assert!(manager.get_first_visible() == 0 && field_bottom < 200.0);
 }
 
 #[test]
