@@ -93,8 +93,10 @@ run the workflow by hand with **publish_extensions** checked.
 The extension has no version of its own: `scripts/build.mjs` writes the `[workspace.package]` version from the
 repository's `Cargo.toml` into both manifests, and the release tag must be `v<that version>`.
 
-AMO requires `data_collection_permissions` for new add-ons, and Firefox supports it from 140 (Android: 142), so
-`strict_min_version` is 140.0 and `gecko_android.strict_min_version` is 142.0. A lower minimum makes the AMO validator warn.
+AMO requires `data_collection_permissions` for new add-ons, and Firefox supports it from 140, so `strict_min_version`
+is 140.0. A lower minimum makes the AMO validator warn. The manifest has no `gecko_android` key: the add-on needs the
+desktop app, so it is not offered for Firefox for Android (AMO will not drop Android from a version whose manifest
+declares it).
 
 ## Pages opened before the extension loaded
 

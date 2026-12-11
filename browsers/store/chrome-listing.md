@@ -11,22 +11,39 @@ submission.
 - **Store icon:** `dist/chrome/icons/icon-128.png`.
 - **Small promo tile (440×280):** `store/promo-small-440x280.png`.
 - **Screenshots (1280×800 or 640×400, at least one):** take them by hand in Chrome on a real login page.
-- **Official URL:** none. **Homepage URL:** https://github.com/avbel/vaultkeeper
+- **Official URL:** none. **Homepage URL:** https://avbel.github.io/vaultkeeper/
 - **Support URL:** https://github.com/avbel/vaultkeeper/issues
 
 ### Description
 
-Vaultkeeper fills logins and passkeys on web pages from the Vaultkeeper desktop app, a lightweight native client for
-self-hosted Vaultwarden servers, and offers to save new passwords.
+Vaultkeeper fills logins, passkeys and bank cards on web pages from the Vaultkeeper desktop app, a lightweight native password manager for self-hosted Vaultwarden (Bitwarden-compatible) servers, and offers to save new and changed passwords.
 
-The extension is a thin client. It never holds your vault, your master password or a list of logins: each request goes
-to the app over native messaging, and the app shows its own window to choose a login.
+A thin client by design. The extension never holds your vault, your master password or a list of logins. Each request goes to the app on the same computer over native messaging, and every choice is made in Vaultkeeper's own windows, so web pages never touch your vault.
 
-Requires the Vaultkeeper app on macOS 13 or newer (Apple silicon): https://github.com/avbel/vaultkeeper/releases
+What it does
 
-Windows and Linux are coming soon.
+- Fill a login from the icon in the login field, the toolbar popup, the right-click menu or Ctrl+Shift+L (Cmd+Shift+L on macOS). When only one saved login matches the site, it is filled at once.
+- Save new logins and update changed passwords from a small prompt that does not take focus from the page.
+- Generate a strong password or passphrase on sign-up and change-password forms.
+- Sign in with passkeys and save new ones, stored the way Bitwarden stores them, so they work in the Bitwarden apps too.
+- Fill bank cards after an explicit confirmation.
+- Ask before filling a login saved for a different site. Lookalike domains are never matched.
+- On macOS, optionally require Touch ID before every fill.
 
-Vaultkeeper is an independent project, not affiliated with Bitwarden Inc. or the Vaultwarden project.
+Requirements
+The free Vaultkeeper app, signed in to a Vaultwarden server:
+
+- macOS 13 or newer on Apple silicon
+- Windows 11 24H2 or newer on x64 or ARM64
+- Linux on Wayland (GNOME, KDE Plasma, Sway, Hyprland) on Ubuntu, Fedora or Arch Linux.
+
+Download it from https://avbel.github.io/vaultkeeper/ or with Homebrew on macOS: brew install --cask avbel/tap/vaultkeeper
+Then turn on Settings → Browsers → Browser integration in the app, open the extension's popup and confirm that the pairing code matches.
+
+About Vaultkeeper
+A single Rust binary with no Electron and no web view. It lives in the system tray and adds a Quick Panel with a global hotkey, auto-type, an SSH agent, scheduled encrypted backups, breach and weak-password reports, Send and a CLI for scripts and AI agents. Free and open source under GPL-3.0.
+
+Vaultkeeper is an independent project, not affiliated with, endorsed by or supported by Bitwarden Inc. or the Vaultwarden project.
 
 ## Privacy tab
 
