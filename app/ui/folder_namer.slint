@@ -1,0 +1,79 @@
+import { Theme } from "theme.slint";
+import { Btn, BtnKind, Field } from "kit.slint";
+
+// What the typed name would do: 0 not a folder name yet, 1 creates a folder, 2 an existing folder
+// takes the items (`existing` is its name).
+export struct FolderNameCheck {
+    state: int,
+    existing: string,
+}
+
+// Names a folder to move items into: a new one, or an existing one typed again. Enter submits,
+// Esc (handled by the window) cancels; clicking elsewhere leaves it open.
+export component FolderNamer inherits VerticalLayout {
+    in property <string> prefix;
+    in property <bool> busy;
+    in property <bool> online;
+    in property <string> error;
+    // "Create folder and move 3 selected items", for screen readers.
+    in property <string> purpose;
+    callback check(string) -> FolderNameCheck;
+    callback submitted(string);
+    callback cancelled();
+
+    property <FolderNameCheck> verdict: { state: 0, existing: "" };
+    property <bool> can-submit: root.verdict.state > 0 && root.online && !root.busy;
+    property <string> hint: !root.online ? "Offline: changes need the server"
+        : root.error != "" ? root.error
+        : root.verdict.state == 2 ? "Folder exists: the items move to " + root.verdict.existing
+        : "";
+
+    function submit() {
+        if root.can-submit {
+            root.submitted(field.text);
+        }
+    }
+
+    spacing: Theme.s1;
+    field := Field {
+        placeholder: "Folder name, or Parent/Child";
+        label: "New folder name";
+        enabled: !root.busy;
+        invalid: root.error != "";
+        edited(text) => { root.verdict = root.check(text); }
+        accepted(text) => { root.submit(); }
+        init => {
+            self.text = root.prefix;
+            root.verdict = root.check(self.text);
+            self.focus-input();
+            self.cursor-to-end();
+        }
+    }
+    if root.hint != "": Text {
+        text: root.hint;
+        color: root.error != "" || !root.online ? Theme.danger : Theme.text-muted;
+        font-size: Theme.font-hint;
+        wrap: word-wrap;
+        accessible-role: text;
+        accessible-label: "New folder";
+        accessible-value: self.text;
+    }
+    HorizontalLayout {
+        spacing: Theme.s2;
+        alignment: end;
+        Btn {
+            text: "Cancel";
+            label: "Cancel new folder";
+            kind: BtnKind.ghost;
+            enabled: !root.busy;
+            clicked => { root.cancelled(); }
+        }
+        Btn {
+            text: root.verdict.state == 2 ? "Move" : "Create and move";
+            label: root.verdict.state == 2 ? "Move to " + root.verdict.existing : root.purpose;
+            kind: BtnKind.primary;
+            enabled: root.can-submit;
+            clicked => { root.submit(); }
+        }
+    }
+}

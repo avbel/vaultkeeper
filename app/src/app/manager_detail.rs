@@ -238,6 +238,7 @@ impl<S: VaultService> App<S> {
 
     /// Decrypts the item (the draft is kept only while the pane shows it) and fills the pane.
     pub(super) fn show_detail(&self, id: &ItemId) {
+        self.close_detail_naming();
         self.fill_detail(id, false);
     }
 
@@ -372,6 +373,7 @@ impl<S: VaultService> App<S> {
     }
 
     pub(super) fn clear_detail(&self) {
+        self.close_detail_naming();
         if let Some(manager) = self.manager.borrow_mut().as_mut() {
             manager.selected = None;
             manager.detail = None;
@@ -551,7 +553,7 @@ impl<S: VaultService> App<S> {
         }
     }
 
-    fn selected_draft(&self) -> Option<(ItemId, ItemDraft)> {
+    pub(super) fn selected_draft(&self) -> Option<(ItemId, ItemDraft)> {
         self.manager.borrow().as_ref().and_then(|manager| {
             manager
                 .detail

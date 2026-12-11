@@ -1,5 +1,6 @@
 import { Theme } from "theme.slint";
 import { Btn, BtnKind, Divider, InlineConfirm, MenuRow, PopupPanel } from "kit.slint";
+import { FolderNameCheck, FolderNamer } from "folder_namer.slint";
 
 // Batch actions, as `BatchAction` codes in `manager_batch.rs`.
 export enum BatchCode { trash, restore, archive, unarchive, delete }
@@ -11,6 +12,7 @@ component MoveMenu inherits Rectangle {
     in property <[string]> folders;
     in property <bool> enabled;
     callback picked(int);
+    callback new-folder();
 
     width: btn.preferred-width;
     height: Theme.control-height;
@@ -37,6 +39,14 @@ component MoveMenu inherits Rectangle {
                         popup.close();
                     }
                 }
+                Divider { }
+                MenuRow {
+                    text: "New folder…";
+                    clicked => {
+                        root.new-folder();
+                        popup.close();
+                    }
+                }
             }
         }
     }
@@ -57,6 +67,10 @@ export component ListBar inherits VerticalLayout {
     in property <[string]> folders;
     in property <bool> selecting;
     in-out property <bool> confirming-empty;
+    // The new-folder field replaces the action row while it is open.
+    in-out property <bool> naming;
+    in property <string> naming-prefix;
+    in property <string> naming-error;
     // The action waiting for its inline confirm: 0 trash, 4 permanent delete, -1 none.
     in-out property <int> confirming: -1;
     callback empty();
@@ -66,6 +80,8 @@ export component ListBar inherits VerticalLayout {
     callback deselect-all();
     callback move-to(int);
     callback run(BatchCode);
+    callback check-name(string) -> FolderNameCheck;
+    callback move-to-new(string);
 
     property <bool> act: root.online && root.checked > 0 && !root.busy;
     property <string> trash-items: root.trash-count == 1 ? "1 item" : root.trash-count + " items";
@@ -152,13 +168,24 @@ export component ListBar inherits VerticalLayout {
                 clicked => { root.stop-selecting(); }
             }
         }
-        HorizontalLayout {
+        if root.naming: FolderNamer {
+            prefix: root.naming-prefix;
+            busy: root.busy;
+            online: root.online;
+            error: root.naming-error;
+            purpose: "Create folder and move " + root.checked-items;
+            check(text) => { return root.check-name(text); }
+            submitted(text) => { root.move-to-new(text); }
+            cancelled => { root.naming = false; }
+        }
+        if !root.naming: HorizontalLayout {
             spacing: Theme.s2;
             alignment: start;
             if root.view != ListPane.trash: MoveMenu {
                 folders: root.folders;
                 enabled: root.act;
                 picked(i) => { root.move-to(i); }
+                new-folder => { root.naming = true; }
             }
             if root.view == ListPane.items: Btn {
                 text: "Archive";

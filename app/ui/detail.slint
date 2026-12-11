@@ -1,4 +1,5 @@
 import { ScrollView } from "std-widgets.slint";
+import { FolderNameCheck, FolderNamer } from "folder_namer.slint";
 import { Theme, Clock } from "theme.slint";
 import { Keys } from "keys.slint";
 import { Btn, BtnKind, Check, CopyBtn, Divider, Field, Icon, IconBtn, InlineConfirm, KindChip, MultiField, SectionLabel, Select, Spinner, TotpRing } from "kit.slint";
@@ -490,6 +491,9 @@ export component DetailView inherits Rectangle {
     in-out property <int> attachment-confirm: -1;
     in property <[string]> folder-options;
     in-out property <int> folder-index;
+    in-out property <bool> naming-folder;
+    in property <bool> folder-busy;
+    in property <string> folder-error;
     in property <bool> assign-visible;
     in property <[string]> assign-org-options;
     in-out property <int> assign-org-index;
@@ -523,6 +527,8 @@ export component DetailView inherits Rectangle {
     callback archive();
     callback unarchive();
     callback move-to-folder(int);
+    callback check-folder-name(string) -> FolderNameCheck;
+    callback move-to-new-folder(string);
     callback assign-open();
     callback assign-org-selected(int);
     callback assign-toggled(int, bool);
@@ -601,10 +607,24 @@ export component DetailView inherits Rectangle {
                     label: "Move to folder";
                     options: root.folder-options;
                     index <=> root.folder-index;
-                    enabled: root.online;
+                    enabled: root.online && !root.folder-busy;
+                    action: "New folder…";
                     selected(i) => { root.move-to-folder(i); }
+                    action-picked => { root.naming-folder = true; }
                 }
                 Rectangle { horizontal-stretch: 1; }
+            }
+            if !root.header.deleted && root.header.editable && root.naming-folder: HorizontalLayout {
+                padding-left: 96px + Theme.s2;
+                FolderNamer {
+                    busy: root.folder-busy;
+                    online: root.online;
+                    error: root.folder-error;
+                    purpose: "Create folder and move item";
+                    check(text) => { return root.check-folder-name(text); }
+                    submitted(text) => { root.move-to-new-folder(text); }
+                    cancelled => { root.naming-folder = false; }
+                }
             }
             if !root.header.deleted && (root.header.collections != "" || (root.header.editable && root.header.can-assign)): HorizontalLayout {
                 spacing: Theme.s2;

@@ -2,9 +2,10 @@
 
 use std::sync::Arc;
 
+use slint::SharedString;
 use vk_vault::{
     VaultService,
-    model::{BatchAction, Filter},
+    model::{BatchAction, Filter, ItemId},
 };
 
 use super::{App, handler};
@@ -102,6 +103,10 @@ impl<S: VaultService> App<S> {
         if let Some(manager) = self.manager.borrow().as_ref() {
             manager.rows.set_selecting(false, None);
             manager.window.set_batch_confirm(-1);
+            manager.window.set_batch_naming(false);
+            manager
+                .window
+                .set_batch_naming_error(SharedString::default());
         }
         self.refresh_selection_bar();
     }
@@ -162,19 +167,9 @@ impl<S: VaultService> App<S> {
     /// Sends the checked items in one batch. The list stays as it is until the batch is over,
     /// then refreshes once and leaves select mode.
     fn run_batch(&self, action: BatchAction) {
-        let ids = {
-            let guard = self.manager.borrow();
-            let Some(manager) = guard.as_ref() else {
-                return;
-            };
-            if manager.batch_busy {
-                return;
-            }
-            manager.rows.checked_ids()
-        };
-        if ids.is_empty() || !self.require_online() {
+        let Some(ids) = self.checked_for_batch() else {
             return;
-        }
+        };
         let folder = match &action {
             BatchAction::Move(Some(id)) => self.folder_name(id),
             _ => None,
@@ -201,7 +196,20 @@ impl<S: VaultService> App<S> {
         );
     }
 
-    fn set_batch_busy(&self, busy: bool, status: &str) {
+    /// The checked items, when a batch may start on them now.
+    pub(super) fn checked_for_batch(&self) -> Option<Vec<ItemId>> {
+        let ids = {
+            let guard = self.manager.borrow();
+            let manager = guard.as_ref()?;
+            if manager.batch_busy {
+                return None;
+            }
+            manager.rows.checked_ids()
+        };
+        (!ids.is_empty() && self.require_online()).then_some(ids)
+    }
+
+    pub(super) fn set_batch_busy(&self, busy: bool, status: &str) {
         if let Some(manager) = self.manager.borrow_mut().as_mut() {
             manager.batch_busy = busy;
             manager.window.set_batch_status(status.into());
@@ -247,6 +255,21 @@ impl<S: VaultService> App<S> {
         window.set_can_select(any_selectable && !editing);
         window.set_item_count(to_i32(manager.rows.total()));
         window.set_list_pane(list_pane(&manager.filter));
+        // The new-folder field acts on the checked items; with none left it has no purpose.
+        if checked == 0 {
+            window.set_batch_naming(false);
+        }
+        // Filtered to a folder, a new one most likely belongs inside it.
+        let prefix = match &manager.filter.folder {
+            Some(Some(id)) => manager
+                .folders
+                .iter()
+                .find(|folder| folder.id == *id)
+                .map(|folder| format!("{}/", folder.name))
+                .unwrap_or_default(),
+            _ => String::new(),
+        };
+        window.set_batch_naming_prefix(prefix.into());
     }
 }
 
@@ -275,7 +298,7 @@ const fn action_of(code: BatchCode) -> BatchAction {
 }
 
 /// The line under the spinner while a batch runs; `folder` names a move's destination.
-fn status_text(action: &BatchAction, count: usize, folder: Option<&str>) -> String {
+pub(super) fn status_text(action: &BatchAction, count: usize, folder: Option<&str>) -> String {
     let items = if count == 1 {
         "1 item".to_owned()
     } else {

@@ -172,6 +172,7 @@ impl<S: VaultService> App<S> {
         self.bind_manager_emergency(&window);
         self.bind_manager_trash(&window);
         self.bind_manager_batch(&window);
+        self.bind_manager_new_folder(&window);
         self.bind_sidebar(&window);
         self.bind_reprompt(&window);
         self.bind_generator(&window.global::<crate::ui::GeneratorState>());

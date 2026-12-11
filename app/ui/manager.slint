@@ -12,6 +12,7 @@ import { EmergencyDetail } from "emergency_detail.slint";
 import { AccountRow, AccountSwitcher } from "accounts.slint";
 import { SecurityBadge, SecurityNotice } from "security_badge.slint";
 import { BatchCode, ListBar, ListPane } from "list_bar.slint";
+import { FolderNameCheck } from "folder_namer.slint";
 
 component NewMenu inherits Rectangle {
     callback new-item(int);
@@ -168,6 +169,14 @@ export component ManagerWindow inherits Window {
     // What the running batch does, under its spinner.
     in property <string> batch-status;
     in-out property <int> batch-confirm: -1;
+    // The new-folder field of a move: in the list bar for the checked items, in the detail pane
+    // for the shown one. While either is open, keys belong to it.
+    in-out property <bool> batch-naming;
+    in property <string> batch-naming-prefix;
+    in property <string> batch-naming-error;
+    in-out property <bool> detail-naming-folder;
+    in property <bool> detail-folder-busy;
+    in property <string> detail-folder-error;
     in property <bool> loading: false;
     out property <int> first-visible: max(0, floor(-list.content-y / Theme.row-height));
     out property <int> visible-count: ceil(list.visible-height / Theme.row-height) + 1;
@@ -293,6 +302,9 @@ export component ManagerWindow inherits Window {
     callback deselect-all();
     callback batch-move(int);
     callback batch-run(BatchCode);
+    callback check-folder-name(string) -> FolderNameCheck;
+    callback batch-move-new(string);
+    callback move-to-new-folder(string);
     callback restore();
     callback archive();
     callback unarchive();
@@ -363,6 +375,14 @@ export component ManagerWindow inherits Window {
                     GeneratorState.copy-result();
                     return accept;
                 }
+            }
+            if root.batch-naming || root.detail-naming-folder {
+                if event.text == Key.Escape {
+                    root.batch-naming = false;
+                    root.detail-naming-folder = false;
+                    return accept;
+                }
+                return reject;
             }
             // While a folder name is being typed, keys belong to that field; Esc cancels it.
             if sidebar.editing {
@@ -484,6 +504,11 @@ export component ManagerWindow inherits Window {
                         all-checked: root.all-checked;
                         folders: root.folder-options;
                         selecting: root.selecting;
+                        naming <=> root.batch-naming;
+                        naming-prefix: root.batch-naming-prefix;
+                        naming-error: root.batch-naming-error;
+                        check-name(text) => { return root.check-folder-name(text); }
+                        move-to-new(text) => { root.batch-move-new(text); }
                         confirming-empty <=> root.confirm-empty-trash;
                         confirming <=> root.batch-confirm;
                         empty => { root.empty-trash(); }
@@ -625,6 +650,11 @@ export component ManagerWindow inherits Window {
                         online: root.online;
                         folder-options: root.folder-options;
                         folder-index <=> root.detail-folder-index;
+                        naming-folder <=> root.detail-naming-folder;
+                        folder-busy: root.detail-folder-busy;
+                        folder-error: root.detail-folder-error;
+                        check-folder-name(text) => { return root.check-folder-name(text); }
+                        move-to-new-folder(text) => { root.move-to-new-folder(text); }
                         assign-visible: root.assign-visible;
                         assign-org-options: root.assign-org-options;
                         assign-org-index <=> root.assign-org-index;

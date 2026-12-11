@@ -445,7 +445,10 @@ export component Select inherits Rectangle {
     in-out property <int> index;
     in property <string> label;
     in property <bool> enabled: true;
+    // A command listed under the options ("New folder…"); picking it leaves `index` alone.
+    in property <string> action;
     callback selected(int);
+    callback action-picked();
 
     height: Theme.control-height;
     min-width: 120px;
@@ -499,6 +502,17 @@ export component Select inherits Rectangle {
                     clicked => {
                         root.index = i;
                         root.selected(i);
+                        popup.close();
+                    }
+                }
+                if root.action != "": Rectangle {
+                    height: 1px;
+                    background: Theme.border-subtle;
+                }
+                if root.action != "": MenuRow {
+                    text: root.action;
+                    clicked => {
+                        root.action-picked();
                         popup.close();
                     }
                 }
