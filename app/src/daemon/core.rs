@@ -1035,6 +1035,7 @@ impl Daemon {
                     cipher_id,
                     process: process_name,
                     purpose: purpose(namespace.as_deref(), is_forwarding),
+                    is_forwarding,
                 };
                 self.approve_sign(prompt, &mut reply).await
             }
@@ -1086,6 +1087,20 @@ impl Daemon {
         let Some(cipher_id) = request.cipher_id else {
             return false;
         };
+        // Before the turn: a key the user marked "Use without approval" must not wait behind
+        // another key's open prompt. It skips the biometric check too, by the user's choice.
+        if self
+            .vault
+            .ssh_skips_approval(&cipher_id, request.is_forwarding)
+        {
+            tracing::info!(
+                cipher_id,
+                process = request.process.as_deref().unwrap_or("unknown"),
+                forwarded = request.is_forwarding,
+                "SSH key used without approval"
+            );
+            return true;
+        }
         // Parallel connections (`git fetch` in several repos, an IDE's background git) ask for
         // the same key at once; each waits here, so one "remember" answers the rest.
         let _turn = tokio::select! {
@@ -1200,6 +1215,7 @@ struct SignPrompt {
     cipher_id: Option<String>,
     process: Option<String>,
     purpose: Option<String>,
+    is_forwarding: bool,
 }
 
 async fn read_settings(path: PathBuf) -> Settings {

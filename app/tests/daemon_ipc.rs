@@ -27,7 +27,7 @@ use vaultkeeper::{
     settings::{Settings, SshApproval},
     ui_process::answer,
 };
-use vk_api::models::{Cipher, Field, Login, Profile, SyncResponse};
+use vk_api::models::{Cipher, Field, Login, Profile, SshKey, SyncResponse};
 use vk_crypto::{EncString, SymmetricKey};
 use vk_ipc::cli_access::{self, NewSend, Request, Response};
 use vk_ipc::{
@@ -37,7 +37,10 @@ use vk_ipc::{
 use vk_ssh::{ApprovalKind, ApprovalRequest};
 use vk_vault::{
     MemorySecretStore, VaultService,
-    model::{CLI_ACCESS_FIELD, Filter, LoginRequest, SessionState},
+    model::{
+        CLI_ACCESS_FIELD, Filter, LoginRequest, SSH_SKIP_APPROVAL_FIELD,
+        SSH_SKIP_APPROVAL_FORWARDING_FIELD, SessionState,
+    },
 };
 use zeroize::Zeroizing;
 
@@ -362,6 +365,46 @@ async fn the_agent_follows_the_saved_setting() {
     daemon.shutdown().await;
 }
 
+/// "trusted-key" skips approval for local requests, "trusted-forwarding" for forwarded ones too,
+/// "plain-key" never.
+fn ssh_test_keys(enc: &impl Fn(&str) -> Option<String>) -> Vec<Cipher> {
+    [
+        ("trusted-key", true, false),
+        ("trusted-forwarding", true, true),
+        ("plain-key", false, false),
+    ]
+    .into_iter()
+    .map(|(id, skip, forwarding)| Cipher {
+        id: id.into(),
+        r#type: 5,
+        name: enc(id),
+        view_password: true,
+        ssh_key: Some(SshKey {
+            private_key: enc("not a key"),
+            public_key: enc("ssh-ed25519 AAAA test"),
+            key_fingerprint: enc("SHA256:test"),
+            ..SshKey::default()
+        }),
+        fields: Some(
+            [
+                (SSH_SKIP_APPROVAL_FIELD, skip),
+                (SSH_SKIP_APPROVAL_FORWARDING_FIELD, forwarding),
+            ]
+            .into_iter()
+            .filter(|(_, on)| *on)
+            .map(|(name, _)| Field {
+                r#type: 2,
+                name: enc(name),
+                value: enc("true"),
+                ..Field::default()
+            })
+            .collect(),
+        ),
+        ..Cipher::default()
+    })
+    .collect()
+}
+
 fn cli_test_vault(dir: &DataDir) -> SymmetricKey {
     const ID: &str = "3bef05d6-9070-48b4-b320-a5d425eec9fd";
     const SERVER: &str = "https://example.invalid";
@@ -421,6 +464,7 @@ fn cli_test_vault(dir: &DataDir) -> SymmetricKey {
             ),
             ..Cipher::default()
         })
+        .chain(ssh_test_keys(&enc))
         .collect();
     let cached = SyncResponse {
         profile: Profile {
@@ -690,6 +734,84 @@ async fn parallel_sign_requests_for_one_key_share_one_remembered_approval() {
             .is_none(),
         "the requests behind the first took its \"remember\" instead of prompting"
     );
+    daemon.shutdown().await;
+}
+
+fn sign_request(
+    daemon: &Arc<Daemon>,
+    cipher_id: &str,
+    is_forwarding: bool,
+) -> oneshot::Receiver<bool> {
+    let (reply, verdict) = oneshot::channel();
+    let request = ApprovalRequest {
+        kind: ApprovalKind::Sign {
+            cipher_id: Some(cipher_id.to_owned()),
+            process_name: Some("ssh".to_owned()),
+            is_forwarding,
+            namespace: None,
+        },
+        reply,
+    };
+    let daemon = Arc::clone(daemon);
+    tokio::spawn(async move { daemon.approve(request).await });
+    verdict
+}
+
+/// With "SSH requires Touch ID" on, a no-prompt answer also shows the biometric check was skipped:
+/// the in-process daemon has no Touch ID to pass it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_key_marked_use_without_approval_signs_without_prompt_or_biometrics() {
+    let dir = DataDir::new();
+    let key = cli_test_vault(&dir);
+    write_settings(
+        dir.path(),
+        &Settings {
+            ssh_touch_id: true,
+            ..Settings::default()
+        },
+    );
+    let daemon = start(&dir).await;
+    let (_ui, mut events) = connect(&dir).await;
+
+    let locked = sign_request(&daemon, "trusted-key", false);
+    let prompt = next_ssh_prompt(&mut events, WAIT)
+        .await
+        .expect("a locked vault asks as usual");
+    prompt.reply.send(SshDecision::DENY).unwrap();
+    assert!(!tokio::time::timeout(WAIT, locked).await.unwrap().unwrap());
+
+    daemon.vault().unlock_with_user_key(key.to_bytes()).unwrap();
+    for (cipher_id, forwarded) in [
+        ("trusted-key", false),
+        ("trusted-forwarding", false),
+        ("trusted-forwarding", true),
+    ] {
+        let verdict = sign_request(&daemon, cipher_id, forwarded);
+        assert!(
+            tokio::time::timeout(WAIT, verdict).await.unwrap().unwrap(),
+            "{cipher_id} forwarded={forwarded} is approved"
+        );
+    }
+    assert!(
+        next_ssh_prompt(&mut events, Duration::from_millis(300))
+            .await
+            .is_none(),
+        "no prompt for keys used without approval"
+    );
+
+    for cipher_id in ["trusted-key", "plain-key"] {
+        let forwarded = sign_request(&daemon, cipher_id, cipher_id == "trusted-key");
+        let prompt = next_ssh_prompt(&mut events, WAIT)
+            .await
+            .expect("forwarding without its own option, or an unmarked item, asks");
+        prompt.reply.send(SshDecision::DENY).unwrap();
+        assert!(
+            !tokio::time::timeout(WAIT, forwarded)
+                .await
+                .unwrap()
+                .unwrap()
+        );
+    }
     daemon.shutdown().await;
 }
 

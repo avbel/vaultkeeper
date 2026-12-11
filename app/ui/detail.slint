@@ -765,6 +765,11 @@ export component EditForm inherits Rectangle {
     in-out property <bool> favorite;
     in-out property <bool> reprompt;
     in-out property <bool> allow-cli-access;
+    in-out property <bool> skip-ssh-approval;
+    in-out property <bool> skip-ssh-approval-forwarding;
+    // "SSH requires <biometric>" is on: a key used without approval skips that check too.
+    in property <bool> ssh-biometric;
+    in property <bool> can-skip-ssh-approval;
     in property <[string]> folder-options;
     in-out property <int> folder-index;
     in property <bool> saving;
@@ -952,17 +957,50 @@ export component EditForm inherits Rectangle {
                 }
             }
             Check { text: "Favorite"; checked <=> root.favorite; }
-            // The CLI never serves re-prompt items, so the two options are exclusive.
+            // The CLI and the SSH agent never skip asking for re-prompt items, so the options exclude it.
             Check {
                 text: "Ask for master password";
                 checked <=> root.reprompt;
                 toggled(on) => {
                     if on {
                         root.allow-cli-access = false;
+                        root.skip-ssh-approval = false;
+                        root.skip-ssh-approval-forwarding = false;
                     }
                 }
             }
             if root.can-add-uri && !root.reprompt: Check { text: "Allow CLI access"; checked <=> root.allow-cli-access; }
+            if root.can-skip-ssh-approval && !root.reprompt: Check {
+                text: "Use without approval";
+                checked <=> root.skip-ssh-approval;
+                toggled(on) => {
+                    if !on {
+                        root.skip-ssh-approval-forwarding = false;
+                    }
+                }
+            }
+            if root.can-skip-ssh-approval && !root.reprompt && root.skip-ssh-approval: Check {
+                text: "Also for agent forwarding";
+                checked <=> root.skip-ssh-approval-forwarding;
+            }
+            if root.can-skip-ssh-approval && !root.reprompt && root.skip-ssh-approval && root.ssh-biometric: Rectangle {
+                background: Theme.warn.with-alpha(0.12);
+                border-radius: Theme.radius-control;
+                HorizontalLayout {
+                    padding: Theme.s2;
+                    spacing: Theme.s2;
+                    Icon { width: 14px; height: 14px; y: 2px; source: @image-url("icons/warning.svg"); tint: Theme.warn-text; }
+                    Text {
+                        text: "SSH requires " + Theme.biometric-label + " is on, but " + Theme.biometric-label + " will be skipped for this key.";
+                        color: Theme.warn-text;
+                        font-size: Theme.font-hint;
+                        wrap: word-wrap;
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: "SSH approval warning";
+                        accessible-value: self.text;
+                    }
+                }
+            }
             if root.error != "": Text {
                 text: root.error;
                 color: Theme.danger;

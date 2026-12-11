@@ -3,7 +3,7 @@ use std::sync::Arc;
 use vk_api::models::{Cipher, cipher_type};
 use zeroize::Zeroizing;
 
-use super::Vault;
+use super::{Vault, markers::marker_on};
 use crate::{
     Error, Result,
     keys::{CipherKey, KeyRing, decrypt_text},
@@ -142,25 +142,8 @@ fn allowed_key<'a>(cipher: &Cipher, keys: &'a KeyRing) -> Option<CipherKey<'a>> 
     {
         return None;
     }
-    let fields = cipher
-        .fields
-        .as_deref()
-        .filter(|fields| !fields.is_empty())?;
     let key = keys.cipher_key(cipher).ok()?;
-    let mut permission = None;
-    for field in fields {
-        if decrypt_text(field.name.as_deref(), &key).ok()?.as_str() == CLI_ACCESS_FIELD
-            && (field.r#type != BOOLEAN_FIELD || permission.replace(field).is_some())
-        {
-            return None;
-        }
-    }
-    let permission = permission?;
-    (decrypt_text(permission.value.as_deref(), &key)
-        .ok()?
-        .as_str()
-        == "true")
-        .then_some(key)
+    marker_on(cipher, &key, CLI_ACCESS_FIELD).then_some(key)
 }
 
 #[cfg(test)]

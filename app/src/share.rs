@@ -3,8 +3,7 @@
 //! Pure parts only: whether an item can be shared, the text the recipient reads and the Send draft.
 
 use vk_vault::model::{
-    CLI_ACCESS_FIELD, CustomField, ItemData, ItemDraft, ItemSummary, SendDraft,
-    record_display_value,
+    CustomField, ItemData, ItemDraft, ItemSummary, RESERVED_FIELDS, SendDraft, record_display_value,
 };
 use zeroize::Zeroizing;
 
@@ -174,17 +173,22 @@ pub fn short_link(link: &str) -> String {
         .map_or_else(|| "…".to_owned(), |(head, _key)| format!("{head}/…"))
 }
 
-/// Custom fields the recipient gets: not the app's own CLI-access flag, not linked fields (they
-/// only point at another field) and not values the vault withholds from this member.
+/// Custom fields the recipient gets: not the app's own flags, not linked fields (they only point
+/// at another field) and not values the vault withholds from this member.
 fn is_shared_field(field: &CustomField) -> bool {
-    field.name != CLI_ACCESS_FIELD && field.field_type != LINKED_FIELD && !field.withheld
+    !RESERVED_FIELDS.contains(&field.name.as_str())
+        && field.field_type != LINKED_FIELD
+        && !field.withheld
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
 
-    use vk_vault::model::{ItemId, ItemKind, RecordData, RecordKind};
+    use vk_vault::model::{
+        CLI_ACCESS_FIELD, ItemId, ItemKind, RecordData, RecordKind, SSH_SKIP_APPROVAL_FIELD,
+        SSH_SKIP_APPROVAL_FORWARDING_FIELD,
+    };
 
     use super::*;
 
@@ -298,7 +302,10 @@ mod tests {
                 public_key: "ssh-ed25519 AAAA me@host".to_owned(),
                 fingerprint: "SHA256:xyz".to_owned(),
             },
-            Vec::new(),
+            vec![
+                field(SSH_SKIP_APPROVAL_FIELD, "true", 2, false),
+                field(SSH_SKIP_APPROVAL_FORWARDING_FIELD, "true", 2, false),
+            ],
         );
         assert_eq!(
             shared(&ssh),

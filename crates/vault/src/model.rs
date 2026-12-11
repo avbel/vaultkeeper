@@ -194,6 +194,17 @@ pub struct CustomField {
 
 /// Reserved encrypted Bitwarden custom field used by the login editor and CLI access policy.
 pub const CLI_ACCESS_FIELD: &str = "vaultkeeper.cli.allow_access";
+/// Reserved boolean on SSH key items: the agent signs with the key without the approval prompt
+/// (and without the biometric check the settings may ask for).
+pub const SSH_SKIP_APPROVAL_FIELD: &str = "vaultkeeper.ssh.skip_approval";
+/// Reserved boolean on SSH key items: [`SSH_SKIP_APPROVAL_FIELD`] covers forwarded agent requests too.
+pub const SSH_SKIP_APPROVAL_FORWARDING_FIELD: &str = "vaultkeeper.ssh.skip_approval_forwarding";
+/// Custom fields the app owns: never edited as custom fields, shown or shared.
+pub const RESERVED_FIELDS: [&str; 3] = [
+    CLI_ACCESS_FIELD,
+    SSH_SKIP_APPROVAL_FIELD,
+    SSH_SKIP_APPROVAL_FORWARDING_FIELD,
+];
 pub(crate) const BOOLEAN_FIELD: u8 = 2;
 
 #[derive(Serialize, Deserialize)]
@@ -238,36 +249,81 @@ pub struct PasswordHistoryEntry {
 impl ItemDraft {
     #[must_use]
     pub fn allows_cli_access(&self) -> bool {
-        if !matches!(self.data, ItemData::Login { .. }) {
-            return false;
+        matches!(self.data, ItemData::Login { .. }) && self.marker_is_on(CLI_ACCESS_FIELD)
+    }
+
+    pub fn set_allow_cli_access(&mut self, allow: bool) {
+        if matches!(self.data, ItemData::Login { .. }) {
+            self.set_marker(CLI_ACCESS_FIELD, Some(allow));
         }
-        let mut fields = self
-            .fields
-            .iter()
-            .filter(|field| field.name == CLI_ACCESS_FIELD);
+    }
+
+    /// Whether `name` is a field the app owns on this kind of item.
+    #[must_use]
+    pub fn is_reserved_field(&self, name: &str) -> bool {
+        match self.data {
+            ItemData::Login { .. } => name == CLI_ACCESS_FIELD,
+            ItemData::SshKey { .. } => {
+                name == SSH_SKIP_APPROVAL_FIELD || name == SSH_SKIP_APPROVAL_FORWARDING_FIELD
+            }
+            _ => false,
+        }
+    }
+
+    /// For the form and the detail pane: a personal SSH key without master password reprompt.
+    /// The agent decides with `Vault::ssh_skips_approval`, which also refuses deleted, archived
+    /// and hidden-password items.
+    #[must_use]
+    pub fn skips_ssh_approval(&self) -> bool {
+        matches!(self.data, ItemData::SshKey { .. })
+            && self.organization_id.is_none()
+            && !self.reprompt
+            && self.marker_is_on(SSH_SKIP_APPROVAL_FIELD)
+    }
+
+    #[must_use]
+    pub fn skips_ssh_approval_when_forwarded(&self) -> bool {
+        self.skips_ssh_approval() && self.marker_is_on(SSH_SKIP_APPROVAL_FORWARDING_FIELD)
+    }
+
+    /// Off removes the fields instead of storing "false", so other clients show no stray field.
+    pub fn set_skip_ssh_approval(&mut self, skip: bool, forwarding: bool) {
+        if !matches!(self.data, ItemData::SshKey { .. }) {
+            return;
+        }
+        self.set_marker(SSH_SKIP_APPROVAL_FIELD, skip.then_some(true));
+        self.set_marker(
+            SSH_SKIP_APPROVAL_FORWARDING_FIELD,
+            (skip && forwarding).then_some(true),
+        );
+    }
+
+    /// Exactly one visible boolean field named `name`, set to "true".
+    fn marker_is_on(&self, name: &str) -> bool {
+        let mut fields = self.fields.iter().filter(|field| field.name == name);
         fields.next().is_some_and(|field| {
             field.field_type == BOOLEAN_FIELD && !field.hidden && field.value.as_str() == "true"
         }) && fields.next().is_none()
     }
 
-    pub fn set_allow_cli_access(&mut self, allow: bool) {
-        if !matches!(self.data, ItemData::Login { .. }) {
-            return;
-        }
+    /// `None` removes the marker; a replaced one moves to the end but keeps its `source_index`.
+    fn set_marker(&mut self, name: &str, value: Option<bool>) {
         let source_index = self
             .fields
             .iter()
-            .find(|field| field.name == CLI_ACCESS_FIELD && field.field_type == BOOLEAN_FIELD)
+            .find(|field| field.name == name && field.field_type == BOOLEAN_FIELD)
             .and_then(|field| field.source_index);
-        self.fields.retain(|field| field.name != CLI_ACCESS_FIELD);
-        self.fields.push(CustomField {
-            name: CLI_ACCESS_FIELD.to_owned(),
-            value: Zeroizing::new(allow.to_string()),
-            hidden: false,
-            field_type: BOOLEAN_FIELD,
-            source_index,
-            withheld: false,
-        });
+        self.fields.retain(|field| field.name != name);
+        if let Some(value) = value {
+            self.fields.push(CustomField {
+                name: name.to_owned(),
+                value: Zeroizing::new(value.to_string()),
+                hidden: false,
+                field_type: BOOLEAN_FIELD,
+                source_index,
+                withheld: false,
+            });
+        }
     }
 }
 
@@ -460,6 +516,69 @@ impl std::fmt::Debug for SendDraft {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn ssh_draft() -> ItemDraft {
+        ItemDraft {
+            name: "key".to_owned(),
+            notes: Zeroizing::new(String::new()),
+            folder_id: None,
+            organization_id: None,
+            collection_ids: Vec::new(),
+            favorite: false,
+            reprompt: false,
+            fields: Vec::new(),
+            data: ItemData::SshKey {
+                private_key: Zeroizing::new(String::new()),
+                public_key: String::new(),
+                fingerprint: String::new(),
+            },
+            revision_date: None,
+        }
+    }
+
+    #[test]
+    fn ssh_approval_markers_are_set_and_cleared_without_leftovers() {
+        let mut draft = ssh_draft();
+        draft.set_skip_ssh_approval(false, true);
+        assert!(draft.fields.is_empty(), "off stores nothing");
+        draft.set_skip_ssh_approval(true, false);
+        assert!(draft.skips_ssh_approval());
+        assert!(!draft.skips_ssh_approval_when_forwarded());
+        draft.set_skip_ssh_approval(true, true);
+        assert!(draft.skips_ssh_approval_when_forwarded());
+        assert_eq!(draft.fields.len(), 2, "replaced, not duplicated");
+        draft.set_skip_ssh_approval(false, true);
+        assert!(
+            draft.fields.is_empty(),
+            "turning it off removes both fields"
+        );
+    }
+
+    #[test]
+    fn ssh_approval_counts_only_on_personal_unprotected_ssh_keys() {
+        let mut draft = ssh_draft();
+        draft.set_skip_ssh_approval(true, true);
+        assert!(draft.is_reserved_field(SSH_SKIP_APPROVAL_FIELD));
+        assert!(!draft.is_reserved_field(CLI_ACCESS_FIELD));
+        let protected = ItemDraft {
+            reprompt: true,
+            ..draft.clone()
+        };
+        assert!(!protected.skips_ssh_approval());
+        let shared = ItemDraft {
+            organization_id: Some(Arc::from("org")),
+            ..draft.clone()
+        };
+        assert!(!shared.skips_ssh_approval());
+
+        let mut note = ItemDraft {
+            data: ItemData::SecureNote,
+            fields: Vec::new(),
+            ..draft
+        };
+        note.set_skip_ssh_approval(true, true);
+        assert!(note.fields.is_empty(), "only SSH keys take the marker");
+    }
 
     fn item(
         kind: ItemKind,

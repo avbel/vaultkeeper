@@ -389,6 +389,13 @@ Each sign request opens an approval window (process and key fingerprint, auto-de
 - *SSH requires Touch ID* asks for a fingerprint after you click Approve.
 - *SSH requires approval* can be set to *Remember until lock*, or tick *Remember for this key until lock*
   in the prompt; that key is then not asked again until the vault locks.
+- *Use without approval* (in an SSH key's edit form) signs with that key with no prompt and no
+  *SSH requires Touch ID* check while the vault is unlocked; the form warns when that setting is on.
+  Requests through a forwarded agent still ask unless *Also for agent forwarding* is ticked too. The
+  option is stored in the item (as reserved custom fields), so it follows the key to every device.
+  Keys that ask for the master password and keys in an organization always ask. A request counts as
+  forwarded only when the client says so (OpenSSH 8.9+ `session-bind`); clients that do not, such as
+  older OpenSSH or some library-based tools, look local.
 - The agent holds keys only while the vault is unlocked. While it is locked, `ssh-add -l` or a
   connection shows the unlock window first and continues after you unlock. While logged out the
   agent lists no keys.

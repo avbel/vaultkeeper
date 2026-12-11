@@ -560,6 +560,17 @@ export component SettingsWindow inherits Window {
                     }
                 }
                 if root.biometric-row-visible: Toggle { text: "SSH requires " + Theme.biometric-label; checked <=> root.ssh-biometric; toggled(v) => { root.ssh-biometric-toggled(v); } }
+                Text {
+                    text: root.biometric-row-visible
+                        ? "SSH keys marked “Use without approval” in their edit form sign without asking, and without " + Theme.biometric-label + "."
+                        : "SSH keys marked “Use without approval” in their edit form sign without asking.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-hint;
+                    wrap: word-wrap;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: "SSH approval exceptions";
+                    accessible-value: self.text;
+                }
                 Divider { }
                 SectionLabel { text: "CLI ACCESS"; }
                 Toggle {

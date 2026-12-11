@@ -203,6 +203,7 @@ impl<S: VaultService> App<S> {
         }));
         window.on_ssh_biometric_toggled(handler!(self, |app, enabled| {
             app.update_settings(|settings| settings.ssh_touch_id = enabled);
+            app.refresh_edit_ssh_biometric();
         }));
     }
 
@@ -310,6 +311,7 @@ impl<S: VaultService> App<S> {
     pub(super) fn reload_settings(&self) {
         let fresh = self.hooks.settings.load();
         *self.settings.borrow_mut() = fresh;
+        self.refresh_edit_ssh_biometric();
         self.apply_theme_everywhere();
         self.site_icons_changed();
         let window = self

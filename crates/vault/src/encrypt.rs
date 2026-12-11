@@ -246,7 +246,11 @@ pub(crate) fn prepare_share(
     check_update(draft, base, type_of(&draft.data))?;
     let org_key = keys.base_key(Some(organization_id))?;
     let item = ItemKeys::for_share(base, keys, &org_key)?;
-    build(draft, Some(base), &item, Some(organization_id))
+    // Organization keys always ask, and the form offers no way to clear the markers there; other
+    // members would only see them as stray custom fields.
+    let mut shared = draft.clone();
+    shared.set_skip_ssh_approval(false, false);
+    build(&shared, Some(base), &item, Some(organization_id))
 }
 
 fn build(

@@ -1,6 +1,6 @@
 //! Edit form: one generic field list per item kind, mapped back onto the draft on save.
 
-use vk_vault::model::{CLI_ACCESS_FIELD, IdentityData, ItemData, ItemDraft, ItemKind, RecordData};
+use vk_vault::model::{IdentityData, ItemData, ItemDraft, ItemKind, RecordData};
 use zeroize::Zeroizing;
 
 use crate::ui::EditField;
@@ -11,7 +11,7 @@ pub enum EditError {
     NameRequired,
     #[error("Custom field name is required")]
     CustomNameRequired,
-    #[error("Use the Allow CLI access checkbox to change CLI access")]
+    #[error("This custom field name is reserved for the options below")]
     ReservedCustomName,
     #[error("Unsupported items cannot be edited")]
     Unsupported,
@@ -231,7 +231,7 @@ pub fn edit_fields(draft: &ItemDraft) -> Vec<EditField> {
     let mut out = vec![field("name", "Name", &draft.name, TEXT)];
     data_fields(&draft.data, &mut out);
     for (index, custom) in draft.fields.iter().enumerate() {
-        if matches!(draft.data, ItemData::Login { .. }) && custom.name == CLI_ACCESS_FIELD {
+        if draft.is_reserved_field(&custom.name) {
             continue;
         }
         let spec = Spec {
@@ -578,5 +578,21 @@ mod tests {
             .find(|field| field.key == "private_key")
             .expect("private key field");
         assert!(private.secret && private.multiline && private.mono);
+    }
+
+    #[test]
+    fn ssh_approval_markers_are_options_not_custom_fields() {
+        let mut draft = new_draft(ItemKind::SshKey, None).expect("draft");
+        draft.set_skip_ssh_approval(true, false);
+        assert!(edit_fields(&draft).iter().all(|field| !field.custom));
+        let labels: Vec<String> = crate::detail::fields(&draft)
+            .into_iter()
+            .map(|spec| spec.label)
+            .collect();
+        assert!(labels.contains(&"SSH approval".to_owned()));
+        assert!(
+            !labels.iter().any(|label| label.starts_with("vaultkeeper.")),
+            "the stored marker is not shown: {labels:?}"
+        );
     }
 }

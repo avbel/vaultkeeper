@@ -937,6 +937,39 @@ fn a_pasted_private_key_is_stored_as_openssh_with_its_public_key() {
 }
 
 #[test]
+fn an_ssh_key_is_used_without_approval_unless_it_asks_for_the_master_password() {
+    let h = harness(Setup {
+        ssh_keys: Some(std::sync::Arc::new(vaultkeeper::os::SshKeys)),
+        ..Setup::default()
+    });
+    h.app.start(false);
+    let manager = h.app.manager_window().expect("manager");
+    set_size(&manager, 1120.0, 1600.0);
+    manager.invoke_new_item(4);
+    pump();
+    assert!(manager.get_can_skip_ssh_approval());
+    type_into(&manager, "Name", "deploy key");
+    manager.set_edit_skip_ssh_approval(true);
+    manager.set_edit_skip_ssh_approval_forwarding(true);
+    click(&manager, "Save");
+    let saved = h.vault.last_saved().expect("save");
+    assert!(saved.skips_ssh_approval_when_forwarded());
+
+    manager.invoke_new_item(4);
+    pump();
+    type_into(&manager, "Name", "protected key");
+    manager.set_edit_skip_ssh_approval(true);
+    manager.set_edit_reprompt(true);
+    click(&manager, "Save");
+    let saved = h.vault.last_saved().expect("save");
+    assert!(saved.reprompt);
+    assert!(
+        saved.fields.is_empty(),
+        "a re-prompt key stores no approval marker"
+    );
+}
+
+#[test]
 fn editing_the_private_key_recomputes_its_public_key_and_fingerprint_at_once() {
     let h = harness(Setup {
         ssh_keys: Some(std::sync::Arc::new(vaultkeeper::os::SshKeys)),

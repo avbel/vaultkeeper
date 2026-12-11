@@ -5,7 +5,7 @@ use std::rc::Rc;
 use slint::{Model, ModelRc, SharedString, VecModel};
 use vk_vault::{
     VaultService,
-    model::{CLI_ACCESS_FIELD, ItemData, ItemDraft, ItemId, ItemKind},
+    model::{ItemData, ItemDraft, ItemId, ItemKind},
 };
 
 use super::{App, handler};
@@ -152,8 +152,15 @@ impl<S: VaultService> App<S> {
         window.set_edit_favorite(draft.favorite);
         window.set_edit_reprompt(draft.reprompt);
         window.set_edit_allow_cli_access(draft.allows_cli_access());
+        window.set_edit_skip_ssh_approval(draft.skips_ssh_approval());
+        window.set_edit_skip_ssh_approval_forwarding(draft.skips_ssh_approval_when_forwarded());
+        window.set_edit_ssh_biometric(self.settings.borrow().ssh_touch_id);
         window.set_edit_folder_index(folder_index);
         window.set_can_add_uri(matches!(draft.data, ItemData::Login { .. }));
+        // Organization keys always ask (`Vault::ssh_skips_approval`), so they get no option.
+        window.set_can_skip_ssh_approval(
+            matches!(draft.data, ItemData::SshKey { .. }) && draft.organization_id.is_none(),
+        );
         window.set_saving(false);
         window.set_detail_mode(2);
         manager.edit = Some(Edit {
@@ -164,6 +171,15 @@ impl<S: VaultService> App<S> {
         });
         drop(guard);
         self.update_ticker();
+    }
+
+    /// The edit form's biometric warning follows the setting while the form is open.
+    pub(super) fn refresh_edit_ssh_biometric(&self) {
+        if let Some(manager) = self.manager.borrow().as_ref() {
+            manager
+                .window
+                .set_edit_ssh_biometric(self.settings.borrow().ssh_touch_id);
+        }
     }
 
     /// The detail pane was not reloaded while the form was open; re-read it so it shows any
@@ -290,10 +306,9 @@ impl<S: VaultService> App<S> {
         .and_then(|draft| {
             if missing_custom_name {
                 Err(edit_form::EditError::CustomNameRequired)
-            } else if matches!(draft.data, ItemData::Login { .. })
-                && values
-                    .iter()
-                    .any(|row| row.custom && row.custom_name == CLI_ACCESS_FIELD)
+            } else if values
+                .iter()
+                .any(|row| row.custom && draft.is_reserved_field(&row.custom_name))
             {
                 Err(edit_form::EditError::ReservedCustomName)
             } else {
@@ -320,18 +335,22 @@ impl<S: VaultService> App<S> {
                     }
                 })
                 .collect();
-            if matches!(draft.data, ItemData::Login { .. }) {
-                fields.extend(
-                    draft
-                        .fields
-                        .into_iter()
-                        .filter(|field| field.name == CLI_ACCESS_FIELD),
+            let reserved: Vec<_> = draft
+                .fields
+                .iter()
+                .filter(|field| draft.is_reserved_field(&field.name))
+                .cloned()
+                .collect();
+            fields.extend(reserved);
+            draft.fields = fields;
+            let reprompt = window.get_edit_reprompt();
+            draft.set_allow_cli_access(window.get_edit_allow_cli_access() && !reprompt);
+            if window.get_can_skip_ssh_approval() {
+                draft.set_skip_ssh_approval(
+                    window.get_edit_skip_ssh_approval() && !reprompt,
+                    window.get_edit_skip_ssh_approval_forwarding(),
                 );
             }
-            draft.fields = fields;
-            draft.set_allow_cli_access(
-                window.get_edit_allow_cli_access() && !window.get_edit_reprompt(),
-            );
             ItemDraft {
                 favorite: window.get_edit_favorite(),
                 reprompt: window.get_edit_reprompt(),

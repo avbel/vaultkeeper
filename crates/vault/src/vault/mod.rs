@@ -17,6 +17,7 @@ mod device_login;
 mod emergency;
 mod exposed;
 mod logout;
+mod markers;
 mod passkeys;
 mod pin;
 mod probe;
@@ -25,6 +26,7 @@ mod sends;
 mod service_impl;
 mod session;
 mod site_breaches;
+mod ssh_approval;
 mod sync;
 mod writes;
 

@@ -328,10 +328,21 @@ pub fn fields(draft: &ItemDraft) -> Vec<FieldSpec> {
         };
         out.push(notes.with_kind(FieldKind::Multiline));
     }
+    if draft.skips_ssh_approval() {
+        let mut approval = FieldSpec::plain(
+            "SSH approval",
+            if draft.skips_ssh_approval_when_forwarded() {
+                "Not asked, agent forwarding included"
+            } else {
+                "Not asked (agent forwarding asks)"
+            },
+            None,
+        );
+        approval.copyable = false;
+        out.push(approval);
+    }
     for (index, field) in draft.fields.iter().enumerate() {
-        if matches!(draft.data, ItemData::Login { .. })
-            && field.name == vk_vault::model::CLI_ACCESS_FIELD
-        {
+        if draft.is_reserved_field(&field.name) {
             continue;
         }
         let copy = Some(CopyField::Custom(index));
