@@ -28,6 +28,7 @@ pub mod taskbar;
 pub mod tray_way;
 pub mod ui_window;
 pub mod windows_shell;
+pub mod zsh_path;
 
 use std::{path::Path, sync::Arc};
 
@@ -62,6 +63,7 @@ impl Hooks {
             clipboard: Arc::new(DaemonClipboard::new(Arc::clone(daemon))),
             biometrics: Arc::new(DaemonTouchId::new(data_dir.to_owned(), Arc::clone(daemon))),
             autostart: Arc::new(LaunchAgent),
+            shell_path: Arc::new(zsh_path::ZshProfile),
             hotkey: Arc::new(HotkeyBinding {
                 notify: Arc::clone(notify),
             }),

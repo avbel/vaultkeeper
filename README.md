@@ -217,12 +217,16 @@ vaultkeeper --mock       demo vault
 
 1. Keep Vaultkeeper running and turn on **Enable CLI access** in Settings.
 2. Edit each login you want to share, check **Allow CLI access**, and save. Both controls are off by default.
-3. The Windows installer and Linux packages (`.deb`, `.rpm`, Arch, Homebrew) put Vaultkeeper on the `PATH`. On macOS, copy the terminal setup command
-   from Settings or run the following for a standard installation. If an AI agent uses a separate shell, add Vaultkeeper
-   to that shell's `PATH`.
+3. The Windows installer and Linux packages (`.deb`, `.rpm`, Arch, Homebrew) put Vaultkeeper on the `PATH`. On macOS,
+   turning on **Enable CLI access** adds the following line to `~/.zshrc` (Zsh is the default macOS shell), so new
+   terminals find `vaultkeeper`. It skips this when `~/.zshrc` already puts Vaultkeeper on the `PATH`, or when the
+   app runs from the disk image or the Downloads folder; move it to Applications first. Turning CLI access off leaves
+   the line in place. For another shell, copy the terminal setup command from Settings or add the line to that
+   shell's startup file. If an AI agent uses a separate shell that does not read `~/.zshrc`, add Vaultkeeper to that
+   shell's `PATH`.
 
    ```sh
-   export PATH="/Applications/Vaultkeeper.app/Contents/MacOS:$PATH"
+   export PATH='/Applications/Vaultkeeper.app/Contents/MacOS':"$PATH"
    ```
 
 | Command | Output |

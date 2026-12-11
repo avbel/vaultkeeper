@@ -7,6 +7,7 @@ use vk_vault::VaultService;
 
 use super::{App, handler, hide, retire, show};
 use crate::{
+    os::zsh_path,
     settings::{
         CLIPBOARD_OPTIONS, LOCK_OPTIONS, Settings, SshApproval, TextScale, ThemeChoice,
         TrayIconChoice, option_at, option_index,
@@ -26,20 +27,43 @@ pub fn tray_icon_label() -> &'static str {
 }
 
 fn cli_path_setup() -> String {
-    std::env::current_exe()
-        .ok()
-        .as_deref()
-        .and_then(std::path::Path::parent)
-        .and_then(std::path::Path::to_str)
-        .map_or_else(String::new, |directory| {
+    zsh_path::exe_dir().map_or_else(String::new, |directory| zsh_path::export_line(&directory))
+}
+
+const CLI_PATH_HINT: &str = "Copy and paste this command into your terminal (sh, Bash, or Zsh). It adds Vaultkeeper to PATH for that shell. To keep it available in new terminals, add the command to your shell startup file. Run it in the agent’s shell too if it uses a separate one. Then run vaultkeeper --help.";
+
+fn cli_path_hint_for(startup_file: Option<&str>) -> String {
+    startup_file.map_or_else(
+        || CLI_PATH_HINT.to_owned(),
+        |startup_file| {
             format!(
-                "export PATH='{}':\"$PATH\"",
-                directory.replace('\'', "'\\''")
+                "{startup_file} already puts vaultkeeper on PATH, so new Zsh terminals find it. For another shell, or an agent’s shell that does not read that file, add this command to its startup file. Then run vaultkeeper --help."
             )
-        })
+        },
+    )
+}
+
+/// `path` with the home directory shown as `~`.
+fn tilde_path(path: &std::path::Path, home: Option<&std::ffi::OsStr>) -> String {
+    home.filter(|home| !home.is_empty())
+        .and_then(|home| path.strip_prefix(home).ok())
+        .map_or_else(
+            || path.display().to_string(),
+            |relative| format!("~/{}", relative.display()),
+        )
 }
 
 impl<S: VaultService> App<S> {
+    fn cli_path_hint(&self) -> String {
+        let home = std::env::var_os("HOME");
+        let startup_file = self
+            .hooks
+            .shell_path
+            .configured_in()
+            .map(|path| tilde_path(&path, home.as_deref()));
+        cli_path_hint_for(startup_file.as_deref())
+    }
+
     pub fn open_settings(&self) {
         let existing = self
             .settings_window
@@ -132,6 +156,7 @@ impl<S: VaultService> App<S> {
         window.set_cli_access(settings.cli_access);
         window.set_cli_sends(settings.cli_sends);
         window.set_cli_path_setup(cli_path_setup().into());
+        window.set_cli_path_hint(self.cli_path_hint().into());
         let socket = self.hooks.ssh_agent.socket_path();
         window.set_ssh_hint(ssh_hint().into());
         window.set_ssh_config(ssh_config_lines(&socket).into());
@@ -279,16 +304,7 @@ impl<S: VaultService> App<S> {
         window.on_pin_set(handler!(self, |app, pin, repeat| app.set_pin(&pin, &repeat)));
         window.on_pin_remove(handler!(self, |app| app.remove_pin()));
         self.bind_ssh_settings(window);
-        window.on_cli_access_toggled(handler!(self, |app, enabled| {
-            app.update_settings(|settings| settings.cli_access = enabled);
-        }));
-        window.on_cli_sends_toggled(handler!(self, |app, enabled| {
-            app.update_settings(|settings| settings.cli_sends = enabled);
-        }));
-        window.on_copy_cli_path_setup(handler!(self, false, |app| {
-            let command = zeroize::Zeroizing::new(cli_path_setup());
-            app.copy_text("CLI setup command", &command)
-        }));
+        self.bind_cli_settings(window);
         window.on_biometric_right_away_toggled(handler!(self, |app, enabled| {
             app.update_settings(|settings| settings.touch_id_right_away = enabled);
         }));
@@ -305,6 +321,25 @@ impl<S: VaultService> App<S> {
         self.bind_browser_settings(window);
         self.bind_backup_settings(window);
         self.bind_security(window);
+    }
+
+    fn bind_cli_settings(&self, window: &SettingsWindow) {
+        window.on_cli_access_toggled(handler!(self, |app, enabled| {
+            app.update_settings(|settings| settings.cli_access = enabled);
+            if enabled {
+                app.hooks.shell_path.add_cli();
+                if let Some(window) = app.settings_window.borrow().as_ref() {
+                    window.set_cli_path_hint(app.cli_path_hint().into());
+                }
+            }
+        }));
+        window.on_cli_sends_toggled(handler!(self, |app, enabled| {
+            app.update_settings(|settings| settings.cli_sends = enabled);
+        }));
+        window.on_copy_cli_path_setup(handler!(self, false, |app| {
+            let command = zeroize::Zeroizing::new(cli_path_setup());
+            app.copy_text("CLI setup command", &command)
+        }));
     }
 
     /// Re-reads the store after the daemon changed it and applies what is visible.
@@ -519,6 +554,32 @@ mod tests {
     fn windows_hint_names_the_pipe_workarounds() {
         assert!(WINDOWS_SSH_HINT.contains("C:/Windows/System32/OpenSSH/ssh.exe"));
         assert!(WINDOWS_SSH_HINT.contains("npiperelay"));
+    }
+
+    #[test]
+    fn cli_path_hint_names_the_startup_file_that_has_the_line() {
+        assert!(cli_path_hint_for(None).starts_with("Copy and paste this command"));
+        assert!(
+            cli_path_hint_for(Some("~/.zshrc"))
+                .starts_with("~/.zshrc already puts vaultkeeper on PATH")
+        );
+    }
+
+    #[test]
+    fn tilde_path_shortens_only_paths_under_home() {
+        let home = Some(std::ffi::OsStr::new("/Users/me"));
+        assert_eq!(
+            tilde_path(std::path::Path::new("/Users/me/.zshrc"), home),
+            "~/.zshrc"
+        );
+        assert_eq!(
+            tilde_path(std::path::Path::new("/etc/zshrc"), home),
+            "/etc/zshrc"
+        );
+        assert_eq!(
+            tilde_path(std::path::Path::new("/Users/me/.zshrc"), None),
+            "/Users/me/.zshrc"
+        );
     }
 
     #[test]

@@ -74,6 +74,14 @@ pub trait Biometrics: Send + Sync {
     fn unenroll(&self, account_id: &str) -> HookResult<()>;
 }
 
+/// Puts the bundled CLI on the default shell's PATH (`~/.zshrc` on macOS).
+pub trait ShellPath: Send + Sync {
+    fn add_cli(&self);
+
+    /// The startup file that already puts the CLI on PATH, for the Settings hint.
+    fn configured_in(&self) -> Option<PathBuf>;
+}
+
 pub trait Autostart: Send + Sync {
     fn set_enabled(&self, enabled: bool) -> HookResult<()>;
 
@@ -292,6 +300,7 @@ pub struct Hooks {
     pub clipboard: Arc<dyn Clipboard>,
     pub biometrics: Arc<dyn Biometrics>,
     pub autostart: Arc<dyn Autostart>,
+    pub shell_path: Arc<dyn ShellPath>,
     pub hotkey: Arc<dyn GlobalHotkey>,
     pub opener: Arc<dyn UrlOpener>,
     pub files: Arc<dyn FileDialogs>,
@@ -337,6 +346,7 @@ impl Hooks {
             clipboard: Arc::new(LogClipboard),
             biometrics,
             autostart: Arc::new(LogAutostart),
+            shell_path: Arc::new(LogShellPath),
             hotkey: Arc::new(LogHotkey),
             opener: Arc::new(LogOpener),
             files: Arc::new(LogFileDialogs),
@@ -503,6 +513,18 @@ impl Biometrics for LogBiometrics {
         tracing::info!(account_id, "Touch ID unenroll (stub)");
         self.keys().remove(account_id);
         Ok(())
+    }
+}
+
+struct LogShellPath;
+
+impl ShellPath for LogShellPath {
+    fn add_cli(&self) {
+        tracing::info!("add the CLI to PATH (stub)");
+    }
+
+    fn configured_in(&self) -> Option<PathBuf> {
+        None
     }
 }
 

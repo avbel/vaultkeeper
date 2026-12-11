@@ -63,6 +63,7 @@ export component SettingsWindow inherits Window {
     in-out property <bool> cli-access;
     in-out property <bool> cli-sends;
     in property <string> cli-path-setup;
+    in property <string> cli-path-hint;
     in property <string> ssh-socket;
     // Non-empty on Windows: replaces the ~/.ssh/config lines, which ssh.exe does not need.
     in property <string> ssh-hint;
@@ -407,6 +408,7 @@ export component SettingsWindow inherits Window {
                         cli-sends <=> root.cli-sends;
                         cli-sends-toggled(a) => { root.cli-sends-toggled(a); }
                         cli-path-setup: root.cli-path-setup;
+                        cli-path-hint: root.cli-path-hint;
                         copy-cli-path-setup() => { return root.copy-cli-path-setup(); }
                     }
                     Rectangle { vertical-stretch: 1; }

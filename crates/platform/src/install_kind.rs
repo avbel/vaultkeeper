@@ -132,6 +132,14 @@ pub fn stable_path(exe: &Path) -> PathBuf {
     }
 }
 
+/// A macOS bundle path that goes away: an app run where it was downloaded (App Translocation runs
+/// a randomized read-only copy) or from a mounted disk image.
+#[must_use]
+pub fn is_temporary_location(path: &Path) -> bool {
+    let text = path.to_string_lossy();
+    text.contains("/AppTranslocation/") || text.starts_with("/Volumes/")
+}
+
 /// The stable install path of this running copy.
 #[must_use]
 pub fn current_install_path() -> Option<PathBuf> {

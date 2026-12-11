@@ -22,6 +22,7 @@ export component SshCliTab inherits VerticalLayout {
     in-out property <bool> cli-sends;
     callback cli-sends-toggled(bool);
     in property <string> cli-path-setup;
+    in property <string> cli-path-hint;
     callback copy-cli-path-setup() -> bool;
 
     vertical-stretch: 0;
@@ -142,7 +143,7 @@ export component SshCliTab inherits VerticalLayout {
         wrap: word-wrap;
     }
     if root.cli-path-setup != "": Text {
-        text: "Copy and paste this command into your terminal (sh, Bash, or Zsh). It adds Vaultkeeper to PATH for that shell. To keep it available in new terminals, add the command to your shell startup file. Run it in the agent’s shell too if it uses a separate one. Then run vaultkeeper --help.";
+        text: root.cli-path-hint;
         color: Theme.text-muted;
         font-size: Theme.font-hint;
         wrap: word-wrap;

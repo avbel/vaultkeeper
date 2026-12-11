@@ -636,6 +636,7 @@ pub fn harness(setup: Setup) -> Harness {
         dock: Arc::clone(&dock) as Arc<dyn DockIcon>,
         hotkey: Arc::clone(&hotkey) as Arc<dyn GlobalHotkey>,
         opener: Arc::clone(&opener) as Arc<dyn UrlOpener>,
+        shell_path: Arc::clone(&defaults.shell_path),
         ssh_keys: setup
             .ssh_keys
             .unwrap_or_else(|| Arc::clone(&defaults.ssh_keys)),

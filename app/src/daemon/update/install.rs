@@ -69,7 +69,7 @@ impl Installer {
     fn new(bundle: PathBuf, work: PathBuf) -> Result<Self, Blocked> {
         let text = bundle.to_string_lossy();
         let read_only = || Blocked::ReadOnly(text.clone().into_owned());
-        if text.contains("/AppTranslocation/") || text.starts_with("/Volumes/") {
+        if vk_platform::install_kind::is_temporary_location(&bundle) {
             return Err(read_only());
         }
         if vk_platform::fs::is_on_read_only_volume(&bundle).unwrap_or(true) {
