@@ -36,7 +36,7 @@ use std::{
     collections::{HashMap, VecDeque},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
     time::SystemTime,
 };
@@ -98,6 +98,9 @@ pub(crate) struct Inner {
     asleep: AtomicBool,
     syncs: AtomicU64,
     websocket_connected: AtomicBool,
+    /// Batches in flight. The background worker holds its syncs until they end; each batch
+    /// syncs right after it finishes.
+    batches: AtomicUsize,
     /// Per account, so a switch never shows another account's time.
     last_sync: Mutex<HashMap<Arc<str>, SystemTime>>,
     /// One password report at a time, so repeated requests can't stack up breach lookups.
@@ -201,6 +204,7 @@ impl Vault {
             asleep: AtomicBool::new(false),
             syncs: AtomicU64::new(0),
             websocket_connected: AtomicBool::new(false),
+            batches: AtomicUsize::new(0),
             last_sync: Mutex::new(HashMap::new()),
             report_lock: tokio::sync::Mutex::new(()),
             report_cancel: AtomicU64::new(0),

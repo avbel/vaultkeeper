@@ -118,8 +118,12 @@ impl Inner {
             self.restore_items(&mut run, targets, &vault).await;
         }
         self.apply_pending(&mut run);
-        if let Err(error) = self.finish_write(&run.ctx).await {
+        if let Err(error) = self.persist_vault(&run.ctx).await {
             tracing::warn!(%error, "could not save the vault after a restore");
+        }
+        // The caller sees the server's copy of what was restored, not the local mirror.
+        if let Err(error) = self.sync_now(Some(run.ctx.epoch)).await {
+            tracing::warn!(%error, "could not sync after a restore");
         }
         Ok(run.outcome)
     }

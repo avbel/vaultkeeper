@@ -265,6 +265,10 @@ async fn sync_worker(inner: Arc<Inner>, epoch: u64) {
         if !inner.is_current(epoch) {
             return;
         }
+        // A batch syncs as soon as it ends; one now would race its bulk requests.
+        if inner.batch_running() {
+            continue;
+        }
         if let Err(error) = inner.sync_now(Some(epoch)).await {
             tracing::debug!(%error, "background sync failed");
         }

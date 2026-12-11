@@ -193,6 +193,31 @@ fn answer(event: UiEvent, policy: &Policy) {
                     );
                     BrowserReply::Dismissed
                 }
+                BrowserPrompt::FillCard {
+                    browser,
+                    host,
+                    cards,
+                    ..
+                } => {
+                    emit(
+                        &json!({ "event": "prompt", "kind": "fill_card", "browser": browser,
+                        "host": host, "cards": cards.len() }),
+                    );
+                    BrowserReply::Dismissed
+                }
+                BrowserPrompt::Passkey {
+                    browser,
+                    host,
+                    save,
+                    choices,
+                    ..
+                } => {
+                    emit(
+                        &json!({ "event": "prompt", "kind": "passkey", "browser": browser,
+                        "host": host, "save": save, "choices": choices.len() }),
+                    );
+                    BrowserReply::Dismissed
+                }
             };
             let _ = prompt.reply.send(reply);
         }

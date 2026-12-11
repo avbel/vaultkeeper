@@ -497,12 +497,15 @@ impl VaultData {
         true
     }
 
-    /// The ids among `ids` that `action` changes, in the order given; unknown ids are dropped.
+    /// The ids among `ids` that `action` changes, in the order given, each once; unknown ids are
+    /// dropped.
     pub(crate) fn batch_targets(&self, ids: &[ItemId], action: &BatchAction) -> Vec<Arc<str>> {
+        let mut seen = HashSet::new();
         ids.iter()
             .filter_map(|id| self.entry(&id.0))
             .filter(|entry| action.applies_to(&entry.summary))
             .map(|entry| Arc::clone(&entry.summary.id.0))
+            .filter(|id| seen.insert(Arc::clone(id)))
             .collect()
     }
 

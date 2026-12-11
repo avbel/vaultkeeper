@@ -5,7 +5,10 @@
 
 mod common;
 
-use std::path::PathBuf;
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 use common::{Fake, logged_in};
 use serde_json::{Value, json};
@@ -53,26 +56,53 @@ fn stored(request: &Request) -> ResponseTemplate {
     ResponseTemplate::new(200).set_body_json(body)
 }
 
-async fn mount_creates(fake: &Fake) {
-    for route in ["/api/ciphers", "/api/folders"] {
-        Mock::given(method("POST"))
-            .and(path(route))
-            .respond_with(stored)
-            .mount(&fake.server)
-            .await;
-    }
+/// A server that keeps the ciphers it is sent and lists them in every sync.
+async fn keep_what_is_sent(fake: &Fake, first: &Cipher) {
+    let held = Arc::new(Mutex::new(vec![serde_json::to_value(first).unwrap()]));
+    fake.server.reset().await;
+    let template = fake.sync_body(Vec::new());
+    let listed = Arc::clone(&held);
+    Mock::given(method("GET"))
+        .and(path("/api/sync"))
+        .respond_with(move |_: &Request| {
+            let mut body = template.clone();
+            body["ciphers"] = json!(*listed.lock().unwrap_or_else(PoisonError::into_inner));
+            ResponseTemplate::new(200).set_body_json(body)
+        })
+        .mount(&fake.server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/ciphers"))
+        .respond_with(move |request: &Request| {
+            let response = stored(request);
+            let mut cipher: Value = serde_json::from_slice(&request.body).unwrap();
+            cipher["id"] = json!(uuid::Uuid::new_v4().to_string());
+            cipher["revisionDate"] = json!(REVISION);
+            cipher["object"] = json!("cipher");
+            held.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(cipher);
+            response
+        })
+        .mount(&fake.server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/folders"))
+        .respond_with(stored)
+        .mount(&fake.server)
+        .await;
+    fake.mount_status("GET", "/alive", 200).await;
 }
 
-/// The ciphers the server now holds: the one it started with and every one it was sent.
-async fn server_ciphers(fake: &Fake, first: Cipher) -> Vec<Cipher> {
-    let mut ciphers = vec![first];
-    for request in fake.requests_to("/api/ciphers").await {
-        let mut body: Value = serde_json::from_slice(&request.body).unwrap();
-        body["id"] = json!(uuid::Uuid::new_v4().to_string());
-        body["revisionDate"] = json!(REVISION);
-        ciphers.push(serde_json::from_value(body).unwrap());
-    }
-    ciphers
+/// Paths the server saw, in order.
+async fn routes(fake: &Fake) -> Vec<String> {
+    fake.server
+        .received_requests()
+        .await
+        .unwrap_or_default()
+        .iter()
+        .map(|request| request.url.path().to_owned())
+        .collect()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -80,7 +110,7 @@ async fn a_restore_creates_what_is_missing_and_a_rerun_creates_nothing() {
     let fake = Fake::start().await;
     let existing = fake.login("item-1", "Mail", "pw2");
     let harness = logged_in(&fake, vec![existing.clone()]).await;
-    mount_creates(&fake).await;
+    keep_what_is_sent(&fake, &existing).await;
     let file = backup_file(&file_items());
     let request = || RestoreRequest {
         file: file.clone(),
@@ -95,14 +125,21 @@ async fn a_restore_creates_what_is_missing_and_a_rerun_creates_nothing() {
     );
     assert_eq!(first.stopped, None);
     assert_eq!(fake.requests_to("/api/ciphers").await.len(), 2);
+    assert_eq!(
+        routes(&fake).await.last().map(String::as_str),
+        Some("/api/sync"),
+        "the restore ends with a sync"
+    );
     let mut names = common::names(&harness.vault);
     names.sort();
-    assert_eq!(names, ["Bank", "Mail", "Note"]);
+    assert_eq!(
+        names,
+        ["Bank", "Mail", "Note"],
+        "listed by the server's sync"
+    );
 
-    // The server now has the restored items under new ids; the rerun syncs and finds them.
-    let held = server_ciphers(&fake, existing).await;
-    fake.come_back(held).await;
-    mount_creates(&fake).await;
+    // The rerun syncs and finds every item under the ids the server gave it.
+    let before = fake.requests_to("/api/ciphers").await.len();
     let second = harness.vault.restore_backup(request()).await.unwrap();
     assert_eq!(
         (second.restored, second.already_present),
@@ -110,7 +147,7 @@ async fn a_restore_creates_what_is_missing_and_a_rerun_creates_nothing() {
         "{second:?}"
     );
     assert_eq!(second.folders_created, 0);
-    assert!(fake.requests_to("/api/ciphers").await.is_empty());
+    assert_eq!(fake.requests_to("/api/ciphers").await.len(), before);
 }
 
 #[tokio::test(flavor = "multi_thread")]

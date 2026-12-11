@@ -5,6 +5,8 @@
 
 mod common;
 
+use std::time::Duration;
+
 use common::{Fake, logged_in, names, wait_until};
 use serde_json::{Value, json};
 use vk_api::{BULK_LIMIT, models::Cipher};
@@ -41,6 +43,26 @@ fn trash_names(vault: &Vault) -> Vec<String> {
         .collect()
 }
 
+/// The sync after the batch fails, so the local mirror is what the vault shows.
+async fn refuse_syncs(fake: &Fake) {
+    fake.server.reset().await;
+    fake.mount_status("GET", "/api/sync", 500).await;
+    fake.mount_status("GET", "/alive", 200).await;
+}
+
+/// The next sync shows `first`; every one after it shows `then`.
+async fn syncs_in_turn(fake: &Fake, first: Vec<Cipher>, then: Vec<Cipher>) {
+    fake.server.reset().await;
+    Mock::given(method("GET"))
+        .and(path("/api/sync"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fake.sync_body(first)))
+        .up_to_n_times(1)
+        .mount(&fake.server)
+        .await;
+    fake.mount_sync(then).await;
+    fake.mount_status("GET", "/alive", 200).await;
+}
+
 async fn mount_bulk(fake: &Fake, http_method: &str, route: &str, status: u16) {
     Mock::given(method(http_method))
         .and(path(route))
@@ -70,7 +92,7 @@ async fn trash_sends_one_request_for_the_items_it_changes_and_mirrors_it() {
     ];
     let harness = logged_in(&fake, ciphers).await;
     let vault = &harness.vault;
-    fake.come_back(vec![read_only]).await;
+    refuse_syncs(&fake).await;
     mount_bulk(&fake, "PUT", "/api/ciphers/delete", 200).await;
 
     let changed = vault
@@ -94,9 +116,9 @@ async fn move_takes_items_out_of_their_folder() {
         folder_id: Some("f1".into()),
         ..fake.login("a", "Alpha", "pw")
     };
-    let harness = logged_in(&fake, vec![in_folder.clone()]).await;
+    let harness = logged_in(&fake, vec![in_folder]).await;
     let vault = &harness.vault;
-    fake.come_back(vec![in_folder]).await;
+    refuse_syncs(&fake).await;
     mount_bulk(&fake, "PUT", "/api/ciphers/move", 200).await;
 
     let changed = vault
@@ -136,7 +158,12 @@ async fn a_refused_batch_syncs_then_sends_only_the_items_still_to_change() {
     let harness = logged_in(&fake, vec![alpha.clone(), beta.clone(), gamma.clone()]).await;
     let vault = &harness.vault;
     // The server trashed Alpha before it hit Beta, which another device had deleted.
-    fake.come_back(vec![trashed(alpha), gamma]).await;
+    syncs_in_turn(
+        &fake,
+        vec![trashed(alpha.clone()), gamma.clone()],
+        vec![trashed(alpha), trashed(gamma)],
+    )
+    .await;
     Mock::given(method("PUT"))
         .and(path("/api/ciphers/delete"))
         .respond_with(ResponseTemplate::new(400))
@@ -238,9 +265,9 @@ async fn delete_permanently_drops_only_trashed_items_from_the_cache() {
 async fn archive_and_unarchive_mirror_the_archived_flag() {
     let fake = Fake::start().await;
     let alpha = fake.login("a", "Alpha", "pw");
-    let harness = logged_in(&fake, vec![alpha.clone()]).await;
+    let harness = logged_in(&fake, vec![alpha]).await;
     let vault = &harness.vault;
-    fake.come_back(vec![alpha]).await;
+    refuse_syncs(&fake).await;
     mount_bulk(&fake, "PUT", "/api/ciphers/archive", 200).await;
     mount_bulk(&fake, "PUT", "/api/ciphers/unarchive", 200).await;
     let archive = Filter {
@@ -279,8 +306,10 @@ async fn a_chunk_cut_off_mid_batch_keeps_the_chunks_the_server_took() {
         .iter()
         .map(|cipher| ItemId(cipher.id.as_str().into()))
         .collect();
-    let harness = logged_in(&fake, ciphers.clone()).await;
-    fake.come_back(ciphers).await;
+    let harness = logged_in(&fake, ciphers).await;
+    // The server goes down after the first chunk: the sync that follows fails too.
+    fake.server.reset().await;
+    fake.mount_status("GET", "/api/sync", 503).await;
     Mock::given(method("PUT"))
         .and(path("/api/ciphers/archive"))
         .respond_with(ResponseTemplate::new(200))
@@ -301,4 +330,99 @@ async fn a_chunk_cut_off_mid_batch_keeps_the_chunks_the_server_took() {
         BULK_LIMIT,
         "the first chunk is mirrored"
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn background_syncs_wait_for_a_batch_and_one_sync_follows_it_at_once() {
+    let fake = Fake::start().await;
+    let alpha = fake.login("a", "Alpha", "pw");
+    let harness = logged_in(&fake, vec![alpha.clone()]).await;
+    let vault = &harness.vault;
+    fake.come_back(vec![alpha]).await;
+    Mock::given(method("PUT"))
+        .and(path("/api/ciphers/archive"))
+        .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_millis(600)))
+        .mount(&fake.server)
+        .await;
+
+    let nudges = async {
+        for _ in 0..5 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            vault.request_sync();
+        }
+    };
+    let alpha_id = ids(&["a"]);
+    let (changed, ()) = tokio::join!(vault.batch(&alpha_id, &BatchAction::Archive), nudges);
+
+    assert_eq!(changed.unwrap(), 1);
+    let routes: Vec<String> = fake
+        .server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .map(|request| request.url.path().to_owned())
+        .filter(|route| route == "/api/sync" || route == "/api/ciphers/archive")
+        .collect();
+    assert_eq!(
+        routes,
+        ["/api/ciphers/archive", "/api/sync"],
+        "no sync while the bulk request runs, one right after it"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_repeated_id_is_sent_and_counted_once() {
+    let fake = Fake::start().await;
+    let harness = logged_in(
+        &fake,
+        vec![
+            fake.login("a", "Alpha", "pw"),
+            fake.login("b", "Beta", "pw"),
+        ],
+    )
+    .await;
+    refuse_syncs(&fake).await;
+    mount_bulk(&fake, "PUT", "/api/ciphers/delete", 200).await;
+
+    let changed = harness
+        .vault
+        .batch(&ids(&["a", "a", "b", "a"]), &BatchAction::Trash)
+        .await
+        .unwrap();
+
+    assert_eq!(changed, 2);
+    assert_eq!(
+        bodies(&fake, "/api/ciphers/delete").await,
+        [json!({ "ids": ["a", "b"] })]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_sync_after_a_batch_leaves_a_sync_request_behind() {
+    let fake = Fake::start().await;
+    let harness = logged_in(&fake, vec![fake.login("a", "Alpha", "pw")]).await;
+    refuse_syncs(&fake).await;
+    mount_bulk(&fake, "PUT", "/api/ciphers/archive", 200).await;
+
+    harness
+        .vault
+        .batch(&ids(&["a"]), &BatchAction::Archive)
+        .await
+        .unwrap();
+    assert_eq!(
+        fake.requests_to("/api/sync").await.len(),
+        1,
+        "the batch's own sync"
+    );
+
+    let mut background = 0;
+    for _ in 0..50 {
+        background = fake.requests_to("/api/sync").await.len() - 1;
+        if background > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(background > 0, "the background worker tries again");
 }

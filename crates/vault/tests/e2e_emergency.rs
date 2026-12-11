@@ -117,7 +117,7 @@ async fn approved_grant(env: &support::Env, access: EmergencyAccessType) -> Appr
     let (id, token) = invite_link_token(env, &grantee_account.email, before).await;
 
     // Vaultwarden lists a grant for the grantee only once the invitation is accepted.
-    assert!(overview(&grantee.vault).await.granted.is_empty());
+    assert_eq!(overview(&grantee.vault).await.granted, Vec::new());
     grantee
         .vault
         .emergency(EmergencyRequest::Accept {
@@ -302,6 +302,6 @@ async fn a_grantor_can_reject_and_edit_a_grant_and_the_grantee_can_leave() {
         .emergency(EmergencyRequest::Remove { id: id() })
         .await
         .unwrap();
-    assert!(overview(&approved.grantor.vault).await.trusted.is_empty());
-    assert!(overview(&approved.grantee.vault).await.granted.is_empty());
+    assert_eq!(overview(&approved.grantor.vault).await.trusted, Vec::new());
+    assert_eq!(overview(&approved.grantee.vault).await.granted, Vec::new());
 }

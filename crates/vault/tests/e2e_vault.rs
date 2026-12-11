@@ -13,11 +13,11 @@ use support::{
     KdfChoice, TestVault, create_org, decrypt, drafts, enc, env, org_key, raw_session, register,
     server_cipher_key,
 };
-use vk_api::models::{Cipher, CipherRequest, Login, LoginUri};
+use vk_api::models::{Cipher, CipherRequest, Login, LoginUri, cipher_type};
 use vk_crypto::{EncString, SymmetricKey};
 use vk_vault::{
     Error, VaultService,
-    model::{CopyField, Filter, ItemData, ItemDraft, ItemId, ItemKind},
+    model::{CopyField, CustomField, Filter, ItemData, ItemDraft, ItemId, ItemKind},
 };
 use zeroize::Zeroizing;
 
@@ -31,8 +31,17 @@ fn assert_saved_as(saved: &ItemDraft, expected: &ItemDraft, what: &str) {
         saved.revision_date, expected.revision_date,
         "{what}: the revision moved on"
     );
+    // A stored draft also records where each custom field sits in the item; a new one cannot.
     let unrevised = |draft: &ItemDraft| ItemDraft {
         revision_date: None,
+        fields: draft
+            .fields
+            .iter()
+            .map(|field| CustomField {
+                source_index: None,
+                ..field.clone()
+            })
+            .collect(),
         ..draft.clone()
     };
     assert!(
@@ -44,7 +53,7 @@ fn assert_saved_as(saved: &ItemDraft, expected: &ItemDraft, what: &str) {
 /// Changes one field per kind and returns its new plaintext.
 fn edit_kind_field(draft: &mut ItemDraft) -> String {
     let value = match &mut draft.data {
-        ItemData::SecureNote => {
+        ItemData::SecureNote | ItemData::Record(_) => {
             draft.notes = Zeroizing::new("edited note".into());
             "edited note"
         }
@@ -71,7 +80,10 @@ fn edit_kind_field(draft: &mut ItemDraft) -> String {
 /// The encrypted field [`edit_kind_field`] changed, as stored on the server.
 fn kind_field(cipher: &Cipher) -> Option<&str> {
     match cipher.r#type {
-        2 => cipher.notes.as_deref(),
+        cipher_type::SECURE_NOTE
+        | cipher_type::BANK_ACCOUNT
+        | cipher_type::DRIVERS_LICENSE
+        | cipher_type::PASSPORT => cipher.notes.as_deref(),
         3 => cipher.card.as_ref().and_then(|card| card.code.as_deref()),
         4 => cipher
             .identity

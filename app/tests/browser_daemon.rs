@@ -962,7 +962,7 @@ mod passkeys {
         })
     }
 
-    fn create(origin: &str, options: Value) -> Value {
+    fn create(origin: &str, options: &Value) -> Value {
         json!({ "type": "passkey_create", "origin": origin, "options": options })
     }
 
@@ -988,7 +988,7 @@ mod passkeys {
 
     /// Creates the GitHub passkey on a new login and returns the registration JSON.
     async fn register(rig: &mut Rig, host: &mut harness::Host) -> Value {
-        let id = host.submit(create(GITHUB, creation(&[]))).await;
+        let id = host.submit(create(GITHUB, &creation(&[]))).await;
         rig.ui
             .prompt()
             .await
@@ -1004,7 +1004,7 @@ mod passkeys {
             let mut rig = Rig::start().await;
             let mut host = rig.open(&Extension::chrome(21)).await;
 
-            let id = host.submit(create(GITHUB, creation(&[]))).await;
+            let id = host.submit(create(GITHUB, &creation(&[]))).await;
             let asked = rig.ui.prompt().await;
             let BrowserPrompt::Passkey {
                 browser,
@@ -1167,21 +1167,21 @@ mod passkeys {
             assert_failure(&host.request(foreign).await, "fallback");
             let mut suffix = creation(&[]);
             suffix["rp"]["id"] = "com".into();
-            assert_failure(&host.request(create(GITHUB, suffix)).await, "fallback");
+            assert_failure(&host.request(create(GITHUB, &suffix)).await, "fallback");
             assert_failure(
                 &host
-                    .request(create("http://github.com", creation(&[])))
+                    .request(create("http://github.com", &creation(&[])))
                     .await,
                 "fallback",
             );
             let mut rsa_only = creation(&[]);
             rsa_only["pubKeyCredParams"] = json!([{ "type": "public-key", "alg": -257 }]);
-            assert_failure(&host.request(create(GITHUB, rsa_only)).await, "fallback");
+            assert_failure(&host.request(create(GITHUB, &rsa_only)).await, "fallback");
             let mut security_key = creation(&[]);
             security_key["authenticatorSelection"]["authenticatorAttachment"] =
                 "cross-platform".into();
             assert_failure(
-                &host.request(create(GITHUB, security_key)).await,
+                &host.request(create(GITHUB, &security_key)).await,
                 "fallback",
             );
             rig.ui.no_prompt().await;
@@ -1201,7 +1201,7 @@ mod passkeys {
             let mut rig = Rig::start_with(&settings, &items()).await;
             let mut host = rig.open(&Extension::chrome(29)).await;
             assert_failure(
-                &host.request(create(GITHUB, creation(&[]))).await,
+                &host.request(create(GITHUB, &creation(&[]))).await,
                 "fallback",
             );
             assert_failure(&host.request(get(GITHUB, &[])).await, "fallback");
@@ -1221,7 +1221,7 @@ mod passkeys {
             rig.daemon.vault().lock();
             assert_failure(&host.request(get(GITHUB, &[&held])).await, "fallback");
             assert_failure(
-                &host.request(create(GITHUB, creation(&[]))).await,
+                &host.request(create(GITHUB, &creation(&[]))).await,
                 "fallback",
             );
             rig.ui.no_prompt().await;
@@ -1234,12 +1234,12 @@ mod passkeys {
         run(async {
             let mut rig = Rig::start().await;
             let mut host = rig.open(&Extension::chrome(28)).await;
-            let id = host.submit(create(GITHUB, creation(&[]))).await;
+            let id = host.submit(create(GITHUB, &creation(&[]))).await;
             rig.ui.prompt().await.answer(BrowserReply::Save {
                 target: Some(ALICE.into()),
             });
             assert_eq!(host.response(id).await["ok"], true);
-            let id = host.submit(create(GITHUB, creation(&[]))).await;
+            let id = host.submit(create(GITHUB, &creation(&[]))).await;
             let asked = rig.ui.prompt().await;
             let BrowserPrompt::Passkey { choices, .. } = &asked.prompt else {
                 panic!("expected the passkey prompt");
@@ -1257,12 +1257,12 @@ mod passkeys {
         run(async {
             let mut rig = Rig::start().await;
             let mut host = rig.open(&Extension::firefox(23)).await;
-            let id = host.submit(create(GITHUB, creation(&[]))).await;
+            let id = host.submit(create(GITHUB, &creation(&[]))).await;
             rig.ui.prompt().await.answer(BrowserReply::Dismissed);
             assert_failure(&host.response(id).await, "fallback");
 
             rig.touch_id.present.store(false, Ordering::SeqCst);
-            let id = host.submit(create(GITHUB, creation(&[]))).await;
+            let id = host.submit(create(GITHUB, &creation(&[]))).await;
             rig.ui
                 .prompt()
                 .await
@@ -1277,7 +1277,7 @@ mod passkeys {
 
             rig.touch_id.available.store(false, Ordering::SeqCst);
             assert_failure(
-                &host.request(create(GITHUB, creation(&[]))).await,
+                &host.request(create(GITHUB, &creation(&[]))).await,
                 "fallback",
             );
             rig.ui.no_prompt().await;
@@ -1295,7 +1295,7 @@ mod passkeys {
             let other = b64(b"another authenticator");
             assert_failure(
                 &host
-                    .request(create(GITHUB, creation(&[&other, &held])))
+                    .request(create(GITHUB, &creation(&[&other, &held])))
                     .await,
                 "invalid_state",
             );
@@ -1309,7 +1309,7 @@ mod passkeys {
         run(async {
             let mut rig = Rig::start().await;
             let mut host = rig.open(&Extension::chrome(25)).await;
-            let id = host.submit(create(GITHUB, creation(&[]))).await;
+            let id = host.submit(create(GITHUB, &creation(&[]))).await;
             rig.ui.prompt().await.answer(BrowserReply::Save {
                 target: Some(ALICE.into()),
             });
@@ -1341,7 +1341,7 @@ mod passkeys {
         run(async {
             let mut rig = Rig::start().await;
             let mut host = rig.open(&Extension::chrome(26)).await;
-            let id = host.submit(create(GITHUB, creation(&[]))).await;
+            let id = host.submit(create(GITHUB, &creation(&[]))).await;
             let asked = rig.ui.prompt().await;
             let other = host
                 .request(json!({ "type": "passkey_cancel", "origin": "https://gitlab.com" }))
