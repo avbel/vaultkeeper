@@ -23,7 +23,10 @@ use crate::{
     token,
 };
 
+mod bulk;
 mod emergency;
+
+pub use bulk::{BULK_LIMIT, BulkChange};
 
 const CLIENT_ID: &str = "desktop";
 const SCOPE: &str = "api offline_access";

@@ -58,6 +58,9 @@ impl<S: VaultService> App<S> {
     /// Every way into the editor (button, ⌘E, double-click, Quick Panel ⌘E) ends here, so the
     /// re-prompt is asked here: the form reveals every secret and can untick the re-prompt.
     pub(super) fn start_edit(&self) {
+        if self.batch_busy() {
+            return;
+        }
         let editable = |detail: &&super::manager_detail::Detail| {
             detail.summary.editable && !detail.summary.deleted
         };
@@ -88,6 +91,9 @@ impl<S: VaultService> App<S> {
 
     /// `kind` indexes [`NEW_KINDS`]; the item starts in the folder selected in the sidebar.
     pub(super) fn new_item(&self, kind: i32) {
+        if self.batch_busy() {
+            return;
+        }
         if kind == crate::send_view::NEW_SEND_INDEX {
             self.new_send();
             return;
@@ -139,6 +145,7 @@ impl<S: VaultService> App<S> {
     }
 
     fn open_edit(&self, id: Option<ItemId>, draft: ItemDraft, title: &str) {
+        self.stop_selecting();
         let mut guard = self.manager.borrow_mut();
         let Some(manager) = guard.as_mut() else {
             return;

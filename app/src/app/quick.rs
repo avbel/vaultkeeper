@@ -365,7 +365,10 @@ impl<S: VaultService> App<S> {
                 true
             }
             Command::FocusSearch => true,
-            Command::ToggleFavorite | Command::FilterKind(_) | Command::ToggleSidebar => false,
+            Command::ToggleFavorite
+            | Command::FilterKind(_)
+            | Command::ToggleSidebar
+            | Command::SelectAll => false,
         }
     }
 }

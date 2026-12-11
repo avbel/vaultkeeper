@@ -26,7 +26,7 @@ use std::{
 
 use tokio::sync::watch;
 use url::Url;
-use vk_vault::model::{ItemDraft, ItemId};
+use vk_vault::model::{BatchAction, ItemDraft, ItemId};
 
 pub use fake::{MockGenerator, MockSshKeys, Prng};
 pub use security_key::{MOCK_KEY_ID, MOCK_KEY_PIN, MockSecurityKey};
@@ -75,6 +75,10 @@ pub enum MockCall {
     Unarchive(ItemId),
     DeletePermanently(ItemId),
     EmptyTrash,
+    Batch {
+        ids: Vec<ItemId>,
+        action: BatchAction,
+    },
     Download {
         item: ItemId,
         attachment: String,

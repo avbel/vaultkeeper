@@ -28,6 +28,8 @@ pub enum Command {
     QuickPanel,
     /// ⌘W: close the window (the app stays in the tray).
     CloseWindow,
+    /// ⌘A: in the Manager's select mode, check every listed item; elsewhere text fields keep it.
+    SelectAll,
     Quit,
 }
 
@@ -78,6 +80,7 @@ pub fn command(text: &str, mods: Mods) -> Option<Command> {
         ("k", false) => Some(Command::QuickPanel),
         ("w", false) => Some(Command::CloseWindow),
         ("q", false) => Some(Command::Quit),
+        ("a", false) => Some(Command::SelectAll),
         ("n", false) => Some(Command::New),
         ("g", false) => Some(Command::Generator),
         (",", false) => Some(Command::Settings),

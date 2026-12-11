@@ -7,10 +7,11 @@ use crate::{
     Result, TotpCode,
     model::{
         AccountView, AttachmentView, AuthRequestView, BackupOutcome, BackupRequest, BackupStatus,
-        CollectionView, CopyField, EmergencyReply, EmergencyRequest, Filter, FolderView,
-        ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep, OrganizationView,
-        PasswordHistoryEntry, PasswordReport, ReportChecks, RestoreOutcome, RestoreRequest,
-        SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
+        BatchAction, CollectionView, CopyField, EmergencyReply, EmergencyRequest, Filter,
+        FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
+        OrganizationView, PasswordHistoryEntry, PasswordReport, ReportChecks, RestoreOutcome,
+        RestoreRequest, SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial,
+        TwoFactorAnswer,
     },
 };
 
@@ -186,6 +187,14 @@ pub trait VaultService: Send + Sync + 'static {
     /// Deletes every trashed item the account may edit and returns how many went; read-only
     /// items stay in the trash.
     fn empty_trash(&self) -> impl Future<Output = Result<usize>> + Send;
+    /// Applies `action` to every item among `ids` it changes (see [`BatchAction::applies_to`])
+    /// and returns how many those were. On an error the server may have changed part of them;
+    /// the vault syncs to show which.
+    fn batch(
+        &self,
+        ids: &[ItemId],
+        action: &BatchAction,
+    ) -> impl Future<Output = Result<usize>> + Send;
 
     fn create_folder(&self, name: &str) -> impl Future<Output = Result<FolderView>> + Send;
     fn rename_folder(&self, id: &str, name: &str) -> impl Future<Output = Result<()>> + Send;

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use vk_vault::{
     Error, Result, TotpCode,
-    model::{CopyField, Filter, ItemData, ItemId},
+    model::{BatchAction, CopyField, Filter, ItemData, ItemId},
 };
 use zeroize::Zeroizing;
 
@@ -266,4 +266,50 @@ pub(super) fn set_archived(inner: &mut Inner, id: &ItemId, archived: bool) -> Re
     }
     item.summary.archived = archived;
     Ok(())
+}
+
+/// Like the vault: the items the action changes, and how many those were.
+pub(super) fn apply_batch(
+    inner: &mut Inner,
+    ids: &[ItemId],
+    action: &BatchAction,
+) -> Result<usize> {
+    let data = inner.data_mut()?;
+    if let BatchAction::Move(Some(folder)) = action
+        && !data.folders.iter().any(|known| known.id == *folder)
+    {
+        return Err(Error::NotFound);
+    }
+    let targets: Vec<ItemId> = data
+        .items
+        .iter()
+        .filter(|item| ids.contains(&item.summary.id) && action.applies_to(&item.summary))
+        .map(|item| item.summary.id.clone())
+        .collect();
+    if *action == BatchAction::DeletePermanently {
+        data.items
+            .retain(|item| !targets.contains(&item.summary.id));
+        for id in &targets {
+            data.attachments.remove(id);
+        }
+        return Ok(targets.len());
+    }
+    for item in data
+        .items
+        .iter_mut()
+        .filter(|item| targets.contains(&item.summary.id))
+    {
+        match action {
+            BatchAction::Move(folder) => {
+                item.draft.folder_id.clone_from(folder);
+                item.summary.folder_id.clone_from(folder);
+            }
+            BatchAction::Trash => item.summary.deleted = true,
+            BatchAction::Restore => item.summary.deleted = false,
+            BatchAction::Archive => item.summary.archived = true,
+            BatchAction::Unarchive => item.summary.archived = false,
+            BatchAction::DeletePermanently => {}
+        }
+    }
+    Ok(targets.len())
 }

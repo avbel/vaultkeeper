@@ -11,13 +11,13 @@ use zeroize::Zeroizing;
 
 use crate::dto::{
     AccountDto, AttachmentDto, AuthRequestDto, BackupModeDto, BackupOutcomeDto, BackupStatusDto,
-    CollectionDto, CopyFieldDto, EmergencyReplyDto, EmergencyRequestDto, FilterDto, FolderDto,
-    ItemCountsDto, ItemDraftDto, ItemSummaryDto, LoginRequestDto, LoginStepDto, OrganizationDto,
-    PasswordHistoryEntryDto, PasswordReportDto, RestoreOutcomeDto, SendDraftDto, SendSummaryDto,
-    SessionStateDto, TotpCodeDto, TwoFactorAnswerDto, WireError,
+    BatchActionDto, CollectionDto, CopyFieldDto, EmergencyReplyDto, EmergencyRequestDto, FilterDto,
+    FolderDto, ItemCountsDto, ItemDraftDto, ItemSummaryDto, LoginRequestDto, LoginStepDto,
+    OrganizationDto, PasswordHistoryEntryDto, PasswordReportDto, RestoreOutcomeDto, SendDraftDto,
+    SendSummaryDto, SessionStateDto, TotpCodeDto, TwoFactorAnswerDto, WireError,
 };
 
-pub const PROTOCOL_VERSION: u32 = 33;
+pub const PROTOCOL_VERSION: u32 = 34;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Login waits on the KDF and the server, sync and attachments on transfers, a Touch ID unlock
@@ -647,6 +647,11 @@ pub enum Call {
         mode: BackupModeDto,
     },
     EmptyTrash,
+    /// One action on many items; the answer is how many it changed.
+    Batch {
+        ids: Vec<Arc<str>>,
+        action: BatchActionDto,
+    },
     /// Restores the backup `file` (path bytes) into the active account.
     RestoreBackup {
         file: Vec<u8>,
@@ -677,7 +682,8 @@ impl Call {
             | Self::Emergency(_)
             | Self::SetBackupPassword { .. }
             | Self::Backup { .. }
-            | Self::EmptyTrash => LONG_TIMEOUT,
+            | Self::EmptyTrash
+            | Self::Batch { .. } => LONG_TIMEOUT,
             Self::RestoreBackup { .. } => RESTORE_TIMEOUT,
             Self::CopyToClipboard { .. } => CLIPBOARD_TIMEOUT,
             _ => DEFAULT_TIMEOUT,

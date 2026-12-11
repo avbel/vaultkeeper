@@ -231,6 +231,8 @@ pub fn to_row(item: &ItemSummary, icon: Option<slint::Image>) -> RowData {
         has_totp: item.has_totp && item.kind == ItemKind::Login,
         auto_type: crate::autotype::can_auto_type(item),
         icon: icon.unwrap_or_default(),
+        selectable: item.editable,
+        ..RowData::default()
     }
 }
 

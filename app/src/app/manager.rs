@@ -46,6 +46,8 @@ pub(super) struct Manager {
     pub(super) report_loading: bool,
     /// The vault changed while a report ran, so its result is already out of date.
     pub(super) report_stale: bool,
+    /// A batch is in flight: refreshes wait for it, so the list changes once when it ends.
+    pub(super) batch_busy: bool,
 }
 
 impl Manager {
@@ -169,6 +171,7 @@ impl<S: VaultService> App<S> {
         self.bind_manager_send(&window);
         self.bind_manager_emergency(&window);
         self.bind_manager_trash(&window);
+        self.bind_manager_batch(&window);
         self.bind_sidebar(&window);
         self.bind_reprompt(&window);
         self.bind_generator(&window.global::<crate::ui::GeneratorState>());
@@ -191,6 +194,7 @@ impl<S: VaultService> App<S> {
             report: None,
             report_loading: false,
             report_stale: false,
+            batch_busy: false,
         });
         self.forget_report_runs();
         self.restore_geometry(&window);
@@ -320,7 +324,12 @@ impl<S: VaultService> App<S> {
 
     /// Re-reads list, sidebar, detail and footer after a vault change.
     pub(super) fn refresh_manager(&self) {
-        if self.manager.borrow().is_none() {
+        let busy = self
+            .manager
+            .borrow()
+            .as_ref()
+            .map(|manager| manager.batch_busy);
+        if busy != Some(false) {
             return;
         }
         self.refresh_sidebar();
@@ -403,6 +412,7 @@ impl<S: VaultService> App<S> {
             }
         }
         drop(guard);
+        self.refresh_selection_bar();
         self.refresh_totp();
     }
 
@@ -489,6 +499,9 @@ impl<S: VaultService> App<S> {
         if self.in_emergency_mode() {
             return self.emergency_command(command);
         }
+        if self.selecting() {
+            return self.selecting_command(command);
+        }
         if self.editing() {
             return match command {
                 Command::Escape => {
@@ -517,7 +530,7 @@ impl<S: VaultService> App<S> {
                 self.open_selected_uri();
                 true
             }
-            Command::OpenInManager => false,
+            Command::OpenInManager | Command::SelectAll => false,
             Command::Edit => {
                 self.start_edit();
                 true
@@ -586,6 +599,7 @@ impl<S: VaultService> App<S> {
                 true
             }
             Command::Escape => self.send_escape(),
+            Command::SelectAll => false,
             Command::OpenInManager
             | Command::Settings
             | Command::FilterKind(_)
@@ -651,6 +665,7 @@ impl<S: VaultService> App<S> {
             | Command::ToggleFavorite
             | Command::New
             | Command::Generator
+            | Command::SelectAll
             | Command::Escape => false,
         }
     }
@@ -696,6 +711,9 @@ impl<S: VaultService> App<S> {
     /// Selects an item from outside (Quick Panel ⌘O): clears search and filter so it is listed.
     pub(super) fn reveal_in_manager(&self, id: &ItemId) {
         self.open_manager();
+        if self.batch_busy() {
+            return;
+        }
         if let Some(manager) = self.manager.borrow().as_ref() {
             manager.window.set_query(SharedString::new());
         }

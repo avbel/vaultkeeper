@@ -83,6 +83,9 @@ impl<S: VaultService> App<S> {
         let Some(filter) = sidebar::filter_for(key) else {
             return false;
         };
+        if self.batch_busy() {
+            return false;
+        }
         let to_sends = *key == SidebarKey::Send;
         let to_emergency = *key == SidebarKey::Emergency;
         let reselected = {
@@ -121,6 +124,7 @@ impl<S: VaultService> App<S> {
             manager.window.invoke_scroll_top();
             reselected
         };
+        self.stop_selecting();
         self.set_send_mode(to_sends);
         self.set_emergency_mode(to_emergency);
         if let SidebarKey::Report(kind) = key {

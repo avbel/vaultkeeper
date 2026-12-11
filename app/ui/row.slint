@@ -21,6 +21,10 @@ export struct RowData {
     auto-type: bool,
     // The site's icon once it has loaded; empty (width 0) until then and for other kinds.
     icon: image,
+    // The Manager's select mode: rows show a checkbox, read-only ones a disabled one.
+    selecting: bool,
+    checked: bool,
+    selectable: bool,
 }
 
 // Types username, Tab, password into the app behind the Quick Panel. Its shortcut is only in the
@@ -73,14 +77,31 @@ export component ItemRow inherits Rectangle {
     callback double-clicked();
     callback copy(int) -> bool;
     callback auto-type();
+    // A click in select mode, or ⌘-click (Ctrl-click off macOS) outside it.
+    callback check-clicked();
+
+    property <bool> modifier-click;
+
+    function activate() {
+        let check = root.data.selecting || root.modifier-click;
+        // Rows are reused while scrolling; a stale ⌘ must not reach the next activation.
+        root.modifier-click = false;
+        if check {
+            root.check-clicked();
+        } else {
+            root.clicked();
+        }
+    }
 
     height: compact ? Theme.row-height-compact : Theme.row-height;
-    background: selected ? (ta.has-hover ? Theme.selection-hover : Theme.selection) : ta.has-hover ? Theme.hover : transparent;
+    background: selected || root.data.checked ? (ta.has-hover ? Theme.selection-hover : Theme.selection) : ta.has-hover ? Theme.hover : transparent;
     animate background { duration: 100ms; easing: ease-out; }
     accessible-role: list-item;
     accessible-label: root.data.name;
     accessible-item-selected: root.selected;
-    accessible-action-default => { root.clicked(); }
+    accessible-checkable: root.data.selecting && root.data.selectable;
+    accessible-checked: root.data.checked;
+    accessible-action-default => { root.activate(); }
 
     if root.selected: Rectangle {
         x: 0;
@@ -93,13 +114,38 @@ export component ItemRow inherits Rectangle {
     }
 
     ta := TouchArea {
-        clicked => { root.clicked(); }
-        double-clicked => { root.double-clicked(); }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                root.modifier-click = event.modifiers.control;
+            }
+        }
+        clicked => { root.activate(); }
+        double-clicked => {
+            if !root.data.selecting {
+                root.double-clicked();
+            }
+        }
 
         HorizontalLayout {
             padding-left: Theme.s3;
             padding-right: Theme.s2;
             spacing: Theme.s3;
+            if root.data.selecting: Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 16px;
+                height: 16px;
+                border-radius: 4px;
+                opacity: root.data.selectable ? 1 : 0.35;
+                background: root.data.checked ? Theme.accent : Theme.surface;
+                border-width: root.data.checked ? 0px : 1px;
+                border-color: Theme.border;
+                if root.data.checked: Icon {
+                    width: 12px;
+                    height: 12px;
+                    source: @image-url("icons/check.svg");
+                    tint: Theme.accent-fg;
+                }
+            }
             // One slot for the chip and the icon, so an icon arriving never moves the row.
             slot := Rectangle {
                 y: (parent.height - self.height) / 2;

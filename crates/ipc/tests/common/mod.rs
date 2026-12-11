@@ -29,12 +29,12 @@ use vk_vault::{
     Error, Result, TotpCode, TwoFactorProvider, VaultService,
     model::{
         AccountView, AttachmentView, AuthRequestView, BackupMode, BackupOutcome, BackupRequest,
-        BackupStatus, CollectionView, CopyField, CustomField, EmergencyAccessType, EmergencyGrant,
-        EmergencyOverview, EmergencyReply, EmergencyRequest, EmergencyStatus, Filter, FolderView,
-        ItemCounts, ItemData, ItemDraft, ItemId, ItemKind, ItemSummary, LoginRequest, LoginStep,
-        OrganizationView, PasswordHistoryEntry, PasswordReport, PasswordReportItem, ReportChecks,
-        RestoreOutcome, RestoreRequest, SendDraft, SendKind, SendSummary, ServerProbe,
-        SessionState, SiteBreachHit, SshKeyMaterial, TwoFactorAnswer,
+        BackupStatus, BatchAction, CollectionView, CopyField, CustomField, EmergencyAccessType,
+        EmergencyGrant, EmergencyOverview, EmergencyReply, EmergencyRequest, EmergencyStatus,
+        Filter, FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemKind, ItemSummary,
+        LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport,
+        PasswordReportItem, ReportChecks, RestoreOutcome, RestoreRequest, SendDraft, SendKind,
+        SendSummary, ServerProbe, SessionState, SiteBreachHit, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -800,6 +800,12 @@ impl VaultService for FakeVault {
         let deleted = trashed.len();
         trashed.clear();
         Ok(deleted)
+    }
+
+    async fn batch(&self, ids: &[ItemId], action: &BatchAction) -> Result<usize> {
+        let ids: Vec<&str> = ids.iter().map(|id| id.0.as_ref()).collect();
+        self.record(format!("batch {action:?} {}", ids.join(",")));
+        Ok(ids.len())
     }
 
     async fn create_folder(&self, name: &str) -> Result<FolderView> {

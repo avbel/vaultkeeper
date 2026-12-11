@@ -20,8 +20,8 @@ use vk_ipc::{
 use vk_vault::{
     Error, TotpCode, TwoFactorProvider, VaultService,
     model::{
-        CopyField, Filter, ItemData, ItemId, ItemKind, LoginRequest, LoginStep, SendKind,
-        SessionState, TwoFactorAnswer,
+        BatchAction, CopyField, Filter, ItemData, ItemId, ItemKind, LoginRequest, LoginStep,
+        SendKind, SessionState, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -484,6 +484,16 @@ async fn writes_attachments_folders_and_ssh_keys_round_trip() {
     let refused = vault.delete_permanently(&id("item-002")).await;
     assert!(matches!(refused, Err(Error::ReadOnly)), "{refused:?}");
     assert_eq!(vault.empty_trash().await.expect("empty trash"), 1);
+    let both = [id("item-001"), id("item-002")];
+    let moved = vault
+        .batch(&both, &BatchAction::Move(Some("f1".into())))
+        .await
+        .expect("batch move");
+    assert_eq!(moved, 2);
+    vault
+        .batch(&both, &BatchAction::DeletePermanently)
+        .await
+        .expect("batch delete");
 
     let folder = vault.create_folder("Taxes").await.expect("create folder");
     assert_eq!((folder.id.as_ref(), folder.name.as_ref()), ("f3", "Taxes"));
@@ -514,6 +524,8 @@ async fn writes_attachments_folders_and_ssh_keys_round_trip() {
             "unarchive item-002",
             "delete_permanently item-002",
             "empty_trash",
+            "batch Move(Some(\"f1\")) item-001,item-002",
+            "batch DeletePermanently item-001,item-002",
             "create_folder Taxes",
             "rename_folder f3 Tax 2026",
             "delete_folder f3",

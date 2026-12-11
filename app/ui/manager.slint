@@ -1,7 +1,7 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Keys } from "keys.slint";
-import { Btn, BtnKind, Divider, EmptyState, Field, Icon, MenuRow, PopupPanel, SkeletonRows, Toast } from "kit.slint";
+import { Btn, BtnKind, Divider, EmptyState, Field, Icon, MenuRow, PopupPanel, SkeletonRows, Spinner, Toast } from "kit.slint";
 import { ItemRow, RowData } from "row.slint";
 import { AssignChoice, AttachmentRow, DetailField, DetailHeader, DetailView, EditField, EditForm, HistoryRow } from "detail.slint";
 import { GeneratorView, GeneratorState } from "generator.slint";
@@ -11,7 +11,7 @@ import { EmergencyList } from "emergency_list.slint";
 import { EmergencyDetail } from "emergency_detail.slint";
 import { AccountRow, AccountSwitcher } from "accounts.slint";
 import { SecurityBadge, SecurityNotice } from "security_badge.slint";
-import { TrashBar } from "trash_bar.slint";
+import { BatchCode, ListBar, ListPane } from "list_bar.slint";
 
 component NewMenu inherits Rectangle {
     callback new-item(int);
@@ -153,9 +153,21 @@ export component ManagerWindow inherits Window {
     // 0 no items yet, 1 no search results, 2 empty filter, 3 no Sends yet.
     in property <int> empty-kind: 0;
     in property <string> empty-text: "No items";
-    // Items in the trash while the Trash entry is selected; 0 elsewhere hides the bar.
+    // Items in the trash while the Trash entry is selected; 0 elsewhere.
     in property <int> trash-count: 0;
     in-out property <bool> confirm-empty-trash: false;
+    // Select mode: the list bar's state, kept in step by `manager_batch.rs`.
+    in property <ListPane> list-pane;
+    in property <int> item-count;
+    in property <bool> can-select;
+    in-out property <bool> selecting;
+    in property <int> checked-count;
+    in property <int> hidden-count;
+    in property <bool> all-checked;
+    in property <bool> batch-busy;
+    // What the running batch does, under its spinner.
+    in property <string> batch-status;
+    in-out property <int> batch-confirm: -1;
     in property <bool> loading: false;
     out property <int> first-visible: max(0, floor(-list.content-y / Theme.row-height));
     out property <int> visible-count: ceil(list.visible-height / Theme.row-height) + 1;
@@ -274,6 +286,13 @@ export component ManagerWindow inherits Window {
     callback share();
     callback delete-confirmed();
     callback empty-trash();
+    callback row-check-clicked(int);
+    callback start-selecting();
+    callback stop-selecting();
+    callback select-all();
+    callback deselect-all();
+    callback batch-move(int);
+    callback batch-run(BatchCode);
     callback restore();
     callback archive();
     callback unarchive();
@@ -331,6 +350,10 @@ export component ManagerWindow inherits Window {
 
     FocusScope {
         capture-key-pressed(event) => {
+            // A running batch owns the window: no shortcut or typing may change what it acts on.
+            if root.batch-busy {
+                return accept;
+            }
             if root.detail-mode == 3 {
                 if event.text == Key.Escape {
                     root.close-generator();
@@ -444,16 +467,32 @@ export component ManagerWindow inherits Window {
                     horizontal-stretch: 1;
                     min-width: 320px;
                     background: Theme.surface;
-                    property <bool> trash-bar: root.trash-count > 0 && !root.send-mode && !root.emergency-mode;
-                    property <length> list-top: self.trash-bar ? trash-bar.preferred-height : 0px;
-                    trash-bar := TrashBar {
+                    property <bool> list-bar: !root.send-mode && !root.emergency-mode;
+                    property <length> list-top: self.list-bar ? list-bar.preferred-height : 0px;
+                    list-bar := ListBar {
                         y: 0;
                         width: parent.width;
-                        visible: parent.trash-bar;
-                        count: root.trash-count;
+                        visible: parent.list-bar;
+                        view: root.list-pane;
+                        item-count: root.item-count;
+                        trash-count: root.trash-count;
                         online: root.online;
-                        confirming <=> root.confirm-empty-trash;
+                        can-select: root.can-select;
+                        busy: root.batch-busy;
+                        checked: root.checked-count;
+                        hidden: root.hidden-count;
+                        all-checked: root.all-checked;
+                        folders: root.folder-options;
+                        selecting: root.selecting;
+                        confirming-empty <=> root.confirm-empty-trash;
+                        confirming <=> root.batch-confirm;
                         empty => { root.empty-trash(); }
+                        start-selecting => { root.start-selecting(); }
+                        stop-selecting => { root.stop-selecting(); }
+                        select-all => { root.select-all(); }
+                        deselect-all => { root.deselect-all(); }
+                        move-to(i) => { root.batch-move(i); }
+                        run(code) => { root.batch-run(code); }
                     }
                     list := ListView {
                         y: parent.list-top;
@@ -467,6 +506,7 @@ export component ManagerWindow inherits Window {
                                 root.row-clicked(i);
                             }
                             double-clicked => { root.row-double-clicked(i); }
+                            check-clicked => { root.row-check-clicked(i); }
                             copy(code) => { return root.copy-row(i, code); }
                         }
                     }
@@ -523,8 +563,10 @@ export component ManagerWindow inherits Window {
                     background: Theme.surface;
                     if root.detail-mode == 0 && !root.send-mode && !root.emergency-mode: EmptyState {
                         icon: @image-url("icons/kind-note.svg");
-                        title: "Select an item";
-                        body: "↑↓ move · Return copies the password · " + Keys.cmd + "E edit";
+                        title: root.selecting ? (root.checked-count == 1 ? "1 item selected" : root.checked-count + " items selected") : "Select an item";
+                        body: root.selecting
+                            ? "Click items to check them · " + Keys.cmd + "A all · Esc cancels"
+                            : "↑↓ move · Return copies the password · " + Keys.cmd + "E edit";
                     }
                     if root.detail-mode == 0 && root.send-mode: EmptyState {
                         icon: @image-url("icons/send.svg");
@@ -668,6 +710,39 @@ export component ManagerWindow inherits Window {
                 clip-seconds <=> root.clip-seconds;
                 clip-total: root.clip-total;
                 tick => { root.status-tick(); }
+            }
+        }
+    }
+
+    if root.batch-busy: Rectangle {
+        background: Theme.bg.with-alpha(0.6);
+        accessible-role: text;
+        accessible-label: "Batch in progress";
+        accessible-value: root.batch-status;
+        // Swallows every click and scroll so nothing else starts while the batch runs.
+        TouchArea {
+            mouse-cursor: wait;
+            scroll-event(event) => { return accept; }
+        }
+        Rectangle {
+            width: status.preferred-width;
+            height: status.preferred-height;
+            border-radius: Theme.radius-control;
+            background: Theme.surface-raised;
+            border-width: 1px;
+            border-color: Theme.border;
+            status := HorizontalLayout {
+                padding: Theme.s3;
+                spacing: Theme.s2;
+                Spinner {
+                    y: (parent.height - self.height) / 2;
+                }
+                Text {
+                    text: root.batch-status;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    vertical-alignment: center;
+                }
             }
         }
     }

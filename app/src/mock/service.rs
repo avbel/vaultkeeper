@@ -9,11 +9,11 @@ use vk_vault::{
     DuoPrompt, Error, Result, TotpCode, TwoFactorProvider, VaultService,
     model::{
         AccountView, AttachmentView, AuthRequestView, BackupMode, BackupOutcome, BackupRequest,
-        BackupStatus, CollectionView, CopyField, EmergencyReply, EmergencyRequest, Filter,
-        FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
-        OrganizationView, PasswordHistoryEntry, PasswordReport, ReportChecks, RestoreOutcome,
-        RestoreRequest, SendDraft, SendKind, SendSummary, ServerProbe, SessionState,
-        SshKeyMaterial, TwoFactorAnswer,
+        BackupStatus, BatchAction, CollectionView, CopyField, EmergencyReply, EmergencyRequest,
+        Filter, FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemSummary, LoginRequest,
+        LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport, ReportChecks,
+        RestoreOutcome, RestoreRequest, SendDraft, SendKind, SendSummary, ServerProbe,
+        SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -26,8 +26,8 @@ use super::{
     emergency::MockEmergency,
     sends::{MockSend, summarize as summarize_send},
     state::{
-        assign_collections, fake_totp, field_value, matches, not_bitwarden, rank, set_archived,
-        set_deleted, unix_now, unreachable, user_key,
+        apply_batch, assign_collections, fake_totp, field_value, matches, not_bitwarden, rank,
+        set_archived, set_deleted, unix_now, unreachable, user_key,
     },
 };
 
@@ -833,6 +833,15 @@ impl VaultService for MockVault {
             }
             Ok(trashed.len())
         })
+    }
+
+    async fn batch(&self, ids: &[ItemId], action: &BatchAction) -> Result<usize> {
+        self.delay().await;
+        let call = MockCall::Batch {
+            ids: ids.to_vec(),
+            action: action.clone(),
+        };
+        self.write(call, |inner| apply_batch(inner, ids, action))
     }
 
     async fn create_folder(&self, name: &str) -> Result<FolderView> {

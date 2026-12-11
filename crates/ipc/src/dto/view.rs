@@ -10,9 +10,9 @@ use url::Url;
 use vk_vault::{
     DuoPrompt, TwoFactorProvider,
     model::{
-        AccountView, AttachmentView, AuthRequestView, CollectionView, CopyField, Filter,
-        FolderView, ItemCounts, ItemKind, ItemSummary, LoginStep, OrganizationView, RecordKind,
-        SessionState,
+        AccountView, AttachmentView, AuthRequestView, BatchAction, CollectionView, CopyField,
+        Filter, FolderView, ItemCounts, ItemKind, ItemSummary, LoginStep, OrganizationView,
+        RecordKind, SessionState,
     },
 };
 
@@ -338,6 +338,42 @@ impl TryFrom<CopyFieldDto> for CopyField {
                 Self::Custom(usize::try_from(index).map_err(|_| ConvertError::FieldIndex(index))?)
             }
         })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BatchActionDto {
+    Move(Option<Arc<str>>),
+    Trash,
+    Restore,
+    Archive,
+    Unarchive,
+    DeletePermanently,
+}
+
+impl From<&BatchAction> for BatchActionDto {
+    fn from(action: &BatchAction) -> Self {
+        match action {
+            BatchAction::Move(folder) => Self::Move(folder.clone()),
+            BatchAction::Trash => Self::Trash,
+            BatchAction::Restore => Self::Restore,
+            BatchAction::Archive => Self::Archive,
+            BatchAction::Unarchive => Self::Unarchive,
+            BatchAction::DeletePermanently => Self::DeletePermanently,
+        }
+    }
+}
+
+impl From<BatchActionDto> for BatchAction {
+    fn from(action: BatchActionDto) -> Self {
+        match action {
+            BatchActionDto::Move(folder) => Self::Move(folder),
+            BatchActionDto::Trash => Self::Trash,
+            BatchActionDto::Restore => Self::Restore,
+            BatchActionDto::Archive => Self::Archive,
+            BatchActionDto::Unarchive => Self::Unarchive,
+            BatchActionDto::DeletePermanently => Self::DeletePermanently,
+        }
     }
 }
 

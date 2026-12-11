@@ -10,6 +10,7 @@ mod attachments;
 mod auth_requests;
 mod background;
 mod backup;
+mod batch;
 mod browser;
 mod cli_access;
 mod collections;

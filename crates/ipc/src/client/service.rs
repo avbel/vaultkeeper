@@ -5,8 +5,8 @@ use vk_vault::{
     Error, Result, TotpCode, VaultService,
     model::{
         AccountView, AttachmentView, AuthRequestView, BackupMode, BackupOutcome, BackupRequest,
-        BackupStatus, CollectionView, CopyField, EmergencyReply, EmergencyRequest, Filter,
-        FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
+        BackupStatus, BatchAction, CollectionView, CopyField, EmergencyReply, EmergencyRequest,
+        Filter, FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
         OrganizationView, PasswordHistoryEntry, PasswordReport, ReportChecks, RestoreOutcome,
         RestoreRequest, SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial,
         TwoFactorAnswer,
@@ -353,6 +353,17 @@ impl VaultService for RemoteVault {
     async fn empty_trash(&self) -> Result<usize> {
         match self.call(Call::EmptyTrash).await? {
             Reply::Count(deleted) => Ok(usize::try_from(deleted).unwrap_or(usize::MAX)),
+            _ => Err(unexpected()),
+        }
+    }
+
+    async fn batch(&self, ids: &[ItemId], action: &BatchAction) -> Result<usize> {
+        let call = Call::Batch {
+            ids: ids.iter().map(|id| Arc::clone(&id.0)).collect(),
+            action: action.into(),
+        };
+        match self.call(call).await? {
+            Reply::Count(changed) => Ok(usize::try_from(changed).unwrap_or(usize::MAX)),
             _ => Err(unexpected()),
         }
     }

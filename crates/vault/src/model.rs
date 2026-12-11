@@ -75,6 +75,46 @@ pub struct ItemSummary {
     pub view_password: bool,
 }
 
+/// What a batch write does to every selected item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BatchAction {
+    /// Into the folder, or out of every folder with `None`.
+    Move(Option<Arc<str>>),
+    Trash,
+    Restore,
+    Archive,
+    Unarchive,
+    DeletePermanently,
+}
+
+impl BatchAction {
+    /// Whether the action would change `item`: it is editable, in the right place for the action
+    /// and not already where the action takes it. A batch passes over the others.
+    #[must_use]
+    pub fn applies_to(&self, item: &ItemSummary) -> bool {
+        item.editable
+            && !self.is_done(item)
+            && match self {
+                Self::Move(_) | Self::Trash | Self::Archive | Self::Unarchive => !item.deleted,
+                Self::Restore | Self::DeletePermanently => item.deleted,
+            }
+    }
+
+    /// Whether `item` already is where the action takes it. A permanently deleted item is gone,
+    /// so nothing that still exists counts as deleted.
+    #[must_use]
+    pub fn is_done(&self, item: &ItemSummary) -> bool {
+        match self {
+            Self::Move(folder) => item.folder_id == *folder,
+            Self::Trash => item.deleted,
+            Self::Restore => !item.deleted,
+            Self::Archive => item.archived,
+            Self::Unarchive => !item.archived,
+            Self::DeletePermanently => false,
+        }
+    }
+}
+
 /// Sidebar numbers: live items per dimension, items in the trash and Sends.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct ItemCounts {

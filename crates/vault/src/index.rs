@@ -20,7 +20,7 @@ use crate::{
     Result,
     keys::{KeyRing, decrypt_text},
     model::{
-        CollectionView, Filter, FolderView, ItemCounts, ItemId, ItemKind, ItemSummary,
+        BatchAction, CollectionView, Filter, FolderView, ItemCounts, ItemId, ItemKind, ItemSummary,
         OrganizationView,
     },
     record::{self, RecordKind},
@@ -495,6 +495,70 @@ impl VaultData {
         self.entries.remove(position);
         self.reindex();
         true
+    }
+
+    /// The ids among `ids` that `action` changes, in the order given; unknown ids are dropped.
+    pub(crate) fn batch_targets(&self, ids: &[ItemId], action: &BatchAction) -> Vec<Arc<str>> {
+        ids.iter()
+            .filter_map(|id| self.entry(&id.0))
+            .filter(|entry| action.applies_to(&entry.summary))
+            .map(|entry| Arc::clone(&entry.summary.id.0))
+            .collect()
+    }
+
+    /// How many of `ids` the action left where it takes them; a vanished item counts only for
+    /// a permanent delete.
+    pub(crate) fn batch_done(&self, ids: &[Arc<str>], action: &BatchAction) -> usize {
+        ids.iter()
+            .filter(|id| match self.entry(id) {
+                Some(entry) => action.is_done(&entry.summary),
+                None => *action == BatchAction::DeletePermanently,
+            })
+            .count()
+    }
+
+    /// Mirrors a batch the server accepted until the next sync brings the new revisions.
+    pub(crate) fn apply_batch(&mut self, ids: &[Arc<str>], action: &BatchAction, now: &str) {
+        if *action == BatchAction::DeletePermanently {
+            let gone: HashSet<&str> = ids.iter().map(AsRef::as_ref).collect();
+            self.entries
+                .retain(|entry| !gone.contains(entry.summary.id.0.as_ref()));
+            self.reindex();
+            return;
+        }
+        let folder = match action {
+            BatchAction::Move(Some(id)) => Some(self.interner().get(id)),
+            _ => None,
+        };
+        for id in ids {
+            let Some(position) = self.by_id.get(id.as_ref()).copied() else {
+                continue;
+            };
+            let entry = &mut self.entries[position];
+            match action {
+                BatchAction::Move(_) => {
+                    entry.cipher.folder_id = folder.as_deref().map(str::to_owned);
+                    entry.summary.folder_id.clone_from(&folder);
+                }
+                BatchAction::Trash => {
+                    entry.cipher.deleted_date = Some(now.to_owned());
+                    entry.summary.deleted = true;
+                }
+                BatchAction::Restore => {
+                    entry.cipher.deleted_date = None;
+                    entry.summary.deleted = false;
+                }
+                BatchAction::Archive => {
+                    entry.cipher.archived_date = Some(now.to_owned());
+                    entry.summary.archived = true;
+                }
+                BatchAction::Unarchive => {
+                    entry.cipher.archived_date = None;
+                    entry.summary.archived = false;
+                }
+                BatchAction::DeletePermanently => {}
+            }
+        }
     }
 
     pub(crate) fn upsert_folder(&mut self, folder: Folder, keys: &KeyRing) {

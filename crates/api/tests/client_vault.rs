@@ -8,7 +8,7 @@ use common::{
 };
 use serde_json::{Value, json};
 use vk_api::{
-    Error,
+    BulkChange, Error,
     models::{CipherRequest, Extra, Login, LoginUri, cipher_type},
 };
 use wiremock::{
@@ -836,4 +836,91 @@ async fn update_cipher_collections_reports_lost_access() {
 
     assert!(updated.unavailable);
     assert!(updated.cipher.is_none());
+}
+
+#[tokio::test]
+async fn bulk_calls_send_every_id_to_the_bulk_endpoints() {
+    let server = MockServer::start().await;
+    let ids = json!({ "ids": [LOGIN_ID, "second"] });
+    Mock::given(method("PUT"))
+        .and(path("/api/ciphers/move"))
+        .and(header("Authorization", bearer().as_str()))
+        .and(body_json(
+            json!({ "ids": [LOGIN_ID, "second"], "folderId": FOLDER_ID }),
+        ))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path("/api/ciphers/move"))
+        .and(body_json(
+            json!({ "ids": [LOGIN_ID, "second"], "folderId": null }),
+        ))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&server)
+        .await;
+    for action in ["delete", "restore", "archive", "unarchive"] {
+        Mock::given(method("PUT"))
+            .and(path(format!("/api/ciphers/{action}")))
+            .and(body_json(ids.clone()))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": [] })))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    Mock::given(method("DELETE"))
+        .and(path("/api/ciphers"))
+        .and(body_json(ids.clone()))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let client = client(&server);
+    let both = [LOGIN_ID, "second"];
+
+    client
+        .move_ciphers(&access_token(), &both, Some(FOLDER_ID))
+        .await
+        .unwrap();
+    client
+        .move_ciphers(&access_token(), &both, None)
+        .await
+        .unwrap();
+    for change in [
+        BulkChange::Trash,
+        BulkChange::Restore,
+        BulkChange::Archive,
+        BulkChange::Unarchive,
+        BulkChange::Delete,
+    ] {
+        client
+            .change_ciphers(&access_token(), change, &both)
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_refused_bulk_call_is_a_server_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path("/api/ciphers/move"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+            "message": "Not all ciphers are moved! Check if the selected ciphers are accessible."
+        })))
+        .mount(&server)
+        .await;
+    let client = client(&server);
+
+    let error = client
+        .move_ciphers(&access_token(), &["x"], None)
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(error, Error::Server { status: 400, .. }),
+        "{error:?}"
+    );
 }

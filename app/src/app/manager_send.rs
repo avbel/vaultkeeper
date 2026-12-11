@@ -433,6 +433,9 @@ impl<S: VaultService> App<S> {
     }
 
     fn new_send_with(&self, prefill: Option<SendDraft>) {
+        if self.batch_busy() {
+            return;
+        }
         if self.editing() {
             self.toast("Save or cancel the edit first", true);
             return;

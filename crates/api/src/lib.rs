@@ -23,8 +23,8 @@ mod site_breaches;
 mod token;
 
 pub use client::{
-    AuthRequestLogin, Client, DeviceInfo, DuoPrompt, LoginOutcome, TwoFactorProvider,
-    TwoFactorToken,
+    AuthRequestLogin, BULK_LIMIT, BulkChange, Client, DeviceInfo, DuoPrompt, LoginOutcome,
+    TwoFactorProvider, TwoFactorToken,
 };
 pub use error::{Error, Result};
 pub use http::HttpTimeouts;

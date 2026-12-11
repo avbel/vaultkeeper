@@ -1,7 +1,7 @@
 //! Lazy list model over a search result. Rows are converted to `RowData` only when the view asks
 //! for them, so a 400-item result costs one `Arc` clone, not 400 string conversions.
 
-use std::{cell::RefCell, ops::Range, rc::Rc, sync::Arc};
+use std::{cell::RefCell, collections::HashSet, ops::Range, rc::Rc, sync::Arc};
 
 use slint::{Model, ModelNotify, ModelTracker};
 use vk_vault::model::{ItemId, ItemKind, ItemSummary};
@@ -16,7 +16,21 @@ pub struct RowsModel {
     items: RefCell<Arc<[ItemSummary]>>,
     limit: usize,
     icons: Rc<IconCache>,
+    /// The checked items while the Manager's select mode is on. Kept by id, so a refresh or a
+    /// new search keeps them; checked items the list no longer shows count as hidden.
+    checked: RefCell<Option<HashSet<ItemId>>>,
     notify: ModelNotify,
+}
+
+/// What the select-mode bar shows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Selection {
+    pub checked: usize,
+    pub hidden: usize,
+    /// Every row that can be checked is.
+    pub all_checked: bool,
+    /// Some row can be checked.
+    pub any_selectable: bool,
 }
 
 impl RowsModel {
@@ -28,6 +42,7 @@ impl RowsModel {
             items: RefCell::new(Arc::from([])),
             limit: limit.unwrap_or(usize::MAX),
             icons,
+            checked: RefCell::new(None),
             notify: ModelNotify::default(),
         })
     }
@@ -104,6 +119,100 @@ impl RowsModel {
         }
     }
 
+    #[must_use]
+    pub fn is_selecting(&self) -> bool {
+        self.checked.borrow().is_some()
+    }
+
+    /// Turns select mode on with `first` checked, or off (dropping every check).
+    pub fn set_selecting(&self, on: bool, first: Option<usize>) {
+        let checked = on.then(|| {
+            first
+                .and_then(|row| self.item(row))
+                .filter(|item| item.editable)
+                .map(|item| item.id)
+                .into_iter()
+                .collect()
+        });
+        *self.checked.borrow_mut() = checked;
+        self.notify.reset();
+    }
+
+    /// Flips the check of `row`; read-only items stay unchecked.
+    pub fn toggle(&self, row: usize) {
+        let Some(item) = self.item(row).filter(|item| item.editable) else {
+            return;
+        };
+        if let Some(checked) = self.checked.borrow_mut().as_mut()
+            && !checked.remove(&item.id)
+        {
+            checked.insert(item.id);
+        }
+        self.notify.row_changed(row);
+    }
+
+    /// Checks every row that can be checked; checks hidden by the search stay.
+    pub fn check_all(&self) {
+        if let Some(checked) = self.checked.borrow_mut().as_mut() {
+            checked.extend(self.selectable());
+        }
+        self.notify.reset();
+    }
+
+    /// Drops every check, hidden ones too.
+    pub fn uncheck_all(&self) {
+        if let Some(checked) = self.checked.borrow_mut().as_mut() {
+            checked.clear();
+        }
+        self.notify.reset();
+    }
+
+    #[must_use]
+    pub fn checked_ids(&self) -> Vec<ItemId> {
+        self.checked
+            .borrow()
+            .as_ref()
+            .map(|checked| checked.iter().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    #[must_use]
+    pub fn selection(&self) -> Selection {
+        let items = Arc::clone(&self.items.borrow());
+        let mut selectable = items.iter().take(self.limit).filter(|item| item.editable);
+        let guard = self.checked.borrow();
+        let Some(checked) = guard.as_ref() else {
+            return Selection {
+                any_selectable: selectable.next().is_some(),
+                ..Selection::default()
+            };
+        };
+        let (mut total, mut shown) = (0, 0);
+        for item in selectable {
+            total += 1;
+            if checked.contains(&item.id) {
+                shown += 1;
+            }
+        }
+        Selection {
+            checked: checked.len(),
+            hidden: checked.len() - shown,
+            all_checked: total > 0 && shown == total,
+            any_selectable: total > 0,
+        }
+    }
+
+    /// The ids of the rows that can be checked.
+    fn selectable(&self) -> Vec<ItemId> {
+        let items = Arc::clone(&self.items.borrow());
+        items
+            .iter()
+            .take(self.limit)
+            .filter(|item| item.editable)
+            .map(|item| item.id.clone())
+            .collect()
+    }
+
     /// Strings this model can currently show, for tests that check nothing leaks across accounts.
     #[must_use]
     pub fn visible_strings(&self) -> Vec<String> {
@@ -129,7 +238,12 @@ impl Model for RowsModel {
         } else {
             item_host(item).and_then(|host| self.icons.image(&host))
         };
-        Some(to_row(item, icon))
+        let mut row = to_row(item, icon);
+        if let Some(checked) = self.checked.borrow().as_ref() {
+            row.selecting = true;
+            row.checked = checked.contains(&item.id);
+        }
+        Some(row)
     }
 
     fn model_tracker(&self) -> &dyn ModelTracker {

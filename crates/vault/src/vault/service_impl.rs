@@ -9,10 +9,11 @@ use crate::{
     index::record_recent,
     model::{
         AccountView, AttachmentView, AuthRequestView, BackupOutcome, BackupRequest, BackupStatus,
-        CollectionView, CopyField, EmergencyReply, EmergencyRequest, Filter, FolderView,
-        ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep, OrganizationView,
-        PasswordHistoryEntry, PasswordReport, ReportChecks, RestoreOutcome, RestoreRequest,
-        SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
+        BatchAction, CollectionView, CopyField, EmergencyReply, EmergencyRequest, Filter,
+        FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
+        OrganizationView, PasswordHistoryEntry, PasswordReport, ReportChecks, RestoreOutcome,
+        RestoreRequest, SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial,
+        TwoFactorAnswer,
     },
     reveal,
     util::unix_now,
@@ -237,6 +238,10 @@ impl VaultService for Vault {
 
     async fn empty_trash(&self) -> Result<usize> {
         self.inner.empty_trash().await
+    }
+
+    async fn batch(&self, ids: &[ItemId], action: &BatchAction) -> Result<usize> {
+        self.inner.batch(ids, action).await
     }
 
     async fn create_folder(&self, name: &str) -> Result<FolderView> {

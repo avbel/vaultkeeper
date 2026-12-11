@@ -17,6 +17,7 @@ mod generator;
 mod login_requests;
 mod manager;
 mod manager_assign;
+mod manager_batch;
 mod manager_detail;
 mod manager_edit;
 mod manager_emergency;

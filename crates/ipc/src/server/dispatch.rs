@@ -100,6 +100,7 @@ pub(super) async fn dispatch<S: VaultService>(
         | Call::Unarchive(_)
         | Call::DeletePermanently(_)
         | Call::EmptyTrash
+        | Call::Batch { .. }
         | Call::SaveSend { .. }
         | Call::CreateFileSend { .. }
         | Call::DeleteSend(_)
@@ -328,6 +329,12 @@ async fn write_call<S: VaultService>(service: &S, call: Call) -> Result<Reply, W
         Call::EmptyTrash => reply(service.empty_trash().await, |deleted| {
             Reply::Count(u64::try_from(deleted).unwrap_or(u64::MAX))
         }),
+        Call::Batch { ids, action } => {
+            let ids: Vec<ItemId> = ids.into_iter().map(ItemId).collect();
+            reply(service.batch(&ids, &action.into()).await, |changed| {
+                Reply::Count(u64::try_from(changed).unwrap_or(u64::MAX))
+            })
+        }
         Call::SaveSend { id, draft } => {
             reply(service.save_send(id, (*draft).into()).await, |send| {
                 Reply::Send(send.into())
