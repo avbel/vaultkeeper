@@ -168,6 +168,24 @@ impl Sandbox {
     }
 }
 
+/// The SSH agent is off for a new install; the scenarios that use it turn it on.
+fn with_agent(settings: Settings) -> Settings {
+    Settings {
+        ssh_agent: true,
+        ..settings
+    }
+}
+
+impl Sandbox {
+    fn enable_agent(&self) {
+        SettingsFile::write(
+            &self.dir.join("settings.json"),
+            &with_agent(Settings::default()),
+        )
+        .unwrap();
+    }
+}
+
 impl Drop for Sandbox {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.dir);
@@ -325,6 +343,7 @@ async fn daemon_login_sync_search_reveal_lock_unlock_ssh_and_logout_wipe() {
     let server = server();
     let account = register(&server).await;
     let sandbox = Sandbox::new();
+    sandbox.enable_agent();
     let daemon = sandbox.daemon();
     let (vault, events) = sandbox.connect().await;
     let approve = Arc::new(AtomicBool::new(true));
@@ -475,10 +494,10 @@ async fn remember_until_lock_is_kept_by_the_daemon_and_forgotten_on_lock() {
     let sandbox = Sandbox::new();
     SettingsFile::write(
         &sandbox.dir.join("settings.json"),
-        &Settings {
+        &with_agent(Settings {
             ssh_approval: SshApproval::RememberUntilLock,
             ..Settings::default()
-        },
+        }),
     )
     .unwrap();
     let daemon = sandbox.daemon();
@@ -779,11 +798,11 @@ async fn touch_id_unlock_and_ssh_presence_are_checked_by_the_daemon() {
     let sandbox = Sandbox::new();
     SettingsFile::write(
         &sandbox.dir.join("settings.json"),
-        &Settings {
+        &with_agent(Settings {
             ssh_touch_id: true,
             ssh_approval: SshApproval::RememberUntilLock,
             ..Settings::default()
-        },
+        }),
     )
     .unwrap();
     let touch_id = Arc::new(FakeTouchId::default());
@@ -869,12 +888,23 @@ async fn a_second_launch_forwards_to_the_running_daemon() {
         .await
         .unwrap();
     assert!(second.success(), "the second instance exits at once");
-    let event = tokio::time::timeout(WAIT, events.next()).await.unwrap();
+    let mut event = tokio::time::timeout(WAIT, events.next()).await.unwrap();
+    // With no account saved the daemon first asks to add one (first run).
+    if matches!(
+        event,
+        Some(UiEvent::Command {
+            command: UiCommand::ShowLogin,
+            ..
+        })
+    ) {
+        event = tokio::time::timeout(WAIT, events.next()).await.unwrap();
+    }
     assert!(
         matches!(
             event,
             Some(UiEvent::Command {
-                command: UiCommand::ShowQuickPanel { target: None },
+                // The app in front, for auto-type, is whatever the desktop shows.
+                command: UiCommand::ShowQuickPanel { .. },
                 ..
             })
         ),
@@ -1003,6 +1033,7 @@ async fn ram_profile() {
     let server = server();
     let account = register(&server).await;
     let sandbox = Sandbox::new();
+    sandbox.enable_agent();
     let start = || {
         sandbox
             .command(&binary, &["daemon"])
