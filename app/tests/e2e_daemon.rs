@@ -1,4 +1,4 @@
-//! A real `vaultkeeper --daemon` process against the e2e Vaultwarden (scripts/e2e.sh), driven by a
+//! A real `vaultkeeper daemon` process against the e2e Vaultwarden (scripts/e2e.sh), driven by a
 //! `RemoteVault` client that plays the UI and approves SSH requests on its own.
 //!
 //! The daemon keeps the real HOME (the login keychain shows a dialog under a fake one) but gets
@@ -143,7 +143,7 @@ impl Sandbox {
 
     /// Headless, and the test process is the UI.
     fn daemon(&self) -> Child {
-        self.command(Path::new(env!("CARGO_BIN_EXE_vaultkeeper")), &["--daemon"])
+        self.command(Path::new(env!("CARGO_BIN_EXE_vaultkeeper")), &["daemon"])
             .env("VAULTKEEPER_TEST_HEADLESS", "1")
             .env("VAULTKEEPER_TEST_NO_UI", "1")
             .spawn()
@@ -796,7 +796,7 @@ async fn a_second_launch_forwards_to_the_running_daemon() {
     let daemon = sandbox.daemon();
     let (_vault, mut events) = sandbox.connect().await;
     let second = sandbox
-        .command(Path::new(env!("CARGO_BIN_EXE_vaultkeeper")), &["--search"])
+        .command(Path::new(env!("CARGO_BIN_EXE_vaultkeeper")), &["search"])
         .status()
         .await
         .unwrap();
@@ -937,7 +937,7 @@ async fn ram_profile() {
     let sandbox = Sandbox::new();
     let start = || {
         sandbox
-            .command(&binary, &["--daemon"])
+            .command(&binary, &["daemon"])
             .env("VAULTKEEPER_UI_LINGER_SECS", "5")
             .spawn()
             .unwrap()

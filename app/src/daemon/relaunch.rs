@@ -120,7 +120,7 @@ pub fn start(runtime: &tokio::runtime::Runtime, exe: &Path) {
         }
     }
     match std::process::Command::new(exe)
-        .args(["--tray", "--wait-for", &pid])
+        .args(["tray", "--wait-for", &pid])
         .spawn()
     {
         Ok(_) => tracing::info!(exe = %exe.display(), "started the upgraded Vaultkeeper"),
@@ -146,7 +146,7 @@ async fn start_unit(exe: &Path, pid: &str) -> Result<String, String> {
         exe.to_owned(),
         vec![
             exe.to_owned(),
-            "--tray".to_owned(),
+            "tray".to_owned(),
             "--wait-for".to_owned(),
             pid.to_owned(),
         ],

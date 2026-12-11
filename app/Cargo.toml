@@ -21,7 +21,7 @@ path = "examples/e2e_browser_bot.rs"
 required-features = ["vw-it"]
 
 [features]
-# End-to-end tests against the docker Vaultwarden (scripts/e2e.sh). Also lets a `--daemon` built
+# End-to-end tests against the docker Vaultwarden (scripts/e2e.sh). Also lets a `daemon` built
 # with it accept the test process as its UI peer and skip the keychain's real item names; release
 # builds never have it.
 vw-it = []

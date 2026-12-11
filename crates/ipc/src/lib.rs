@@ -1,6 +1,6 @@
 //! Daemon <-> UI process IPC.
 //!
-//! `vaultkeeper --daemon` owns the real vault and calls [`serve`]; the on-demand `vaultkeeper --ui`
+//! `vaultkeeper daemon` owns the real vault and calls [`serve`]; the on-demand `vaultkeeper --ui`
 //! process calls [`RemoteVault::connect`] and hands the [`RemoteVault`] to the Slint UI as its
 //! `VaultService`.
 //!

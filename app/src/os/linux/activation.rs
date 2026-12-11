@@ -84,7 +84,7 @@ fn release_between(held: &Slot, pending: &Slot, opens_window: bool) {
 }
 
 /// The token a compositor binding left in this process's environment (`exec vaultkeeper
-/// --search`), removed from it so no child inherits it but the UI the daemon hands it to on
+/// search`), removed from it so no child inherits it but the UI the daemon hands it to on
 /// purpose.
 #[must_use]
 pub fn take_from_environment() -> Option<String> {

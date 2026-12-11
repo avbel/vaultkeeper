@@ -64,7 +64,7 @@ from this output). Run from a normal PowerShell or cmd window, not Windows Termi
 Start it from the extracted folder:
 
 ```powershell
-.\vaultkeeper.exe --tray
+.\vaultkeeper.exe tray
 ```
 
 For the CLI tests either use `.\vaultkeeper.exe list` from that folder, or add the folder to the user PATH once

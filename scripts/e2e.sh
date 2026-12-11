@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the end-to-end scenarios against a disposable Vaultwarden + Mailpit: the vk-vault ones,
-# then the app's, which start a real `vaultkeeper --daemon` process (headless, own data dir and
+# then the app's, which start a real `vaultkeeper daemon` process (headless, own data dir and
 # keychain item prefix) and drive it over IPC.
 #
 #   scripts/e2e.sh                 # all scenarios

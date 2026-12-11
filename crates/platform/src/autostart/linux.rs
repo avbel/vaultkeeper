@@ -76,7 +76,7 @@ pub(super) fn is_enabled() -> Result<bool> {
 }
 
 pub(super) fn started_by_login_agent() -> bool {
-    std::env::args_os().any(|arg| arg.to_str() == Some(TRAY_ARG))
+    super::args_name_tray()
 }
 
 /// Rewrites an enabled entry that names another executable; a switched-off one stays as it is.
@@ -102,9 +102,11 @@ mod tests {
         let entry = render(Path::new(
             "/home/linuxbrew/.linuxbrew/opt/vaultkeeper/bin/vaultkeeper",
         ));
-        assert!(entry.contains(
-            "\nExec=/home/linuxbrew/.linuxbrew/opt/vaultkeeper/bin/vaultkeeper --tray\n"
-        ));
+        assert!(
+            entry.contains(
+                "\nExec=/home/linuxbrew/.linuxbrew/opt/vaultkeeper/bin/vaultkeeper tray\n"
+            )
+        );
         assert!(!entry.contains("--skip-security-issues"));
         assert!(is_on(&entry));
     }

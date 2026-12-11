@@ -206,7 +206,7 @@ fn quit() {
 fn start_anyway() {
     let started = std::env::current_exe().and_then(|exe| {
         std::process::Command::new(exe)
-            .args(["--tray", SKIP_FLAG])
+            .args(["tray", SKIP_FLAG])
             .stdin(std::process::Stdio::null())
             .spawn()
     });

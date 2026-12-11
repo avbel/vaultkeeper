@@ -1,4 +1,4 @@
-// End-to-end run of the real Firefox extension against a real `vaultkeeper --daemon` and a
+// End-to-end run of the real Firefox extension against a real `vaultkeeper daemon` and a
 // disposable Vaultwarden. Not part of `vp test`; started by scripts/e2e-browser.sh, which sets the
 // environment below. Needs selenium-webdriver (E2E_DEPS = a directory with it in node_modules),
 // geckodriver and Firefox. Never touches the real HOME, Firefox profile or vault: the daemon gets a
@@ -99,7 +99,7 @@ class Bot {
 class Daemon {
   start() {
     const out = fs.openSync(path.join(WORK, "daemon.log"), "a");
-    this.child = spawn(DAEMON_BIN, ["--daemon"], {
+    this.child = spawn(DAEMON_BIN, ["daemon"], {
       stdio: ["ignore", out, out],
       env: {
         ...process.env,
@@ -161,7 +161,7 @@ async function launchFirefox() {
     HOME,
     TMPDIR: path.join(DATA, "tmp"),
     VAULTKEEPER_TEST_DATA_DIR: DATA,
-    // The host starts `vaultkeeper --tray` when the daemon is down; it must be the same headless,
+    // The host starts `vaultkeeper tray` when the daemon is down; it must be the same headless,
     // keychain-prefixed daemon as the one this script runs, never a real tray app.
     VAULTKEEPER_TEST_KEYCHAIN_PREFIX: KEYCHAIN_PREFIX,
     VAULTKEEPER_TEST_ANY_PEER: "1",

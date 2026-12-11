@@ -366,7 +366,7 @@ so [i]. The secure desktop (UAC, Ctrl+Alt+Del) is unreachable by design.
 
 ### 7.6 Autostart
 
-See §1: `auto-launch` covers the Run key and the StartupApproved state [v]. The command is `"…\vaultkeeper.exe" --tray`.
+See §1: `auto-launch` covers the Run key and the StartupApproved state [v]. The command is `"…\vaultkeeper.exe" tray`.
 
 ### 7.7 Paths
 
@@ -415,7 +415,7 @@ automatically or must call `AttachConsole(ATTACH_PARENT_PROCESS)` is not stated;
 directory to the user `PATH` (`HKCU\Environment`) [i].
 
 Shells wait for console-subsystem programs, and a process attached to a terminal dies when that terminal closes. So `vaultkeeper` or
-`vaultkeeper --tray` run from a terminal, and the browser host when it starts the daemon (`browser_host/mod.rs` uses
+`vaultkeeper tray` run from a terminal, and the browser host when it starts the daemon (`browser_host/mod.rs` uses
 `open -g -a` on macOS [v]), must start the daemon as a separate process with no console (`DETACHED_PROCESS`, a new process group,
 and `CREATE_BREAKAWAY_FROM_JOB` when started by the browser) and then return [i].
 

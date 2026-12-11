@@ -53,7 +53,7 @@ fn enable_writes_agent_for_current_exe_refresh_updates_it_and_disable_removes_it
         plutil_value(&plist, "ProgramArguments.0"),
         exe.to_str().expect("utf-8")
     );
-    assert_eq!(plutil_value(&plist, "ProgramArguments.1"), "--tray");
+    assert_eq!(plutil_value(&plist, "ProgramArguments.1"), "tray");
     assert_eq!(plutil_value(&plist, "RunAtLoad"), "true");
     assert_eq!(
         plutil_value(&plist, "KeepAlive.SuccessfulExit"),

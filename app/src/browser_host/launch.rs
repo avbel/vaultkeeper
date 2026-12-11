@@ -9,7 +9,7 @@ use std::{
     process::{Child, Command, Stdio},
 };
 
-const TRAY_ARG: &str = "--tray";
+const TRAY_ARG: &str = "tray";
 
 #[cfg_attr(
     not(target_os = "linux"),

@@ -39,7 +39,7 @@ pub const REFUSED_EXIT: i32 = 78;
 /// Which process is starting; the CLI and the browser host need no display.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
-    /// A `--daemon` or `--tray` start before the instance lock: the chains that can refuse and
+    /// A `tray` or `daemon` start before the instance lock: the chains that can refuse and
     /// nothing that spawns a tool or asks the bus, so a launch that only forwards its command
     /// to the running daemon neither waits for those probes nor depends on them.
     Launch,

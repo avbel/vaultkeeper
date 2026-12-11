@@ -1,4 +1,4 @@
-//! Launch at login with `--tray`.
+//! Launch at login with `tray`.
 //!
 //! macOS uses `~/Library/LaunchAgents/vaultkeeper.plist`; Linux an XDG autostart entry
 //! (`autostart/linux.rs`); Windows uses the per-user Run key under
@@ -14,9 +14,19 @@
 use crate::Result;
 
 #[cfg(any(target_os = "macos", target_os = "linux", windows, test))]
-const TRAY_ARG: &str = "--tray";
+const TRAY_ARG: &str = "tray";
 
-/// The Run key command: the exe quoted because its path may contain spaces, then `--tray`.
+/// What entries written before `tray` became a subcommand pass; [`refresh`] rewrites them, but
+/// the login that runs one still counts as a login start.
+#[cfg(any(target_os = "linux", windows))]
+const LEGACY_TRAY_ARG: &str = "--tray";
+
+#[cfg(any(target_os = "linux", windows))]
+fn args_name_tray() -> bool {
+    std::env::args_os().any(|arg| matches!(arg.to_str(), Some(TRAY_ARG | LEGACY_TRAY_ARG)))
+}
+
+/// The Run key command: the exe quoted because its path may contain spaces, then `tray`.
 #[cfg(any(windows, test))]
 fn run_command(exe: &std::path::Path) -> Result<String> {
     let exe = exe.to_str().ok_or_else(|| {
@@ -44,7 +54,7 @@ pub fn is_enabled() -> Result<bool> {
 }
 
 /// Whether the login mechanism started this process rather than the user: on macOS launchd sets
-/// `XPC_SERVICE_NAME` to the job's label, on Windows the Run value passes `--tray`.
+/// `XPC_SERVICE_NAME` to the job's label, on Windows the Run value passes `tray`.
 #[must_use]
 pub fn started_by_login_agent() -> bool {
     imp::started_by_login_agent()
@@ -198,7 +208,7 @@ mod imp {
             .expect("plist");
             assert!(plist.contains(
                 "<array>\n    <string>/Applications/Vaultkeeper.app/Contents/MacOS/vaultkeeper</string>\n    \
-                 <string>--tray</string>\n  </array>"
+                 <string>tray</string>\n  </array>"
             ));
             assert!(plist.contains(
                 "<key>KeepAlive</key>\n  <dict>\n    <key>SuccessfulExit</key>\n    <false/>"
@@ -226,8 +236,6 @@ mod imp {
     };
 
     use crate::Result;
-
-    use super::TRAY_ARG;
 
     const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
     const APPROVED_KEY: &str =
@@ -274,7 +282,7 @@ mod imp {
     }
 
     pub(super) fn started_by_login_agent() -> bool {
-        std::env::args_os().any(|arg| arg.to_str() == Some(TRAY_ARG))
+        super::args_name_tray()
     }
 
     pub(super) fn refresh() -> Result<bool> {
@@ -548,11 +556,11 @@ mod tests {
         assert_eq!(
             run_command(Path::new(r"C:\Program Files\Vaultkeeper\vaultkeeper.exe"))
                 .expect("command"),
-            r#""C:\Program Files\Vaultkeeper\vaultkeeper.exe" --tray"#
+            r#""C:\Program Files\Vaultkeeper\vaultkeeper.exe" tray"#
         );
         assert_eq!(
             run_command(Path::new(r"C:\vk\vaultkeeper.exe")).expect("command"),
-            r#""C:\vk\vaultkeeper.exe" --tray"#
+            r#""C:\vk\vaultkeeper.exe" tray"#
         );
     }
 

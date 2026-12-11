@@ -82,7 +82,7 @@ clipboard if it holds a copied secret.
 ## Daily use
 
 - **Quick Panel:** ⌘⇧Space (Settings → Shortcuts), the tray icon → *Quick search*, or
-  `vaultkeeper --search` (bind it to a launcher shortcut). Type, then:
+  `vaultkeeper search` (bind it to a launcher shortcut). Type, then:
   - Enter copies the password;
   - ⇧Enter copies the username;
   - ⌘Enter copies the TOTP code;
@@ -114,8 +114,8 @@ clipboard if it holds a copied secret.
   Share any password separately. You can edit a Text Send and keep its link working.
   *Remove password* and *Delete* are available for both types.
   The tray's *New Send…*, the *New Send hotkey* (Settings → Shortcuts, none by default) and
-  `vaultkeeper --new-send` open the same form from anywhere. From a terminal,
-  `vaultkeeper send` opens it too, filled from its options and from text piped to it; with
+  `vaultkeeper send` open the same form from anywhere. Given options or piped text,
+  `vaultkeeper send` fills the form from them; with
   `--send-immediately` it creates the Send with no window, copies the link and prints it. That
   needs *Enable CLI access* and *Let the CLI create Sends* in Settings, both off by default.
   See `vaultkeeper --help` for the options.
@@ -525,7 +525,7 @@ and remove the extension in the browser.
 ## Start at login
 
 Settings → Security → *Start at login*. This installs `~/Library/LaunchAgents/vaultkeeper.plist`, which
-starts `vaultkeeper --tray`, so only the menu bar icon shows. *Ask to unlock on start* opens the unlock
+starts `vaultkeeper tray`, so only the menu bar icon shows. *Ask to unlock on start* opens the unlock
 window at launch. With no account added yet, the sign-in window opens instead.
 - Enable it from the copy in `/Applications`, because the agent stores the path of the executable
   that enabled it.
@@ -745,13 +745,16 @@ locking drops them. Organization items of the grantor are not included. Changes 
 
 ```
 vaultkeeper              start (or ask the running instance) and open the vault window
-vaultkeeper --tray       menu bar only
-vaultkeeper --search     open the Quick Panel, as its hotkey does (no vault window)
-vaultkeeper --generator  open the password generator, as its hotkey does
-vaultkeeper --new-send   open the New Send form, as its hotkey does
-vaultkeeper send         create a Send from the terminal (see vaultkeeper --help)
+vaultkeeper tray         menu bar only
+vaultkeeper search       open the Quick Panel, as its hotkey does (no vault window)
+vaultkeeper generator    open the password generator, as its hotkey does
+vaultkeeper send         open the New Send form, as its hotkey does; with options or piped text,
+                         fill it or create the Send from the terminal (see vaultkeeper --help)
 vaultkeeper --mock       run on a built-in demo vault (master password: mock), touches no real data
 ```
+
+The earlier spellings `--tray`, `--daemon`, `--search`, `--generator` and `--new-send` still work, so existing shortcut bindings and
+start-at-login entries keep running; Vaultkeeper rewrites its own start-at-login entry to `tray` on the next start.
 
 ## Development
 

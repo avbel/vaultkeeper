@@ -206,10 +206,10 @@ the SSH agent setup, start at login, settings, files and uninstalling.
 
 ```
 vaultkeeper              start (or ask the running instance) and open the vault window
-vaultkeeper --tray       system tray only
-vaultkeeper --search     open the Quick Panel, as its hotkey does (no vault window)
-vaultkeeper --generator  open the password generator, as its hotkey does
-vaultkeeper --new-send   open the New Send form, as its hotkey does
+vaultkeeper tray         system tray only
+vaultkeeper search       open the Quick Panel, as its hotkey does (no vault window)
+vaultkeeper generator    open the password generator, as its hotkey does
+vaultkeeper send         open the New Send form, as its hotkey does
 vaultkeeper --mock       demo vault
 ```
 

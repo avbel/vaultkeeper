@@ -1,7 +1,7 @@
 //! Stand-in for the `--ui` process and the vault owner in the browser end-to-end run
 //! (`scripts/e2e-browser.sh`, driver in `browsers/e2e/`).
 //!
-//! Talks to a real `vaultkeeper --daemon` over `ui.sock`. Commands arrive as JSON lines on stdin,
+//! Talks to a real `vaultkeeper daemon` over `ui.sock`. Commands arrive as JSON lines on stdin,
 //! events (prompts the daemon shows, replies to commands) leave as JSON lines on stdout. Browser
 //! prompts are answered by the policy last set with `{"cmd":"policy", ...}`.
 

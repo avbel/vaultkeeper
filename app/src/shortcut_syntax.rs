@@ -160,13 +160,13 @@ pub fn slot_for_portal_id(id: &str) -> Option<HotkeySlot> {
         .find(|slot| portal_id(*slot) == id)
 }
 
-/// The flag a compositor binding passes to the launcher; the second instance forwards it to the
+/// The command a compositor binding passes to the launcher; the second instance forwards it to the
 /// daemon.
 const fn launch_flag(slot: HotkeySlot) -> &'static str {
     match slot {
-        HotkeySlot::QuickPanel => "--search",
-        HotkeySlot::Generator => "--generator",
-        HotkeySlot::NewSend => "--new-send",
+        HotkeySlot::QuickPanel => "search",
+        HotkeySlot::Generator => "generator",
+        HotkeySlot::NewSend => "send",
     }
 }
 
@@ -380,8 +380,8 @@ mod tests {
             )
             .as_deref(),
             Some(
-                "bindsym Ctrl+Shift+space exec vaultkeeper --search\n\
-                 bindsym Alt+Mod4+g exec vaultkeeper --generator"
+                "bindsym Ctrl+Shift+space exec vaultkeeper search\n\
+                 bindsym Alt+Mod4+g exec vaultkeeper generator"
             )
         );
     }
@@ -395,7 +395,7 @@ mod tests {
                 &keys("Ctrl+Shift+Enter", "", "")
             )
             .as_deref(),
-            Some("bindsym Ctrl+Shift+Return exec /opt/vk/vaultkeeper --search")
+            Some("bindsym Ctrl+Shift+Return exec /opt/vk/vaultkeeper search")
         );
     }
 
@@ -408,7 +408,7 @@ mod tests {
                 &keys("Ctrl+Shift+Space", "", "")
             )
             .as_deref(),
-            Some("bind = CTRL SHIFT, space, exec, vaultkeeper --search")
+            Some("bind = CTRL SHIFT, space, exec, vaultkeeper search")
         );
     }
 
@@ -422,8 +422,8 @@ mod tests {
             )
             .as_deref(),
             Some(
-                "o.bind(\"CTRL + SHIFT + SPACE\", \"Vaultkeeper\", \"vaultkeeper --search\")\n\
-                 o.bind(\"CTRL + ALT + G\", \"Vaultkeeper generator\", \"vaultkeeper --generator\")"
+                "o.bind(\"CTRL + SHIFT + SPACE\", \"Vaultkeeper\", \"vaultkeeper search\")\n\
+                 o.bind(\"CTRL + ALT + G\", \"Vaultkeeper generator\", \"vaultkeeper generator\")"
             )
         );
     }
@@ -439,7 +439,7 @@ mod tests {
         assert_eq!(
             compositor_lines(Compositor::Sway, "vaultkeeper", &keys("", "", "Ctrl+Alt+S"))
                 .as_deref(),
-            Some("bindsym Ctrl+Alt+s exec vaultkeeper --new-send")
+            Some("bindsym Ctrl+Alt+s exec vaultkeeper send")
         );
         assert_eq!(
             global_lines(Compositor::Hyprland, APP, &keys("", "", "Ctrl+Alt+S")).as_deref(),

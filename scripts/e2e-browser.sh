@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the real Firefox extension (headless, WebDriver) against a real `vaultkeeper --daemon` and a
+# Runs the real Firefox extension (headless, WebDriver) against a real `vaultkeeper daemon` and a
 # disposable Vaultwarden. Everything stays private: the daemon gets its own data dir and keychain
 # prefix (the e2e overrides of the `vw-it` build), Firefox gets its own HOME and profile.
 #

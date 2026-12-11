@@ -130,7 +130,7 @@ fn the_daemon_starts_a_ui_that_completes_the_hello_handshake() {
     let logs = Logs::new();
 
     let child = Command::new(EXE)
-        .args(["--tray", "--detached"])
+        .args(["tray", "--detached"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

@@ -35,8 +35,8 @@ pub enum Effect {
     Quit,
 }
 
-/// How the process was launched: autostart (`--tray`/`--daemon`), a plain launch, `--search`,
-/// `--generator` or `--new-send`.
+/// How the process was launched: autostart (`tray`/`daemon`), a plain launch, `search`,
+/// `generator` or a plain `send`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Launch {
     Tray,
@@ -115,7 +115,7 @@ pub fn hotkey(slot: HotkeySlot, frontmost: impl FnOnce() -> Option<TypingTarget>
 
 /// A second launch of the app forwards what it was asked to show to the running daemon. A Quick
 /// Panel opened this way carries the app in front for auto-type, as the hotkey's does, so
-/// `vaultkeeper --search` bound to a launcher or compositor shortcut stands in for the hotkey.
+/// `vaultkeeper search` bound to a launcher or compositor shortcut stands in for the hotkey.
 #[must_use]
 pub fn second_launch(
     command: vk_platform::single_instance::Command,
@@ -153,7 +153,7 @@ pub fn dispatch_second_launch(
 /// What to show right after start. "Ask to unlock on start" applies to autostart only; a plain
 /// launch opens the Manager, which shows the lock or login screen itself. An autostart with no
 /// saved account at all (first run) asks to add one, since a bare tray icon gives nothing to do;
-/// a logged-out account that is still saved stays quiet. `--search` reads the app in front for
+/// a logged-out account that is still saved stays quiet. `search` reads the app in front for
 /// auto-type (`frontmost`), as a forwarded one does.
 #[must_use]
 pub fn startup(
@@ -347,7 +347,7 @@ mod tests {
             Effect::Show(UiCommand::ShowQuickPanel {
                 target: Some(safari())
             }),
-            "`--search` from a launcher types into the app in front, like the hotkey"
+            "`search` from a launcher types into the app in front, like the hotkey"
         );
         assert_eq!(
             second_launch(Command::ShowQuickPanel, || None),

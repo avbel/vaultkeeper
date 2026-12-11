@@ -58,7 +58,7 @@ There is no Linux job in `ci.yml` and no Linux artifact in `release.yml`, so the
 |---|---|---|
 | Sealed token store of §5.1, with an optional `BlobWrapper` (DPAPI on Windows) | `crates/vault/src/sealed_store.rs` | `app/src/daemon/secrets.rs:70` still picks `KeychainStore` for every non-Windows target; wire `SealedFileStore` (no wrapper, or a `systemd-creds` wrapper) |
 | Startup permission check hook | `crates/platform/src/fs.rs:75-99`, `app/src/os/startup_check.rs` | Unix arms are no-ops; add owner, symlink, ACL and runtime-dir checks (§5.4) |
-| `vaultkeeper --search` and `--generator` (d20f31b) | CLI | Covers the Sway `bindsym` and GNOME 46 custom-shortcut fallbacks of §7.1 |
+| `vaultkeeper search` and `generator` (d20f31b) | CLI | Covers the Sway `bindsym` and GNOME 46 custom-shortcut fallbacks of §7.1 |
 | Tray icon choice Auto / White / Black / Blue | `app/src/settings.rs:24` | Auto on Linux still needs a symbolic icon name (§4) |
 | `biometric-*` properties and `BIOMETRIC_LABEL` | `app/ui/*.slint`, `app/src/os/biometrics.rs:18` | Add the "system authentication" label |
 | Ed25519 release-signature check | `app/src/daemon/update/signature.rs` | Usable for an AppImage self-update |
@@ -114,7 +114,7 @@ An AppImage remounts itself at a new `/tmp/.mount_XXXX` on every launch, so `cur
 
 - Browser manifests that render `exe()`.
 - The autostart `Exec=` line.
-- `SameExecutable` (`crates/ipc/src/peer.rs:150`, path compare). A CLI call, a compositor-bound `vaultkeeper --search` or a browser-spawned host runs in another mount, so the daemon rejects it. Comparing (st_dev, st_ino) instead, as §7.6 proposes, does not help, because each FUSE mount has its own device.
+- `SameExecutable` (`crates/ipc/src/peer.rs:150`, path compare). A CLI call, a compositor-bound `vaultkeeper search` or a browser-spawned host runs in another mount, so the daemon rejects it. Comparing (st_dev, st_ino) instead, as §7.6 proposes, does not help, because each FUSE mount has its own device.
 
 KeePassXC has the manifest variant open (#13577, Aug 2026). Bitwarden copies its small `desktop_proxy` into each browser's `NativeMessagingHosts` dir; Vaultkeeper's host is the full binary.
 

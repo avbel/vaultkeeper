@@ -26,7 +26,7 @@ Current state, build check, new holes and corrections (2026-11-20): [linux-gaps.
 | Refresh tokens in Secret Service (libsecret) | Drop it. Seal the refresh token under a key derived from the user key, in a 0600 file; the 2FA-remember token needs a separate choice (§5). Verified safe: tokens are used only while unlocked (`crates/vault/src/vault/background.rs` aborts sync, websocket and probe on lock; `sync.rs` refreshes only in an unlocked ctx). |
 | Autostart through a freedesktop `.desktop` file | GNOME/KDE: XDG autostart or the Background portal. Sway/Hyprland do not run XDG autostart by default (except under uwsm). Document `exec`/`exec-once`. |
 | IPC peer check with `SO_PEERCRED` plus an executable check | Keep it, but compare `/proc/<pid>/exe` by (st_dev, st_ino) rather than by path (today's non-macOS path compares the canonical path), use `SO_PEERPIDFD` on kernel 6.5+, and treat it as a mistake guard, not a security boundary (§7.6). |
-| Clipboard and global hotkeys for X11 and Wayland | X11 dropped. `global-hotkey` is X11-only on Linux [v: its Linux deps are x11rb/xkeysym], so it goes. Hotkeys come from the GlobalShortcuts portal, or `vaultkeeper --search` bound in the compositor. The clipboard needs Wayland data-control, because the daemon (windowless) owns it (§7.3). |
+| Clipboard and global hotkeys for X11 and Wayland | X11 dropped. `global-hotkey` is X11-only on Linux [v: its Linux deps are x11rb/xkeysym], so it goes. Hotkeys come from the GlobalShortcuts portal, or `vaultkeeper search` bound in the compositor. The clipboard needs Wayland data-control, because the daemon (windowless) owns it (§7.3). |
 | Biometrics through polkit/fprintd, or none | Concrete design: polkit check (PAM: fingerprint, Howdy, security key or login password), key kept in non-dumpable `memfd_secret` memory, master password after every daemon restart (§3), unless the setgid daemon's persistent mode is installed (§5.5). |
 | The Unix-socket SSH agent already works | True. Default socket should move to `$XDG_RUNTIME_DIR/vaultkeeper/ssh-agent.sock`. On GNOME, `gcr-ssh-agent` already claims `SSH_AUTH_SOCK`, so document the override. |
 | (missing) | Tray via `ksni` directly with symbolic icon and colour choice; Quick Panel focus needs xdg-activation tokens; auto-type through the RemoteDesktop portal (GNOME/KDE) and virtual-keyboard protocol (Sway/Hyprland); lock detection through logind; startup permission checks; Linux updater signature. |
@@ -36,7 +36,7 @@ Current state, build check, new holes and corrections (2026-11-20): [linux-gaps.
 | Feature | GNOME 46 (Ubuntu 24.04) | GNOME 48/49+ | KDE Plasma 6 | Sway | Hyprland |
 |---|---|---|---|---|---|
 | Tray (SNI) | Only with the AppIndicator extension; Ubuntu enables it [i] | Same [i] | Native [v] | swaybar: icon, **no menu** (dbusmenu PRs #6249, #8920 still open) [v]; Waybar: menu works | Waybar tray [v] |
-| Global hotkey | No portal [v: Hex docs]. Fallback: write a GNOME custom shortcut running `vaultkeeper --search` | GlobalShortcuts portal [v: ArchWiki table]; first GNOME version 48 [i] | Portal, with a "Global Shortcuts Requested" dialog [v] | No portal [v]. `bindsym … exec vaultkeeper --search` | Portal registers the name; the user binds the key in config (`global, <appid>:quick`) [v] |
+| Global hotkey | No portal [v: Hex docs]. Fallback: write a GNOME custom shortcut running `vaultkeeper search` | GlobalShortcuts portal [v: ArchWiki table]; first GNOME version 48 [i] | Portal, with a "Global Shortcuts Requested" dialog [v] | No portal [v]. `bindsym … exec vaultkeeper search` | Portal registers the name; the user binds the key in config (`global, <appid>:quick`) [v] |
 | Daemon clipboard set + auto-clear (data-control) | No data-control [v] | No data-control: none in Mutter main as of 2026-11-19 [v: linux-gaps.md §4.2] | Yes [v] | Yes [v] | Yes [v] |
 | Hide from clipboard history (`x-kde-passwordManagerHint: secret`) | Unknown | Unknown | Klipper honours it [v] | cliphist honours it (via `wl-paste --watch`) [v] | Same [v] |
 | Auto-type | RemoteDesktop portal [v] | Same [v] | Same [v] | `zwp_virtual_keyboard_v1` [v] | Same [v] |
@@ -101,7 +101,7 @@ Today's gating exists (`touch-id-available`, filled from `biometrics.is_availabl
 - Hosts that draw theme icons (Plasma 6, the GNOME AppIndicator extension, Waybar) recolour a `*-symbolic` icon name to the panel's text colour [v: Hex docs; Plasma only with colour-scheme-aware icon themes]. That needs `IconName` + `IconThemePath`, so use `ksni` directly on Linux (it is already a transitive dependency) or add icon-name support to Slint upstream.
 - GNOME's top bar stays dark in the light theme [i], so "follow the colour scheme" would put a black icon on a black bar. Sway/Hyprland bars can be any colour.
 - Proposal: extend `ThemeChoice` with `Colour`. Linux choices: **Auto** (symbolic name; pixmap fallback = the blue icon, which reads on any bar), **White**, **Black**, **Blue**. Blue may be worth offering on macOS as well.
-- No tray host (vanilla GNOME without the extension): detect `org.kde.StatusNotifierWatcher` and `IsStatusNotifierHostRegistered`. If none, `--tray` must not start invisibly: open the vault window and say how to get a tray (or use the hotkey).
+- No tray host (vanilla GNOME without the extension): detect `org.kde.StatusNotifierWatcher` and `IsStatusNotifierHostRegistered`. If none, `tray` must not start invisibly: open the vault window and say how to get a tray (or use the hotkey).
 - swaybar shows no menus, so left-click (`Activate`) must be useful alone (open the Quick Panel), and every menu action must also exist elsewhere (window, CLI flags).
 
 ## 5. Secrets at rest and file permissions
@@ -204,7 +204,7 @@ Adds over §5.5: identity by content, signal denial, and protection of the whole
 
 ### 7.1 Global shortcuts
 
-GlobalShortcuts portal via `ashpd` (GNOME 48+, KDE, Hyprland). The portal identifies an unsandboxed app by its `.desktop` file/app id [i: Hex writes a minimal `.desktop` for this reason]. Fallbacks: GNOME 46 → write a custom keybinding (`org.gnome.settings-daemon.plugins.media-keys`) running `vaultkeeper --search`; Sway → document `bindsym`. Settings should show what the desktop actually granted.
+GlobalShortcuts portal via `ashpd` (GNOME 48+, KDE, Hyprland). The portal identifies an unsandboxed app by its `.desktop` file/app id [i: Hex writes a minimal `.desktop` for this reason]. Fallbacks: GNOME 46 → write a custom keybinding (`org.gnome.settings-daemon.plugins.media-keys`) running `vaultkeeper search`; Sway → document `bindsym`. Settings should show what the desktop actually granted.
 
 ### 7.2 Lock, sleep, network
 
@@ -220,7 +220,7 @@ GNOME/KDE: RemoteDesktop portal with a persisted restore token, so consent is as
 
 ### 7.5 Autostart
 
-GNOME/KDE: Background portal `RequestBackground(autostart=true)`, or `~/.config/autostart/<appid>.desktop`. Sway: `exec vaultkeeper --tray`; Hyprland: `exec-once = vaultkeeper --tray` (uwsm users get XDG autostart).
+GNOME/KDE: Background portal `RequestBackground(autostart=true)`, or `~/.config/autostart/<appid>.desktop`. Sway: `exec vaultkeeper tray`; Hyprland: `exec-once = vaultkeeper tray` (uwsm users get XDG autostart).
 
 ### 7.6 IPC peer check
 
@@ -241,8 +241,8 @@ Everything below needs a fixed **app id** (decision): the same string names the 
 Sway:
 
 ```
-exec vaultkeeper --tray
-bindsym $mod+Shift+space exec vaultkeeper --search
+exec vaultkeeper tray
+bindsym $mod+Shift+space exec vaultkeeper search
 for_window [app_id="io.github.avbel.Vaultkeeper"] floating enable
 exec swayidle -w timeout 300 'loginctl lock-session' lock 'swaylock -f' before-sleep 'loginctl lock-session'
 exec /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1   # any polkit agent; quick unlock needs one
@@ -251,8 +251,8 @@ exec /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1   # any polkit ag
 Hyprland (syntax changes between releases; 0.56+ also has Lua-style `hl.bind(...)` [v: Hex docs]; window-rule syntax has changed several times [i]):
 
 ```
-exec-once = vaultkeeper --tray
-bind = SUPER SHIFT, space, global, io.github.avbel.Vaultkeeper:quick   # or: exec, vaultkeeper --search
+exec-once = vaultkeeper tray
+bind = SUPER SHIFT, space, global, io.github.avbel.Vaultkeeper:quick   # or: exec, vaultkeeper search
 windowrule = float, class:^(io\.github\.avbel\.Vaultkeeper)$
 # hypridle.conf: lock_cmd = pidof hyprlock || hyprlock ; before_sleep_cmd = loginctl lock-session
 ```

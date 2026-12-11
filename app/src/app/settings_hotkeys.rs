@@ -203,7 +203,7 @@ const fn manual_hint(compositor: Compositor, has_lines: bool) -> &'static str {
             "This desktop cannot register global shortcuts for apps. Add to ~/.config/hypr/bindings.lua:"
         }
         _ => {
-            "This desktop cannot register global shortcuts for apps. Bind `vaultkeeper --search` (and `vaultkeeper --generator` or `vaultkeeper --new-send`) to keys in your desktop's keyboard settings."
+            "This desktop cannot register global shortcuts for apps. Bind `vaultkeeper search` (and `vaultkeeper generator` or `vaultkeeper send`) to keys in your desktop's keyboard settings."
         }
     }
 }
@@ -643,7 +643,7 @@ mod tests {
         );
         assert_eq!(
             view.lines,
-            "o.bind(\"CTRL + SHIFT + SPACE\", \"Vaultkeeper\", \"vaultkeeper --search\")"
+            "o.bind(\"CTRL + SHIFT + SPACE\", \"Vaultkeeper\", \"vaultkeeper search\")"
         );
         assert!(view.lines_hint.contains("bindings.lua"));
         assert!(!view.configurable);
@@ -653,7 +653,7 @@ mod tests {
             Compositor::Other,
         );
         assert_eq!(other.lines, "");
-        assert!(other.lines_hint.contains("vaultkeeper --search"));
+        assert!(other.lines_hint.contains("vaultkeeper search"));
     }
 
     #[cfg(unix)]
@@ -688,7 +688,7 @@ mod tests {
         );
         assert_eq!(
             view.lines,
-            "bindsym Ctrl+Shift+space exec vaultkeeper --search"
+            "bindsym Ctrl+Shift+space exec vaultkeeper search"
         );
         assert!(view.lines_hint.contains("Sway config"));
     }

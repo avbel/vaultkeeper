@@ -1,4 +1,4 @@
-//! `vaultkeeper --daemon` (also `--tray`, which autostart uses): owns the vault, the IPC server, the
+//! `vaultkeeper tray` (also `daemon`; autostart uses `tray`): owns the vault, the IPC server, the
 //! SSH agent, the lock timer, power events, the tray and the global hotkey. It runs the Slint
 //! event loop on the main thread for the tray alone; windows live in the `--ui` process.
 
@@ -95,7 +95,7 @@ fn write_desktop_entry() {
 }
 
 /// The data dir after its startup check, and the socket dir (the runtime dir on Linux). Runs in
-/// every `--daemon` launch, also one that only forwards its command, so the gate here is the
+/// every `daemon` launch, also one that only forwards its command, so the gate here is the
 /// quick part: what can refuse, with no tool spawned and no bus asked.
 fn prepare_dirs() -> anyhow::Result<(PathBuf, PathBuf)> {
     let data_dir = crate::os::layout::data_dir().context("create the data directory")?;
@@ -412,7 +412,7 @@ fn relaunch(bundle: &Path) {
     let opened = std::process::Command::new("/usr/bin/open")
         .args(["-n", "-g"])
         .arg(bundle)
-        .args(["--args", "--tray", "--wait-for", &pid])
+        .args(["--args", "tray", "--wait-for", &pid])
         .status();
     match opened {
         Ok(status) if status.success() => {
@@ -424,7 +424,7 @@ fn relaunch(bundle: &Path) {
     }
     // Without LaunchServices the app is not registered as launched, but it runs.
     if let Err(error) = std::process::Command::new(bundle.join("Contents/MacOS/vaultkeeper"))
-        .args(["--tray", "--wait-for", &pid])
+        .args(["tray", "--wait-for", &pid])
         .spawn()
     {
         tracing::error!(%error, "cannot start the updated app");
@@ -436,7 +436,7 @@ fn relaunch(bundle: &Path) {
 #[cfg(windows)]
 fn relaunch_current() {
     let args = [
-        "--tray".to_owned(),
+        "tray".to_owned(),
         "--wait-for".to_owned(),
         std::process::id().to_string(),
     ];

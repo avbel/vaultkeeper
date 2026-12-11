@@ -128,7 +128,7 @@ vendor/ssh_agent, vendor/secure_memory   copied from ../clients with the upstrea
 - **Tray and autostart.**
   - Tray menu: Quick search, Open vault, Generator, Lock/Unlock, Sync now, Quit.
   - No Dock icon unless the Manager window is open (activation policy Accessory or Regular).
-  - Autostart installs a LaunchAgent that runs `vaultkeeper --tray`.
+  - Autostart installs a LaunchAgent that runs `vaultkeeper tray`.
   - The "Ask to unlock on start" setting shows the lock window at launch.
 - **Clipboard.** Content is marked concealed (`org.nspasteboard.ConcealedType`). It is cleared after N seconds
   (default 30), but only if the clipboard still holds our value.
@@ -363,7 +363,7 @@ Measured by the `experiments/slint-ram` spike with Slint 1.18.1, release builds,
 The decision rule was D ≤ A + 15 MB. Every renderer fails it (the best, software, leaves +28 MB), so the app is
 **split into two processes**. The window memory plateaus, so it is not a leak.
 
-- **`vaultkeeper --daemon`** starts at login.
+- **`vaultkeeper daemon`** starts at login.
   - It owns the tray (Slint `SystemTrayIcon`, no windows, no renderer), the Vault, sync and websocket, the SSH agent,
     the clipboard timer, power events and the global hotkey.
   - Activation policy is Accessory, so it has no Dock icon.

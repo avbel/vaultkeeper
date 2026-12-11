@@ -58,10 +58,10 @@ Actions=Search;Generator;
 
 [Desktop Action Search]
 Name=Search Vault
-Exec=/usr/bin/vaultkeeper --search
+Exec=/usr/bin/vaultkeeper search
 
 [Desktop Action Generator]
 Name=Password Generator
-Exec=/usr/bin/vaultkeeper --generator
+Exec=/usr/bin/vaultkeeper generator
 EOF
 }

@@ -94,8 +94,8 @@ pub fn run(args: &[String]) -> anyhow::Result<()> {
     }
 }
 
-/// `vaultkeeper send` with nothing to fill in: the app opens the empty form the way
-/// `--new-send` does, which needs neither CLI access nor a running app.
+/// `vaultkeeper send` with nothing to fill in opens the empty form as the New Send hotkey does,
+/// which needs neither CLI access nor a running app.
 #[must_use]
 pub fn is_plain_send(args: &[String]) -> bool {
     args == ["send"] && !stdin_has_text()
@@ -119,9 +119,22 @@ fn stdin_has_text() -> bool {
             .and_then(|stdin| stdin.metadata())
             .is_ok_and(|meta| meta.file_type().is_fifo() || meta.is_file())
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        true
+        use std::os::windows::io::AsRawHandle as _;
+
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_TYPE_DISK, FILE_TYPE_PIPE, GetFileType,
+        };
+
+        let handle = stdin.as_raw_handle();
+        if handle.is_null() {
+            return false;
+        }
+        // SAFETY: GetFileType only queries the handle, which stays open for the process; an
+        // invalid one yields FILE_TYPE_UNKNOWN.
+        let kind = unsafe { GetFileType(handle) };
+        matches!(kind, FILE_TYPE_DISK | FILE_TYPE_PIPE)
     }
 }
 

@@ -33,8 +33,8 @@ Manual checks that need a real session, one section per risk; run in the four VM
 ### 4. Hotkeys (3b) — all (GNOME: `vm-fedora-gnome`; KDE and Sway: `vm-kubuntu`; Sway: `vm-fedora-sway`; Hyprland: `vm-omarchy`)
 - [ ] GNOME: Ctrl+Shift+Space opens the Quick Panel on first use after the one-time binding dialog; Settings shows the trigger text and "Change in system settings…" opens the GNOME dialog.
 - [ ] KDE 6.7.5 and 6.8.1: same; rebinding in System Settings → Shortcuts is reflected in Vaultkeeper's Settings.
-- [ ] Hyprland (`vm-omarchy`): `o.bind("CTRL + SHIFT + SPACE", "Vaultkeeper", "vaultkeeper --search")` in `~/.config/hypr/bindings.lua` works; the xdph GlobalShortcuts route works too (record which); Settings shows the Lua line on Omarchy and the `bind =` line elsewhere.
-- [ ] Sway: `bindsym Ctrl+Shift+space exec vaultkeeper --search`; Settings shows the exact line with a copy button.
+- [ ] Hyprland (`vm-omarchy`): `o.bind("CTRL + SHIFT + SPACE", "Vaultkeeper", "vaultkeeper search")` in `~/.config/hypr/bindings.lua` works; the xdph GlobalShortcuts route works too (record which); Settings shows the Lua line on Omarchy and the `bind =` line elsewhere.
+- [ ] Sway: `bindsym Ctrl+Shift+space exec vaultkeeper search`; Settings shows the exact line with a copy button.
 - [ ] Generator hotkey the same; AltGr warning appears for Ctrl+Alt+<key> on Linux; the recorder hint says "Ctrl, Alt or Super".
 
 ### 5. Quick Panel focus (3c) — all
@@ -58,7 +58,7 @@ Manual checks that need a real session, one section per risk; run in the four VM
 - [ ] Suspend/resume: locked on resume. Log out: the daemon exits cleanly (`PrepareForShutdown`/session end), no stale sockets in `$XDG_RUNTIME_DIR/vaultkeeper`.
 
 ### 9. Autostart (3g) — all
-- [ ] GNOME, KDE and `vm-omarchy` (UWSM): "Start at login" on writes `~/.config/autostart/io.github.avbel.Vaultkeeper.desktop` with `Exec=<opt path> --tray`; reboot → tray present; off → file removed. Switching it off in the desktop's own startup settings (it writes `Hidden=true`) shows as off in Vaultkeeper.
+- [ ] GNOME, KDE and `vm-omarchy` (UWSM): "Start at login" on writes `~/.config/autostart/io.github.avbel.Vaultkeeper.desktop` with `Exec=<opt path> tray`; reboot → tray present; off → file removed. Switching it off in the desktop's own startup settings (it writes `Hidden=true`) shows as off in Vaultkeeper.
 - [ ] `vm-fedora-sway` and the Kubuntu Sway session (stock config): the autostart file has no effect there; record it, and whether the Background portal or a systemd user unit is needed (chain C11 links 1–2 are not built yet).
 - [ ] The autostart command never contains `--skip-security-issues`.
 

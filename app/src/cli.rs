@@ -49,9 +49,9 @@ pub const USAGE: &str = r#"Usage: vaultkeeper list
                [--reveal-password P] [--max-views N] [--hide-email] [--send-immediately]
        vaultkeeper --help | --version
        vaultkeeper security status [--technical] | requirements | accept
-       vaultkeeper [--daemon | --tray | --search | --generator | --new-send]
-       vaultkeeper --mock [--tray] [--offline] [--unlocked] [--theme system|light|dark] [--demo-ssh]
-               [--size WxH] [--select QUERY] [--search | --generator]
+       vaultkeeper [tray | daemon | search | generator]
+       vaultkeeper --mock [tray | search | generator] [--offline] [--unlocked]
+               [--theme system|light|dark] [--demo-ssh] [--size WxH] [--select QUERY]
 
 CLI access
   list                    Print eligible logins as a JSON array with key and title.
@@ -110,13 +110,12 @@ For AI agents
   command arguments, environment variables, and logs.
 
 Desktop options
-  (no flag)    start vaultkeeper (or ask the running one) and open the vault window
-  --daemon     run in the menu bar only; windows open on demand
-  --tray       same as --daemon (what start at login uses)
-  --search     open the Quick Panel, as its hotkey does: no vault window, and auto-type goes
+  (no command) start vaultkeeper (or ask the running one) and open the vault window
+  tray         run in the menu bar only; windows open on demand (what start at login uses)
+  search       open the Quick Panel, as its hotkey does: no vault window, and auto-type goes
                to the app in front (bind it to a launcher or desktop shortcut)
-  --generator  open the password generator, as its hotkey does, without the vault window
-  --new-send   open the New Send form, as its hotkey does
+  generator    open the password generator, as its hotkey does, without the vault window
+  daemon       same as tray
   --quit       stop the running vaultkeeper
   --mock       run on the built-in mock vault (master password: mock)
   --offline    mock: start with the server unreachable
@@ -124,7 +123,7 @@ Desktop options
   --theme      mock: override the theme setting for this run
   --demo-ssh   mock: show an SSH sign request a few seconds after start
   --size       mock: Manager window size in logical pixels, e.g. 760x480
-  --select     mock: open the Manager on the first item matching QUERY (not with --search)"#;
+  --select     mock: open the Manager on the first item matching QUERY (not with search)"#;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Args {
@@ -140,6 +139,9 @@ pub struct Args {
     /// With `--ui`: show this refusal report instead of connecting to a daemon.
     pub refusal: Option<std::path::PathBuf>,
     pub no_activate: bool,
+    /// `tray`; `--tray`, its earlier name, still works for the autostart entries, Run values
+    /// and launch agents that older versions wrote. The other launch commands keep their `--`
+    /// spellings too, for shortcut bindings and scripts.
     pub tray: bool,
     pub offline: bool,
     pub unlocked: bool,
@@ -150,11 +152,12 @@ pub struct Args {
     pub demo_browser_save: bool,
     pub size: Option<(u32, u32)>,
     pub select: Option<String>,
-    /// `--search`; `--quick`, its earlier name, still works so existing shortcut bindings keep
-    /// opening the panel.
+    /// `search`; `--search` and `--quick`, its earlier names, still work so existing shortcut
+    /// bindings keep opening the panel.
     pub search: bool,
     pub generator: bool,
-    /// `--new-send`: the Manager's New Send form, as its hotkey opens it.
+    /// The Manager's New Send form, as its hotkey opens it: what a plain `send` becomes in
+    /// `main`, and the `--new-send` that bindings made before `send` existed still run.
     pub new_send: bool,
     /// Ask a running daemon to quit (the installer, uninstaller and updater use it).
     pub quit: bool,
@@ -185,7 +188,7 @@ pub enum CliError {
     Refusal,
     #[error("{0} works only with --mock\n\n{USAGE}")]
     NeedsMock(&'static str),
-    #[error("--select opens the Manager and cannot be combined with --search\n\n{USAGE}")]
+    #[error("--select opens the Manager and cannot be combined with search\n\n{USAGE}")]
     SelectWithSearch,
 }
 
@@ -205,19 +208,19 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Args, CliError> {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--mock" => parsed.mock = true,
-            "--daemon" => parsed.daemon = true,
+            "daemon" | "--daemon" => parsed.daemon = true,
             "--ui" => parsed.ui = true,
             "--first-unlock" => parsed.first_unlock = true,
             "--no-activate" => parsed.no_activate = true,
-            "--tray" => parsed.tray = true,
+            "tray" | "--tray" => parsed.tray = true,
             "--offline" => parsed.offline = true,
             "--unlocked" => parsed.unlocked = true,
             "--demo-ssh" => parsed.demo_ssh = true,
             "--demo-browser-fill" => parsed.demo_browser_fill = true,
             "--demo-browser-pair" => parsed.demo_browser_pair = true,
             "--demo-browser-save" => parsed.demo_browser_save = true,
-            "--search" | "--quick" => parsed.search = true,
-            "--generator" => parsed.generator = true,
+            "search" | "--search" | "--quick" => parsed.search = true,
+            "generator" | "--generator" => parsed.generator = true,
             "--new-send" => parsed.new_send = true,
             "--quit" => parsed.quit = true,
             "--detached" => parsed.detached = true,
@@ -310,8 +313,8 @@ mod tests {
 
     #[test]
     fn the_detached_marker_is_accepted() {
-        assert!(args(&["--tray", "--detached"]).expect("args").detached);
-        assert!(!args(&["--tray"]).expect("args").detached);
+        assert!(args(&["tray", "--detached"]).expect("args").detached);
+        assert!(!args(&["tray"]).expect("args").detached);
     }
 
     #[test]
@@ -341,7 +344,7 @@ mod tests {
 
     #[test]
     fn parses_flags() {
-        let parsed = args(&["--mock", "--tray", "--theme", "dark", "--offline"]).expect("args");
+        let parsed = args(&["--mock", "tray", "--theme", "dark", "--offline"]).expect("args");
         assert!(parsed.mock && parsed.tray && parsed.offline);
         assert_eq!(parsed.theme, Some(ThemeChoice::Dark));
         assert!(!parsed.unlocked && !parsed.demo_ssh);
@@ -357,9 +360,7 @@ mod tests {
         assert_eq!(args(&["--size", "ax480"]), Err(CliError::Size));
         assert_eq!(args(&["--select"]), Err(CliError::Select));
         assert_eq!(
-            args(&["--tray", "--wait-for", "42"])
-                .expect("args")
-                .wait_for,
+            args(&["tray", "--wait-for", "42"]).expect("args").wait_for,
             Some(42)
         );
         assert_eq!(args(&["--wait-for", "x"]), Err(CliError::WaitFor));
@@ -368,7 +369,7 @@ mod tests {
 
     #[test]
     fn select_is_refused_with_the_quick_panel() {
-        for search in ["--search", "--quick"] {
+        for search in ["search", "--search", "--quick"] {
             assert_eq!(
                 args(&["--mock", search, "--select", "github"]),
                 Err(CliError::SelectWithSearch)
@@ -381,13 +382,13 @@ mod tests {
         assert!(
             CliError::SelectWithSearch
                 .to_string()
-                .starts_with("--select opens the Manager and cannot be combined with --search")
+                .starts_with("--select opens the Manager and cannot be combined with search")
         );
     }
 
     #[test]
     fn parses_process_modes() {
-        let daemon = args(&["--daemon"]).expect("daemon");
+        let daemon = args(&["daemon"]).expect("daemon");
         assert!(daemon.daemon && !daemon.ui && !daemon.mock);
         let ui = args(&["--ui", "--first-unlock"]).expect("ui");
         assert!(ui.ui && ui.first_unlock);
@@ -527,9 +528,9 @@ mod mode_tests {
         assert!(wants(&["--version"]));
         assert!(wants(&["--quit"]));
         assert!(wants(&[]));
-        assert!(wants(&["--tray"]));
-        assert!(!wants(&["--tray", "--detached"]));
-        assert!(!wants(&["--daemon", "--detached"]));
+        assert!(wants(&["tray"]));
+        assert!(!wants(&["tray", "--detached"]));
+        assert!(!wants(&["daemon", "--detached"]));
         assert!(!wants(&["--ui"]));
         assert!(!wants(&["--ui", "--help"]));
         assert!(!wants(&["--quit", "--detached"]));
@@ -538,15 +539,29 @@ mod mode_tests {
     #[test]
     fn flags_pick_the_process() {
         assert_eq!(mode(&[]), Mode::Daemon(Launch::Manager));
-        assert_eq!(mode(&["--tray"]), Mode::Daemon(Launch::Tray), "autostart");
-        assert_eq!(mode(&["--daemon"]), Mode::Daemon(Launch::Tray));
-        assert_eq!(mode(&["--search"]), Mode::Daemon(Launch::QuickPanel));
+        assert_eq!(mode(&["tray"]), Mode::Daemon(Launch::Tray), "autostart");
+        assert_eq!(mode(&["daemon"]), Mode::Daemon(Launch::Tray));
+        assert_eq!(mode(&["search"]), Mode::Daemon(Launch::QuickPanel));
+        assert_eq!(mode(&["generator"]), Mode::Daemon(Launch::Generator));
+        assert_eq!(mode(&["--mock", "tray"]), Mode::Mock);
+    }
+
+    #[test]
+    fn earlier_flag_names_still_pick_the_process() {
         assert_eq!(
-            mode(&["--quick"]),
-            Mode::Daemon(Launch::QuickPanel),
-            "the earlier name, kept for existing shortcut bindings"
+            mode(&["--tray"]),
+            Mode::Daemon(Launch::Tray),
+            "autostart entries written by older versions"
         );
+        for search in ["--search", "--quick"] {
+            assert_eq!(
+                mode(&[search]),
+                Mode::Daemon(Launch::QuickPanel),
+                "existing shortcut bindings"
+            );
+        }
         assert_eq!(mode(&["--generator"]), Mode::Daemon(Launch::Generator));
+        assert_eq!(mode(&["--daemon"]), Mode::Daemon(Launch::Tray));
         assert_eq!(mode(&["--new-send"]), Mode::Daemon(Launch::NewSend));
         assert_eq!(
             mode(&["--ui"]),
@@ -562,6 +577,5 @@ mod mode_tests {
                 pipe: Some(812)
             }
         );
-        assert_eq!(mode(&["--mock", "--tray"]), Mode::Mock);
     }
 }

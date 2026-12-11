@@ -8,7 +8,7 @@
 #   .\scripts\measure-windows.ps1
 #   .\scripts\measure-windows.ps1 -ClosedSettleSeconds 15 -NoPrompt
 #
-# Start from a clean state: `vaultkeeper.exe --quit`, then `vaultkeeper.exe --tray` when the script asks.
+# Start from a clean state: `vaultkeeper.exe --quit`, then `vaultkeeper.exe tray` when the script asks.
 
 #Requires -Version 5.1
 [CmdletBinding()]
@@ -62,7 +62,7 @@ Write-Host 'Vaultkeeper memory on Windows (MB, private working set)' -Foreground
 Write-Host "macOS reference: $macTrayOnly tray only / $macWindowShown window shown / $macWindowClosed closed + 10 s" `
     -ForegroundColor DarkGray
 
-Wait-ForUser "Step 1/3: run '$ProcessName.exe --quit', wait until it exits, then start '$ProcessName.exe --tray'."
+Wait-ForUser "Step 1/3: run '$ProcessName.exe --quit', wait until it exits, then start '$ProcessName.exe tray'."
 $daemon = Get-VaultkeeperProcesses | Sort-Object StartTime | Select-Object -First 1
 if (-not $daemon) {
     throw "no $ProcessName process found; start the tray-only daemon first"

@@ -43,7 +43,7 @@ mod windows {
     /// What the browser host does when no daemon answers: it has no terminal to lose, but it runs
     /// in the browser's job and the daemon must outlive both.
     pub fn start_daemon() -> io::Result<()> {
-        let args = ["--tray".to_owned(), DETACHED_MARKER.to_owned()];
+        let args = ["tray".to_owned(), DETACHED_MARKER.to_owned()];
         spawn_detached(&std::env::current_exe()?, &args)
     }
 
@@ -78,8 +78,8 @@ mod tests {
 
     #[test]
     fn the_marker_is_added_once() {
-        let args = vec!["--tray".to_owned()];
-        assert_eq!(with_marker(&args), ["--tray", "--detached"]);
-        assert_eq!(with_marker(&with_marker(&args)), ["--tray", "--detached"]);
+        let args = vec!["tray".to_owned()];
+        assert_eq!(with_marker(&args), ["tray", "--detached"]);
+        assert_eq!(with_marker(&with_marker(&args)), ["tray", "--detached"]);
     }
 }

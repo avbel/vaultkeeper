@@ -56,11 +56,11 @@ pub fn render(exe: &Path) -> String {
          \n\
          [Desktop Action Search]\n\
          Name=Search Vault\n\
-         Exec={exec} --search\n\
+         Exec={exec} search\n\
          \n\
          [Desktop Action Generator]\n\
          Name=Password Generator\n\
-         Exec={exec} --generator\n"
+         Exec={exec} generator\n"
     )
 }
 
@@ -137,7 +137,7 @@ mod tests {
         assert!(entry.starts_with("[Desktop Entry]\n"));
         assert!(entry.contains(&format!("\nExec={OPT}\n")));
         assert!(entry.contains(&format!("\nTryExec={OPT}\n")));
-        assert!(entry.contains(&format!("\nExec={OPT} --search\n")));
+        assert!(entry.contains(&format!("\nExec={OPT} search\n")));
         assert!(entry.contains("\nIcon=io.github.avbel.Vaultkeeper\n"));
         assert!(!entry.contains("--skip-security-issues"));
     }

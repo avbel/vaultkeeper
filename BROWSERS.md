@@ -91,7 +91,7 @@ background (Chrome: service worker, Firefox: event page)   browsers/src/backgrou
   │ native messaging: stdio, 4-byte length + JSON
 vaultkeeper (host mode, same binary, started by the browser)   app/src/browser_host/
   │ unix socket data_dir/browser.sock: u32 LE length + JSON
-vaultkeeper --daemon  → BrowserControl               app/src/daemon/browser/
+vaultkeeper daemon    → BrowserControl               app/src/daemon/browser/
   │ existing ui.sock (protocol 10): BrowserPrompt events
 vaultkeeper --ui      → picker, pair prompt, save prompt (Slint)   app/ui/browser.slint
 ```
@@ -410,8 +410,8 @@ layers write to stderr too, as its doc comment already claims.
 1. Build a current-thread Tokio runtime. Do not initialise Slint, the tray or the vault.
 2. `parent::identify()` → `ParentInfo`.
 3. Connect to `data_dir/browser.sock`. If it fails with `NotFound` or `ConnectionRefused`: start the app, then retry every
-   200 ms for 5 s. Start it with `/usr/bin/open -g -a <bundle path> --args --tray` when `current_exe` is inside a
-   `*.app/Contents/MacOS/` directory, otherwise spawn `current_exe --tray` detached. If still not connected, write one
+   200 ms for 5 s. Start it with `/usr/bin/open -g -a <bundle path> --args tray` when `current_exe` is inside a
+   `*.app/Contents/MacOS/` directory, otherwise spawn `current_exe tray` detached. If still not connected, write one
    native message `{"event":"unavailable","reason":"not_running"}` and exit 0.
 4. Send `HostHello`, read the answer. On `HostRefused`, write `{"event":"unavailable","reason":"<reason>"}` and exit 0.
 5. Relay until either side closes: stdin native messages → socket frames; socket frames → stdout native messages. Buffers
@@ -1050,7 +1050,7 @@ branded Chrome refuses `--load-extension`; `experiments/browser-spike/chrome-spi
 ## 15. Firefox end-to-end run (2026-11-11)
 
 `scripts/e2e-browser.sh` runs the real Firefox 159 extension (headless, WebDriver with real trusted input) against a
-real `vaultkeeper --daemon` (`vw-it` debug build, private data dir and keychain prefix) and a disposable Vaultwarden. The
+real `vaultkeeper daemon` (`vw-it` debug build, private data dir and keychain prefix) and a disposable Vaultwarden. The
 driver is `browsers/e2e/run.mjs`; `app/examples/e2e_browser_bot.rs` plays the `--ui` process. It needs
 `npm i selenium-webdriver` in a scratch directory (`E2E_DEPS`) and a geckodriver binary (`GECKODRIVER`); it is not part of
 `vp test`. Result: pair (code equal in prompt and popup), fill (picker, remembered), popup "Choose another login…", save
@@ -1066,7 +1066,7 @@ Facts learned:
   `browser: "firefox"`); `runtime.id` read in the popup equals `browser-extension@vaultkeeper`, which is the caller the
   host signs; the host's stdout holds only framed native messages (a host started from a terminal answers exactly one
   `unavailable/unverified_parent` frame, 56 bytes, empty stderr); the host's RSS is about 20 MB (debug build).
-- With the daemon down, the host started by Firefox starts `vaultkeeper --tray` itself (observed in the daemon-killed
+- With the daemon down, the host started by Firefox starts `vaultkeeper tray` itself (observed in the daemon-killed
   scenario). In a test it must inherit the headless/keychain-prefix overrides, or it would start a real tray app.
 - A temporarily installed add-on (WebDriver) kept its idle native port for 100 s, past the 30 s event-page timer. The
   remote-debugging caveat of section 14 still applies, so a normally installed add-on is still unverified.

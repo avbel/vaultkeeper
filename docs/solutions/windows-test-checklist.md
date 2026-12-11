@@ -63,13 +63,13 @@ Run the daemon and UI from the release build, with Windows Defender first.
 - [ ] Task Manager (normal and elevated) shows the daemon, its image path and the correct user; ending it from Task
       Manager asks for confirmation and works.
 - [ ] `vaultkeeper.exe --quit` stops daemon and UI, returns 0, and waits until the processes are gone
-      (`PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE` are still granted); `vaultkeeper --tray` starts again.
+      (`PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE` are still granted); `vaultkeeper tray` starts again.
 - [ ] With `VAULTKEEPER_STRICT_MITIGATIONS=1`, `hello_check --strict` and the tray both still work (risk 9).
 
 ## 3. Pipes, single instance and RDP (risks 4, 11)
 
 - [ ] Stop Vaultkeeper. Start a fake server on the CLI pipe with the snippet in the appendix, then run
-      `vaultkeeper --tray`: it refuses and names `\\.\pipe\vaultkeeper.<SID>.cli`; it never creates a differently
+      `vaultkeeper tray`: it refuses and names `\\.\pipe\vaultkeeper.<SID>.cli`; it never creates a differently
       named pipe. Stop the fake server and start again.
 - [ ] With the fake server still running, `vaultkeeper list` fails with "another program is serving Vaultkeeper's
       pipe" (and "restart it" when the path is ours but the file id differs).
@@ -93,9 +93,9 @@ Run the daemon and UI from the release build, with Windows Defender first.
       out.txt`; output goes to the right stream, exit codes are preserved. If interactive output is missing, note
       whether `AttachConsole(ATTACH_PARENT_PROCESS)` fixes it, and report it.
 - [ ] Unlock prompt from the CLI: locked vault → the app's unlock window opens, unlock succeeds, the command resumes.
-- [ ] From Explorer and the Run dialog (Win+R): `vaultkeeper` and `vaultkeeper --tray` do not flash a console window;
+- [ ] From Explorer and the Run dialog (Win+R): `vaultkeeper` and `vaultkeeper tray` do not flash a console window;
       the window or tray appears.
-- [ ] `vaultkeeper --tray` from a terminal detaches; closing the terminal leaves the daemon running.
+- [ ] `vaultkeeper tray` from a terminal detaches; closing the terminal leaves the daemon running.
 
 ## 5. Browsers and native messaging (risk 6)
 
@@ -138,7 +138,7 @@ Run the daemon and UI from the release build, with Windows Defender first.
 - [ ] Default hotkey Ctrl+Shift+Space opens the Quick Panel (⌘⇧Space is macOS only).
 - [ ] Auto-type into Notepad and a browser field types the value once; into an elevated Notepad it fails with the
       "could not type" reason (UIPI), not a silent no-op.
-- [ ] Autostart: enabling writes `"<install dir>\vaultkeeper.exe" --tray` under `HKCU\...\CurrentVersion\Run`; turning
+- [ ] Autostart: enabling writes `"<install dir>\vaultkeeper.exe" tray` under `HKCU\...\CurrentVersion\Run`; turning
       it off in Settings → Apps → Startup is reported as off by Vaultkeeper; a moved exe path is rewritten.
 - [ ] Win+L locks the session and the vault; sleep and resume keep it locked until unlocked.
 - [ ] Log off and shut down with the vault unlocked: no lost writes, the vault locks and flushes (SessionEnding).
