@@ -104,10 +104,7 @@ fn back_up_now_uses_the_chosen_folder() {
         folder: PathBuf::from("/backups"),
         export: false,
     }));
-    assert_eq!(
-        state.get_export_result(),
-        "Saved /backups/vaultkeeper-backup.json"
-    );
+    assert_eq!(state.get_export_result(), saved_in("/backups"));
     assert!(state.get_status().starts_with("Last backup today, "));
     assert!(!state.get_busy());
 }
@@ -147,8 +144,15 @@ fn an_export_checks_both_passwords_then_asks_for_a_folder() {
     }));
     assert!(!state.get_exporting());
     assert_eq!(state.get_export_password(), "");
-    assert_eq!(
-        state.get_export_result(),
-        "Saved /exports/vaultkeeper-backup.json"
-    );
+    assert_eq!(state.get_export_result(), saved_in("/exports"));
+}
+
+/// The mock joins with the platform separator, so Windows shows `/backups\vaultkeeper-backup.json`.
+fn saved_in(folder: &str) -> String {
+    format!(
+        "Saved {}",
+        PathBuf::from(folder)
+            .join("vaultkeeper-backup.json")
+            .display()
+    )
 }
