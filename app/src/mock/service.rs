@@ -819,6 +819,21 @@ impl VaultService for MockVault {
         })
     }
 
+    async fn empty_trash(&self) -> Result<usize> {
+        self.delay().await;
+        self.write(MockCall::EmptyTrash, |inner| {
+            let data = inner.data_mut()?;
+            let (trashed, kept): (Vec<MockItem>, Vec<MockItem>) = std::mem::take(&mut data.items)
+                .into_iter()
+                .partition(|item| item.summary.deleted && item.summary.editable);
+            data.items = kept;
+            for item in &trashed {
+                data.attachments.remove(&item.summary.id);
+            }
+            Ok(trashed.len())
+        })
+    }
+
     async fn create_folder(&self, name: &str) -> Result<FolderView> {
         self.delay().await;
         self.write(MockCall::CreateFolder(name.to_owned()), |inner| {

@@ -11,6 +11,7 @@ import { EmergencyList } from "emergency_list.slint";
 import { EmergencyDetail } from "emergency_detail.slint";
 import { AccountRow, AccountSwitcher } from "accounts.slint";
 import { SecurityBadge, SecurityNotice } from "security_badge.slint";
+import { TrashBar } from "trash_bar.slint";
 
 component NewMenu inherits Rectangle {
     callback new-item(int);
@@ -152,6 +153,9 @@ export component ManagerWindow inherits Window {
     // 0 no items yet, 1 no search results, 2 empty filter, 3 no Sends yet.
     in property <int> empty-kind: 0;
     in property <string> empty-text: "No items";
+    // Items in the trash while the Trash entry is selected; 0 elsewhere hides the bar.
+    in property <int> trash-count: 0;
+    in-out property <bool> confirm-empty-trash: false;
     in property <bool> loading: false;
     out property <int> first-visible: max(0, floor(-list.content-y / Theme.row-height));
     out property <int> visible-count: ceil(list.visible-height / Theme.row-height) + 1;
@@ -269,6 +273,7 @@ export component ManagerWindow inherits Window {
     callback edit();
     callback share();
     callback delete-confirmed();
+    callback empty-trash();
     callback restore();
     callback archive();
     callback unarchive();
@@ -439,7 +444,20 @@ export component ManagerWindow inherits Window {
                     horizontal-stretch: 1;
                     min-width: 320px;
                     background: Theme.surface;
+                    property <bool> trash-bar: root.trash-count > 0 && !root.send-mode && !root.emergency-mode;
+                    property <length> list-top: self.trash-bar ? trash-bar.preferred-height : 0px;
+                    trash-bar := TrashBar {
+                        y: 0;
+                        width: parent.width;
+                        visible: parent.trash-bar;
+                        count: root.trash-count;
+                        online: root.online;
+                        confirming <=> root.confirm-empty-trash;
+                        empty => { root.empty-trash(); }
+                    }
                     list := ListView {
+                        y: parent.list-top;
+                        height: parent.height - parent.list-top;
                         for row[i] in root.rows: ItemRow {
                             data: row;
                             selected: i == root.selected;
@@ -453,10 +471,12 @@ export component ManagerWindow inherits Window {
                         }
                     }
                     if root.rows.length == 0 && root.loading: SkeletonRows {
-                        y: 0;
+                        y: parent.list-top;
                         height: 3 * Theme.row-height;
                     }
                     if root.rows.length == 0 && !root.loading && root.empty-kind == 0: EmptyState {
+                        y: parent.list-top;
+                        height: parent.height - parent.list-top;
                         icon: @image-url("icons/kind-login.svg");
                         title: "No items yet";
                         body: "Add your first login";
@@ -465,6 +485,8 @@ export component ManagerWindow inherits Window {
                         action-clicked => { root.new-item(0); }
                     }
                     if root.rows.length == 0 && !root.loading && root.empty-kind == 1: EmptyState {
+                        y: parent.list-top;
+                        height: parent.height - parent.list-top;
                         icon: @image-url("icons/search.svg");
                         title: "No results for “" + root.query + "”";
                         body: "Check the spelling or search all items";
@@ -472,12 +494,16 @@ export component ManagerWindow inherits Window {
                         action-clicked => { root.clear-filters(); }
                     }
                     if root.rows.length == 0 && !root.loading && root.empty-kind == 2: EmptyState {
+                        y: parent.list-top;
+                        height: parent.height - parent.list-top;
                         icon: @image-url("icons/grid.svg");
                         title: root.empty-text;
                         action: "Show all items";
                         action-clicked => { root.clear-filters(); }
                     }
                     if root.rows.length == 0 && !root.loading && root.empty-kind == 3: EmptyState {
+                        y: parent.list-top;
+                        height: parent.height - parent.list-top;
                         icon: @image-url("icons/send.svg");
                         title: "No Sends yet";
                         body: "Share text through an encrypted link that deletes itself";

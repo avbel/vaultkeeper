@@ -454,6 +454,15 @@ impl VaultData {
         }
     }
 
+    /// Items in the trash the account may delete for good.
+    pub(crate) fn deletable_trash_ids(&self) -> Vec<Arc<str>> {
+        self.entries
+            .iter()
+            .filter(|entry| entry.summary.deleted && entry.cipher.edit)
+            .map(|entry| Arc::clone(&entry.summary.id.0))
+            .collect()
+    }
+
     pub(crate) fn entry(&self, id: &str) -> Option<&Entry> {
         self.by_id.get(id).map(|&position| &self.entries[position])
     }

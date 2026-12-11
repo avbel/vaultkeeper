@@ -206,6 +206,45 @@ impl Inner {
         finished
     }
 
+    /// Deletes every trashed item the account may edit; read-only ones stay in the trash.
+    /// On a failure the items already deleted are still dropped from the cache before the error
+    /// is returned, so nothing the server no longer has lingers locally.
+    pub(crate) async fn empty_trash(self: &Arc<Self>) -> Result<usize> {
+        let ctx = self.writable_ctx()?;
+        let serial = self.sync_lock.lock().await;
+        let ids: Vec<Arc<str>> =
+            self.read_unlocked(|_, unlocked| Ok(unlocked.data.deletable_trash_ids()))?;
+        let mut deleted = Vec::with_capacity(ids.len());
+        let mut failure = None;
+        for id in &ids {
+            let outcome = self
+                .call(&ctx, |client, token| async move {
+                    client.delete_cipher(&token, id).await
+                })
+                .await;
+            match outcome {
+                Ok(()) => deleted.push(Arc::clone(id)),
+                Err(error) => {
+                    failure = Some(error);
+                    break;
+                }
+            }
+        }
+        if !deleted.is_empty() {
+            self.apply(&ctx, |data, _| {
+                for id in &deleted {
+                    data.remove_cipher(id);
+                }
+            });
+        }
+        let finished = self.finish_write(&ctx).await;
+        drop(serial);
+        match failure {
+            Some(error) => Err(error),
+            None => finished.map(|()| deleted.len()),
+        }
+    }
+
     pub(crate) async fn create_folder(self: &Arc<Self>, name: &str) -> Result<FolderView> {
         let ctx = self.writable_ctx()?;
         let encrypted = encrypt_text(name, &ctx.keys.user())?;

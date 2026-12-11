@@ -17,7 +17,7 @@ use crate::dto::{
     TotpCodeDto, TwoFactorAnswerDto, WireError,
 };
 
-pub const PROTOCOL_VERSION: u32 = 31;
+pub const PROTOCOL_VERSION: u32 = 32;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Login waits on the KDF and the server, sync and attachments on transfers, a Touch ID unlock
@@ -643,6 +643,7 @@ pub enum Call {
         folder: Vec<u8>,
         mode: BackupModeDto,
     },
+    EmptyTrash,
 }
 
 impl Call {
@@ -667,7 +668,8 @@ impl Call {
             | Self::DeleteAttachment { .. }
             | Self::Emergency(_)
             | Self::SetBackupPassword { .. }
-            | Self::Backup { .. } => LONG_TIMEOUT,
+            | Self::Backup { .. }
+            | Self::EmptyTrash => LONG_TIMEOUT,
             Self::CopyToClipboard { .. } => CLIPBOARD_TIMEOUT,
             _ => DEFAULT_TIMEOUT,
         }
@@ -756,6 +758,7 @@ pub enum Reply {
     Emergency(EmergencyReplyDto),
     BackupStatus(BackupStatusDto),
     Backup(BackupOutcomeDto),
+    Count(u64),
 }
 
 #[cfg(test)]

@@ -168,6 +168,7 @@ impl<S: VaultService> App<S> {
         self.bind_manager_edit(&window);
         self.bind_manager_send(&window);
         self.bind_manager_emergency(&window);
+        self.bind_manager_trash(&window);
         self.bind_sidebar(&window);
         self.bind_reprompt(&window);
         self.bind_generator(&window.global::<crate::ui::GeneratorState>());
@@ -381,6 +382,15 @@ impl<S: VaultService> App<S> {
                     2
                 };
                 manager.window.set_empty_kind(empty_kind);
+                let trash_count = if filter.trash {
+                    manager.counts.trash
+                } else {
+                    0
+                };
+                if trash_count == 0 {
+                    manager.window.set_confirm_empty_trash(false);
+                }
+                manager.window.set_trash_count(to_i32(trash_count));
                 manager.window.set_loading(
                     (self.syncing.get() || (manager.in_report() && manager.report_loading))
                         && manager.rows.is_empty(),

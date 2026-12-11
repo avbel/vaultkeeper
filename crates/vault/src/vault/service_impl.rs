@@ -235,6 +235,10 @@ impl VaultService for Vault {
         self.inner.delete_permanently(id).await
     }
 
+    async fn empty_trash(&self) -> Result<usize> {
+        self.inner.empty_trash().await
+    }
+
     async fn create_folder(&self, name: &str) -> Result<FolderView> {
         self.inner.create_folder(name).await
     }

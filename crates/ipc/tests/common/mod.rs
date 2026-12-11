@@ -794,6 +794,14 @@ impl VaultService for FakeVault {
         Err(Error::ReadOnly)
     }
 
+    async fn empty_trash(&self) -> Result<usize> {
+        self.record("empty_trash".to_owned());
+        let mut trashed = self.trashed.lock().unwrap_or_else(PoisonError::into_inner);
+        let deleted = trashed.len();
+        trashed.clear();
+        Ok(deleted)
+    }
+
     async fn create_folder(&self, name: &str) -> Result<FolderView> {
         self.record(format!("create_folder {name}"));
         Ok(FolderView {

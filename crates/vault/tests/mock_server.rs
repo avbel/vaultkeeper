@@ -1683,3 +1683,74 @@ async fn archive_and_unarchive_refresh_revision_date_for_subsequent_edits() {
             .any(|item| item.id == id)
     );
 }
+
+fn trashed(cipher: vk_api::models::Cipher) -> vk_api::models::Cipher {
+    vk_api::models::Cipher {
+        deleted_date: Some("2026-12-01T00:00:00.000Z".into()),
+        ..cipher
+    }
+}
+
+async fn mount_delete(fake: &Fake, id: &str, status: u16, times: impl Into<wiremock::Times>) {
+    Mock::given(method("DELETE"))
+        .and(path(format!("/api/ciphers/{id}")))
+        .respond_with(ResponseTemplate::new(status))
+        .expect(times)
+        .mount(&fake.server)
+        .await;
+}
+
+fn trash_names(vault: &Vault) -> Vec<String> {
+    let filter = Filter {
+        trash: true,
+        ..Filter::default()
+    };
+    vault
+        .search("", &filter)
+        .unwrap()
+        .iter()
+        .map(|item| item.name.to_string())
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn empty_trash_deletes_every_editable_trashed_item_and_keeps_read_only_ones() {
+    let fake = Fake::start().await;
+    let live = fake.login("c1", "Live", "pw");
+    let mut read_only = trashed(fake.login("ro", "Read-only", "pw"));
+    read_only.edit = false;
+    let ciphers = vec![
+        live.clone(),
+        trashed(fake.login("t1", "Old one", "pw")),
+        trashed(fake.login("t2", "Old two", "pw")),
+        read_only.clone(),
+    ];
+    let harness = logged_in(&fake, ciphers).await;
+    let vault = &harness.vault;
+    fake.come_back(vec![live, read_only]).await;
+    mount_delete(&fake, "t1", 200, 1).await;
+    mount_delete(&fake, "t2", 200, 1).await;
+    mount_delete(&fake, "ro", 200, 0).await;
+
+    assert_eq!(vault.empty_trash().await.unwrap(), 2);
+
+    assert_eq!(trash_names(vault), ["Read-only"]);
+    let counts = vault.counts().unwrap();
+    assert_eq!((counts.all, counts.trash), (1, 1));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_delete_stops_empty_trash_but_drops_what_the_server_already_deleted() {
+    let fake = Fake::start().await;
+    let left = trashed(fake.login("t2", "Old two", "pw"));
+    let ciphers = vec![trashed(fake.login("t1", "Old one", "pw")), left.clone()];
+    let harness = logged_in(&fake, ciphers).await;
+    let vault = &harness.vault;
+    fake.come_back(vec![left]).await;
+    mount_delete(&fake, "t1", 200, 1).await;
+    mount_delete(&fake, "t2", 500, 1..).await;
+
+    assert!(vault.empty_trash().await.is_err());
+
+    assert_eq!(trash_names(vault), ["Old two"]);
+}

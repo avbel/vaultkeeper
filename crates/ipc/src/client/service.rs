@@ -349,6 +349,13 @@ impl VaultService for RemoteVault {
         )
     }
 
+    async fn empty_trash(&self) -> Result<usize> {
+        match self.call(Call::EmptyTrash).await? {
+            Reply::Count(deleted) => Ok(usize::try_from(deleted).unwrap_or(usize::MAX)),
+            _ => Err(unexpected()),
+        }
+    }
+
     async fn create_folder(&self, name: &str) -> Result<FolderView> {
         match self.call(Call::CreateFolder(name.to_owned())).await? {
             Reply::Folder(folder) => Ok(folder.into()),

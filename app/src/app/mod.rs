@@ -25,6 +25,7 @@ mod manager_history;
 mod manager_report;
 mod manager_send;
 mod manager_share;
+mod manager_trash;
 mod quick;
 mod reprompt;
 mod security_ctl;

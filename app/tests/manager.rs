@@ -491,6 +491,38 @@ fn delete_needs_the_inline_confirm() {
 }
 
 #[test]
+fn empty_trash_asks_first_then_deletes_everything_in_the_trash() {
+    let (h, manager) = open();
+    assert_eq!(
+        manager.get_trash_count(),
+        0,
+        "the bar belongs to the Trash list only"
+    );
+    click(&manager, "Trash");
+    assert_eq!(row_names(&manager), ["Old router login"]);
+    assert_eq!(manager.get_trash_count(), 1);
+    let emptied = || {
+        h.vault
+            .calls()
+            .iter()
+            .any(|call| matches!(call, MockCall::EmptyTrash))
+    };
+
+    click(&manager, "Empty trash");
+    assert!(manager.get_confirm_empty_trash());
+    click(&manager, "Cancel empty trash");
+    assert!(!manager.get_confirm_empty_trash());
+    assert!(!emptied());
+
+    click(&manager, "Empty trash");
+    click(&manager, "Confirm empty trash");
+    assert!(emptied());
+    assert_eq!(row_names(&manager), Vec::<String>::new());
+    assert_eq!(sidebar_count(&manager, "Trash"), "0");
+    assert_eq!(manager.get_trash_count(), 0);
+}
+
+#[test]
 fn inline_delete_confirm_cancels_itself_after_six_seconds() {
     let (_h, manager) = open();
     manager.invoke_row_clicked(row_of(&manager, "Slack"));

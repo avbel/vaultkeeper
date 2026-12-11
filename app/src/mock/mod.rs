@@ -72,6 +72,7 @@ pub enum MockCall {
     Archive(ItemId),
     Unarchive(ItemId),
     DeletePermanently(ItemId),
+    EmptyTrash,
     Download {
         item: ItemId,
         attachment: String,
