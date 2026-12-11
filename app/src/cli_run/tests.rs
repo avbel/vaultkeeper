@@ -207,20 +207,16 @@ fn bare_names_find_only_launchable_files_in_absolute_path_entries() {
     std::fs::create_dir_all(&scripts).expect("scripts");
     std::fs::create_dir_all(&tools).expect("tools");
     std::fs::write(scripts.join("npm.js"), "").expect("js");
-    std::fs::write(tools.join("npm.cmd"), "").expect("cmd");
-    std::fs::write(tools.join("git.exe"), "").expect("exe");
+    // Named as PATHEXT spells the extensions: the lookup only ever runs on Windows, whose file
+    // system ignores case, but this test also runs on Linux, whose file system does not.
+    std::fs::write(tools.join("npm.CMD"), "").expect("cmd");
+    std::fs::write(tools.join("git.EXE"), "").expect("exe");
     let path =
         std::env::join_paths([PathBuf::from("relative"), scripts, tools.clone()]).expect("path");
     let pathext = ".JS;.COM;.EXE;.BAT;.CMD";
-    // macOS and Windows match file names without case, so the extension may come back as PATHEXT
-    // spells it.
-    let found = |program| {
-        find_on_path(program, &path, pathext)
-            .map(|found| found.display().to_string().to_lowercase())
-    };
-    let expected = |name: &str| Some(tools.join(name).display().to_string().to_lowercase());
-    assert_eq!(found("npm"), expected("npm.cmd"));
-    assert_eq!(found("git"), expected("git.exe"));
+    let found = |program| find_on_path(program, &path, pathext);
+    assert_eq!(found("npm"), Some(tools.join("npm.CMD")));
+    assert_eq!(found("git"), Some(tools.join("git.EXE")));
     assert_eq!(find_on_path("git", &path, ".CMD"), None);
     assert_eq!(found("npm.cmd"), None);
     assert_eq!(found("tools/npm"), None);
