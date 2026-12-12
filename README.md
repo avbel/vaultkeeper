@@ -99,6 +99,13 @@ spike's window was dropped). See the "Step 0 result" section of
 
 ### macOS
 
+> [!WARNING]
+> From 0.5.5 on, the macOS app is signed with an Apple Developer ID and notarized. Copies older than 0.5.4 cannot update
+> to it by themselves. Either install [0.5.4](https://github.com/avbel/vaultkeeper/releases/tag/v0.5.4) first (download
+> its dmg and replace the app in Applications), and it then updates itself to 0.5.5; or reinstall: download the latest
+> dmg and replace the app in Applications. Your vault and settings are kept either way. macOS asks once more for access
+> to Vaultkeeper's keychain items after the switch; choose **Always Allow**.
+
 With [Homebrew](https://brew.sh):
 
 ```sh
