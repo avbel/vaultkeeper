@@ -196,17 +196,21 @@ export component ListBar inherits VerticalLayout {
             if root.view == ListPane.items: Btn {
                 text: "Archive";
                 label: "Archive selected items";
+                has-icon: true;
+                icon: @image-url("icons/archive.svg");
                 enabled: root.act;
                 clicked => { root.run(BatchCode.archive); }
             }
             if root.view == ListPane.archive: Btn {
                 text: "Unarchive";
                 label: "Unarchive selected items";
+                has-icon: true;
+                icon: @image-url("icons/archive.svg");
                 enabled: root.act;
                 clicked => { root.run(BatchCode.unarchive); }
             }
             if root.view != ListPane.trash: Btn {
-                text: "Trash";
+                text: "Delete";
                 label: "Move selected items to the trash";
                 kind: BtnKind.danger;
                 enabled: root.act;
@@ -234,7 +238,7 @@ export component ListBar inherits VerticalLayout {
                 ? "Permanently delete " + root.checked-items + "? This can't be undone"
                 : "Move " + root.checked-items + " to the trash?";
             subject: root.confirming == 4 ? "permanent delete" : "move to trash";
-            yes: root.confirming == 4 ? "Delete" : "Trash";
+            yes: "Delete";
             confirmed => {
                 root.run(root.confirming == 4 ? BatchCode.delete : BatchCode.trash);
                 root.confirming = -1;
