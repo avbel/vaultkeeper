@@ -103,8 +103,11 @@ spike's window was dropped). See the "Step 0 result" section of
 > From 0.5.5 on, the macOS app is signed with an Apple Developer ID and notarized. Copies older than 0.5.4 cannot update
 > to it by themselves. Either install [0.5.4](https://github.com/avbel/vaultkeeper/releases/tag/v0.5.4) first (download
 > its dmg and replace the app in Applications), and it then updates itself to 0.5.5; or reinstall: download the latest
-> dmg and replace the app in Applications. Your vault and settings are kept either way. macOS asks once more for access
-> to Vaultkeeper's keychain items after the switch; choose **Always Allow**.
+> dmg and replace the app in Applications. Your vault and settings are kept either way.
+>
+> After the first Developer ID version starts, macOS asks once more for your login keychain password so Vaultkeeper can
+> read its keychain items. Enter it and choose **Always Allow**, not *Allow*: later updates then read them without
+> asking. With *Allow*, the prompt comes back each time Vaultkeeper reads them, until you choose **Always Allow**.
 
 With [Homebrew](https://brew.sh):
 
