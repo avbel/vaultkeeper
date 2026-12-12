@@ -43,6 +43,15 @@ pub enum ConvertError {
 }
 
 impl IpcError {
+    /// Nothing listens at the endpoint: no socket or pipe, or a socket file left behind.
+    #[must_use]
+    pub fn endpoint_absent(&self) -> bool {
+        matches!(self, Self::Io(error) if matches!(
+            error.kind(),
+            io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+        ))
+    }
+
     fn io_kind(&self) -> io::ErrorKind {
         match self {
             Self::Io(error) => error.kind(),

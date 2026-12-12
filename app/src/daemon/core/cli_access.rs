@@ -6,7 +6,7 @@ use std::{
 
 use vk_ipc::{
     SendPrefill, UiCommand,
-    cli_access::{self, Listener, NewSend, Pending, Request, Response},
+    cli_access::{self, CliSessionState, CliStatus, Listener, NewSend, Pending, Request, Response},
 };
 use vk_vault::{
     Error, VaultService,
@@ -15,6 +15,7 @@ use vk_vault::{
 use zeroize::Zeroizing;
 
 use super::{Daemon, guard};
+use crate::daemon::tray_sync;
 use crate::{
     os::layout::cli_endpoint,
     send_view::{self, SendForm},
@@ -27,6 +28,8 @@ const UNLOCK_PROMPT_INTERVAL: Duration = Duration::from_secs(2);
 pub(super) struct CliAccessState {
     listener: Mutex<Option<Listener>>,
     last_prompt: Mutex<Option<Instant>>,
+    /// One CLI sync at a time; holds when the last one that synced started.
+    sync: tokio::sync::Mutex<Option<SystemTime>>,
 }
 
 impl CliAccessState {
@@ -65,19 +68,25 @@ impl Daemon {
 
     fn answer_cli(self: &Arc<Self>, request: Request) -> Pending {
         let settings = self.settings();
-        if !settings.cli_access || self.quitting.load(Ordering::SeqCst) {
+        if self.quitting.load(Ordering::SeqCst) {
             return Box::pin(ready(Response::Unavailable));
         }
+        if !settings.cli_access {
+            return Box::pin(ready(Response::Disabled));
+        }
+        let now = u64::try_from(unix_now()).unwrap_or_default();
         let result = match request {
             Request::ListKeys => self.vault.cli_login_keys().map(Response::Keys),
-            Request::GetFields { key } => self.vault.cli_login_fields(&key).map(Response::Fields),
+            Request::GetFields { key } => {
+                self.vault.cli_login_fields(&key, now).map(Response::Fields)
+            }
             Request::GetValue {
                 key,
                 field,
                 allow_private,
             } => self
                 .vault
-                .cli_login_value(&key, &field, allow_private)
+                .cli_login_value(&key, &field, allow_private, now)
                 .map(|value| value.map_or(Response::PrivateField, Response::Value)),
             Request::GetValues { fields, .. } if fields.len() > cli_access::MAX_VALUES => {
                 Ok(Response::Unavailable)
@@ -87,8 +96,15 @@ impl Daemon {
                 allow_private,
             } => self
                 .vault
-                .cli_login_values(&fields, allow_private)
+                .cli_login_values(&fields, allow_private, now)
                 .map(Response::Values),
+            // Neither touches the activity timer: a polling script must not keep the vault open.
+            Request::Status => Ok(Response::Status(self.cli_status())),
+            Request::Lock => {
+                self.vault.lock();
+                Ok(Response::Done)
+            }
+            Request::Sync => return self.cli_sync(),
             Request::Send {
                 send,
                 immediately: false,
@@ -114,12 +130,7 @@ impl Daemon {
             Ok(draft) => draft,
             Err(message) => return Box::pin(ready(Response::SendFailed(message.to_owned()))),
         };
-        let unavailable = match self.vault.state() {
-            SessionState::Unlocked { .. } => None,
-            SessionState::Locked { .. } => Some(Error::Locked),
-            SessionState::LoggedOut => Some(Error::LoggedOut),
-        };
-        if let Some(error) = unavailable {
+        if let Some(error) = self.session_error() {
             return Box::pin(ready(self.cli_response(Err(error))));
         }
         if self.vault.is_offline() {
@@ -146,6 +157,76 @@ impl Daemon {
         Box::pin(async move { created.await.unwrap_or(Response::Unavailable) })
     }
 
+    fn session_error(&self) -> Option<Error> {
+        match self.vault.state() {
+            SessionState::Unlocked { .. } => None,
+            SessionState::Locked { .. } => Some(Error::Locked),
+            SessionState::LoggedOut => Some(Error::LoggedOut),
+        }
+    }
+
+    fn cli_status(&self) -> CliStatus {
+        let state = match self.vault.state() {
+            SessionState::Unlocked { .. } => CliSessionState::Unlocked,
+            SessionState::Locked { .. } => CliSessionState::Locked,
+            SessionState::LoggedOut => CliSessionState::LoggedOut,
+        };
+        let last_sync = self
+            .vault
+            .last_sync()
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .and_then(|elapsed| i64::try_from(elapsed.as_secs()).ok());
+        CliStatus {
+            state,
+            offline: self.vault.is_offline(),
+            last_sync,
+        }
+    }
+
+    /// Spawned, so a CLI that gives up early never leaves the tray's sync marked as running.
+    /// While a tray sync runs, this one queues behind it and the tray keeps showing that one.
+    /// Requests that arrive while a CLI sync runs share the next one, so a loop of `sync` calls
+    /// does not queue a full sync each.
+    fn cli_sync(self: &Arc<Self>) -> Pending {
+        if let Some(error) = self.session_error() {
+            return Box::pin(ready(self.cli_response(Err(error))));
+        }
+        let arrived = SystemTime::now();
+        let daemon = Arc::clone(self);
+        let synced = self.runtime.spawn(async move {
+            let mut last_started = daemon.cli_access.sync.lock().await;
+            if last_started.is_some_and(|started| started >= arrived) {
+                return Response::Done;
+            }
+            let started = SystemTime::now();
+            let synced_before = daemon.vault.last_sync();
+            let shown = tray_sync::start(&daemon.tray_sync);
+            let account = daemon.vault.active_account_id();
+            let result = daemon.vault.sync().await;
+            if shown {
+                tray_sync::finish(&daemon.tray_sync, account, &result);
+            }
+            match result {
+                // The vault skips a sync while asleep or after the session changed.
+                Ok(()) if daemon.vault.last_sync() == synced_before => match daemon.session_error()
+                {
+                    Some(Error::LoggedOut) => Response::LoggedOut,
+                    Some(_) => Response::Locked,
+                    None => Response::SyncFailed("the sync did not run; retry".to_owned()),
+                },
+                Ok(()) => {
+                    *last_started = Some(started);
+                    Response::Done
+                }
+                Err(error) if error.is_offline() => Response::Offline,
+                Err(Error::Locked) => Response::Locked,
+                Err(Error::LoggedOut) => Response::LoggedOut,
+                Err(error) => Response::SyncFailed(viewmodel::error_text(&error)),
+            }
+        });
+        Box::pin(async move { synced.await.unwrap_or(Response::Unavailable) })
+    }
+
     fn cli_response(self: &Arc<Self>, result: vk_vault::Result<Response>) -> Response {
         match result {
             Ok(response) => response,
@@ -156,7 +237,7 @@ impl Daemon {
             Err(Error::LoggedOut) => Response::LoggedOut,
             Err(Error::NotFound) => Response::NotFound,
             Err(Error::NoSuchField) => Response::NoSuchField,
-            Err(_) => Response::Unavailable,
+            Err(error) => Response::Failed(viewmodel::error_text(&error)),
         }
     }
 

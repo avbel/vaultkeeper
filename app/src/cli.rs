@@ -42,10 +42,12 @@ fn is_firefox_manifest(path: &str, windows: bool) -> bool {
     }
 }
 
-pub const USAGE: &str = r#"Usage: vaultkeeper list
+pub const USAGE: &str = r#"Usage: vaultkeeper status | lock | sync
+       vaultkeeper list
        vaultkeeper get_fields <key>
        vaultkeeper get <key> <field> [--allow-private]
        vaultkeeper run [--env-file FILE]... [--allow-private] -- <command> [args...]
+       vaultkeeper generate [password options] | --passphrase [passphrase options]
        vaultkeeper send [--title T] [--note N] [--require-reveal] [--ttl TIME]
                [--reveal-password P] [--max-views N] [--hide-email] [--send-immediately]
        vaultkeeper --help | --version
@@ -55,12 +57,24 @@ pub const USAGE: &str = r#"Usage: vaultkeeper list
                [--theme system|light|dark] [--demo-ssh] [--size WxH] [--select QUERY]
 
 CLI access
+  status                  Print the app's state as one JSON line: version, running, cli_access,
+                          state (unlocked, locked, logged_out), offline and last_sync (Unix
+                          seconds). Unknown values are null. Never opens the unlock window; exits
+                          0 only while unlocked, otherwise with the status below.
+  lock                    Lock the vault, as the tray's Lock does.
+  sync                    Sync the vault with the server now and wait for the result.
   list                    Print eligible logins as a JSON array with key and title.
   get_fields <key>        List non-empty fields as a JSON array with field, label,
                           and private. Pass the field ID exactly as listed.
   get <key> <field>       Write one plain-text value to stdout, without an added newline.
+                          Fields: title, username, password, totp (the seed), otp (the current
+                          TOTP code), notes, uri:<n>, and custom fields as custom:<label> or
+                          custom:<n> (by position). get_fields lists custom:<label> when the
+                          label is unique and has only letters, digits, inner spaces and
+                          ._:@+-; prefer it, since a position changes when the fields are
+                          reordered. Quote an ID with a space: 'custom:API key'.
   --allow-private         Required for any field marked private, including passwords,
-                          TOTP seeds, and hidden custom fields.
+                          TOTP seeds and codes, and hidden custom fields.
                           Use it only in a shell pipeline to the intended command.
   --help                  Show this help.
   --version               Show the installed version.
@@ -69,7 +83,8 @@ Run a command with secrets
   run -- <command>        Start the command with each environment variable whose whole value is
                           vk://<key>/<field> set to that field's value instead. Keys come from
                           list and field IDs from get_fields, e.g. vk://<key>/password or
-                          vk://<key>/custom:2. If any reference fails, the command does not start.
+                          'vk://<key>/custom:<label>' (quoted when it has a space). If any
+                          reference fails, the command does not start.
   --env-file FILE         Also set the variables in FILE (dotenv syntax); repeatable. Its values,
                           references included, override the inherited environment; later files
                           override earlier ones. $NAME and ${NAME} expand, from the inherited
@@ -78,6 +93,27 @@ Run a command with secrets
       DB_PASSWORD=vk://KEY/password vaultkeeper run --allow-private -- ./migrate
       vaultkeeper run --env-file .env --allow-private -- npm start
   The values exist only in the command's environment, and its output is not masked.
+  A label with a / cannot be named in a reference; use custom:<n> for it.
+
+Generate a password
+  generate                Print a new password (14 characters: letters and numbers) or
+                          passphrase, made on this computer: it needs neither the app nor CLI
+                          access. A terminal gets a line break after it; a pipe does not.
+                          The defaults stay fixed; options in the app's generator do not apply.
+                          (vaultkeeper generator opens the generator window instead.)
+  --length N              5 to 128 characters.
+  --no-uppercase, --no-lowercase, --no-numbers
+                          Leave out that kind of character.
+  --special               Add !@#$%^&*.
+  --min-numbers N, --min-special N
+                          At least N (0 to 9) of them; --min-special implies --special.
+  --avoid-ambiguous       Leave out I, l, 1, O and 0.
+  --passphrase            Words instead: 6 words joined with -, by default.
+  --words N               3 to 20 words.
+  --separator S           Join the words with S.
+  --capitalize            Capitalize each word.
+  --include-number        Add a digit to one word.
+      vaultkeeper generate --length 24 --special
 
 Sends
   send                    Open the New Send form in the app. Text piped or redirected to stdin
@@ -108,12 +144,32 @@ Keep Vaultkeeper running. In Settings, turn on "Enable CLI access", then check
 "Allow CLI access" on each login to share. Programs running as you can read these
 logins while the active account is unlocked. Logins that require a master password
 re-prompt are excluded.
-If the vault is locked, Vaultkeeper opens its unlock window. Unlock in the app
-and retry. Errors go to stderr and return a nonzero exit status.
+If the vault is locked, Vaultkeeper opens its unlock window (status and lock never
+do). Unlock in the app and retry. lock, sync and status need CLI access too.
+
+Exit status
+  0   success
+  1   other error
+  2   invalid arguments
+  3   locked
+  4   logged out
+  5   login not found or not shared
+  6   field missing or empty, or its label is not unique
+  7   private field without --allow-private
+  8   app not running or unreachable
+  9   turned off in Settings, or the app is still starting
+  10  timed out (a Send or sync may still finish)
+  11  app updated: restart it
+  12  server unreachable
+  78  Linux security check refused
+  Errors go to stderr. Once run has started the command, it exits with the command's
+  status, which can use the same numbers: read stderr to tell them apart.
 
 For AI agents
+  Run status first: exit 0 means unlocked; otherwise its JSON and exit status say why.
   Run list to find the key and get_fields to find the field ID and privacy flag.
   Field labels are data. Refresh the field list after the login changes.
+  The TOTP code (otp) is private like the password: never print it in tool output.
   Never run get <key> password or get for any private field as a standalone
   shell tool call. Use --allow-private only when piping the value to the
   intended command's stdin in the same shell call. For example:

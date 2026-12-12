@@ -74,7 +74,7 @@ pub trait Biometrics: Send + Sync {
     fn unenroll(&self, account_id: &str) -> HookResult<()>;
 }
 
-/// Puts the bundled CLI on the default shell's PATH (`~/.zshrc` on macOS).
+/// Puts the bundled CLI on the shells' PATH (Zsh, plus Bash or fish when in use, on macOS).
 pub trait ShellPath: Send + Sync {
     fn add_cli(&self);
 

@@ -234,6 +234,8 @@ pub struct CustomField {
 
 /// Reserved encrypted Bitwarden custom field used by the login editor and CLI access policy.
 pub const CLI_ACCESS_FIELD: &str = "vaultkeeper.cli.allow_access";
+/// The longest key or field ID a CLI command takes, in bytes.
+pub const CLI_ARGUMENT_MAX: usize = 256;
 /// Reserved boolean on SSH key items: the agent signs with the key without the approval prompt
 /// (and without the biometric check the settings may ask for).
 pub const SSH_SKIP_APPROVAL_FIELD: &str = "vaultkeeper.ssh.skip_approval";

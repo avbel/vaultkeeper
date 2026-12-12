@@ -131,6 +131,22 @@ pub fn quit_running(timeout: std::time::Duration) -> Result<()> {
     }
 }
 
+/// Whether an instance of this user appears to run: on Unix one serves commands from the socket
+/// dir ([`running_in`]); on Windows its mutex exists. For messages only, never for a decision that
+/// guards a secret.
+#[must_use]
+pub fn running() -> bool {
+    #[cfg(unix)]
+    {
+        crate::paths::data_dir()
+            .is_ok_and(|data_dir| unix::running(&crate::paths::socket_dir(&data_dir)))
+    }
+    #[cfg(windows)]
+    {
+        windows::running()
+    }
+}
+
 /// Returns the guard if we are the first instance; otherwise forwards `command` to the
 /// running instance and returns [`crate::Error::AlreadyRunning`]. `on_command` runs on a
 /// background thread for commands from later launches, with the `XDG_ACTIVATION_TOKEN` the later

@@ -106,7 +106,7 @@
           <header class="sec-head" data-rv>
             <p class="kicker">Setup</p>
             <h2>Ready in two steps.</h2>
-            <p>CLI access is off by default. The Windows and Linux installers add <code class="inline-code">vaultkeeper</code> to your PATH; on macOS, turning on CLI access adds it to <code class="inline-code">~/.zshrc</code> (other shells: copy the command from Settings).</p>
+            <p>CLI access is off by default. The Windows and Linux installers add <code class="inline-code">vaultkeeper</code> to your PATH; on macOS, turning on CLI access adds it to <code class="inline-code">~/.zshrc</code>, and to Bash&rsquo;s profile or fish&rsquo;s <code class="inline-code">conf.d</code> when you use them (other shells: copy the command from Settings).</p>
           </header>
 
           <div class="cli-security-note" data-rv>
@@ -148,6 +148,14 @@
               </thead>
               <tbody>
                 <tr>
+                  <td><code class="cli-table__cmd">vaultkeeper status</code></td>
+                  <td>Prints one JSON line: running, CLI access, <code class="inline-code">unlocked</code> / <code class="inline-code">locked</code> / <code class="inline-code">logged_out</code>, offline and last sync. Exits 0 only while unlocked and never pops up the unlock window.</td>
+                </tr>
+                <tr>
+                  <td><code class="cli-table__cmd">vaultkeeper lock | sync</code></td>
+                  <td>Locks the vault, or syncs it with the server and waits for the result.</td>
+                </tr>
+                <tr>
                   <td><code class="cli-table__cmd">vaultkeeper list</code></td>
                   <td>Prints a JSON array of opted-in logins with their <code class="inline-code">key</code> and <code class="inline-code">title</code>.</td>
                 </tr>
@@ -157,11 +165,15 @@
                 </tr>
                 <tr>
                   <td><code class="cli-table__cmd">vaultkeeper get &lt;key&gt; &lt;field&gt; [--allow-private]</code></td>
-                  <td>Writes one field’s value to stdout with no trailing newline. Private fields require <code class="inline-code">--allow-private</code>.</td>
+                  <td>Writes one field’s value to stdout with no trailing newline. <code class="inline-code">otp</code> is the current TOTP code; custom fields are <code class="inline-code">custom:&lt;label&gt;</code>. Private fields require <code class="inline-code">--allow-private</code>.</td>
                 </tr>
                 <tr>
                   <td><code class="cli-table__cmd">vaultkeeper run [--env-file FILE]... [--allow-private] -- &lt;cmd&gt;</code></td>
                   <td>Starts <code class="inline-code">&lt;cmd&gt;</code> with every <code class="inline-code">vk://&lt;key&gt;/&lt;field&gt;</code> env value replaced in memory. Nothing is written to disk.</td>
+                </tr>
+                <tr>
+                  <td><code class="cli-table__cmd">vaultkeeper generate [options]</code></td>
+                  <td>Prints a new password, or a passphrase with <code class="inline-code">--passphrase</code>. Works without the app running.</td>
                 </tr>
                 <tr>
                   <td><code class="cli-table__cmd">vaultkeeper send [options]</code></td>
@@ -173,7 +185,7 @@
                 </tr>
                 <tr>
                   <td><code class="cli-table__cmd">vaultkeeper --help | --version</code></td>
-                  <td>Shows full CLI usage (including built-in instructions for AI agents) or installed version.</td>
+                  <td>Shows full CLI usage (including built-in instructions for AI agents and the exit statuses: 3 locked, 5 login not found, 7 private field, 8 app not running, 9 CLI access off, and more) or installed version.</td>
                 </tr>
               </tbody>
             </table>
@@ -240,19 +252,24 @@ DB_PASSWORD=vk://prod-db/password
 
             <article class="example-card" data-rv>
               <h3>Designed for AI coding agents</h3>
-              <p>Structured JSON makes account lookup unambiguous. Private fields are blocked unless <code class="inline-code">--allow-private</code> is passed, errors never leak secrets, and locked vaults prompt you directly in the desktop app.</p>
+              <p>Structured JSON makes account lookup unambiguous, and distinct exit statuses say what went wrong. Private fields are blocked unless <code class="inline-code">--allow-private</code> is passed, errors never leak secrets, and locked vaults prompt you directly in the desktop app.</p>
               <div class="terminal">
                 <div class="terminal__bar">
                   <div class="terminal__dots" aria-hidden="true"><span></span><span></span><span></span></div>
                   <span class="terminal__title">agent discovery</span>
                 </div>
-                <pre class="terminal__body"><code><span class="t-cmd">$</span> vaultkeeper list
+                <pre class="terminal__body"><code><span class="t-cmd">$</span> vaultkeeper status
+{"version":"0.5.3","running":true,"cli_access":true,"state":"unlocked","offline":false,"last_sync":1765530000}
+
+<span class="t-cmd">$</span> vaultkeeper list
 [{"key":"prod-db","title":"Production DB"}]
 
 <span class="t-cmd">$</span> vaultkeeper get_fields prod-db
 [
   {"field":"username","label":"Username","private":false},
-  {"field":"password","label":"Password","private":true}
+  {"field":"password","label":"Password","private":true},
+  {"field":"otp","label":"TOTP code","private":true},
+  {"field":"custom:API token","label":"API token","private":true}
 ]</code></pre>
               </div>
             </article>

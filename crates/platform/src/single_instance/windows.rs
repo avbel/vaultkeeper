@@ -34,8 +34,8 @@ use windows_sys::Win32::{
             PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT, WaitNamedPipeW,
         },
         Threading::{
-            CreateEventW, CreateMutexW, INFINITE, OpenProcess, SetEvent, WaitForMultipleObjects,
-            WaitForSingleObject,
+            CreateEventW, CreateMutexW, INFINITE, OpenMutexW, OpenProcess, SetEvent,
+            WaitForMultipleObjects, WaitForSingleObject,
         },
     },
 };
@@ -158,6 +158,28 @@ pub(super) fn wait_for_exit(pid: i32, timeout: Duration) -> bool {
     // SAFETY: the handle is live for the wait.
     let waited = unsafe { WaitForSingleObject(process.as_raw_handle(), millis) };
     waited == WAIT_OBJECT_0
+}
+
+/// Whether this user's instance mutex exists, opened without taking it. A process that serves no
+/// pipe can hold it too, so this is a hint.
+pub(super) fn running() -> bool {
+    let Ok(sid) = vk_win::current_user_sid() else {
+        return false;
+    };
+    [true, false].into_iter().any(|global| {
+        let wide: Vec<u16> = mutex_name(&sid, global)
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        // SAFETY: `wide` is NUL-terminated; a non-null result is a handle this process owns.
+        let handle = unsafe { OpenMutexW(SYNCHRONIZE, 0, wide.as_ptr()) };
+        if handle.is_null() {
+            return false;
+        }
+        // SAFETY: `OpenMutexW` returned a handle this process owns; dropping it closes it.
+        drop(unsafe { OwnedHandle::from_raw_handle(handle) });
+        true
+    })
 }
 
 /// Creates the mutex; `None` means it already existed, so another daemon is running.

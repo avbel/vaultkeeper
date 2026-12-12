@@ -29,7 +29,7 @@ use vaultkeeper::{
 };
 use vk_api::models::{Cipher, Field, Folder, Login, Profile, SshKey, SyncResponse};
 use vk_crypto::{EncString, SymmetricKey};
-use vk_ipc::cli_access::{self, NewSend, Request, Response};
+use vk_ipc::cli_access::{self, CliSessionState, NewSend, Request, Response};
 use vk_ipc::transport::Endpoint;
 use vk_ipc::{
     ClipboardHost, EventStream, RemoteVault, SshDecision, TypingTarget, UiCommand, UiEvent,
@@ -138,6 +138,23 @@ async fn next(events: &mut EventStream) -> UiEvent {
         .await
         .expect("an event in time")
         .expect("the daemon is still there")
+}
+
+/// No unlock prompt arrives within a second; other events may.
+async fn assert_no_unlock_prompt(events: &mut EventStream) {
+    let quiet_until = tokio::time::Instant::now() + Duration::from_secs(1);
+    while let Ok(Some(event)) = tokio::time::timeout_at(quiet_until, events.next()).await {
+        assert!(
+            !matches!(
+                event,
+                UiEvent::Command {
+                    command: UiCommand::UnlockInTray,
+                    ..
+                }
+            ),
+            "status and lock must not ask for an unlock"
+        );
+    }
 }
 
 async fn eventually(mut check: impl FnMut() -> bool) {
@@ -451,7 +468,8 @@ fn cli_test_vault(dir: &DataDir) -> SymmetricKey {
         login: Some(Login {
             username: enc("test-user"),
             password: enc("test-password"),
-            totp: enc("test-seed"),
+            // RFC 6238's SHA-1 seed, so `otp` is listed.
+            totp: enc("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"),
             ..Login::default()
         }),
         fields: Some(
@@ -459,6 +477,7 @@ fn cli_test_vault(dir: &DataDir) -> SymmetricKey {
                 (2, CLI_ACCESS_FIELD, allow),
                 (0, "Label", "visible"),
                 (1, "Label", "hidden\nvalue"),
+                (1, "API token", "api-value"),
             ]
             .into_iter()
             .map(|(kind, name, value)| Field {
@@ -521,7 +540,14 @@ async fn cli_follows_settings_and_requests_unlock_in_the_app() {
     );
     vault.notify(UiNotice::SettingsChanged).unwrap();
     eventually(|| socket.exists()).await;
+    assert_cli_status(&socket, CliSessionState::Locked).await;
+    assert!(matches!(
+        cli_access::call(&socket, &Request::Lock).await.unwrap(),
+        Response::Done
+    ));
+    assert_no_unlock_prompt(&mut events).await;
     for request in [
+        Request::Sync,
         Request::ListKeys,
         Request::GetFields {
             key: "example-key".to_owned(),
@@ -557,8 +583,11 @@ async fn cli_follows_settings_and_requests_unlock_in_the_app() {
             .collect::<std::collections::BTreeSet<_>>(),
         ["nested", "shared"].into()
     );
+    assert_cli_status(&socket, CliSessionState::Unlocked).await;
     assert_cli_fields(&socket).await;
     assert_cli_run_resolves(&socket).await;
+    assert_cli_sync_and_lock(&socket).await;
+    daemon.vault().unlock_with_user_key(key.to_bytes()).unwrap();
     daemon.vault().lock();
     let locked = vaultkeeper::cli_run::resolve(
         Endpoint::path(&socket),
@@ -927,6 +956,7 @@ async fn assert_cli_run_resolves(socket: &Path) {
             ("DB_PASS", "vk://shared/password"),
             ("SAME_PASS", "vk://shared/password"),
             ("HIDDEN", "vk://shared/custom:3"),
+            ("API", "vk://shared/custom:API token"),
             ("NESTED_PASS", "vk://nested/password"),
             ("PLAIN", "not a reference"),
         ]),
@@ -944,6 +974,7 @@ async fn assert_cli_run_resolves(socket: &Path) {
             ("DB_PASS", "test-password"),
             ("SAME_PASS", "test-password"),
             ("HIDDEN", "hidden\nvalue"),
+            ("API", "api-value"),
             ("NESTED_PASS", "test-password"),
         ]
     );
@@ -972,6 +1003,33 @@ async fn assert_cli_run_resolves(socket: &Path) {
     }
 }
 
+/// Unlocked: the sync fails (the test account has no session) and says why; lock then locks,
+/// and locking again is fine.
+async fn assert_cli_sync_and_lock(socket: &Path) {
+    let Response::SyncFailed(reason) = cli_access::call(socket, &Request::Sync).await.unwrap()
+    else {
+        panic!("expected the sync to fail");
+    };
+    assert_ne!(reason, "");
+    assert!(matches!(
+        cli_access::call(socket, &Request::Lock).await.unwrap(),
+        Response::Done
+    ));
+    assert_cli_status(socket, CliSessionState::Locked).await;
+    assert!(matches!(
+        cli_access::call(socket, &Request::Lock).await.unwrap(),
+        Response::Done
+    ));
+}
+
+/// `status` answers in every state without asking for an unlock.
+async fn assert_cli_status(socket: &Path, expected: CliSessionState) {
+    let Response::Status(status) = cli_access::call(socket, &Request::Status).await.unwrap() else {
+        panic!("expected the session status");
+    };
+    assert_eq!(status.state, expected);
+}
+
 async fn assert_cli_fields(socket: &Path) {
     let Response::Fields(fields) = cli_access::call(
         socket,
@@ -993,8 +1051,10 @@ async fn assert_cli_fields(socket: &Path) {
             ("username", "Username", false),
             ("password", "Password", true),
             ("totp", "TOTP seed", true),
+            ("otp", "TOTP code", true),
             ("custom:2", "Label", false),
             ("custom:3", "Label", true),
+            ("custom:API token", "API token", true),
         ]
     );
     let get = |key: &str, field: &str, allow_private| Request::GetValue {
@@ -1007,6 +1067,8 @@ async fn assert_cli_fields(socket: &Path) {
         ("password", true, "test-password"),
         ("custom:2", false, "visible"),
         ("custom:3", true, "hidden\nvalue"),
+        ("custom:API token", true, "api-value"),
+        ("custom:4", true, "api-value"),
     ] {
         let Response::Value(value) = cli_access::call(socket, &get("shared", field, allow_private))
             .await
@@ -1016,7 +1078,18 @@ async fn assert_cli_fields(socket: &Path) {
         };
         assert_eq!(value.as_str(), expected);
     }
-    for field in ["password", "totp", "custom:3"] {
+    let Response::Value(code) = cli_access::call(socket, &get("shared", "otp", true))
+        .await
+        .unwrap()
+    else {
+        panic!("expected a TOTP code");
+    };
+    assert!(
+        code.len() == 6 && code.bytes().all(|byte| byte.is_ascii_digit()),
+        "{}",
+        code.as_str()
+    );
+    for field in ["password", "totp", "otp", "custom:3", "custom:API token"] {
         assert!(matches!(
             cli_access::call(socket, &get("shared", field, false))
                 .await
@@ -1024,7 +1097,8 @@ async fn assert_cli_fields(socket: &Path) {
             Response::PrivateField
         ));
     }
-    for field in ["custom:1", "notes", "missing"] {
+    // The marker is never named, and a label two fields share names neither.
+    for field in ["custom:1", "custom:Label", "notes", "missing"] {
         assert!(matches!(
             cli_access::call(socket, &get("shared", field, true))
                 .await

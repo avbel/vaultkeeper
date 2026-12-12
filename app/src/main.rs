@@ -1,4 +1,4 @@
-use std::{io::Write, sync::Arc, time::Duration};
+use std::{io::Write, process::ExitCode, sync::Arc, time::Duration};
 
 use anyhow::Context;
 use tokio::sync::{mpsc, oneshot};
@@ -12,7 +12,20 @@ use vaultkeeper::{
     run::{Backend, UiOptions, run_ui, select_backend},
 };
 
-fn main() -> anyhow::Result<()> {
+/// Errors print as the default `main` prints them; the CLI's failures carry their own status.
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            if vaultkeeper::cli_exit::has_message(&error) {
+                let _ = writeln!(std::io::stderr(), "Error: {error:?}");
+            }
+            ExitCode::from(vaultkeeper::cli_exit::code_of(&error))
+        }
+    }
+}
+
+fn run() -> anyhow::Result<()> {
     let (mut raw_args, skip) = take_skip_flag(std::env::args().skip(1).collect());
     security_gate::set_skip(skip);
     // Before the usual hardening: the command `run` starts would inherit most of it.
@@ -38,17 +51,8 @@ fn main() -> anyhow::Result<()> {
     if vaultkeeper::cli_access::is_plain_send(&raw_args) {
         raw_args = vec!["--new-send".to_owned()];
     }
-    if matches!(
-        raw_args.first().map(String::as_str),
-        Some("list" | "get_fields" | "get" | "send")
-    ) {
-        vaultkeeper::os::console::attach_parent_console();
-        refuse_cli_if_unsafe()?;
-        return vaultkeeper::cli_access::run(&raw_args);
-    }
-    if raw_args.first().map(String::as_str) == Some("security") {
-        vaultkeeper::os::console::attach_parent_console();
-        return security_command(&raw_args[1..]);
+    if let Some(ran) = terminal_command(&raw_args) {
+        return ran;
     }
     if let Some(caller) = cli::browser_host_caller(&raw_args) {
         init_logging(Some("browser-host"));
@@ -115,6 +119,27 @@ fn main() -> anyhow::Result<()> {
         }
         Mode::Daemon(launch) => vaultkeeper::daemon::run(launch, args.wait_for),
     }
+}
+
+/// The commands that answer in the terminal and exit; `None` for the app's own launches.
+fn terminal_command(raw_args: &[String]) -> Option<anyhow::Result<()>> {
+    let (command, rest) = raw_args.split_first()?;
+    let run = match command.as_str() {
+        "list" | "get_fields" | "get" | "send" | "status" | "lock" | "sync" => {
+            vaultkeeper::os::console::attach_parent_console();
+            refuse_cli_if_unsafe().and_then(|()| vaultkeeper::cli_access::run(raw_args))
+        }
+        "generate" => {
+            vaultkeeper::os::console::attach_parent_console();
+            vaultkeeper::cli_generate::run(rest)
+        }
+        "security" => {
+            vaultkeeper::os::console::attach_parent_console();
+            security_command(rest)
+        }
+        _ => return None,
+    };
+    Some(run)
 }
 
 /// Taken out before any parser sees it, so it works with every role and subcommand; never from

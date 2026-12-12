@@ -1,29 +1,41 @@
-//! Read opted-in logins and create Sends through the running desktop app without starting a GUI.
+//! Read opted-in logins, report, lock and sync the session, and create Sends through the running
+//! desktop app without starting a GUI.
 
 use std::io::{self, IsTerminal as _, Write};
 use std::mem;
 
-use anyhow::{Context, bail};
+use anyhow::{Context, anyhow};
 use serde::Serialize;
 use vk_ipc::{
     IpcError,
-    cli_access::{self, MAX_SEND_TEXT, NewSend, Request, Response},
+    cli_access::{self, CliSessionState, MAX_SEND_TEXT, NewSend, Request, Response},
     transport::Endpoint,
 };
+use vk_vault::model::CLI_ARGUMENT_MAX;
 use zeroize::Zeroizing;
+
+use vk_platform::single_instance;
 
 use crate::{
     cli::USAGE,
+    cli_exit::{self, failure},
     os::layout::{cli_endpoint, data_dir},
     send_view,
 };
 
 const OUTDATED_NOTICE: &str = "Vaultkeeper was updated - restart it to use the new version (tray menu or `vaultkeeper --quit` then start)";
-const UNAVAILABLE_NOTICE: &str = "Vaultkeeper CLI access is unavailable. Check that the app is running and CLI access is enabled.";
+const UNAVAILABLE_NOTICE: &str = "Vaultkeeper CLI access is unavailable. If Vaultkeeper was just updated, restart it (tray menu or `vaultkeeper --quit` then start).";
+const NOT_RUNNING_NOTICE: &str = "Vaultkeeper is not running. Start it, then retry.";
+const DISABLED_NOTICE: &str =
+    "CLI access is off. Turn on \"Enable CLI access\" in Vaultkeeper's Settings, then retry.";
+const UNEXPECTED_NOTICE: &str = "Vaultkeeper gave an unexpected answer. Retry.";
 
 pub fn run(args: &[String]) -> anyhow::Result<()> {
     let request = match args {
         [command] if command == "list" => Request::ListKeys,
+        [command] if command == "status" => return status(),
+        [command] if command == "lock" => Request::Lock,
+        [command] if command == "sync" => Request::Sync,
         [_, flag] if matches!(flag.as_str(), "--help" | "-h") => {
             writeln!(io::stdout(), "{USAGE}")?;
             return Ok(());
@@ -44,67 +56,172 @@ pub fn run(args: &[String]) -> anyhow::Result<()> {
             }
         }
         [command, options @ ..] if command == "send" => send_request(options)?,
-        _ => bail!("Invalid CLI arguments. See vaultkeeper --help."),
+        _ => {
+            return Err(failure(
+                cli_exit::USAGE,
+                "Invalid CLI arguments. See vaultkeeper --help.",
+            ));
+        }
     };
-    let endpoint = cli_endpoint(&data_dir()?);
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    match runtime.block_on(ask(endpoint, &request))? {
-        Response::SendLinkUnavailable(reason) => bail!(
+    let syncing = matches!(request, Request::Sync);
+    let response = runtime()?.block_on(ask(cli_endpoint(&data_dir()?), &request))?;
+    match response {
+        Response::SendLinkUnavailable(reason) => Err(anyhow!(
             "The Send was created, but its link is not available ({reason}). Copy it from the Send list in the app."
-        ),
-        Response::SendOpened => Ok(()),
+        )),
+        Response::SendOpened | Response::Done => Ok(()),
         Response::SendLink(link) => {
             let output = Zeroizing::new(format!("{}\n", link.as_str()));
             write_output(output.as_bytes())
         }
-        Response::SendsDisabled => bail!(
-            "Creating Sends from the CLI is off. Turn on \"Let the CLI create Sends\" in Settings, then retry."
-        ),
-        Response::Offline => {
-            bail!("Vaultkeeper can't reach the server, so it can't create a Send now.")
-        }
-        Response::SendFailed(reason) => bail!("The Send was not created: {reason}"),
+        Response::SendsDisabled => Err(failure(
+            cli_exit::DISABLED,
+            "Creating Sends from the CLI is off. Turn on \"Let the CLI create Sends\" in Settings, then retry.",
+        )),
+        Response::Offline if syncing => Err(failure(
+            cli_exit::OFFLINE,
+            "Vaultkeeper can't reach the server, so it can't sync now.",
+        )),
+        Response::Offline => Err(failure(
+            cli_exit::OFFLINE,
+            "Vaultkeeper can't reach the server, so it can't create a Send now.",
+        )),
+        Response::SendFailed(reason) => Err(anyhow!("The Send was not created: {reason}")),
+        Response::SyncFailed(reason) => Err(anyhow!("The sync failed: {reason}")),
         Response::Keys(keys) => write_json(&keys),
         Response::Fields(fields) => write_json(&fields),
         Response::Value(value) => write_output(value.as_bytes()),
-        Response::NotFound => {
-            bail!("This login is unavailable to the CLI. Run vaultkeeper list.")
-        }
-        Response::NoSuchField => {
-            bail!("This field is missing or empty. Run vaultkeeper get_fields <key>.")
-        }
-        Response::PrivateField => {
-            bail!(
-                "This field is private. Add --allow-private only when piping its value directly to the intended command in your shell script."
-            )
-        }
+        Response::NotFound => Err(failure(
+            cli_exit::NOT_FOUND,
+            "This login is unavailable to the CLI. Run vaultkeeper list.",
+        )),
+        Response::NoSuchField => Err(failure(
+            cli_exit::NO_SUCH_FIELD,
+            "This field is missing or empty, or its label is not unique. Run vaultkeeper get_fields <key>.",
+        )),
+        Response::PrivateField => Err(failure(
+            cli_exit::PRIVATE_FIELD,
+            "This field is private. Add --allow-private only when piping its value directly to the intended command in your shell script.",
+        )),
         Response::Values(_)
+        | Response::Status(_)
         | Response::Locked
         | Response::LoggedOut
         | Response::Unavailable
-        | Response::TimedOut => bail!(UNAVAILABLE_NOTICE),
+        | Response::Disabled
+        | Response::Failed(_)
+        | Response::TimedOut => Err(anyhow!(UNEXPECTED_NOTICE)),
     }
 }
 
+fn runtime() -> anyhow::Result<tokio::runtime::Runtime> {
+    Ok(tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?)
+}
+
+/// What `vaultkeeper status` prints, as one JSON line.
+#[derive(Serialize)]
+struct StatusReport {
+    version: &'static str,
+    running: bool,
+    /// `None` while the app is not running.
+    cli_access: Option<bool>,
+    /// `None` unless CLI access answered.
+    state: Option<CliSessionState>,
+    offline: Option<bool>,
+    last_sync: Option<i64>,
+}
+
+/// Prints the report whenever it could ask the app, and exits with the status the state has for
+/// every other command: 0 only while unlocked. A failure to ask also goes to stderr.
+fn status() -> anyhow::Result<()> {
+    let mut report = StatusReport {
+        version: env!("CARGO_PKG_VERSION"),
+        running: true,
+        cli_access: Some(true),
+        state: None,
+        offline: None,
+        last_sync: None,
+    };
+    let outcome = match runtime()?.block_on(ask(cli_endpoint(&data_dir()?), &Request::Status)) {
+        Ok(Response::Status(status)) => {
+            report.state = Some(status.state);
+            report.offline = Some(status.offline);
+            report.last_sync = status.last_sync;
+            match status.state {
+                CliSessionState::Unlocked => Ok(()),
+                CliSessionState::Locked => Err(cli_exit::silent(cli_exit::LOCKED)),
+                CliSessionState::LoggedOut => Err(cli_exit::silent(cli_exit::LOGGED_OUT)),
+            }
+        }
+        Ok(_) => Err(anyhow!(UNEXPECTED_NOTICE)),
+        Err(error) => {
+            match cli_exit::code_of(&error) {
+                cli_exit::DISABLED => report.cli_access = Some(false),
+                cli_exit::UNREACHABLE => {
+                    report.running = single_instance::running();
+                    report.cli_access = None;
+                }
+                _ => report.cli_access = None,
+            }
+            Err(error)
+        }
+    };
+    write_json(&report)?;
+    outcome
+}
+
 /// Sends `request` to the running app. Answers about the app itself (outdated, locked, logged out,
-/// late, unreachable) become errors worded the same for every command; the rest are the caller's.
+/// late, unreachable, CLI access off) become errors worded the same for every command; the rest
+/// are the caller's.
 ///
 /// # Errors
 /// When the app cannot answer the request now.
 pub async fn ask(endpoint: Endpoint, request: &Request) -> anyhow::Result<Response> {
-    let sending = matches!(request, Request::Send { .. });
+    let late = |what| failure(cli_exit::TIMED_OUT, what);
     match cli_access::call(endpoint, request).await {
-        Err(IpcError::DaemonOutdated) => bail!(OUTDATED_NOTICE),
-        Err(IpcError::Timeout(_)) | Ok(Response::TimedOut) if sending => bail!(
-            "Vaultkeeper did not answer in time. The Send may still be created; check the Send list in the app before trying again."
-        ),
-        Ok(Response::TimedOut) => bail!("Vaultkeeper did not answer in time. Retry."),
-        Ok(Response::Locked) => bail!("Vaultkeeper is locked. Unlock it in the app, then retry."),
-        Ok(Response::LoggedOut) => bail!("Log in to Vaultkeeper and unlock the vault, then retry."),
-        Ok(Response::Unavailable) | Err(_) => bail!(UNAVAILABLE_NOTICE),
+        Err(IpcError::DaemonOutdated) => Err(failure(cli_exit::OUTDATED, OUTDATED_NOTICE)),
+        Err(IpcError::Timeout(_)) | Ok(Response::TimedOut) => Err(match request {
+            Request::Send { .. } => late(
+                "Vaultkeeper did not answer in time. The Send may still be created; check the Send list in the app before trying again.",
+            ),
+            Request::Sync => late(
+                "Vaultkeeper did not answer in time. The sync may still finish; vaultkeeper status shows when it last synced.",
+            ),
+            _ => late("Vaultkeeper did not answer in time. Retry."),
+        }),
+        Ok(Response::Locked) => Err(failure(
+            cli_exit::LOCKED,
+            "Vaultkeeper is locked. Unlock it in the app, then retry.",
+        )),
+        Ok(Response::LoggedOut) => Err(failure(
+            cli_exit::LOGGED_OUT,
+            "Log in to Vaultkeeper and unlock the vault, then retry.",
+        )),
+        Ok(Response::Disabled) => Err(failure(cli_exit::DISABLED, DISABLED_NOTICE)),
+        Ok(Response::Unavailable) => Err(failure(cli_exit::UNREACHABLE, UNAVAILABLE_NOTICE)),
+        Ok(Response::Failed(reason)) => Err(anyhow!("Vaultkeeper could not do it: {reason}")),
         Ok(response) => Ok(response),
+        Err(error) => Err(connection_failure(&error)),
+    }
+}
+
+/// Only a missing endpoint says why: the listener exists only while CLI access is on. Any other
+/// failure (a replaced binary on macOS or Windows is refused without a word) is reported as is.
+fn connection_failure(error: &IpcError) -> anyhow::Error {
+    if !error.endpoint_absent() {
+        return failure(cli_exit::UNREACHABLE, UNAVAILABLE_NOTICE);
+    }
+    if single_instance::running() {
+        failure(
+            cli_exit::DISABLED,
+            format!(
+                "Vaultkeeper appears to be running, but it does not take CLI requests: it may still be starting. Otherwise, {DISABLED_NOTICE}"
+            ),
+        )
+    } else {
+        failure(cli_exit::UNREACHABLE, NOT_RUNNING_NOTICE)
     }
 }
 
@@ -168,7 +285,7 @@ fn send_request(options: &[String]) -> anyhow::Result<Request> {
         let mut value = || {
             options
                 .next()
-                .with_context(|| format!("{option} needs a value. See vaultkeeper --help."))
+                .ok_or_else(|| usage(format!("{option} needs a value. See vaultkeeper --help.")))
         };
         match option.as_str() {
             "--title" => value()?.clone_into(&mut send.name),
@@ -177,20 +294,26 @@ fn send_request(options: &[String]) -> anyhow::Result<Request> {
             "--ttl" => send.lifetime = parse_ttl(value()?)?,
             "--max-views" => {
                 let max_views = value()?;
-                send_view::parse_max_views(max_views).map_err(anyhow::Error::msg)?;
+                send_view::parse_max_views(max_views).map_err(usage)?;
                 max_views.clone_into(&mut send.max_views);
             }
             "--require-reveal" => send.hidden = true,
             "--hide-email" => send.hide_email = true,
             "--send-immediately" => immediately = true,
-            other => bail!("Unknown send option {other}. See vaultkeeper --help."),
+            other => {
+                return Err(usage(format!(
+                    "Unknown send option {other}. See vaultkeeper --help."
+                )));
+            }
         }
     }
     if stdin_has_text() {
         send.text = read_text(io::stdin().lock())?;
     }
     if immediately && send.text.is_empty() {
-        bail!("Pipe the text to share into vaultkeeper send --send-immediately.");
+        return Err(usage(
+            "Pipe the text to share into vaultkeeper send --send-immediately.",
+        ));
     }
     if send.name.trim().is_empty() {
         send.name = format!(
@@ -215,17 +338,17 @@ fn read_text(mut input: impl io::Read) -> anyhow::Result<Zeroizing<String>> {
         }
     }
     if filled > MAX_SEND_TEXT {
-        bail!(
+        return Err(usage(format!(
             "The Send's text is longer than {} KiB.",
             MAX_SEND_TEXT / 1024
-        );
+        )));
     }
     bytes.truncate(filled);
     let mut text = match String::from_utf8(mem::take(&mut *bytes)) {
         Ok(text) => Zeroizing::new(text),
         Err(error) => {
             drop(Zeroizing::new(error.into_bytes()));
-            bail!("The Send's text must be UTF-8.");
+            return Err(usage("The Send's text must be UTF-8."));
         }
     };
     for ending in ["\r\n", "\n"] {
@@ -240,7 +363,7 @@ fn read_text(mut input: impl io::Read) -> anyhow::Result<Zeroizing<String>> {
 
 /// "90m", "12h", "7d": how long until the server deletes the Send, in seconds.
 fn parse_ttl(text: &str) -> anyhow::Result<i64> {
-    let invalid = || anyhow::anyhow!("--ttl needs a time from 1h to 30d, such as 90m, 12h or 7d.");
+    let invalid = || usage("--ttl needs a time from 1h to 30d, such as 90m, 12h or 7d.");
     let split = text.len().checked_sub(1).ok_or_else(invalid)?;
     let (count, unit) = text.split_at_checked(split).ok_or_else(invalid)?;
     let unit_seconds = match unit {
@@ -258,8 +381,12 @@ fn parse_ttl(text: &str) -> anyhow::Result<i64> {
     Ok(seconds)
 }
 
+fn usage(message: impl Into<String>) -> anyhow::Error {
+    failure(cli_exit::USAGE, message)
+}
+
 pub(crate) fn valid_argument(arg: &str) -> bool {
-    !arg.is_empty() && !arg.starts_with('-') && arg.len() <= 256
+    !arg.is_empty() && !arg.starts_with('-') && arg.len() <= CLI_ARGUMENT_MAX
 }
 
 fn write_json(value: &impl Serialize) -> anyhow::Result<()> {

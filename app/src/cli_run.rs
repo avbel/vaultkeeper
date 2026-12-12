@@ -20,6 +20,7 @@ use zeroize::Zeroizing;
 use crate::{
     cli::USAGE,
     cli_access::{ask, valid_argument},
+    cli_exit::{self, failure},
     os::layout::{cli_endpoint, data_dir},
 };
 
@@ -95,7 +96,9 @@ fn parse_args(args: &[String]) -> anyhow::Result<Option<RunArgs>> {
             "--" => {
                 parsed.command = args.cloned().collect();
                 if parsed.command.is_empty() {
-                    bail!("Name the command to run after --. See vaultkeeper --help.");
+                    return Err(usage(
+                        "Name the command to run after --. See vaultkeeper --help.",
+                    ));
                 }
                 return Ok(Some(parsed));
             }
@@ -105,18 +108,26 @@ fn parse_args(args: &[String]) -> anyhow::Result<Option<RunArgs>> {
                 let path = env_file_argument(args.next().map(String::as_str))?;
                 parsed.env_files.push(path);
             }
-            other => bail!(
-                "Unknown run option {other}. Put -- before the command: vaultkeeper run [options] -- <command>."
-            ),
+            other => {
+                return Err(usage(format!(
+                    "Unknown run option {other}. Put -- before the command: vaultkeeper run [options] -- <command>."
+                )));
+            }
         }
     }
-    bail!("Put -- before the command: vaultkeeper run [options] -- <command>.")
+    Err(usage(
+        "Put -- before the command: vaultkeeper run [options] -- <command>.",
+    ))
+}
+
+fn usage(message: impl Into<String>) -> anyhow::Error {
+    failure(cli_exit::USAGE, message)
 }
 
 fn env_file_argument(path: Option<&str>) -> anyhow::Result<PathBuf> {
     match path {
         Some(path) if !path.is_empty() && path != "--" => Ok(path.into()),
-        _ => bail!("--env-file needs a file. See vaultkeeper --help."),
+        _ => Err(usage("--env-file needs a file. See vaultkeeper --help.")),
     }
 }
 
@@ -207,10 +218,10 @@ pub async fn resolve(
         .into_iter()
         .collect();
     if fields.len() > MAX_VALUES {
-        bail!(
+        return Err(usage(format!(
             "The environment names {} different fields; vaultkeeper run reads at most {MAX_VALUES}.",
             fields.len()
-        );
+        )));
     }
     let request = Request::GetValues {
         fields: fields.clone(),
@@ -244,9 +255,11 @@ fn references(
     for (name, value) in vars {
         match parse_value(&value) {
             Value::Plain => {}
-            Value::Malformed => bail!(
-                "{name} holds an invalid reference. Use vk://<key>/<field> with a key from vaultkeeper list and a field from vaultkeeper get_fields <key>."
-            ),
+            Value::Malformed => {
+                return Err(usage(format!(
+                    "{name} holds an invalid reference. Use vk://<key>/<field> with a key from vaultkeeper list and a field from vaultkeeper get_fields <key>."
+                )));
+            }
             Value::Reference(reference) => wanted.push((name, reference)),
         }
     }
@@ -256,13 +269,18 @@ fn references(
 fn answer_value(answer: &CliValue) -> anyhow::Result<Zeroizing<String>> {
     match answer {
         CliValue::Value(value) => Ok(Zeroizing::new(value.to_string())),
-        CliValue::NotFound => bail!("This login is unavailable to the CLI. Run vaultkeeper list."),
-        CliValue::NoSuchField => {
-            bail!("This field is missing or empty. Run vaultkeeper get_fields <key>.")
-        }
-        CliValue::Private => bail!(
-            "This field is private. Add --allow-private to vaultkeeper run to pass it to the command."
-        ),
+        CliValue::NotFound => Err(failure(
+            cli_exit::NOT_FOUND,
+            "This login is unavailable to the CLI. Run vaultkeeper list.",
+        )),
+        CliValue::NoSuchField => Err(failure(
+            cli_exit::NO_SUCH_FIELD,
+            "This field is missing or empty, or its label is not unique. Run vaultkeeper get_fields <key>.",
+        )),
+        CliValue::Private => Err(failure(
+            cli_exit::PRIVATE_FIELD,
+            "This field is private. Add --allow-private to vaultkeeper run to pass it to the command.",
+        )),
     }
 }
 

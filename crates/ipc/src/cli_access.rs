@@ -1,5 +1,6 @@
 //! The terminal commands talk to the tray through a separate TLS endpoint. It reads opted-in
-//! logins and creates Sends; nothing else in the vault can change through it.
+//! logins, reports the session state, locks, syncs and creates Sends; nothing else in the vault
+//! can change through it.
 
 use std::{future::Future, io, path::PathBuf, pin::Pin, sync::Arc, time::Duration};
 
@@ -41,9 +42,9 @@ pub const MAX_SEND_TEXT: usize = 32 * 1024;
 pub const MAX_VALUES: usize = 100;
 /// Room for a text Send of [`MAX_SEND_TEXT`] and its options.
 const MAX_REQUEST: usize = 64 * 1024;
-/// Creating a Send waits on the server; the CLI waits [`DEADLINE`] longer, so it never gives up
-/// on a Send the daemon still finishes.
-const SEND_DEADLINE: Duration = Duration::from_mins(1);
+/// Creating a Send or syncing waits on the server; the CLI waits [`DEADLINE`] longer, so it never
+/// gives up on work the daemon still finishes.
+const SERVER_DEADLINE: Duration = Duration::from_mins(1);
 /// Sent in place of the certificate to a peer that is the freshly installed binary talking to a
 /// daemon that still runs the replaced one. It is not DER, so an older CLI fails on it exactly as
 /// on any other bad certificate and reports the endpoint unavailable.
@@ -73,6 +74,12 @@ pub enum Request {
         send: NewSend,
         immediately: bool,
     },
+    /// The session state; never asks for an unlock.
+    Status,
+    /// Lock the active account, as the tray's Lock does.
+    Lock,
+    /// Sync the active account with the server and answer how it ended.
+    Sync,
 }
 
 impl Request {
@@ -82,7 +89,8 @@ impl Request {
         match self {
             Self::Send {
                 immediately: true, ..
-            } => SEND_DEADLINE,
+            }
+            | Self::Sync => SERVER_DEADLINE,
             _ => DEADLINE,
         }
     }
@@ -130,6 +138,32 @@ pub enum Response {
     Offline,
     /// The Send was refused (by the form's rules or the server), with the reason to print.
     SendFailed(String),
+    /// "Enable CLI access" is off.
+    Disabled,
+    Status(CliStatus),
+    /// The lock or sync finished.
+    Done,
+    /// The sync failed for a reason other than the server being unreachable.
+    SyncFailed(String),
+    /// The app answered but could not do it (a vault error), with the reason to print.
+    Failed(String),
+}
+
+/// What `vaultkeeper status` reports about the running app.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CliStatus {
+    pub state: CliSessionState,
+    pub offline: bool,
+    /// Unix seconds of the last full sync since the app started.
+    pub last_sync: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CliSessionState {
+    Unlocked,
+    Locked,
+    LoggedOut,
 }
 
 /// What the daemon answers a request with; reads are ready at once.
@@ -484,6 +518,7 @@ mod tests {
                 }
                 Request::GetValues { .. } => Response::Values(Vec::new()),
                 Request::Send { .. } => Response::SendOpened,
+                Request::Status | Request::Lock | Request::Sync => Response::Done,
             };
             Box::pin(std::future::ready(response))
         })
@@ -623,15 +658,18 @@ mod tests {
     }
 
     #[test]
-    fn only_creating_a_send_may_take_longer_than_a_read() {
+    fn only_creating_a_send_or_syncing_may_take_longer_than_a_read() {
         let send = |immediately| Request::Send {
             send: NewSend::default(),
             immediately,
         };
-        assert_eq!(send(true).deadline(), SEND_DEADLINE);
+        assert_eq!(send(true).deadline(), SERVER_DEADLINE);
         assert_eq!(send(false).deadline(), DEADLINE);
+        assert_eq!(Request::Sync.deadline(), SERVER_DEADLINE);
+        assert_eq!(Request::Lock.deadline(), DEADLINE);
+        assert_eq!(Request::Status.deadline(), DEADLINE);
         assert_eq!(Request::ListKeys.deadline(), DEADLINE);
-        assert!(SEND_DEADLINE > DEADLINE);
+        assert!(SERVER_DEADLINE > DEADLINE);
     }
 
     #[cfg(target_os = "linux")]

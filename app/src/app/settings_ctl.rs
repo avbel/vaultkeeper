@@ -7,7 +7,7 @@ use vk_vault::VaultService;
 
 use super::{App, handler, hide, retire, show};
 use crate::{
-    os::zsh_path,
+    os::shell_path,
     settings::{
         CLIPBOARD_OPTIONS, LOCK_OPTIONS, Settings, SshApproval, TextScale, ThemeChoice,
         TrayIconChoice, option_at, option_index,
@@ -27,17 +27,17 @@ pub fn tray_icon_label() -> &'static str {
 }
 
 fn cli_path_setup() -> String {
-    zsh_path::exe_dir().map_or_else(String::new, |directory| zsh_path::export_line(&directory))
+    shell_path::exe_dir().map_or_else(String::new, |directory| shell_path::export_line(&directory))
 }
 
-const CLI_PATH_HINT: &str = "Copy and paste this command into your terminal (sh, Bash, or Zsh). It adds Vaultkeeper to PATH for that shell. To keep it available in new terminals, add the command to your shell startup file. Run it in the agent’s shell too if it uses a separate one. Then run vaultkeeper --help.";
+const CLI_PATH_HINT: &str = "Copy and paste this command into your terminal (sh, Bash, or Zsh). It adds Vaultkeeper to PATH for that shell (in fish, pass the same folder to fish_add_path). To keep it available in new terminals, add the command to your shell startup file. Run it in the agent’s shell too if it uses a separate one. Then run vaultkeeper --help.";
 
 fn cli_path_hint_for(startup_file: Option<&str>) -> String {
     startup_file.map_or_else(
         || CLI_PATH_HINT.to_owned(),
         |startup_file| {
             format!(
-                "{startup_file} already puts vaultkeeper on PATH, so new Zsh terminals find it. For another shell, or an agent’s shell that does not read that file, add this command to its startup file. Then run vaultkeeper --help."
+                "{startup_file} already puts vaultkeeper on PATH, so new terminals of that shell find it. For another shell, or an agent’s shell that does not read that file, add this command to its startup file. Then run vaultkeeper --help."
             )
         },
     )

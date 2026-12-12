@@ -71,7 +71,7 @@ spike's window was dropped). See the "Step 0 result" section of
 - Password and passphrase generator, from the tray or its own hotkey
 - Auto-type of username and password into the previous app (key presses, no clipboard)
 - SSH agent for the vault's SSH keys, with approval prompts, optional biometric verification, and per-key "Use without approval"
-- [CLI access](#cli-access): read individual logins you choose to share, inject `vk://` secrets into commands with `vaultkeeper run`, and create Sends
+- [CLI access](#cli-access): read individual logins you choose to share (TOTP codes included), inject `vk://` secrets into commands with `vaultkeeper run`, check, lock and sync the vault, generate passwords, and create Sends
 - Chrome, Edge and Firefox extension that fills logins, passkeys, and bank cards (with explicit confirmation) and saves new logins through native Vaultkeeper windows (see `docs/USAGE.md`)
 - Two-step login: authenticator app, email, Duo (Universal Prompt), YubiKey OTP, recovery codes, and hardware security keys over USB, NFC, and Bluetooth (Linux and macOS)
 - Quick unlock with Touch ID on macOS or Windows Hello on Windows, or with a PIN on every platform (five wrong PINs
@@ -223,11 +223,14 @@ vaultkeeper --mock       demo vault
 2. Edit each login you want to share, check **Allow CLI access**, and save. Both controls are off by default.
 3. The Windows installer and Linux packages (`.deb`, `.rpm`, Arch, Homebrew) put Vaultkeeper on the `PATH`. On macOS,
    turning on **Enable CLI access** adds the following line to `~/.zshrc` (Zsh is the default macOS shell), so new
-   terminals find `vaultkeeper`. It skips this when `~/.zshrc` already puts Vaultkeeper on the `PATH`, or when the
-   app runs from the disk image or the Downloads folder; move it to Applications first. Turning CLI access off leaves
-   the line in place. For another shell, copy the terminal setup command from Settings or add the line to that
-   shell's startup file. If an AI agent uses a separate shell that does not read `~/.zshrc`, add Vaultkeeper to that
-   shell's `PATH`.
+   terminals find `vaultkeeper`. When your login shell is Bash, it also adds the line to the first of
+   `~/.bash_profile`, `~/.bash_login` and `~/.profile` that exists (or creates `~/.bash_profile`); when fish has a
+   config directory, it writes `conf.d/vaultkeeper.fish` there. It skips a file that already puts Vaultkeeper on the
+   `PATH`, and skips all of this when the app runs from the disk image or the Downloads folder; move it to
+   Applications first. Turning CLI access off, or uninstalling, leaves these lines in place; remove the block marked
+   `# Added by Vaultkeeper` by hand. For another shell, copy the terminal setup command from Settings or add the line
+   to that shell's startup file. If an AI agent uses a separate shell that does not read these files, add Vaultkeeper
+   to that shell's `PATH`.
 
    ```sh
    export PATH='/Applications/Vaultkeeper.app/Contents/MacOS':"$PATH"
@@ -235,10 +238,14 @@ vaultkeeper --mock       demo vault
 
 | Command | Output |
 |---|---|
+| `vaultkeeper status` | One JSON line: `version`, `running`, `cli_access`, `state` (`unlocked`, `locked`, `logged_out`), `offline`, `last_sync`; exits 0 only while unlocked and never opens the unlock window |
+| `vaultkeeper lock` | Locks the vault, as the tray's Lock does |
+| `vaultkeeper sync` | Syncs the vault now and waits for the result |
 | `vaultkeeper list` | JSON array with a `key` and `title` for each eligible login |
 | `vaultkeeper get_fields <key>` | JSON array describing non-empty fields with `field`, `label`, and `private` |
 | `vaultkeeper get <key> <field> [--allow-private]` | The selected field as plain text, without an added newline |
 | `vaultkeeper run [--env-file FILE]... [--allow-private] -- <command>` | Starts the command with every `vk://<key>/<field>` environment value (inherited or from the env files) replaced by that field's value |
+| `vaultkeeper generate [options]` | A new password, or with `--passphrase` a passphrase; needs neither the app nor CLI access (`vaultkeeper --help` lists the options) |
 | `vaultkeeper send [options]` | Opens the New Send form filled from the options and piped text; with `--send-immediately` creates the Send and prints its link (needs **Let the CLI create Sends**) |
 | `vaultkeeper --help` | Usage and guidance for AI agents |
 | `vaultkeeper --version` | Installed version |
@@ -247,8 +254,13 @@ The CLI uses an encrypted connection to the desktop app. Programs running as you
 account while it is unlocked. Logins that require a master password re-prompt are excluded. If the vault is locked,
 Vaultkeeper prompts you to unlock it in the app. Unlock it, then retry the command.
 
-Use the field ID from `get_fields` exactly as listed and refresh the list after editing the login. Fields marked
-`private`, including passwords, TOTP seeds, and hidden custom fields, require `--allow-private`. The flag prevents
+Use the field ID from `get_fields` exactly as listed and refresh the list after editing the login. `otp` is the
+current TOTP code and `totp` the seed. A custom field is listed as `custom:<label>` when its label is unique and
+holds only letters, digits, inner spaces and `._:@+-`, else as `custom:<n>` by position. A label reference keeps
+naming its field when the fields are reordered and fails only after a rename or a second field with the same label;
+`custom:<n>` keeps working but then names whichever field is in that position. Quote a value with a space, in the
+shell and in env files: `API='vk://KEY/custom:API key'`. Fields marked `private`, including passwords,
+TOTP seeds and codes, and hidden custom fields, require `--allow-private`. The flag prevents
 accidental disclosure. Privacy follows the field type, so ordinary fields such as notes can still contain secrets.
 For a private value, add the flag only when piping the value directly into the intended command's stdin.
 Running that command on its own can expose the value in the terminal or agent transcript. See the
@@ -273,6 +285,28 @@ apply: only opted-in logins, and private fields only with `--allow-private`. If 
 command does not start. On macOS and Linux the command replaces the `vaultkeeper` process, so it keeps the terminal,
 signals and exit status; on Windows `vaultkeeper` waits and exits with its status. Output is not masked, so a
 command that prints its environment prints the values.
+
+Every command exits with a status that says what went wrong, so scripts need not parse the message:
+
+| Status | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | Another error |
+| 2 | Invalid arguments |
+| 3 | The vault is locked |
+| 4 | Logged out |
+| 5 | The login is missing or not shared with the CLI |
+| 6 | The field is missing or empty, or its label is not unique |
+| 7 | A private field without `--allow-private` |
+| 8 | Vaultkeeper is not running or cannot be reached (restart it after an update) |
+| 9 | Turned off in Settings (**Enable CLI access**, or **Let the CLI create Sends**), or the app is still starting |
+| 10 | Timed out; a Send or sync may still finish |
+| 11 | Vaultkeeper was updated: restart it |
+| 12 | The server is unreachable |
+| 78 | Linux: the security check refused to run |
+
+Once `vaultkeeper run` has started the command, it exits with the command's own status, which may use the same
+numbers; check stderr to tell them apart.
 
 ## Project layout
 
