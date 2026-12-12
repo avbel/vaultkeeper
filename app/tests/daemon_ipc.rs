@@ -791,6 +791,62 @@ async fn parallel_sign_requests_for_one_key_share_one_remembered_approval() {
     daemon.shutdown().await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_key_remembered_for_a_local_request_still_asks_when_forwarded() {
+    let dir = DataDir::new();
+    let key = cli_test_vault(&dir);
+    write_settings(
+        dir.path(),
+        &Settings {
+            ssh_approval: SshApproval::RememberUntilLock,
+            ..Settings::default()
+        },
+    );
+    let daemon = start(&dir).await;
+    let (_ui, mut events) = connect(&dir).await;
+    daemon.vault().unlock_with_user_key(key.to_bytes()).unwrap();
+
+    let local = sign_request(&daemon, "cipher", false);
+    let prompt = next_ssh_prompt(&mut events, WAIT).await.expect("a prompt");
+    prompt.reply.send(SshDecision::approve(true)).unwrap();
+    assert!(tokio::time::timeout(WAIT, local).await.unwrap().unwrap());
+
+    let forwarded = sign_request(&daemon, "cipher", true);
+    let prompt = next_ssh_prompt(&mut events, WAIT)
+        .await
+        .expect("a forwarded request is asked again");
+    assert_eq!(prompt.prompt.purpose.as_deref(), Some("agent forwarding"));
+    prompt.reply.send(SshDecision::approve(true)).unwrap();
+    assert!(
+        tokio::time::timeout(WAIT, forwarded)
+            .await
+            .unwrap()
+            .unwrap()
+    );
+
+    let local_again = sign_request(&daemon, "cipher", false);
+    assert!(
+        tokio::time::timeout(WAIT, local_again)
+            .await
+            .unwrap()
+            .unwrap()
+    );
+    let forwarded_again = sign_request(&daemon, "cipher", true);
+    assert!(
+        tokio::time::timeout(WAIT, forwarded_again)
+            .await
+            .unwrap()
+            .unwrap()
+    );
+    assert!(
+        next_ssh_prompt(&mut events, Duration::from_millis(300))
+            .await
+            .is_none(),
+        "remembering the forwarded request covers both"
+    );
+    daemon.shutdown().await;
+}
+
 fn sign_request(
     daemon: &Arc<Daemon>,
     cipher_id: &str,

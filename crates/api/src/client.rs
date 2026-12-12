@@ -304,7 +304,11 @@ impl Client {
             .transport
             .endpoint(&["api", "auth-requests", id, "response"])?;
         url.query_pairs_mut().append_pair("code", access_code);
-        self.call(self.transport.get(url)).await
+        self.transport
+            .execute_sensitive(self.transport.get(url))
+            .await?
+            .into_success()?
+            .json()
     }
 
     /// `GET /api/auth-requests/pending`: requests of this account no device has answered yet.

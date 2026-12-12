@@ -210,6 +210,13 @@ impl Transport {
         read_reply(response, max_body_bytes).await
     }
 
+    /// [`Transport::execute`] for a request whose URL carries a secret (a device-login access
+    /// code): transport errors drop the URL from their message.
+    pub(crate) async fn execute_sensitive(&self, request: RequestBuilder) -> Result<Reply> {
+        let response = request.send().await.map_err(reqwest::Error::without_url)?;
+        read_reply(response, MAX_BODY_BYTES).await
+    }
+
     /// Sends a request whose URL carries a secret (attachment download tokens) and returns the
     /// still-unread response on success. Transport errors drop the URL from their message.
     pub(crate) async fn open_sensitive(&self, request: RequestBuilder) -> Result<Response> {
@@ -233,7 +240,11 @@ async fn read_reply(mut response: Response, max_body_bytes: usize) -> Result<Rep
         .content_length()
         .map_or(0, |len| usize::try_from(len).unwrap_or(limit));
     let mut body = Vec::with_capacity(announced.min(limit));
-    while let Some(chunk) = response.chunk().await? {
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(reqwest::Error::without_url)?
+    {
         if body.len() + chunk.len() > limit {
             if success {
                 return Err(Error::Server {

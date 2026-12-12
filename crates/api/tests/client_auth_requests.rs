@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{DEVICE_ID, EMAIL, ExactForm, access_token, client, login_fields};
+use common::{DEVICE_ID, EMAIL, ExactForm, access_token, client, client_for, login_fields};
 use serde_json::json;
 use vk_api::{AuthRequestLogin, Error, LoginOutcome};
 use wiremock::{
@@ -114,6 +114,24 @@ async fn the_requester_polls_with_its_access_code() {
 
     assert_eq!(answer.request_approved, Some(true));
     assert_eq!(answer.key.as_deref(), Some("4.a2V5"));
+}
+
+#[tokio::test]
+async fn a_failed_poll_does_not_put_the_access_code_in_its_error() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    drop(listener);
+
+    let error = client_for(&base)
+        .auth_request_response(REQUEST_ID, ACCESS_CODE)
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, Error::Http(_)), "{error:?}");
+    assert!(
+        !format!("{error} {error:?}").contains(ACCESS_CODE),
+        "{error:?}"
+    );
 }
 
 #[tokio::test]

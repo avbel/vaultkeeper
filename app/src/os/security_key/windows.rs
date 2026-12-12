@@ -30,7 +30,7 @@ use windows_sys::{
     core::GUID,
 };
 
-use super::{DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS, relying_party, status::error_for};
+use super::{DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS, app_id, relying_party, status::error_for};
 use crate::hooks::{HookError, HookResult, KeyCeremony, KeyEvent, KeyEvents};
 
 /// The first API version whose options carry the allow-credential list and the cancellation id.
@@ -101,6 +101,7 @@ unsafe impl Send for Request {}
 impl Request {
     fn new(options: &RequestOptions, origin: &str, parent: Option<u64>) -> HookResult<Self> {
         let rp_id = relying_party(options, origin)?;
+        let app_id = app_id(options, origin)?;
         let client_data = ClientDataJson::new(Ceremony::Get, &options.challenge.0, origin);
         let timeout_ms = options
             .timeout
@@ -115,7 +116,7 @@ impl Request {
                 .iter()
                 .map(|credential| credential.id.0.clone())
                 .collect(),
-            app_id: options.extensions.appid.as_deref().map(wide),
+            app_id: app_id.as_deref().map(wide),
             user_verification: match options.user_verification {
                 UserVerification::Required => WEBAUTHN_USER_VERIFICATION_REQUIREMENT_REQUIRED,
                 UserVerification::Preferred => WEBAUTHN_USER_VERIFICATION_REQUIREMENT_PREFERRED,

@@ -403,7 +403,9 @@ ssh -o 'IdentityAgent "~/Library/Application Support/vaultkeeper/ssh-agent.sock"
 Each sign request opens an approval window (process and key fingerprint, auto-deny after 30 s).
 - *SSH requires Touch ID* asks for a fingerprint after you click Approve.
 - *SSH requires approval* can be set to *Remember until lock*, or tick *Remember for this key until lock*
-  in the prompt; that key is then not asked again until the vault locks.
+  in the prompt; that key is then not asked again until the vault locks. A key remembered for a
+  local request still asks when a request comes through a forwarded agent; remembering it there
+  covers both.
 - *Use without approval* (in an SSH key's edit form) signs with that key with no prompt and no
   *SSH requires Touch ID* check while the vault is unlocked; the form warns when that setting is on.
   Requests through a forwarded agent still ask unless *Also for agent forwarding* is ticked too. The

@@ -61,16 +61,64 @@ const MAX_TIMEOUT_MS: u64 = 600_000;
 
 pub struct HardwareSecurityKeys;
 
+fn origin_parts(origin: &str) -> HookResult<(String, String)> {
+    let url = url::Url::parse(origin)
+        .map_err(|_| HookError::Failed("The server address has no host".to_owned()))?;
+    let host = url
+        .host_str()
+        .map(str::to_owned)
+        .ok_or_else(|| HookError::Failed("The server address has no host".to_owned()))?;
+    Ok((url.scheme().to_owned(), host))
+}
+
+/// Whether the server at `host` may ask for a signature for `rp_id`. A browser enforces this
+/// before it signs; without it a malicious server could have the key sign for another site and
+/// learn that site's credential ids. Equal hosts always pass, so a server reached by its IP
+/// address keeps working although browsers refuse WebAuthn there.
+fn serves_rp_id(rp_id: &str, host: &str) -> bool {
+    rp_id
+        .trim_end_matches('.')
+        .eq_ignore_ascii_case(host.trim_end_matches('.'))
+        || vk_vault::uri_match::valid_rp_id(rp_id, host)
+}
+
 fn relying_party(options: &RequestOptions, origin: &str) -> HookResult<String> {
-    options
-        .rp_id
-        .clone()
-        .or_else(|| {
-            url::Url::parse(origin)
-                .ok()
-                .and_then(|url| url.host_str().map(str::to_owned))
-        })
-        .ok_or_else(|| HookError::Failed("The server sent no relying party".to_owned()))
+    let (_, host) = origin_parts(origin)?;
+    let Some(rp_id) = &options.rp_id else {
+        return Ok(host);
+    };
+    if serves_rp_id(rp_id, &host) {
+        Ok(rp_id.clone())
+    } else {
+        Err(HookError::Failed(format!(
+            "The server asked the security key to sign in to another site, not {host}"
+        )))
+    }
+}
+
+/// The FIDO U2F AppID of the request, held to the same rule as the relying party: an https URL
+/// (or plain http only when the server itself is a local http server) on the server's host or a
+/// parent domain of it.
+fn app_id(options: &RequestOptions, origin: &str) -> HookResult<Option<String>> {
+    let Some(app_id) = &options.extensions.appid else {
+        return Ok(None);
+    };
+    let (origin_scheme, host) = origin_parts(origin)?;
+    let allowed = url::Url::parse(app_id).is_ok_and(|url| {
+        let scheme_ok =
+            url.scheme() == "https" || (origin_scheme == "http" && url.scheme() == "http");
+        scheme_ok
+            && url
+                .host_str()
+                .is_some_and(|app_host| serves_rp_id(app_host, &host))
+    });
+    if allowed {
+        Ok(Some(app_id.clone()))
+    } else {
+        Err(HookError::Failed(format!(
+            "The server sent a security key AppID that does not belong to {host}"
+        )))
+    }
 }
 
 #[cfg(windows)]
@@ -98,6 +146,7 @@ impl SecurityKeys for HardwareSecurityKeys {
         events: KeyEvents,
     ) -> HookResult<Box<dyn KeyCeremony>> {
         let rp_id = relying_party(&options, &origin)?;
+        let app_id = app_id(&options, &origin)?;
         let client_data = ClientDataJson::new(Ceremony::Get, &options.challenge.0, &origin);
         let only_allowed = match options.allow_credentials.as_slice() {
             [single] => Some(single.id.0.clone()),
@@ -122,7 +171,7 @@ impl SecurityKeys for HardwareSecurityKeys {
             },
             user_presence_req: true,
             extensions: AuthenticationExtensionsClientInputs {
-                app_id: options.extensions.appid.clone(),
+                app_id,
                 ..AuthenticationExtensionsClientInputs::default()
             },
             pin: None,
@@ -553,5 +602,105 @@ mod finish_tests {
             "a later request is refused at once"
         );
         assert!(pin.take().is_none());
+    }
+}
+
+#[cfg(test)]
+mod relying_party_tests {
+    use serde_json::json;
+    use vk_webauthn::RequestOptions;
+
+    use super::{app_id, relying_party};
+
+    const ORIGIN: &str = "https://vault.example.com";
+
+    fn options(rp_id: Option<&str>, appid: Option<&str>) -> RequestOptions {
+        RequestOptions::from_json(&json!({
+            "challenge": "AAAA",
+            "rpId": rp_id,
+            "extensions": {"appid": appid},
+        }))
+        .expect("options")
+    }
+
+    #[test]
+    fn the_server_host_and_its_parent_domains_are_accepted() {
+        for rp_id in ["vault.example.com", "example.com", "Example.COM."] {
+            assert!(
+                relying_party(&options(Some(rp_id), None), ORIGIN).is_ok(),
+                "{rp_id}"
+            );
+        }
+        assert_eq!(
+            relying_party(&options(None, None), ORIGIN).expect("default"),
+            "vault.example.com"
+        );
+    }
+
+    #[test]
+    fn another_site_or_a_public_suffix_is_refused() {
+        for rp_id in [
+            "accounts.google.com",
+            "ample.com",
+            "com",
+            "other.vault.example.com",
+        ] {
+            let error = relying_party(&options(Some(rp_id), None), ORIGIN)
+                .expect_err(rp_id)
+                .to_string();
+            assert_eq!(
+                error,
+                "The server asked the security key to sign in to another site, not vault.example.com",
+                "{rp_id}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_server_reached_by_address_may_name_itself() {
+        let origin = "https://192.168.1.10:8443";
+        assert!(relying_party(&options(Some("192.168.1.10"), None), origin).is_ok());
+        assert!(relying_party(&options(Some("10.0.0.1"), None), origin).is_err());
+    }
+
+    #[test]
+    fn the_appid_must_be_https_on_the_server_domain() {
+        for own in [
+            "https://vault.example.com/app-id.json",
+            "https://example.com/app-id.json",
+        ] {
+            assert_eq!(
+                app_id(&options(None, Some(own)), ORIGIN).expect(own),
+                Some(own.to_owned())
+            );
+        }
+        assert_eq!(app_id(&options(None, None), ORIGIN).expect("none"), None);
+        for foreign in [
+            "https://www.google.com/app-id.json",
+            "http://vault.example.com/app-id.json",
+            "not a url",
+        ] {
+            assert!(
+                app_id(&options(None, Some(foreign)), ORIGIN).is_err(),
+                "{foreign}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_local_http_server_may_use_an_http_appid_on_its_own_host() {
+        let local = "http://localhost:8080";
+        let own = "http://localhost:8080/app-id.json";
+        assert_eq!(
+            app_id(&options(None, Some(own)), local).expect("local http"),
+            Some(own.to_owned())
+        );
+        assert!(
+            app_id(
+                &options(None, Some("http://other.local/app-id.json")),
+                local
+            )
+            .is_err()
+        );
     }
 }

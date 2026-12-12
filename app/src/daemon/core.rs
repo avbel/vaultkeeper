@@ -1108,7 +1108,7 @@ impl Daemon {
             () = reply.closed() => return false,
         };
         let unlocked = matches!(self.vault.state(), SessionState::Unlocked { .. });
-        if unlocked && self.ssh.is_remembered(&cipher_id) {
+        if unlocked && self.ssh.is_remembered(&cipher_id, request.is_forwarding) {
             return true;
         }
         let label = self.ssh.label(&cipher_id);
@@ -1155,7 +1155,7 @@ impl Daemon {
             return false;
         }
         if decision.remember && self.settings().ssh_approval == SshApproval::RememberUntilLock {
-            self.ssh.remember(cipher_id);
+            self.ssh.remember(cipher_id, request.is_forwarding);
         }
         true
     }

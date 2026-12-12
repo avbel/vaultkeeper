@@ -6,7 +6,7 @@
 //! connection asks for list approval, which opens the lock screen (`approve_list`).
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
@@ -39,17 +39,22 @@ pub const fn key_action(state: &SessionState) -> KeyAction {
     }
 }
 
-/// e.g. "git commit signing"; `None` for a plain `ssh` login.
+/// e.g. "git commit signing"; `None` for a plain local `ssh` login. A forwarded request always
+/// says so: the data a remote host asks to sign can look like a git signature.
 #[must_use]
 pub fn purpose(namespace: Option<&str>, is_forwarding: bool) -> Option<String> {
-    let text = match namespace {
-        Some("git") => "git commit signing",
-        Some("file") => "file signing",
-        Some(_) => "signing",
-        None if is_forwarding => "agent forwarding",
-        None => return None,
+    let signing = match namespace {
+        Some("git") => Some("git commit signing"),
+        Some("file") => Some("file signing"),
+        Some(_) => Some("signing"),
+        None => None,
     };
-    Some(text.to_owned())
+    match (signing, is_forwarding) {
+        (Some(signing), true) => Some(format!("{signing} through agent forwarding")),
+        (Some(signing), false) => Some(signing.to_owned()),
+        (None, true) => Some("agent forwarding".to_owned()),
+        (None, false) => None,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -187,8 +192,9 @@ pub struct SshControl {
     wake: Notify,
     /// Name and fingerprint per served cipher id, for the approval prompt.
     labels: Mutex<HashMap<String, KeyLabel>>,
-    /// Cipher ids approved with "Remember for this key until lock".
-    remembered: Mutex<HashSet<String>>,
+    /// Cipher ids approved with "Remember for this key until lock", and whether that approval was
+    /// given to a forwarded request: a local approval never answers for a remote host.
+    remembered: Mutex<HashMap<String, bool>>,
     /// One sign prompt at a time, so a request queued behind a "remember" answer for its key
     /// sees that answer instead of prompting again.
     sign_turn: tokio::sync::Mutex<()>,
@@ -224,7 +230,7 @@ impl SshControl {
             agent: Mutex::new(AgentSlot::default()),
             wake: Notify::new(),
             labels: Mutex::new(HashMap::new()),
-            remembered: Mutex::new(HashSet::new()),
+            remembered: Mutex::new(HashMap::new()),
             sign_turn: tokio::sync::Mutex::new(()),
         }
     }
@@ -428,12 +434,16 @@ impl SshControl {
     }
 
     #[must_use]
-    pub fn is_remembered(&self, cipher_id: &str) -> bool {
-        guard(&self.remembered).contains(cipher_id)
+    pub fn is_remembered(&self, cipher_id: &str, is_forwarding: bool) -> bool {
+        guard(&self.remembered)
+            .get(cipher_id)
+            .is_some_and(|forwarding| *forwarding || !is_forwarding)
     }
 
-    pub fn remember(&self, cipher_id: String) {
-        guard(&self.remembered).insert(cipher_id);
+    pub fn remember(&self, cipher_id: String, is_forwarding: bool) {
+        let mut remembered = guard(&self.remembered);
+        let forwarding = remembered.entry(cipher_id).or_default();
+        *forwarding |= is_forwarding;
     }
 
     pub fn forget_approvals(&self) {
@@ -780,7 +790,15 @@ mod tests {
             purpose(Some("file"), false).as_deref(),
             Some("file signing")
         );
-        assert_eq!(purpose(Some("other"), true).as_deref(), Some("signing"));
+        assert_eq!(purpose(Some("other"), false).as_deref(), Some("signing"));
+        assert_eq!(
+            purpose(Some("git"), true).as_deref(),
+            Some("git commit signing through agent forwarding")
+        );
+        assert_eq!(
+            purpose(Some("other"), true).as_deref(),
+            Some("signing through agent forwarding")
+        );
         assert_eq!(purpose(None, true).as_deref(), Some("agent forwarding"));
         assert_eq!(purpose(None, false), None);
     }
@@ -789,11 +807,29 @@ mod tests {
     fn remembered_approvals_are_forgotten_together() {
         let (approvals, _rx) = mpsc::channel(1);
         let control = SshControl::new(layout::ssh_endpoint(Path::new("unused")), approvals);
-        control.remember("c1".to_owned());
-        assert!(control.is_remembered("c1"));
-        assert!(!control.is_remembered("c2"));
+        control.remember("c1".to_owned(), false);
+        assert!(control.is_remembered("c1", false));
+        assert!(!control.is_remembered("c2", false));
         control.forget_approvals();
-        assert!(!control.is_remembered("c1"));
+        assert!(!control.is_remembered("c1", false));
+    }
+
+    #[test]
+    fn a_local_approval_does_not_cover_agent_forwarding() {
+        let (approvals, _rx) = mpsc::channel(1);
+        let control = SshControl::new(layout::ssh_endpoint(Path::new("unused")), approvals);
+        control.remember("local".to_owned(), false);
+        assert!(!control.is_remembered("local", true));
+
+        control.remember("forwarded".to_owned(), true);
+        assert!(control.is_remembered("forwarded", true));
+        assert!(control.is_remembered("forwarded", false));
+
+        control.remember("forwarded".to_owned(), false);
+        assert!(
+            control.is_remembered("forwarded", true),
+            "a later local approval keeps the forwarding one"
+        );
     }
 
     #[test]
