@@ -68,8 +68,9 @@ jobs:
           shared-key: macos-release
           save-if: false
 
-      # The same self-signed identity as local builds (scripts/make-signing-cert.sh): keychain items
-      # trust its certificate, so a release build reads them without prompts like a local one.
+      # MACOS_SIGN_P12 holds either the Developer ID Application identity or, for releases up to
+      # the 0.5.4 bridge, the self-signed one of scripts/make-signing-cert.sh. Only Developer ID
+      # keeps keychain items readable across updates without a password prompt and can be notarized.
       - name: Import signing identity
         env:
           P12: ${{ secrets.MACOS_SIGN_P12 }}
@@ -91,10 +92,14 @@ jobs:
           security import "$WORK/id.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -f pkcs12 -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PASS" "$KEYCHAIN" >/dev/null
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
-          # A self-signed certificate is not a valid code-signing identity until it is trusted.
           openssl pkcs12 -in "$WORK/id.p12" -passin "pass:$P12_PASSWORD" -nokeys -clcerts -out "$WORK/cert.pem" \
             || openssl pkcs12 -legacy -in "$WORK/id.p12" -passin "pass:$P12_PASSWORD" -nokeys -clcerts -out "$WORK/cert.pem"
-          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$WORK/cert.pem"
+          if openssl x509 -in "$WORK/cert.pem" -noout -subject | grep -q "CN *= *Developer ID Application: "; then
+            echo "DEVELOPER_ID=1" >> "$GITHUB_ENV"
+          else
+            # A self-signed certificate is not a valid code-signing identity until it is trusted.
+            sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$WORK/cert.pem"
+          fi
           rm -rf "$WORK"
           IDENTITY=$(security find-identity -v -p codesigning "$KEYCHAIN" | sed -n 's/^ *1) [0-9A-F]* "\(.*\)"$/\1/p')
           if [ -z "$IDENTITY" ]; then
@@ -117,10 +122,53 @@ jobs:
           ditto target/bundle/Vaultkeeper.app "$STAGE/Vaultkeeper.app"
           ln -s /Applications "$STAGE/Applications"
           mkdir -p out
-          hdiutil create -volname Vaultkeeper -srcfolder "$STAGE" -format UDZO -ov "out/Vaultkeeper-$TAG-arm64.dmg"
-          # The in-app updater downloads this zip: unpacking it needs no disk image mounted
-          # before the signature is checked.
-          ditto -c -k --keepParent target/bundle/Vaultkeeper.app "out/Vaultkeeper-$TAG-arm64.app.zip"
+          DMG="out/Vaultkeeper-$TAG-arm64.dmg"
+          hdiutil create -volname Vaultkeeper -srcfolder "$STAGE" -format UDZO -ov "$DMG"
+          if [ -n "${DEVELOPER_ID:-}" ]; then
+            codesign --timestamp --sign "$VAULTKEEPER_SIGN_IDENTITY" "$DMG"
+          fi
+          echo "DMG=$DMG" >> "$GITHUB_ENV"
+
+      # One submission covers the dmg and the app inside it; both get the ticket stapled, so
+      # Gatekeeper accepts them offline too. A self-signed bridge release cannot be notarized.
+      - name: Notarize
+        env:
+          NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
+        run: |
+          if [ -z "${DEVELOPER_ID:-}" ]; then
+            echo "::warning::signed with a self-signed certificate: the release is not notarized"
+            exit 0
+          fi
+          if [ -z "$NOTARY_KEY" ] || [ -z "$NOTARY_KEY_ID" ] || [ -z "$NOTARY_ISSUER" ]; then
+            echo "::error::APPLE_NOTARY_KEY / APPLE_NOTARY_KEY_ID / APPLE_NOTARY_ISSUER are not set in the release environment"
+            exit 1
+          fi
+          KEY="$RUNNER_TEMP/notary.p8"
+          echo "$NOTARY_KEY" | base64 --decode > "$KEY"
+          set +e
+          xcrun notarytool submit "$DMG" --key "$KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" \
+            --wait --timeout 30m --output-format json > "$RUNNER_TEMP/notary.json"
+          set -e
+          cat "$RUNNER_TEMP/notary.json"
+          STATUS=$(plutil -extract status raw "$RUNNER_TEMP/notary.json" 2>/dev/null || true)
+          if [ "$STATUS" != "Accepted" ]; then
+            ID=$(plutil -extract id raw "$RUNNER_TEMP/notary.json" 2>/dev/null || true)
+            [ -n "$ID" ] && xcrun notarytool log "$ID" --key "$KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER"
+            rm -f "$KEY"
+            echo "::error::notarization ended with status \"$STATUS\""
+            exit 1
+          fi
+          rm -f "$KEY"
+          xcrun stapler staple "$DMG"
+          xcrun stapler staple target/bundle/Vaultkeeper.app
+          spctl --assess --type execute --verbose target/bundle/Vaultkeeper.app
+
+      # The in-app updater downloads this zip: unpacking it needs no disk image mounted before the
+      # signature is checked.
+      - name: Build updater zip
+        run: ditto -c -k --keepParent target/bundle/Vaultkeeper.app "out/Vaultkeeper-$TAG-arm64.app.zip"
 
       - name: Remove signing keychain
         if: always()
@@ -312,7 +360,7 @@ jobs:
 
   # Signing material (Authenticode certificate, SignPath token, update key) is only visible here.
   # This job runs no cargo and no package manager. Without a signing certificate the installer is
-  # still built and released, only unsigned: the in-app updater and winget then skip it.
+  # still built and released, only unsigned: the in-app updater then skips it.
   windows-package:
     name: Windows ${{ matrix.arch }} installer (sign)
     needs: [version, windows-build]
@@ -765,11 +813,11 @@ jobs:
 
   # winget-releaser only updates a package that already exists in microsoft/winget-pkgs (the first
   # version is submitted by hand, see packaging/winget/README.md). The PAT lives in its own
-  # environment so the signing job cannot read it. An unsigned build is never submitted.
+  # environment so the signing job cannot read it. winget accepts unsigned installers, so an
+  # unsigned build is submitted too.
   winget:
     name: winget
     needs: [release, windows-package]
-    if: needs.windows-package.outputs.signed == 'true'
     runs-on: ubuntu-latest
     environment: winget
     steps:

@@ -22,16 +22,13 @@ Copy the zip to the Mac with **AirDrop or a USB stick** (a download through a br
 Double-click `install.command`. A Terminal window opens and shows four steps; when it prints "Done" you can close it.
 Vaultkeeper is now in Applications and its icon appears in the menu bar at the top right.
 
-Manual alternative: drag `Vaultkeeper.app` into Applications, then open Terminal and run
-`xattr -dr com.apple.quarantine /Applications/Vaultkeeper.app`, then open the app. Also copy the `chrome-extension` folder
+Manual alternative: drag `Vaultkeeper.app` into Applications and open it. Also copy the `chrome-extension` folder
 to a place that stays, e.g. `~/Library/Application Support/Vaultkeeper/chrome-extension`.
 
 ### If macOS blocks it
 
 - *"install.command can't be opened"* — right-click the file → **Open** → **Open**. Or in Terminal:
   `bash ~/Downloads/Vaultkeeper-kit/install.command` (adjust the folder).
-- *"Vaultkeeper can't be opened because Apple cannot check it"* — System Settings → **Privacy & Security**, scroll down,
-  click **Open Anyway** next to Vaultkeeper, confirm with the password or Touch ID. The installer normally prevents this.
 
 ## 3. Sign in
 

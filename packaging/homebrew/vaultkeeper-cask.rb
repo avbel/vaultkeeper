@@ -29,11 +29,7 @@ cask "vaultkeeper" do
   ]
 
   caveats <<~EOS
-    Vaultkeeper is signed with its own certificate, not notarized by Apple, so macOS blocks the
-    first start ("Apple could not verify…"). Open it once, then choose Open Anyway in
-    System Settings → Privacy & Security, or run:
-      xattr -dr com.apple.quarantine /Applications/Vaultkeeper.app
-    Later versions install from the menu bar or automatically; `brew upgrade` skips it
+    Vaultkeeper updates itself from the menu bar or automatically; `brew upgrade` skips it
     unless you pass --greedy.
     Log out of each account in the app before `brew uninstall --zap`: refresh tokens stay in the
     login keychain under items prefixed "vaultkeeper".

@@ -19,6 +19,15 @@ const PREVIOUS: &str = "previous.app";
 /// The unpacked app is about 40 MB; the zip's own size claims are checked against this before
 /// anything is written.
 const MAX_UNPACKED: u64 = 512 * 1024 * 1024;
+/// Releases up to 0.5.3 are signed with a self-signed certificate, whose designated requirement
+/// pins that certificate's hash, so on their own they would refuse every Developer ID build. This
+/// lets a bridge release move them to Developer ID: Apple-issued Developer ID Application
+/// certificate (the intermediate's and leaf's marker OIDs) of the maintainer's team. It names no
+/// certificate hash, so it also survives renewals of the Developer ID certificate.
+const DEVELOPER_ID_REQUIREMENT: &str = "anchor apple generic \
+    and certificate 1[field.1.2.840.113635.100.6.2.6] exists \
+    and certificate leaf[field.1.2.840.113635.100.6.1.13] exists \
+    and certificate leaf[subject.OU] = \"CDKE67FT62\"";
 
 /// How a swap ended when it did not install the update.
 #[derive(Debug, thiserror::Error)]
@@ -84,11 +93,11 @@ impl Installer {
         if !same_volume(parent, &work) {
             return Err(Blocked::OtherVolume);
         }
-        let requirement = vk_platform::code_signature::own_designated_requirement()
+        let own = vk_platform::code_signature::own_designated_requirement()
             .map_err(|_| Blocked::Unsigned)?;
         Ok(Self {
             bundle,
-            requirement,
+            requirement: accepted_requirement(&own),
             work,
         })
     }
@@ -205,6 +214,12 @@ impl Installer {
 }
 
 /// Never deletes `running`, whatever the work directory contains.
+/// The bundle identifier is checked on its own (`verify_app_bundle`), so the Developer ID branch
+/// need not repeat it.
+fn accepted_requirement(own: &str) -> String {
+    format!("({own}) or ({DEVELOPER_ID_REQUIREMENT})")
+}
+
 fn clean_work(work: &Path, running: &Path, keep_previous: bool) {
     let Ok(entries) = std::fs::read_dir(work) else {
         return;
@@ -528,6 +543,30 @@ mod tests {
                 .is_err(),
             "never a downgrade"
         );
+    }
+
+    #[test]
+    fn the_developer_id_branch_admits_no_other_signer() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let current_app = signed_app(&dir.path().join("apps"), "0.0.1", "old");
+        let genuine = signed_app(&dir.path().join("genuine"), "99.0.0", "genuine");
+        let installer = Installer::for_test(
+            current_app,
+            dir.path().join("work"),
+            accepted_requirement(&requirement_of(&genuine)),
+        );
+        let version: Version = "99.0.0".parse().expect("version");
+
+        let other = signed_app(&dir.path().join("other"), "99.0.0", "other build");
+        zip(&other, &installer.zip_path());
+        assert!(
+            installer.stage(&installer.zip_path(), version).is_err(),
+            "an ad-hoc build is not Developer ID"
+        );
+        zip(&genuine, &installer.zip_path());
+        installer
+            .stage(&installer.zip_path(), version)
+            .expect("the app's own requirement still admits its builds");
     }
 
     #[test]

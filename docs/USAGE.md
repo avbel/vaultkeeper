@@ -4,20 +4,21 @@
 
 ```sh
 cd ~/Projects/vaultkeeper
-scripts/make-signing-cert.sh   # once; asks for your login password to trust the certificate
 scripts/bundle-macos.sh        # -> target/bundle/Vaultkeeper.app
 ditto target/bundle/Vaultkeeper.app /Applications/Vaultkeeper.app
 open /Applications/Vaultkeeper.app
 ```
 
-`make-signing-cert.sh` is optional, but recommended. It creates a self-signed "vaultkeeper local"
-code-signing certificate, so every rebuild has the same code identity. Without it the bundle is
-ad-hoc signed. macOS then asks again "vaultkeeper wants to use your confidential information" for the
-keychain item (the refresh token) after each rebuild.
+`bundle-macos.sh` signs with the first "Developer ID Application" identity in your keychain (or
+the one named by `VAULTKEEPER_SIGN_IDENTITY`). Only a Developer ID build keeps the keychain items
+(the refresh token) readable across rebuilds without a keychain password prompt. Without one,
+`scripts/make-signing-cert.sh` creates a self-signed "vaultkeeper local" certificate, and without
+that the bundle is ad-hoc signed; either way macOS asks for the keychain items again after each
+rebuild.
 
 **Signing prompt.** `bundle-macos.sh` shows a keychain prompt ("codesign wants to sign using key
 …") on every build. Click **Allow**, not *Always Allow*. The prompt is the protection: Vaultkeeper's
-keychain items trust anything signed as "vaultkeeper local", so a key that signs without asking
+keychain items trust anything signed with that identity, so a key that signs without asking
 would let any process sign its own binary as Vaultkeeper and read the refresh token silently.
 *Always Allow* re-creates exactly that. While creating the certificate the script also asks once
 for your login keychain password (`security set-key-partition-list`); without that step the
@@ -158,8 +159,8 @@ the username is empty). Nothing goes through the clipboard. It works for logins 
 **Accessibility permission.** macOS lets an app send key presses to other apps only with the
 Accessibility permission. The first *Auto-type* shows the system's request; allow Vaultkeeper in
 System Settings → Privacy & Security → Accessibility, then try again. Nothing is typed until it is
-allowed. macOS ties the permission to the app's code signature: a build signed with the
-"vaultkeeper local" certificate (`scripts/make-signing-cert.sh`) keeps it across rebuilds; an
+allowed. macOS ties the permission to the app's code signature: a build signed with a certificate
+(Developer ID, or `scripts/make-signing-cert.sh`) keeps it across rebuilds; an
 ad-hoc signed build is a new app to macOS after each rebuild, so remove the old Vaultkeeper entry
 from the list and allow it again.
 
@@ -636,8 +637,8 @@ vault is locked and no window is open; Vaultkeeper then restarts in the menu bar
 after any restart. With the setting off, nothing is checked until you click *Check for Updates…*, and a
 downloaded update waits for *Install Vaultkeeper X and Restart*.
 
-- An update installs only when it is signed with the same certificate as the running app and uses the
-  hardened runtime; anything else is discarded. It is unpacked and checked in
+- An update installs only when it is signed like the running app (the maintainer's Developer ID) and uses
+  the hardened runtime; anything else is discarded. It is unpacked and checked in
   `~/Library/Application Support/vaultkeeper/update/`, then swapped into place in one step.
 - Updates downloaded by the app are not quarantined, so macOS does not ask to confirm them again.
 - If macOS refuses to replace the app, or a copy cannot replace itself, the item only offers *Download Vaultkeeper X…*, which opens the release page:

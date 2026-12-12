@@ -1,7 +1,8 @@
 //! Generic-password items under service `vaultkeeper`.
 //!
-//! Items live in the login keychain. Its ACL trusts the binary that created an item, so a
-//! rebuilt binary with a different code signature gets an "allow access" prompt on read.
+//! Items live in the login keychain. Its partition list names the creator's Team ID, or for code
+//! without one (self-signed, ad hoc) its cdhash, so only a Developer ID build reads its items
+//! after an update without a keychain password prompt.
 
 use zeroize::Zeroizing;
 

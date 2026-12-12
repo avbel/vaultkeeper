@@ -24,8 +24,6 @@ sleep 1
 echo "2/4 Installing the app into /Applications"
 rm -rf "$APP_DST"
 ditto "$APP_SRC" "$APP_DST"
-# A downloaded copy carries a quarantine flag that makes macOS refuse the app (it is not notarized).
-xattr -dr com.apple.quarantine "$APP_DST" 2>/dev/null || true
 
 echo "3/4 Copying the Chrome extension"
 rm -rf "$EXT_DST"

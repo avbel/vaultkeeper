@@ -1,11 +1,10 @@
 //! Self-update from GitHub releases, run by the daemon.
 //!
-//! Sparkle is not used: the app is signed with a self-signed certificate (no Team ID), so the
-//! hardened runtime's library validation would only load Sparkle.framework with validation turned
-//! off, letting same-user code swap a library inside the bundle the daemon trusts by signature.
+//! Sparkle is not used: releases up to 0.5.4 were signed with a self-signed certificate (no Team
+//! ID), whose library validation would only load Sparkle.framework with validation turned off.
 //!
 //! Trust is the app's own signature: an update installs only when it satisfies the running
-//! app's designated requirement (the signing certificate). With "Update automatically" on, a
+//! app's designated requirement, or the maintainer's Developer ID (see `install`). With "Update automatically" on, a
 //! verified update installs once the vault is locked and no window is open; off, nothing
 //! touches the network until "Check for Updates…" is clicked.
 

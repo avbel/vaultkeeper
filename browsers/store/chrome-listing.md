@@ -95,7 +95,7 @@ https://github.com/avbel/vaultkeeper/releases, signed in to a Vaultwarden server
 runs without the background service the extension talks to, so it cannot be used here; put a test server URL, email
 and master password in the dashboard's test credentials.
 
-1. Install the app (drag it to Applications, then System Settings → Privacy & Security → Open Anyway) and sign in.
+1. Install the app (drag it to Applications) and sign in.
 2. Settings → Browsers → turn on _Browser integration_, with _Install for Chrome_ on.
 3. Install the extension, open a login page and click the Vaultkeeper icon in the field or the toolbar popup. The app
    asks once to pair this browser.

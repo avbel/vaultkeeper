@@ -105,16 +105,13 @@ With [Homebrew](https://brew.sh):
 brew install --cask avbel/tap/vaultkeeper
 ```
 
-The cask installs `/Applications/Vaultkeeper.app`; step 2 below still applies to the first launch. The app keeps
+The cask installs `/Applications/Vaultkeeper.app`. The app keeps
 updating itself, so `brew upgrade` skips it unless you pass `--greedy`. Or install by hand:
 
-1. Download `Vaultkeeper-<version>-arm64.dmg` from [Releases](https://github.com/avbel/vaultkeeper/releases), open it and
-   drag Vaultkeeper to Applications. Do this before the first launch: an app started from Downloads runs from a temporary
-   path, and the browser extension cannot find it there.
-2. The app is signed with a self-signed certificate, not an Apple Developer ID, so macOS refuses the first launch with
-   "Apple could not verify…". Open it once, then choose **Open Anyway** in System Settings → Privacy & Security, or run
-   `xattr -dr com.apple.quarantine /Applications/Vaultkeeper.app`. From version 0.1.7 on, only the first install
-   needs this: later versions install from the tray or automatically (see "Updates" in [docs/USAGE.md](docs/USAGE.md)).
+Download `Vaultkeeper-<version>-arm64.dmg` from [Releases](https://github.com/avbel/vaultkeeper/releases), open it and
+drag Vaultkeeper to Applications. Do this before the first launch: an app started from Downloads runs from a temporary
+path, and the browser extension cannot find it there. The app is signed with a Developer ID and notarized by Apple; later
+versions install from the tray or automatically (see "Updates" in [docs/USAGE.md](docs/USAGE.md)).
 
 ### Windows
 
@@ -356,10 +353,10 @@ app's own, which start a real daemon process and drive it over IPC. Docker is re
   signature (audit token plus `SecCode`) and accepts only a UI process with its own signature. On Windows, the daemon
   creates a named pipe and passes the connected client handle to the UI process at launch.
 - macOS release bundles are signed with the hardened runtime, so other processes cannot inject code into them.
-- macOS updates install only when signed with the same certificate as the running app. That self-signed certificate is the
-  maintainer's: its key is in the maintainer's keychain (local builds use it too) and in the release workflow's secrets,
-  so either of those controls updates. Installed copies trust that one certificate: a new key would mean installing
-  the next version by hand.
+- macOS updates install only when they satisfy the running app's designated requirement: from 0.5.5 on, a Developer ID
+  Application certificate of the maintainer's team (CDKE67FT62), notarized by Apple. Its key is in the maintainer's
+  keychain and in the release workflow's secrets, so either of those controls updates. Releases up to 0.5.3 were signed
+  with a self-signed certificate; 0.5.4, still signed with it, also accepts Developer ID builds and moves them over.
 
 See the [architecture and threat model](docs/solutions/vaultkeeper-architecture.md) and the
 [Windows security design](docs/solutions/windows-support.md).

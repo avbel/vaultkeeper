@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Builds target/bundle/Vaultkeeper.app for Apple silicon.
 #
-# Signing: uses the identity named by VAULTKEEPER_SIGN_IDENTITY (default "vaultkeeper local", created by
-# scripts/make-signing-cert.sh) when it exists, otherwise an ad-hoc signature. A stable identity
-# keeps keychain items (refresh token) readable across rebuilds without "allow access" prompts;
-# with ad-hoc signing every rebuild is a new code identity.
+# Signing: uses the identity named by VAULTKEEPER_SIGN_IDENTITY; unset, the first "Developer ID
+# Application" identity in the keychain, then "vaultkeeper local" (scripts/make-signing-cert.sh),
+# then an ad-hoc signature. Only Developer ID keeps keychain items readable across updates without
+# a password prompt: the login keychain ties an item to the creator's Team ID, and code with no
+# Team ID (self-signed or ad hoc) to its cdhash, which every build changes. A Developer ID
+# signature carries a secure timestamp, which notarization requires.
 #
 # Both signatures use the hardened runtime (`--options runtime`) with no entitlements: dyld then
 # ignores DYLD_* variables and library validation refuses dylibs signed by anyone else, so another
@@ -14,7 +16,9 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 TARGET=aarch64-apple-darwin
-IDENTITY="${VAULTKEEPER_SIGN_IDENTITY:-vaultkeeper local}"
+IDENTITIES=$(security find-identity -v -p codesigning)
+DEVELOPER_ID=$(sed -n 's/^ *[0-9]*) [0-9A-F]* "\(Developer ID Application: .*\)"$/\1/p' <<<"$IDENTITIES" | head -n 1)
+IDENTITY="${VAULTKEEPER_SIGN_IDENTITY:-${DEVELOPER_ID:-vaultkeeper local}}"
 OUT=target/bundle
 APP="$OUT/Vaultkeeper.app"
 VERSION=$(scripts/version.sh)
@@ -39,8 +43,12 @@ else
   echo "rsvg-convert not found: bundle has no app icon (brew install librsvg)" >&2
 fi
 
-if security find-identity -v -p codesigning | grep -q "\"$IDENTITY\""; then
-  codesign --force --options runtime --sign "$IDENTITY" --identifier org.vaultkeeper.desktop "$APP"
+if grep -qF "\"$IDENTITY\"" <<<"$IDENTITIES"; then
+  TIMESTAMP=()
+  if [[ "$IDENTITY" == "Developer ID Application: "* ]]; then
+    TIMESTAMP=(--timestamp)
+  fi
+  codesign --force --options runtime ${TIMESTAMP[@]+"${TIMESTAMP[@]}"} --sign "$IDENTITY" --identifier org.vaultkeeper.desktop "$APP"
   echo "signed with \"$IDENTITY\""
 else
   codesign --force --options runtime --sign - --identifier org.vaultkeeper.desktop "$APP"
