@@ -64,6 +64,7 @@ impl<S: VaultService> App<S> {
                 self.refresh_quick();
             }
             show(&window, "quick panel");
+            crate::os::ui_window::float_above_all(window.window());
             window.invoke_focus_search();
             return;
         }
@@ -100,6 +101,7 @@ impl<S: VaultService> App<S> {
             self.refresh_quick();
         }
         show(&window, "quick panel");
+        crate::os::ui_window::float_above_all(window.window());
         #[cfg(target_os = "linux")]
         watch_modifiers(&window, modifiers_held);
         window.invoke_focus_search();

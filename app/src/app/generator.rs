@@ -268,6 +268,7 @@ impl<S: VaultService> App<S> {
             }
         ));
         show(&window, "generator");
+        crate::os::ui_window::float_above_all(window.window());
         self.centre(&window);
         #[cfg(target_os = "macos")]
         hide_generator_window_buttons(&window);

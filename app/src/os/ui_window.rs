@@ -32,6 +32,42 @@ pub const fn bring_to_front(_window: &slint::Window) -> bool {
     true
 }
 
+#[cfg(not(target_os = "macos"))]
+pub const fn float_above_all(_window: &slint::Window) {}
+
+/// Puts a window above every other window, including the system's own sheets such as the
+/// "Sign in with Apple" dialog, which sit above the floating level a plain always-on-top window
+/// gets. It also lets the window appear over a full-screen app's Space.
+#[cfg(target_os = "macos")]
+pub fn float_above_all(window: &slint::Window) {
+    use objc2_app_kit::{NSView, NSWindowCollectionBehavior};
+    use slint::winit_030::{
+        WinitWindowAccessor,
+        winit::raw_window_handle::{HasWindowHandle, RawWindowHandle},
+    };
+
+    // kCGPopUpMenuWindowLevel: the level of menus, above the modal-panel and status levels.
+    const ABOVE_ALL_LEVEL: isize = 101;
+
+    let _ = window.with_winit_window(|native| {
+        let Ok(handle) = native.window_handle() else {
+            return;
+        };
+        let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
+            return;
+        };
+        // SAFETY: the handle refers to the live NSView owned by this winit window, and this runs
+        // on the UI thread that owns it.
+        let view = unsafe { &*handle.ns_view.as_ptr().cast::<NSView>() };
+        if let Some(ns_window) = view.window() {
+            ns_window.setLevel(ABOVE_ALL_LEVEL);
+            ns_window.setCollectionBehavior(
+                ns_window.collectionBehavior() | NSWindowCollectionBehavior::FullScreenAuxiliary,
+            );
+        }
+    });
+}
+
 #[cfg(not(windows))]
 pub const fn exclude_from_capture(_window: &slint::Window) {}
 
