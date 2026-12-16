@@ -362,14 +362,10 @@ mod tests {
         );
         let browsers: Vec<_> = results.iter().map(|(browser, _)| *browser).collect();
         assert_eq!(browsers, [ManifestBrowser::Brave, ManifestBrowser::Edge]);
+        let shared = ManifestBrowser::Brave.windows_manifest_path(root.path());
         assert_eq!(
-            base.value(ManifestBrowser::Chrome).as_deref(),
-            Some(
-                ManifestBrowser::Brave
-                    .windows_manifest_path(root.path())
-                    .to_string_lossy()
-                    .as_ref()
-            )
+            base.value(ManifestBrowser::Chrome),
+            Some(shared.to_string_lossy().into_owned())
         );
     }
 }

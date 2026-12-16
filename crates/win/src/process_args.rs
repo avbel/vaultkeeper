@@ -35,6 +35,18 @@ unsafe extern "system" {
     ) -> i32;
 }
 
+/// The array `CommandLineToArgvW` returns, freed on drop.
+struct ArgvList(*mut *mut u16);
+
+impl Drop for ArgvList {
+    fn drop(&mut self) {
+        // SAFETY: `CommandLineToArgvW` allocated the array with `LocalAlloc`.
+        unsafe {
+            LocalFree(self.0.cast::<c_void>());
+        }
+    }
+}
+
 /// `UNICODE_STRING`, which heads the information the call returns.
 #[repr(C)]
 struct UnicodeString {
@@ -112,27 +124,22 @@ fn split(text: &[u16]) -> io::Result<Vec<String>> {
     let mut count = 0_i32;
     // SAFETY: `wide` is NUL-terminated and not empty (an empty line would make the call
     // return the current program instead), and `count` is a valid i32.
-    let argv = unsafe { CommandLineToArgvW(wide.as_ptr(), &raw mut count) };
-    if argv.is_null() {
+    let list = ArgvList(unsafe { CommandLineToArgvW(wide.as_ptr(), &raw mut count) });
+    if list.0.is_null() {
         return Err(io::Error::last_os_error());
     }
-    struct Owned(*mut *mut u16);
-    impl Drop for Owned {
-        fn drop(&mut self) {
-            // SAFETY: `CommandLineToArgvW` allocated the array with `LocalAlloc`.
-            unsafe {
-                LocalFree(self.0.cast::<c_void>());
-            }
-        }
-    }
-    let owned = Owned(argv);
     let count = usize::try_from(count).unwrap_or(0);
+    // No argument is longer than the line it was split from.
+    let longest = wide.len();
     let args = (0..count)
         .map(|index| {
-            // SAFETY: `argv` holds `count` NUL-terminated strings, alive until `owned` drops.
+            // SAFETY: the list holds `count` NUL-terminated strings, alive until `list` drops,
+            // and each ends within `longest` units.
             unsafe {
-                let arg = *owned.0.add(index);
-                let len = (0..).take_while(|&offset| *arg.add(offset) != 0).count();
+                let arg = *list.0.add(index);
+                let len = (0..longest)
+                    .take_while(|&offset| *arg.add(offset) != 0)
+                    .count();
                 String::from_utf16_lossy(slice::from_raw_parts(arg, len))
             }
         })
@@ -167,7 +174,7 @@ mod tests {
     #[test]
     fn our_own_command_line_reads_back() {
         let args = command_line_of_pid(std::process::id()).expect("own command line");
-        assert!(!args.is_empty());
-        assert!(args[0].to_ascii_lowercase().ends_with(".exe"), "{args:?}");
+        let program = args.first().expect("the program");
+        assert!(program.to_ascii_lowercase().ends_with(".exe"), "{args:?}");
     }
 }
