@@ -7,9 +7,6 @@ use crate::daemon::browser::manifests::ManifestBrowser;
 pub const SIGNED_BUILD_REASON: &str = "Cannot start: needs the signed app build";
 pub const UNHARDENED_REASON: &str = "Cannot start: process hardening failed";
 
-/// The browsers that get a per-browser switch. The other manifest targets are out of version 1.
-const SWITCHABLE: [ManifestBrowser; 2] = [ManifestBrowser::Chrome, ManifestBrowser::Firefox];
-
 /// Why the browser listener refuses to start in this build; `None` when it may start. The daemon
 /// asks the same question, so the Settings line never promises what the daemon will refuse.
 #[must_use]
@@ -57,7 +54,7 @@ pub fn state_line(enabled: bool, blocker: Option<&'static str>) -> &'static str 
 /// a visible switch always has a manifest it can install.
 #[must_use]
 pub fn installed_browsers(app_support: &Path) -> Vec<ManifestBrowser> {
-    SWITCHABLE
+    ManifestBrowser::ALL
         .into_iter()
         .filter(|browser| browser.installed(app_support))
         .collect()
@@ -90,10 +87,14 @@ mod tests {
         create(ManifestBrowser::Firefox);
         assert_eq!(installed_browsers(dir.path()), [ManifestBrowser::Firefox]);
         create(ManifestBrowser::Chrome);
-        create(ManifestBrowser::Chromium);
+        create(ManifestBrowser::Helium);
         assert_eq!(
             installed_browsers(dir.path()),
-            [ManifestBrowser::Chrome, ManifestBrowser::Firefox]
+            [
+                ManifestBrowser::Chrome,
+                ManifestBrowser::Helium,
+                ManifestBrowser::Firefox
+            ]
         );
     }
 }

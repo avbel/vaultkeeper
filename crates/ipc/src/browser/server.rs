@@ -3,7 +3,7 @@ use std::{
     path::Path,
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -17,7 +17,7 @@ use zeroize::Zeroizing;
 
 use super::{
     BROWSER_MAX_FRAME,
-    protocol::{HostHello, PROTOCOL_VERSION, Refusal},
+    protocol::{Caller, HostHello, KnownBrowser, PROTOCOL_VERSION, Refusal},
 };
 #[cfg(unix)]
 use crate::peer;
@@ -38,6 +38,10 @@ pub struct BrowserConnection {
 pub struct BrowserServeOptions {
     pub verifier: Arc<dyn PeerVerifier>,
     pub require_verified_parent: bool,
+    /// Read for every handshake, so the setting applies without restarting the listener: while
+    /// set, a Chromium caller whose parent could not be verified is admitted anyway. A Firefox
+    /// caller never is.
+    pub allow_unverified_chromium: Arc<AtomicBool>,
     pub max_connections: usize,
 }
 
@@ -120,6 +124,13 @@ async fn accept_loop(
     }
 }
 
+fn admitted_parent(hello: &HostHello, options: &BrowserServeOptions) -> bool {
+    let verified = hello.parent.browser.is_some_and(KnownBrowser::is_verified);
+    verified
+        || (matches!(hello.caller, Caller::Chromium { .. })
+            && options.allow_unverified_chromium.load(Ordering::SeqCst))
+}
+
 fn trusted(peer: &PeerCredentials, options: &BrowserServeOptions) -> bool {
     #[cfg(unix)]
     if peer.uid != peer::own_uid() {
@@ -153,7 +164,7 @@ async fn handle(
     };
     let refusal = if hello.protocol != PROTOCOL_VERSION {
         Some(Refusal::Version)
-    } else if options.require_verified_parent && hello.parent.browser.is_none() {
+    } else if options.require_verified_parent && !admitted_parent(&hello, &options) {
         Some(Refusal::UnverifiedParent)
     } else {
         None
@@ -245,8 +256,57 @@ mod tests {
         BrowserServeOptions {
             verifier: Arc::new(move |_: &PeerCredentials| verdict),
             require_verified_parent: false,
+            allow_unverified_chromium: Arc::new(AtomicBool::new(false)),
             max_connections: 1,
         }
+    }
+
+    fn hello(caller: Caller, browser: Option<crate::browser::protocol::KnownBrowser>) -> HostHello {
+        HostHello {
+            protocol: PROTOCOL_VERSION,
+            caller,
+            parent: crate::browser::protocol::ParentInfo {
+                pid: 1,
+                executable: "browser".to_owned(),
+                browser,
+            },
+        }
+    }
+
+    #[test]
+    fn an_unverified_parent_is_admitted_only_for_chromium_and_only_while_allowed() {
+        use crate::browser::protocol::KnownBrowser;
+        let chromium = || Caller::Chromium {
+            origin: "chrome-extension://x/".to_owned(),
+        };
+        let firefox = || Caller::Firefox {
+            extension_id: "x@y".to_owned(),
+        };
+        let options = options(true);
+        assert!(admitted_parent(
+            &hello(chromium(), Some(KnownBrowser::Brave)),
+            &options
+        ));
+        assert!(admitted_parent(
+            &hello(firefox(), Some(KnownBrowser::Firefox)),
+            &options
+        ));
+        assert!(!admitted_parent(&hello(chromium(), None), &options));
+        // The host never claims the unverified identity; if it did, it would count as none.
+        assert!(!admitted_parent(
+            &hello(chromium(), Some(KnownBrowser::UnverifiedChromium)),
+            &options
+        ));
+
+        options
+            .allow_unverified_chromium
+            .store(true, Ordering::SeqCst);
+        assert!(admitted_parent(&hello(chromium(), None), &options));
+        assert!(admitted_parent(
+            &hello(chromium(), Some(KnownBrowser::UnverifiedChromium)),
+            &options
+        ));
+        assert!(!admitted_parent(&hello(firefox(), None), &options));
     }
 
     #[tokio::test]

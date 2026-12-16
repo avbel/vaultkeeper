@@ -1,31 +1,9 @@
 import { api } from "../shared/api.ts";
 import type { PopupPush, PopupRequest, PopupStatus } from "../shared/popup.ts";
 import { NOTICE_NO_RESPONSE, replyNotice } from "./notice.ts";
+import { unavailableMessage } from "./unavailable.ts";
 
 const SITE_ORIGINS = ["https://*/*", "http://*/*"];
-
-const UNAVAILABLE: Record<string, { text: string; hint: string }> = {
-  not_running: {
-    text: "Vaultkeeper is not running.",
-    hint: "Start the Vaultkeeper app, then try again.",
-  },
-  disabled: {
-    text: "Browser integration is turned off.",
-    hint: "Turn it on in Vaultkeeper under Settings, Browsers.",
-  },
-  version: {
-    text: "Vaultkeeper and this extension do not match.",
-    hint: "Update both to the latest version.",
-  },
-  unverified_parent: {
-    text: "Vaultkeeper does not recognise this browser.",
-    hint: "Only Google Chrome and Firefox are supported.",
-  },
-  busy: {
-    text: "Vaultkeeper has too many browser connections.",
-    hint: "Close other browser windows and try again.",
-  },
-};
 
 let siteAccess = true;
 let status: PopupStatus | null = null;
@@ -118,7 +96,8 @@ function body(current: PopupStatus | null): HTMLElement[] {
   }
   switch (current.phase) {
     case "unavailable": {
-      const known = UNAVAILABLE[current.reason ?? ""];
+      const firefox = api.runtime.getURL("/").startsWith("moz-extension:");
+      const known = unavailableMessage(current.reason ?? "", firefox);
       const text = known?.text ?? "Cannot reach Vaultkeeper.";
       const hint = known?.hint ?? current.reason ?? "";
       return [

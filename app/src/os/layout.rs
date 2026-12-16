@@ -14,6 +14,7 @@ const SSH_SOCKET: &str = "ssh-agent.sock";
 const OPENSSH_AGENT_PIPE: &str = r"\\.\pipe\openssh-ssh-agent";
 pub const BROWSER_PAIRINGS_FILE: &str = "browsers.json";
 pub const BROWSER_CHOICES_FILE: &str = "browser-choices.json";
+pub const BROWSER_USAGE_FILE: &str = "browser-usage.json";
 pub const SETTINGS_FILE: &str = "settings.json";
 pub const DEVICE_FILE: &str = "device.json";
 /// The GNOME clipboard portal's restore token (Linux).

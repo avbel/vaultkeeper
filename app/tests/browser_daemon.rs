@@ -352,7 +352,7 @@ fn locking_keeps_the_pick_and_the_fill_after_the_unlock_needs_no_picker() {
 }
 
 #[test]
-fn a_single_matching_login_is_filled_without_the_picker_only_when_enabled() {
+fn a_single_matching_login_is_filled_without_the_picker_once_the_site_was_picked() {
     run(async {
         let settings = Settings {
             browser_fill_single: true,
@@ -360,7 +360,17 @@ fn a_single_matching_login_is_filled_without_the_picker_only_when_enabled() {
         };
         let mut rig = Rig::start_with(&settings, &items()).await;
         let mut host = rig.open(&Extension::chrome(15)).await;
-        // One login matches the bank: released at once, no window.
+        // One login matches the bank, but this browser never picked one there: the picker shows.
+        let id = host.submit_fill("https://bank.example.org", false).await;
+        let asked = rig.ui.prompt().await;
+        let BrowserPrompt::Fill { matches, .. } = &asked.prompt else {
+            panic!("expected the fill picker, got {:?}", asked.prompt);
+        };
+        assert_eq!(matches.len(), 1);
+        asked.fill_with(BANK, false);
+        let reply = host.response(id).await;
+        assert_eq!(credentials(&reply), (Some("carol"), Some("carol-pw")));
+        // From then on it is released at once, no window.
         let id = host.submit_fill("https://bank.example.org", false).await;
         let reply = host.response(id).await;
         assert_eq!(credentials(&reply), (Some("carol"), Some("carol-pw")));
@@ -813,7 +823,8 @@ fn an_other_site_fill_offers_the_address_and_adding_it_makes_the_next_fill_silen
         );
         assert_eq!(rig.fake.writes().await, 1);
 
-        // A new connection has no remembered approval: only the match itself releases it.
+        // A new connection has no remembered login: the lone match releases it, as the user
+        // picked a login for this site in the picker above.
         let mut second = rig.open(&extension).await;
         let id = second.submit_fill(OTHER_SITE, false).await;
         assert_eq!(

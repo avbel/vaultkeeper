@@ -93,6 +93,7 @@ impl Hooks {
             browsers: Arc::new(browser::BrowserFiles {
                 app_support: crate::daemon::browser::manifests::root(data_dir),
                 store: data_dir.join(layout::BROWSER_PAIRINGS_FILE),
+                usage: data_dir.join(layout::BROWSER_USAGE_FILE),
                 notify: Arc::clone(notify),
             }),
             ssh_agent: Arc::new(AgentSocket {

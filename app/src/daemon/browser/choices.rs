@@ -1,13 +1,15 @@
-//! The login the user picked for a site, kept per paired browser until log out. Only item ids
-//! are stored; every use still goes through the vault's match, reprompt and Touch ID checks.
+//! The login the user picked for a site, kept per paired browser until log out, and the sites
+//! where the user picked a login in the native picker at all. Only item ids and origins are
+//! stored; every use still goes through the vault's match, reprompt and Touch ID checks.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     io::{self, Read as _},
     path::{Path, PathBuf},
 };
 
+use serde::{Deserialize, Serialize};
 use vk_vault::model::ItemId;
 
 use crate::os::fs::write_private;
@@ -17,30 +19,52 @@ const MAX_ORIGINS_PER_KEY: usize = 256;
 const MAX_KEYS: usize = 64;
 
 type Choices = BTreeMap<String, BTreeMap<String, String>>;
+/// Paired public key (base64) -> canonical origins where the user picked a login in the picker.
+type Approved = BTreeMap<String, BTreeSet<String>>;
 
-/// Paired public key (base64) -> canonical origin -> item id. Writes go through to disk before
-/// they show in memory, so what `get` returns is what a restart would load. A site beyond the
-/// per-key limit is not remembered; the ones already stored are never evicted.
+/// The file since approvals were added. Files written before hold the bare `Choices` map.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Stored<C, A> {
+    choices: C,
+    #[serde(default)]
+    approved: A,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum OnDisk {
+    Current(Stored<Choices, Approved>),
+    Legacy(Choices),
+}
+
+/// Paired public key (base64) -> canonical origin -> item id, plus the approved origins per key.
+/// Writes go through to disk before they show in memory, so what `get` and `approved` return is
+/// what a restart would load. A site beyond the per-key limit is not stored; the ones already
+/// stored are never evicted.
 #[derive(Debug, Default)]
 pub struct ChoiceStore {
     choices: Choices,
+    approved: Approved,
     path: PathBuf,
 }
 
 impl ChoiceStore {
     /// A missing, unreadable, corrupt or out-of-bounds file yields an empty store: remembering
-    /// is a convenience and must not take browser integration down.
+    /// is a convenience and must not take browser integration down. An empty store asks for the
+    /// picker again, so losing it never releases more.
     #[must_use]
     pub fn load(path: &Path) -> Self {
-        let choices = match read(path) {
-            Ok(choices) => choices,
+        let (choices, approved) = match read(path) {
+            Ok(stored) => stored,
             Err(error) => {
                 tracing::warn!(%error, "remembered browser logins dropped");
-                Choices::new()
+                (Choices::new(), Approved::new())
             }
         };
         Self {
             choices,
+            approved,
             path: path.to_path_buf(),
         }
     }
@@ -72,48 +96,89 @@ impl ChoiceStore {
             ));
         }
         origins.insert(origin.to_owned(), item.0.to_string());
-        self.write(&next)?;
+        self.write(&next, &self.approved)?;
         self.choices = next;
         Ok(())
     }
 
-    /// Drops the browser's choices from memory even when the file cannot be updated, so a
-    /// removed pairing is never answered from them again.
-    pub fn forget_key(&mut self, key: &str) -> io::Result<()> {
-        if self.choices.remove(key).is_none() {
+    /// The user picked a login for `origin` in the native picker with this browser before. A
+    /// remembered choice counts: from this version on one is only stored after such a pick or a
+    /// release that already needed one, and older ones came from fills the user started.
+    #[must_use]
+    pub fn approved(&self, key: &str, origin: &str) -> bool {
+        self.approved
+            .get(key)
+            .is_some_and(|origins| origins.contains(origin))
+            || self.get(key, origin).is_some()
+    }
+
+    /// Records a pick in the native picker. Over the limits nothing is stored and the site keeps
+    /// showing the picker.
+    pub fn approve(&mut self, key: &str, origin: &str) -> io::Result<()> {
+        if self.approved(key, origin) {
             return Ok(());
         }
-        self.write(&self.choices)
+        let mut next = self.approved.clone();
+        if !next.contains_key(key) && next.len() >= MAX_KEYS {
+            return Err(io::Error::new(
+                io::ErrorKind::StorageFull,
+                "too many browsers with approved sites",
+            ));
+        }
+        let origins = next.entry(key.to_owned()).or_default();
+        if origins.len() >= MAX_ORIGINS_PER_KEY {
+            return Err(io::Error::new(
+                io::ErrorKind::StorageFull,
+                "too many approved sites for this browser",
+            ));
+        }
+        origins.insert(origin.to_owned());
+        self.write(&self.choices, &next)?;
+        self.approved = next;
+        Ok(())
+    }
+
+    /// Drops the browser's choices and approvals from memory even when the file cannot be
+    /// updated, so a removed pairing is never answered from them again.
+    pub fn forget_key(&mut self, key: &str) -> io::Result<()> {
+        let had_choices = self.choices.remove(key).is_some();
+        let had_approvals = self.approved.remove(key).is_some();
+        if !had_choices && !had_approvals {
+            return Ok(());
+        }
+        self.write(&self.choices, &self.approved)
     }
 
     /// Keeps only the browsers still paired.
     pub fn retain_keys(&mut self, paired: &[String]) -> io::Result<()> {
-        let before = self.choices.len();
+        let before = (self.choices.len(), self.approved.len());
         self.choices.retain(|key, _| paired.contains(key));
-        if self.choices.len() == before {
+        self.approved.retain(|key, _| paired.contains(key));
+        if (self.choices.len(), self.approved.len()) == before {
             return Ok(());
         }
-        self.write(&self.choices)
+        self.write(&self.choices, &self.approved)
     }
 
     /// Forgets everything, in memory first and then on disk.
     pub fn clear(&mut self) -> io::Result<()> {
-        let had_any = !self.choices.is_empty();
+        let had_any = !self.choices.is_empty() || !self.approved.is_empty();
         self.choices.clear();
+        self.approved.clear();
         if !had_any && !self.path.exists() {
             return Ok(());
         }
-        self.write(&self.choices)
+        self.write(&self.choices, &self.approved)
     }
 
-    fn write(&self, choices: &Choices) -> io::Result<()> {
-        if choices.is_empty() {
+    fn write(&self, choices: &Choices, approved: &Approved) -> io::Result<()> {
+        if choices.is_empty() && approved.is_empty() {
             return match fs::remove_file(&self.path) {
                 Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
                 _ => Ok(()),
             };
         }
-        let data = serde_json::to_vec(choices).map_err(io::Error::other)?;
+        let data = serde_json::to_vec(&Stored { choices, approved }).map_err(io::Error::other)?;
         if data.len() as u64 > MAX_STORE_BYTES {
             return Err(io::Error::new(
                 io::ErrorKind::StorageFull,
@@ -124,10 +189,12 @@ impl ChoiceStore {
     }
 }
 
-fn read(path: &Path) -> io::Result<Choices> {
+fn read(path: &Path) -> io::Result<(Choices, Approved)> {
     let file = match fs::File::open(path) {
         Ok(file) => file,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Choices::new()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return Ok((Choices::new(), Approved::new()));
+        }
         Err(error) => return Err(error),
     };
     let mut data = Vec::new();
@@ -135,9 +202,16 @@ fn read(path: &Path) -> io::Result<Choices> {
     if data.len() as u64 > MAX_STORE_BYTES {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "file too large"));
     }
-    let choices: Choices = serde_json::from_slice(&data).map_err(io::Error::other)?;
+    let (choices, approved) = match serde_json::from_slice(&data).map_err(io::Error::other)? {
+        OnDisk::Current(Stored { choices, approved }) => (choices, approved),
+        OnDisk::Legacy(choices) => (choices, Approved::new()),
+    };
     let within_bounds = choices.len() <= MAX_KEYS
+        && approved.len() <= MAX_KEYS
         && choices
+            .values()
+            .all(|origins| origins.len() <= MAX_ORIGINS_PER_KEY)
+        && approved
             .values()
             .all(|origins| origins.len() <= MAX_ORIGINS_PER_KEY);
     if !within_bounds {
@@ -146,7 +220,7 @@ fn read(path: &Path) -> io::Result<Choices> {
             "too many entries",
         ));
     }
-    Ok(choices)
+    Ok((choices, approved))
 }
 
 #[cfg(test)]
@@ -330,5 +404,91 @@ mod tests {
         let mut store = ChoiceStore::load(&dir.path().join("missing").join("choices.json"));
         assert!(store.set(KEY, SITE, &item("login-1")).is_err());
         assert_eq!(store.get(KEY, SITE), None);
+    }
+
+    #[test]
+    fn an_approval_survives_a_reload_and_belongs_to_its_browser_and_site() {
+        let dir = tempfile::tempdir().expect("directory");
+        let mut store = ChoiceStore::load(&path(&dir));
+        assert!(!store.approved(KEY, SITE));
+        store.approve(KEY, SITE).expect("approve");
+        let reloaded = ChoiceStore::load(&path(&dir));
+        assert!(reloaded.approved(KEY, SITE));
+        assert!(!reloaded.approved(OTHER, SITE));
+        assert!(!reloaded.approved(KEY, "https://other.test"));
+        assert_eq!(reloaded.get(KEY, SITE), None, "an approval picks no login");
+    }
+
+    #[test]
+    fn a_remembered_choice_counts_as_an_approval() {
+        let dir = tempfile::tempdir().expect("directory");
+        let mut store = ChoiceStore::load(&path(&dir));
+        store.set(KEY, SITE, &item("login-1")).expect("set");
+        assert!(store.approved(KEY, SITE));
+        assert!(!store.approved(OTHER, SITE));
+    }
+
+    #[test]
+    fn forgetting_retaining_and_clearing_drop_the_approvals_too() {
+        let dir = tempfile::tempdir().expect("directory");
+        let mut store = ChoiceStore::load(&path(&dir));
+        store.approve(KEY, SITE).expect("approve");
+        store.approve(OTHER, SITE).expect("approve");
+        store.forget_key(KEY).expect("forget");
+        assert!(!ChoiceStore::load(&path(&dir)).approved(KEY, SITE));
+        assert!(ChoiceStore::load(&path(&dir)).approved(OTHER, SITE));
+
+        store.approve(KEY, SITE).expect("approve");
+        store.retain_keys(&[KEY.to_owned()]).expect("retain");
+        assert!(!ChoiceStore::load(&path(&dir)).approved(OTHER, SITE));
+        assert!(store.approved(KEY, SITE));
+
+        store.clear().expect("clear");
+        assert!(!store.approved(KEY, SITE));
+        assert!(!path(&dir).exists());
+    }
+
+    #[test]
+    fn a_file_written_before_approvals_still_loads_and_gains_them() {
+        let dir = tempfile::tempdir().expect("directory");
+        let legacy: Choices = [(
+            KEY.to_owned(),
+            [(SITE.to_owned(), "login-1".to_owned())].into(),
+        )]
+        .into();
+        fs::write(path(&dir), serde_json::to_vec(&legacy).expect("json")).expect("write");
+        let mut store = ChoiceStore::load(&path(&dir));
+        assert_eq!(store.get(KEY, SITE), Some(item("login-1")));
+        store.approve(KEY, "https://other.test").expect("approve");
+        let reloaded = ChoiceStore::load(&path(&dir));
+        assert_eq!(reloaded.get(KEY, SITE), Some(item("login-1")));
+        assert!(reloaded.approved(KEY, "https://other.test"));
+        fs::write(path(&dir), b"{}").expect("empty legacy file");
+        assert!(!ChoiceStore::load(&path(&dir)).approved(KEY, SITE));
+    }
+
+    #[test]
+    fn the_257th_approved_site_of_a_browser_is_refused() {
+        let dir = tempfile::tempdir().expect("directory");
+        let mut store = ChoiceStore::load(&path(&dir));
+        for index in 0..256 {
+            store
+                .approve(KEY, &format!("https://site{index}.test"))
+                .expect("within the limit");
+        }
+        let refused = store
+            .approve(KEY, "https://site256.test")
+            .expect_err("over the limit");
+        assert_eq!(refused.kind(), io::ErrorKind::StorageFull);
+        assert!(!store.approved(KEY, "https://site256.test"));
+        assert!(ChoiceStore::load(&path(&dir)).approved(KEY, "https://site0.test"));
+    }
+
+    #[test]
+    fn a_failed_approval_write_changes_nothing_in_memory() {
+        let dir = tempfile::tempdir().expect("directory");
+        let mut store = ChoiceStore::load(&dir.path().join("missing").join("choices.json"));
+        assert!(store.approve(KEY, SITE).is_err());
+        assert!(!store.approved(KEY, SITE));
     }
 }

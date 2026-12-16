@@ -1,7 +1,7 @@
 # Privacy policy
 
-Applies to the Vaultkeeper desktop app and the Vaultkeeper browser extension for Chrome, Edge and Firefox. Last updated
-2026-11-13.
+Applies to the Vaultkeeper desktop app and the Vaultkeeper browser extension for Chrome and other Chromium-based browsers, and Firefox. Last updated
+2026-12-16.
 
 ## Summary
 
@@ -64,6 +64,10 @@ no query, no token, no address, domain or item detail, so the service learns onl
 was asked for. Matching against your logins happens on your computer. The list is saved unencrypted, as public data,
 in `site-breaches.json` in the app's data directory; it holds nothing from your vault. While the app is offline, no
 download is made.
+
+For each paired browser the app records, in `browser-usage.json` in its data directory, the time
+that browser last filled, saved, used a passkey or generated a password, so Settings can show it.
+Nothing else is recorded with it. Removing the browser under *Paired browsers* deletes its entry.
 
 ## Contact
 

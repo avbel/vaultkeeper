@@ -1,6 +1,10 @@
 //! Listener lifecycle and cancellation ownership for browser sessions.
 
-use std::{future::Future, path::PathBuf, sync::Arc};
+use std::{
+    future::Future,
+    path::PathBuf,
+    sync::{Arc, atomic::AtomicBool},
+};
 
 use anyhow::{Context, bail};
 use tokio::{
@@ -26,7 +30,12 @@ pub struct BrowserControl {
 impl BrowserControl {
     /// Bind only after the runtime and store checks succeed. Dropping this value closes the
     /// listener and transport tasks; the owner must also cancel its session tasks.
-    pub async fn start(socket: Endpoint, store_path: PathBuf) -> anyhow::Result<Self> {
+    /// `allow_unverified` is the live "Allow unverified browsers" setting (BROWSERS.md D11).
+    pub async fn start(
+        socket: Endpoint,
+        store_path: PathBuf,
+        allow_unverified: Arc<AtomicBool>,
+    ) -> anyhow::Result<Self> {
         if let Some(reason) = crate::browser_status::start_blocker() {
             bail!("browser integration refused: {reason}");
         }
@@ -38,6 +47,7 @@ impl BrowserControl {
             BrowserServeOptions {
                 verifier: Arc::new(verifier),
                 require_verified_parent: !dev_browser_enabled(),
+                allow_unverified_chromium: allow_unverified,
                 max_connections: MAX_SESSIONS,
             },
             sender,
@@ -116,6 +126,7 @@ mod tests {
         let control = BrowserControl::start(
             Endpoint::path(socket.clone()),
             dir.path().join("browsers.json"),
+            Arc::new(AtomicBool::new(false)),
         )
         .await
         .expect("start");
@@ -169,15 +180,20 @@ mod tests {
         let dir = tempfile::tempdir().expect("temporary directory");
         let socket = dir.path().join("browser.sock");
         let store = dir.path().join("browsers.json");
-        let control = BrowserControl::start(Endpoint::path(socket.clone()), store.clone())
-            .await
-            .expect("start");
+        let allow_unverified = Arc::new(AtomicBool::new(false));
+        let control = BrowserControl::start(
+            Endpoint::path(socket.clone()),
+            store.clone(),
+            Arc::clone(&allow_unverified),
+        )
+        .await
+        .expect("start");
         assert!(socket.exists());
         drop(control);
         assert!(!socket.exists());
         std::fs::write(&store, b"not json").expect("corrupt store");
         assert!(
-            BrowserControl::start(Endpoint::path(socket.clone()), store)
+            BrowserControl::start(Endpoint::path(socket.clone()), store, allow_unverified)
                 .await
                 .is_err()
         );

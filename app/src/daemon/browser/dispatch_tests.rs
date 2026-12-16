@@ -27,7 +27,10 @@ use super::{
 
 struct StubHost {
     enabled: AtomicBool,
+    /// Every identity `enabled` was asked about, in order.
+    asked: Mutex<Vec<vk_ipc::browser::protocol::KnownBrowser>>,
     autofill: AtomicBool,
+    fill_single: AtomicBool,
     touch_id: AtomicBool,
     prompts: AtomicUsize,
     unlocks: AtomicUsize,
@@ -35,6 +38,8 @@ struct StubHost {
     replies: Mutex<Vec<BrowserReply>>,
     unlocked: Mutex<Vec<oneshot::Sender<()>>>,
     activity: AtomicUsize,
+    /// How often the browser was recorded as using the vault.
+    used: AtomicUsize,
     locked: AtomicBool,
     hold_unlock: AtomicBool,
     release_unlock: tokio::sync::Notify,
@@ -52,7 +57,9 @@ impl StubHost {
         let choices_dir = tempfile::tempdir().expect("directory");
         let host = Arc::new(Self {
             enabled: AtomicBool::new(true),
+            asked: Mutex::new(Vec::new()),
             autofill: AtomicBool::new(false),
+            fill_single: AtomicBool::new(false),
             touch_id: AtomicBool::new(false),
             prompts: AtomicUsize::new(0),
             unlocks: AtomicUsize::new(0),
@@ -60,6 +67,7 @@ impl StubHost {
             replies: Mutex::new(Vec::new()),
             unlocked: Mutex::new(Vec::new()),
             activity: AtomicUsize::new(0),
+            used: AtomicUsize::new(0),
             locked: AtomicBool::new(false),
             hold_unlock: AtomicBool::new(false),
             release_unlock: tokio::sync::Notify::new(),
@@ -139,7 +147,7 @@ impl BrowserHost for StubHost {
         vk_vault::uri_match::DefaultMatch::Domain
     }
     fn browser_fill_single(&self) -> bool {
-        false
+        self.fill_single.load(Ordering::SeqCst)
     }
     fn browser_autofill(&self) -> bool {
         self.autofill.load(Ordering::SeqCst)
@@ -150,7 +158,8 @@ impl BrowserHost for StubHost {
     fn browser_touch_id(&self) -> bool {
         self.touch_id.load(Ordering::SeqCst)
     }
-    fn enabled(&self, _browser: vk_ipc::browser::protocol::KnownBrowser) -> bool {
+    fn enabled(&self, browser: vk_ipc::browser::protocol::KnownBrowser) -> bool {
+        self.asked.lock().expect("asked").push(browser);
         self.enabled.load(Ordering::SeqCst)
     }
     fn candidate(&self, _candidate: Candidate) {}
@@ -169,6 +178,9 @@ impl BrowserHost for StubHost {
     fn note_activity(&self) {
         self.activity.fetch_add(1, Ordering::SeqCst);
     }
+    fn used(&self, _key: &[u8; 65]) {
+        self.used.fetch_add(1, Ordering::SeqCst);
+    }
     fn changes(&self) -> watch::Receiver<u64> {
         self.changes.clone()
     }
@@ -178,6 +190,8 @@ impl BrowserHost for StubHost {
 struct GatedFills {
     gate: mpsc::Sender<oneshot::Sender<Result<Filled, ErrorCode>>>,
     seen: Mutex<Vec<Option<vk_vault::model::ItemId>>>,
+    /// `fill_single` of each request, in order.
+    singles: Mutex<Vec<bool>>,
     auto_requests: AtomicUsize,
 }
 
@@ -186,6 +200,7 @@ impl GatedFills {
         Self {
             gate,
             seen: Mutex::new(Vec::new()),
+            singles: Mutex::new(Vec::new()),
             auto_requests: AtomicUsize::new(0),
         }
     }
@@ -211,6 +226,10 @@ impl FillFlow for GatedFills {
             self.auto_requests.fetch_add(1, Ordering::SeqCst);
         }
         self.seen.lock().expect("seen").push(request.remembered);
+        self.singles
+            .lock()
+            .expect("singles")
+            .push(request.fill_single);
         let (done, answer) = oneshot::channel();
         self.gate.send(done).await.expect("gate open");
         answer.await.unwrap_or(Err(ErrorCode::Cancelled))
@@ -224,17 +243,37 @@ type Channel = (
 );
 
 fn connection() -> Channel {
+    connection_from(
+        vk_ipc::browser::protocol::Caller::Firefox {
+            extension_id: "extension".into(),
+        },
+        Some(vk_ipc::browser::protocol::KnownBrowser::Firefox),
+    )
+}
+
+/// A Chromium caller whose host could not verify its parent; signs as "extension" like the rest.
+fn unverified_connection() -> Channel {
+    connection_from(
+        vk_ipc::browser::protocol::Caller::Chromium {
+            origin: "extension".into(),
+        },
+        None,
+    )
+}
+
+fn connection_from(
+    caller: vk_ipc::browser::protocol::Caller,
+    parent: Option<vk_ipc::browser::protocol::KnownBrowser>,
+) -> Channel {
     let (incoming_tx, incoming) = mpsc::channel(4);
     let (outgoing, outgoing_rx) = mpsc::channel(4);
     let hello = vk_ipc::browser::protocol::HostHello {
         protocol: 1,
-        caller: vk_ipc::browser::protocol::Caller::Firefox {
-            extension_id: "extension".into(),
-        },
+        caller,
         parent: vk_ipc::browser::protocol::ParentInfo {
             pid: 1,
             executable: "test".into(),
-            browser: Some(vk_ipc::browser::protocol::KnownBrowser::Firefox),
+            browser: parent,
         },
     };
     (
@@ -282,18 +321,23 @@ fn store() -> (
     SigningKey,
     tempfile::TempDir,
 ) {
+    store_as(vk_ipc::browser::protocol::KnownBrowser::Firefox)
+}
+
+fn store_as(
+    browser: vk_ipc::browser::protocol::KnownBrowser,
+) -> (
+    Arc<tokio::sync::Mutex<PairingStore>>,
+    SigningKey,
+    tempfile::TempDir,
+) {
     let dir = tempfile::tempdir().expect("directory");
     let mut pairing = PairingStore::load(&dir.path().join("browsers.json")).expect("store");
     let key = SigningKey::from_bytes((&[7_u8; 32]).into()).expect("key");
     let encoded = STANDARD.encode(key.verifying_key().to_sec1_point(false).as_bytes());
     let bytes = super::pairing::public_key(&encoded).expect("public key");
     pairing
-        .approve(
-            &bytes,
-            vk_ipc::browser::protocol::KnownBrowser::Firefox,
-            "extension",
-            1,
-        )
+        .approve(&bytes, browser, "extension", 1)
         .expect("approve");
     (Arc::new(tokio::sync::Mutex::new(pairing)), key, dir)
 }
@@ -588,6 +632,130 @@ async fn approval_is_remembered_per_origin_and_a_lock_does_not_forget_it() {
     task.await.expect("serve ends");
 }
 
+/// An unverified browser could be any program of this user: every login it gets goes through
+/// the picker, whatever was remembered or persisted and whatever the settings allow.
+#[tokio::test]
+async fn an_unverified_browser_never_gets_a_login_without_the_picker() {
+    let (connection, incoming_tx, mut outgoing_rx) = unverified_connection();
+    let (host, _changes) = StubHost::new();
+    host.fill_single.store(true, Ordering::SeqCst);
+    host.autofill.store(true, Ordering::SeqCst);
+    let pairing = store_as(vk_ipc::browser::protocol::KnownBrowser::UnverifiedChromium);
+    let (gate_tx, mut gate_rx) = mpsc::channel(1);
+    let fills = Arc::new(GatedFills::new(gate_tx));
+    let task = tokio::spawn(serve(
+        connection,
+        pairing.0,
+        Arc::clone(&fills),
+        Arc::clone(&host),
+    ));
+    authenticate(&incoming_tx, &mut outgoing_rx, &pairing.1).await;
+    for id in [1, 2] {
+        incoming_tx
+            .send(fill_request(id, "https://example.com"))
+            .await
+            .expect("send");
+        let done = gate_rx.recv().await.expect("fill started");
+        assert!(done.send(filled(true)).is_ok());
+        assert_eq!(next(&mut outgoing_rx).await["ok"], true);
+    }
+    // After a lock only the persisted choice would be left; it is not used either.
+    host.epoch.fetch_add(1, Ordering::SeqCst);
+    incoming_tx
+        .send(fill_request(3, "https://example.com"))
+        .await
+        .expect("send");
+    let done = gate_rx.recv().await.expect("fill started");
+    assert!(done.send(filled(false)).is_ok());
+    assert_eq!(next(&mut outgoing_rx).await["ok"], true);
+    assert_eq!(fills.seen.lock().expect("seen").clone(), vec![None; 3]);
+    assert_eq!(
+        fills.singles.lock().expect("singles").clone(),
+        vec![false; 3]
+    );
+
+    let auto = Zeroizing::new(
+        serde_json::to_vec(&serde_json::json!({
+            "type":"fill","id":4,"origin":"https://example.com","path":"/","choose":false,
+            "auto":true,"fields":{"username":true,"password":true}
+        }))
+        .expect("fill"),
+    );
+    incoming_tx.send(auto).await.expect("send");
+    let reply = next_response(&mut outgoing_rx).await;
+    assert_eq!(reply["error"], "no_auto", "{reply}");
+    assert_eq!(fills.auto_requests.load(Ordering::SeqCst), 0);
+    drop(incoming_tx);
+    task.await.expect("serve ends");
+}
+
+/// Turning "Allow unverified browsers" off answers the open session's next request with denied.
+#[tokio::test]
+async fn an_unverified_session_is_denied_once_its_switch_goes_off() {
+    let (connection, incoming_tx, mut outgoing_rx) = unverified_connection();
+    let (host, _changes) = StubHost::new();
+    let pairing = store_as(vk_ipc::browser::protocol::KnownBrowser::UnverifiedChromium);
+    let (gate_tx, _gate_rx) = mpsc::channel(1);
+    let fills = Arc::new(GatedFills::new(gate_tx));
+    let task = tokio::spawn(serve(
+        connection,
+        pairing.0,
+        Arc::clone(&fills),
+        Arc::clone(&host),
+    ));
+    authenticate(&incoming_tx, &mut outgoing_rx, &pairing.1).await;
+    host.enabled.store(false, Ordering::SeqCst);
+    incoming_tx
+        .send(fill_request(1, "https://example.com"))
+        .await
+        .expect("send");
+    assert_eq!(next(&mut outgoing_rx).await["error"], "denied");
+    assert_eq!(fills.seen.lock().expect("seen").len(), 0, "no fill started");
+    assert_eq!(
+        host.asked.lock().expect("asked").last(),
+        Some(&vk_ipc::browser::protocol::KnownBrowser::UnverifiedChromium),
+        "the session asks about its own identity"
+    );
+    drop(incoming_tx);
+    task.await.expect("serve ends");
+}
+
+/// The same requests from a verified browser do get the remembered login, and the single match
+/// once the first fill went through the picker.
+#[tokio::test]
+async fn a_verified_browser_keeps_the_silent_paths() {
+    let (connection, incoming_tx, mut outgoing_rx) = connection();
+    let (host, _changes) = StubHost::new();
+    host.fill_single.store(true, Ordering::SeqCst);
+    let pairing = store();
+    let (gate_tx, mut gate_rx) = mpsc::channel(1);
+    let fills = Arc::new(GatedFills::new(gate_tx));
+    let task = tokio::spawn(serve(
+        connection,
+        pairing.0,
+        Arc::clone(&fills),
+        Arc::clone(&host),
+    ));
+    authenticate(&incoming_tx, &mut outgoing_rx, &pairing.1).await;
+    for id in [1, 2] {
+        incoming_tx
+            .send(fill_request(id, "https://example.com"))
+            .await
+            .expect("send");
+        let done = gate_rx.recv().await.expect("fill started");
+        assert!(done.send(filled(true)).is_ok());
+        assert_eq!(next(&mut outgoing_rx).await["ok"], true);
+    }
+    let id = Some(vk_vault::model::ItemId("item".into()));
+    assert_eq!(fills.seen.lock().expect("seen").clone(), vec![None, id]);
+    assert_eq!(
+        fills.singles.lock().expect("singles").clone(),
+        vec![false, true]
+    );
+    drop(incoming_tx);
+    task.await.expect("serve ends");
+}
+
 struct Session {
     incoming: mpsc::Sender<Zeroizing<Vec<u8>>>,
     outgoing: mpsc::Receiver<Zeroizing<Vec<u8>>>,
@@ -635,6 +803,10 @@ impl Session {
         self.fills.seen.lock().expect("seen").clone()
     }
 
+    fn singles(&self) -> Vec<bool> {
+        self.fills.singles.lock().expect("singles").clone()
+    }
+
     async fn close(self) {
         drop(self.incoming);
         self.task.await.expect("serve ends");
@@ -660,6 +832,58 @@ fn second_browser(pairing: &Arc<tokio::sync::Mutex<PairingStore>>) -> SigningKey
         )
         .expect("approve");
     key
+}
+
+/// Code that took over a pairing must not collect every site's only login without a window: the
+/// lone match skips the picker only where the user picked in the picker before with this browser.
+/// A pick of a login saved for another site counts though it is not remembered, and the approval
+/// outlives a lock and a reconnect.
+#[tokio::test]
+async fn a_lone_match_skips_the_picker_only_on_a_site_picked_there_before() {
+    let (host, _changes) = StubHost::new();
+    host.fill_single.store(true, Ordering::SeqCst);
+    let pairing = store();
+    let other = second_browser(&pairing.0);
+    let mut first = Session::open(&host, &pairing.0, &pairing.1).await;
+    first.fill(1, "https://example.com", filled(false)).await;
+    first.fill(2, "https://example.com", filled(false)).await;
+    first.fill(3, "https://other.test", filled(false)).await;
+    host.epoch.fetch_add(1, Ordering::SeqCst);
+    first.fill(4, "https://example.com", filled(false)).await;
+    assert_eq!(first.singles(), vec![false, true, false, true]);
+    assert_eq!(first.seen(), vec![None; 4], "nothing was remembered");
+    first.close().await;
+
+    let mut again = Session::open(&host, &pairing.0, &pairing.1).await;
+    again.fill(5, "https://example.com", filled(false)).await;
+    again.fill(6, "https://new.test", filled(false)).await;
+    assert_eq!(again.singles(), vec![true, false]);
+    again.close().await;
+
+    let mut another = Session::open(&host, &pairing.0, &other).await;
+    another.fill(7, "https://example.com", filled(false)).await;
+    assert_eq!(
+        another.singles(),
+        vec![false],
+        "approvals belong to one browser"
+    );
+    another.close().await;
+
+    host.choices
+        .lock()
+        .expect("choices")
+        .clear()
+        .expect("clear");
+    let mut after_logout = Session::open(&host, &pairing.0, &pairing.1).await;
+    after_logout
+        .fill(8, "https://example.com", filled(false))
+        .await;
+    assert_eq!(
+        after_logout.singles(),
+        vec![false],
+        "log out forgets approvals"
+    );
+    after_logout.close().await;
 }
 
 #[tokio::test]
@@ -1252,6 +1476,81 @@ fn passkey_frame(kind: &str, id: u64, origin: &str) -> Zeroizing<Vec<u8>> {
     )
 }
 
+/// Settings shows when each browser last used the vault: a fill, a save, a passkey and a
+/// generated password count; a status check, a dismissed picker and a refused passkey do not.
+#[tokio::test]
+async fn only_using_the_vault_counts_as_the_browsers_last_use() {
+    let (host, _changes) = StubHost::new();
+    let pairing = store();
+    let used = || host.used.load(Ordering::SeqCst);
+    let mut session = Session::open(&host, &pairing.0, &pairing.1).await;
+    session.incoming.send(status_frame(1)).await.expect("send");
+    assert_eq!(next(&mut session.outgoing).await["ok"], true);
+    session
+        .incoming
+        .send(fill_request(2, "https://example.com"))
+        .await
+        .expect("send");
+    let done = session.gate.recv().await.expect("fill started");
+    assert!(done.send(Err(ErrorCode::Cancelled)).is_ok());
+    assert_eq!(next(&mut session.outgoing).await["error"], "cancelled");
+    assert_eq!(used(), 0);
+
+    session.fill(3, "https://other.test", filled(false)).await;
+    assert_eq!(used(), 1, "a fill");
+    let save = serde_json::json!({
+        "type":"save_candidate","id":4,"origin":"https://example.com","path":"/",
+        "username":"user","password":"secret","kind":"login"
+    });
+    session
+        .incoming
+        .send(Zeroizing::new(serde_json::to_vec(&save).expect("save")))
+        .await
+        .expect("send");
+    assert_eq!(next(&mut session.outgoing).await["ok"], true);
+    assert_eq!(used(), 2, "a save");
+    session
+        .incoming
+        .send(generate_request(5, "https://example.com"))
+        .await
+        .expect("send");
+    assert_eq!(next(&mut session.outgoing).await["ok"], true);
+    assert_eq!(used(), 3, "a generated password");
+    session.close().await;
+
+    let (connection, incoming_tx, mut outgoing_rx) = connection();
+    let (gate, mut gate_rx) = mpsc::channel(1);
+    let task = tokio::spawn(serve(
+        connection,
+        Arc::clone(&pairing.0),
+        Arc::new(GatedPasskeys {
+            gate,
+            write_first: false,
+        }),
+        Arc::clone(&host),
+    ));
+    authenticate(&incoming_tx, &mut outgoing_rx, &pairing.1).await;
+    for (id, origin, answer) in [
+        (6, "https://pk1.test", Err(ErrorCode::Fallback)),
+        (
+            7,
+            "https://pk2.test",
+            Ok(serde_json::json!({"id": "credential"})),
+        ),
+    ] {
+        incoming_tx
+            .send(passkey_frame("passkey_get", id, origin))
+            .await
+            .expect("send");
+        let done = gate_rx.recv().await.expect("passkey started");
+        done.send(answer).expect("answer");
+        assert_eq!(next(&mut outgoing_rx).await["id"], id);
+    }
+    assert_eq!(used(), 4, "only the passkey that was used");
+    drop(incoming_tx);
+    task.await.expect("serve ends");
+}
+
 fn status_frame(id: u64) -> Zeroizing<Vec<u8>> {
     Zeroizing::new(
         serde_json::to_vec(&serde_json::json!({"type":"status","id":id})).expect("status"),
@@ -1478,6 +1777,7 @@ async fn card_fill_always_prompts_and_never_remembers_a_choice() {
         assert_eq!(reply["result"]["number"], "4111111111114242");
     }
     assert_eq!(host.prompts.load(Ordering::SeqCst), 2);
+    assert_eq!(host.used.load(Ordering::SeqCst), 2, "a card fill is a use");
     assert_eq!(
         host.choices
             .lock()

@@ -12,8 +12,10 @@ use std::{
 };
 
 use serde::Serialize;
+use vk_ipc::browser::protocol::KnownBrowser;
 
 use super::ids;
+use crate::settings::Settings;
 
 pub const HOST_NAME: &str = "org.vaultkeeper.browser";
 pub const MANIFEST_FILE: &str = "org.vaultkeeper.browser.json";
@@ -45,21 +47,30 @@ pub fn root(data_dir: &Path) -> PathBuf {
     data_dir.parent().map_or_else(isolated, Path::to_path_buf)
 }
 
+/// A browser the app writes a native messaging manifest for, in the order Settings lists them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ManifestBrowser {
     Chrome,
-    Chromium,
-    Brave,
     Edge,
+    Brave,
+    Vivaldi,
+    Opera,
+    Arc,
+    Helium,
+    Chromium,
     Firefox,
 }
 
 impl ManifestBrowser {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 9] = [
         Self::Chrome,
-        Self::Chromium,
-        Self::Brave,
         Self::Edge,
+        Self::Brave,
+        Self::Vivaldi,
+        Self::Opera,
+        Self::Arc,
+        Self::Helium,
+        Self::Chromium,
         Self::Firefox,
     ];
 
@@ -67,22 +78,169 @@ impl ManifestBrowser {
     pub const fn display_name(self) -> &'static str {
         match self {
             Self::Chrome => "Chrome",
-            Self::Chromium => "Chromium",
-            Self::Brave => "Brave",
             Self::Edge => "Edge",
+            Self::Brave => "Brave",
+            Self::Vivaldi => "Vivaldi",
+            Self::Opera => "Opera",
+            Self::Arc => "Arc",
+            Self::Helium => "Helium",
+            Self::Chromium => "Chromium",
             Self::Firefox => "Firefox",
         }
     }
 
-    /// The browser's own per-user directory, under the manifest root.
-    #[cfg(target_os = "linux")]
-    const fn parent_dir(self) -> &'static str {
+    /// What the host reports when it verified a process of this browser. One install switch
+    /// covers both: it writes the manifest and admits the verified browser.
+    #[must_use]
+    pub const fn identity(self) -> KnownBrowser {
         match self {
-            Self::Chrome => ".config/google-chrome",
-            Self::Chromium => ".config/chromium",
-            Self::Brave => ".config/BraveSoftware/Brave-Browser",
-            Self::Edge => ".config/microsoft-edge",
-            Self::Firefox => ".mozilla",
+            Self::Chrome => KnownBrowser::Chrome,
+            Self::Edge => KnownBrowser::Edge,
+            Self::Brave => KnownBrowser::Brave,
+            Self::Vivaldi => KnownBrowser::Vivaldi,
+            Self::Opera => KnownBrowser::Opera,
+            Self::Arc => KnownBrowser::Arc,
+            Self::Helium => KnownBrowser::Helium,
+            Self::Chromium => KnownBrowser::Chromium,
+            Self::Firefox => KnownBrowser::Firefox,
+        }
+    }
+
+    /// The Settings switch that installs this browser's manifest and admits it.
+    #[must_use]
+    pub const fn switch(self, settings: &Settings) -> bool {
+        match self {
+            Self::Chrome => settings.browser_chrome,
+            Self::Edge => settings.browser_edge,
+            Self::Brave => settings.browser_brave,
+            Self::Vivaldi => settings.browser_vivaldi,
+            Self::Opera => settings.browser_opera,
+            Self::Arc => settings.browser_arc,
+            Self::Helium => settings.browser_helium,
+            Self::Chromium => settings.browser_chromium,
+            Self::Firefox => settings.browser_firefox,
+        }
+    }
+
+    pub const fn switch_mut(self, settings: &mut Settings) -> &mut bool {
+        match self {
+            Self::Chrome => &mut settings.browser_chrome,
+            Self::Edge => &mut settings.browser_edge,
+            Self::Brave => &mut settings.browser_brave,
+            Self::Vivaldi => &mut settings.browser_vivaldi,
+            Self::Opera => &mut settings.browser_opera,
+            Self::Arc => &mut settings.browser_arc,
+            Self::Helium => &mut settings.browser_helium,
+            Self::Chromium => &mut settings.browser_chromium,
+            Self::Firefox => &mut settings.browser_firefox,
+        }
+    }
+
+    /// `None` for the unverified identity, which has no switch of its own.
+    #[must_use]
+    pub fn for_identity(browser: KnownBrowser) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|candidate| candidate.identity() == browser)
+    }
+
+    /// Whether the host can prove a process of this browser on this system; one it cannot
+    /// connects only while unverified browsers are allowed. Pure Chromium builds carry no vendor
+    /// signature on macOS and Windows; on Linux the distribution's package path proves them.
+    #[must_use]
+    pub const fn verifiable(self) -> bool {
+        !matches!(self, Self::Chromium) || cfg!(target_os = "linux")
+    }
+
+    /// The profile directory of each release channel, relative to the manifest root. A browser
+    /// reads manifests from `NativeMessagingHosts` inside it (Chromium's `DIR_USER_DATA`).
+    #[cfg(target_os = "linux")]
+    const fn profile_dirs(self) -> &'static [&'static str] {
+        match self {
+            Self::Chrome => &[
+                ".config/google-chrome",
+                ".config/google-chrome-beta",
+                ".config/google-chrome-unstable",
+            ],
+            Self::Edge => &[
+                ".config/microsoft-edge",
+                ".config/microsoft-edge-beta",
+                ".config/microsoft-edge-dev",
+            ],
+            Self::Brave => &[
+                ".config/BraveSoftware/Brave-Browser",
+                ".config/BraveSoftware/Brave-Browser-Beta",
+                ".config/BraveSoftware/Brave-Browser-Nightly",
+            ],
+            Self::Vivaldi => &[".config/vivaldi", ".config/vivaldi-snapshot"],
+            Self::Opera => &[".config/opera"],
+            Self::Arc => &[],
+            Self::Helium => &[".config/net.imput.helium"],
+            Self::Chromium => &[".config/chromium"],
+            Self::Firefox => &[".mozilla"],
+        }
+    }
+
+    /// Below `%LOCALAPPDATA%`, or `%APPDATA%` for the browsers that keep a roaming profile
+    /// ([`Self::roaming`]). Only detection uses them: the registry says where the manifest is.
+    #[cfg(windows)]
+    const fn profile_dirs(self) -> &'static [&'static str] {
+        match self {
+            Self::Chrome => &[
+                "Google/Chrome",
+                "Google/Chrome Beta",
+                "Google/Chrome Dev",
+                "Google/Chrome SxS",
+            ],
+            Self::Edge => &[
+                "Microsoft/Edge",
+                "Microsoft/Edge Beta",
+                "Microsoft/Edge Dev",
+                "Microsoft/Edge SxS",
+            ],
+            Self::Brave => &[
+                "BraveSoftware/Brave-Browser",
+                "BraveSoftware/Brave-Browser-Beta",
+                "BraveSoftware/Brave-Browser-Nightly",
+            ],
+            Self::Vivaldi => &["Vivaldi"],
+            Self::Opera => &[
+                "Opera Software/Opera Stable",
+                "Opera Software/Opera GX Stable",
+            ],
+            Self::Arc => &[],
+            Self::Helium => &["imput/Helium"],
+            Self::Chromium => &["Chromium"],
+            Self::Firefox => &["Mozilla"],
+        }
+    }
+
+    #[cfg(not(any(target_os = "linux", windows)))]
+    const fn profile_dirs(self) -> &'static [&'static str] {
+        match self {
+            Self::Chrome => &[
+                "Google/Chrome",
+                "Google/Chrome Beta",
+                "Google/Chrome Dev",
+                "Google/Chrome Canary",
+            ],
+            Self::Edge => &[
+                "Microsoft Edge",
+                "Microsoft Edge Beta",
+                "Microsoft Edge Dev",
+                "Microsoft Edge Canary",
+            ],
+            Self::Brave => &[
+                "BraveSoftware/Brave-Browser",
+                "BraveSoftware/Brave-Browser-Beta",
+                "BraveSoftware/Brave-Browser-Nightly",
+            ],
+            Self::Vivaldi => &["Vivaldi"],
+            Self::Opera => &["com.operasoftware.Opera", "com.operasoftware.OperaGX"],
+            Self::Arc => &["Arc/User Data"],
+            Self::Helium => &["net.imput.helium"],
+            Self::Chromium => &["Chromium"],
+            Self::Firefox => &["Mozilla"],
         }
     }
 
@@ -101,26 +259,16 @@ impl ManifestBrowser {
         HOSTS_DIR
     }
 
-    #[cfg(not(target_os = "linux"))]
-    const fn parent_dir(self) -> &'static str {
-        match self {
-            Self::Chrome => "Google/Chrome",
-            Self::Chromium => "Chromium",
-            Self::Brave => "BraveSoftware/Brave-Browser",
-            Self::Edge => "Microsoft Edge",
-            Self::Firefox => "Mozilla",
-        }
-    }
-
-    /// The browser's own per-user directory; it exists once the browser has run.
+    /// The stable channel's profile directory; it exists once the browser has run.
     #[must_use]
     pub fn profile_dir(self, root: &Path) -> PathBuf {
-        root.join(self.parent_dir())
+        root.join(self.profile_dirs().first().copied().unwrap_or_default())
     }
 
+    /// The stable channel's manifest directory.
     #[must_use]
     pub fn dir_under(self, app_support: &Path) -> PathBuf {
-        app_support.join(self.parent_dir()).join(self.hosts_dir())
+        self.profile_dir(app_support).join(self.hosts_dir())
     }
 
     #[must_use]
@@ -128,37 +276,69 @@ impl ManifestBrowser {
         self.dir_under(app_support).join(MANIFEST_FILE)
     }
 
+    /// The manifest directory of every release channel, installed or not.
+    #[cfg(not(windows))]
+    fn hosts_dirs(self, root: &Path) -> impl Iterator<Item = (PathBuf, PathBuf)> {
+        self.profile_dirs().iter().map(move |profile| {
+            let profile = root.join(profile);
+            let hosts = profile.join(self.hosts_dir());
+            (profile, hosts)
+        })
+    }
+
     #[must_use]
     #[cfg(not(windows))]
     pub fn installed(self, app_support: &Path) -> bool {
-        self.profile_dir(app_support).is_dir()
+        self.hosts_dirs(app_support)
+            .any(|(profile, _)| profile.is_dir())
     }
 
     /// Browsers keep their profiles in the per-user app-data trees, not under our data dir.
     #[must_use]
     #[cfg(windows)]
     pub fn installed(self, _data_dir: &Path) -> bool {
-        let var = if self.is_firefox() {
+        let var = if self.roaming() {
             "APPDATA"
         } else {
             "LOCALAPPDATA"
         };
-        std::env::var_os(var).is_some_and(|base| Path::new(&base).join(self.parent_dir()).is_dir())
+        std::env::var_os(var).is_some_and(|base| {
+            self.profile_dirs()
+                .iter()
+                .any(|profile| Path::new(&base).join(profile).is_dir())
+        })
+    }
+
+    #[cfg(windows)]
+    const fn roaming(self) -> bool {
+        matches!(self, Self::Firefox | Self::Opera)
     }
 
     const fn is_firefox(self) -> bool {
         matches!(self, Self::Firefox)
     }
 
-    /// The vendor segment of the Windows registry path. Backslash-separated and spelled without a
-    /// space, unlike [`Self::parent_dir`], which is slash-separated for the macOS file layout.
+    /// The vendor segment of the Windows registry path. Chromium's own forks read Chrome's key
+    /// when they find nothing under theirs (`launch_context_win.cc`), so they share it.
     const fn registry_software_key(self) -> &'static str {
         match self {
-            Self::Chrome => r"Google\Chrome",
+            Self::Chrome | Self::Brave | Self::Vivaldi | Self::Opera | Self::Arc | Self::Helium => {
+                r"Google\Chrome"
+            }
             Self::Chromium => "Chromium",
-            Self::Brave => r"BraveSoftware\Brave-Browser",
             Self::Edge => r"Microsoft\Edge",
             Self::Firefox => "Mozilla",
+        }
+    }
+
+    /// Whether removing this browser's manifest would take away `other`'s too: on Windows the
+    /// Chromium forks share Chrome's registry key and its manifest file.
+    #[must_use]
+    pub fn shares_manifest_with(self, other: Self) -> bool {
+        if cfg!(windows) {
+            self.registry_software_key() == other.registry_software_key()
+        } else {
+            self == other
         }
     }
 
@@ -177,12 +357,13 @@ impl ManifestBrowser {
         )
     }
 
-    /// A stable suffix so the five manifests can share one directory.
+    /// One file per registry key, so the manifests can share one directory.
     const fn manifest_file_stem(self) -> &'static str {
         match self {
-            Self::Chrome => "chrome",
+            Self::Chrome | Self::Brave | Self::Vivaldi | Self::Opera | Self::Arc | Self::Helium => {
+                "chrome"
+            }
             Self::Chromium => "chromium",
-            Self::Brave => "brave",
             Self::Edge => "edge",
             Self::Firefox => "firefox",
         }
@@ -216,12 +397,13 @@ impl Default for ExtensionIds<'static> {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Ordered by how much it matters, so several channels report the most notable one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Outcome {
-    Written,
-    Unchanged,
-    Restored,
     NotInstalled,
+    Unchanged,
+    Written,
+    Restored,
 }
 
 #[derive(Serialize)]
@@ -270,6 +452,8 @@ pub fn current_exe_path() -> io::Result<PathBuf> {
 #[cfg(windows)]
 pub use crate::os::browser::windows::{check_and_restore, install, remove};
 
+/// Writes the manifest into every release channel of `browser` that has a profile, and reports
+/// the most notable outcome: a restored file over a new one over an unchanged one.
 #[cfg(not(windows))]
 pub fn install(
     app_support: &Path,
@@ -277,33 +461,56 @@ pub fn install(
     exe_path: &Path,
     ids: &ExtensionIds<'_>,
 ) -> io::Result<Outcome> {
-    if !browser.installed(app_support) {
-        return Ok(Outcome::NotInstalled);
-    }
     let wanted = render(browser, exe_path, ids);
-    let dir = browser.dir_under(app_support);
+    let mut outcome = Outcome::NotInstalled;
+    let mut failure = None;
+    for (profile, dir) in browser.hosts_dirs(app_support) {
+        if !profile.is_dir() {
+            continue;
+        }
+        // One channel that cannot be written must not keep the others, or a restore, from
+        // happening; its error is reported only when nothing else was written.
+        match install_in(&dir, &wanted) {
+            Ok(channel) => outcome = outcome.max(channel),
+            Err(error) => {
+                tracing::warn!(%error, dir = %dir.display(), "cannot write the native messaging manifest");
+                failure.get_or_insert(error);
+            }
+        }
+    }
+    match failure {
+        Some(error) if outcome == Outcome::NotInstalled => Err(error),
+        _ => Ok(outcome),
+    }
+}
+
+#[cfg(not(windows))]
+fn install_in(dir: &Path, wanted: &[u8]) -> io::Result<Outcome> {
     let target = dir.join(MANIFEST_FILE);
-    let outcome = match existing_state(&target, &wanted)? {
+    let outcome = match existing_state(&target, wanted)? {
         Existing::Matches => return Ok(Outcome::Unchanged),
         Existing::Missing => Outcome::Written,
         Existing::Differs => Outcome::Restored,
     };
-    match fs::create_dir(&dir) {
+    match fs::create_dir(dir) {
         Ok(()) => {}
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
         Err(error) => return Err(error),
     }
-    write_atomic(&dir, &target, &wanted)?;
+    write_atomic(dir, &target, wanted)?;
     Ok(outcome)
 }
 
 #[cfg(not(windows))]
 pub fn remove(app_support: &Path, browser: ManifestBrowser) -> io::Result<()> {
-    match fs::remove_file(browser.manifest_path(app_support)) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error),
+    for (_, dir) in browser.hosts_dirs(app_support) {
+        match fs::remove_file(dir.join(MANIFEST_FILE)) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
     }
+    Ok(())
 }
 
 /// One browser failing must not stop the others from being checked, so errors are per browser.
@@ -318,6 +525,20 @@ pub fn check_and_restore(
     enabled
         .iter()
         .map(|&browser| (browser, install(app_support, browser, exe_path, ids)))
+        .collect()
+}
+
+/// The browsers whose manifests must go: switched off, and not sharing the manifest of one that
+/// is on (on Windows, the Chromium forks all use Chrome's registry key).
+#[must_use]
+pub fn unwanted(enabled: &[ManifestBrowser]) -> Vec<ManifestBrowser> {
+    ManifestBrowser::ALL
+        .into_iter()
+        .filter(|browser| {
+            !enabled
+                .iter()
+                .any(|kept| kept.shares_manifest_with(*browser))
+        })
         .collect()
 }
 
@@ -448,56 +669,191 @@ mod tests {
         serde_json::from_slice(&fs::read(path).expect("manifest")).expect("json")
     }
 
+    #[cfg(not(windows))]
+    fn all_hosts_dirs(root: &Path) -> Vec<PathBuf> {
+        ManifestBrowser::ALL
+            .iter()
+            .flat_map(|browser| browser.hosts_dirs(root).map(|(_, hosts)| hosts))
+            .collect()
+    }
+
+    /// Each browser's `DIR_USER_DATA` per channel, as BROWSERS.md section 14 lists them.
     #[cfg(target_os = "linux")]
     #[test]
     fn linux_directories_follow_each_browser() {
-        let home = Path::new("/home/me");
-        let dirs: Vec<_> = ManifestBrowser::ALL
-            .iter()
-            .map(|browser| browser.dir_under(home))
-            .collect();
         assert_eq!(
-            dirs,
+            all_hosts_dirs(Path::new("/home/me")),
             [
                 "/home/me/.config/google-chrome/NativeMessagingHosts",
-                "/home/me/.config/chromium/NativeMessagingHosts",
-                "/home/me/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts",
+                "/home/me/.config/google-chrome-beta/NativeMessagingHosts",
+                "/home/me/.config/google-chrome-unstable/NativeMessagingHosts",
                 "/home/me/.config/microsoft-edge/NativeMessagingHosts",
+                "/home/me/.config/microsoft-edge-beta/NativeMessagingHosts",
+                "/home/me/.config/microsoft-edge-dev/NativeMessagingHosts",
+                "/home/me/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts",
+                "/home/me/.config/BraveSoftware/Brave-Browser-Beta/NativeMessagingHosts",
+                "/home/me/.config/BraveSoftware/Brave-Browser-Nightly/NativeMessagingHosts",
+                "/home/me/.config/vivaldi/NativeMessagingHosts",
+                "/home/me/.config/vivaldi-snapshot/NativeMessagingHosts",
+                "/home/me/.config/opera/NativeMessagingHosts",
+                "/home/me/.config/net.imput.helium/NativeMessagingHosts",
+                "/home/me/.config/chromium/NativeMessagingHosts",
                 "/home/me/.mozilla/native-messaging-hosts",
             ]
             .map(PathBuf::from)
         );
     }
 
-    #[cfg(not(target_os = "linux"))]
+    /// The optional Landlock sandbox may write only the directories it lists; a browser missing
+    /// there would silently get no manifest.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_sandbox_lets_the_daemon_write_every_manifest_directory() {
+        use vk_platform::sandbox::{CHROMIUM_MANIFEST_DIRS, FIREFOX_MANIFEST_DIR};
+        let home = Path::new("/home/me");
+        let mut chromium: Vec<String> = Vec::new();
+        for browser in ManifestBrowser::ALL {
+            for (_, hosts) in browser.hosts_dirs(home) {
+                if browser == ManifestBrowser::Firefox {
+                    assert_eq!(hosts, home.join(FIREFOX_MANIFEST_DIR));
+                } else {
+                    let relative = hosts.strip_prefix(home.join(".config")).expect("config");
+                    chromium.push(relative.to_str().expect("utf-8").to_owned());
+                }
+            }
+        }
+        let mut allowed: Vec<String> = CHROMIUM_MANIFEST_DIRS.map(str::to_owned).to_vec();
+        chromium.sort();
+        allowed.sort();
+        assert_eq!(chromium, allowed);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn a_channel_that_cannot_be_written_does_not_stop_the_others() {
+        let root = tempfile::tempdir().expect("directory");
+        let channels: Vec<_> = ManifestBrowser::Brave.hosts_dirs(root.path()).collect();
+        for (profile, _) in &channels[..2] {
+            fs::create_dir_all(profile).expect("profile");
+        }
+        // A file where the stable channel's hosts directory should be: nothing can go inside.
+        fs::write(&channels[0].1, b"in the way").expect("blocker");
+
+        let outcome = install(root.path(), ManifestBrowser::Brave, exe(), &IDS).expect("install");
+
+        assert_eq!(outcome, Outcome::Written);
+        assert!(channels[1].1.join(MANIFEST_FILE).is_file());
+
+        fs::remove_dir_all(&channels[1].0).expect("only the blocked channel left");
+        assert!(install(root.path(), ManifestBrowser::Brave, exe(), &IDS).is_err());
+    }
+
+    #[cfg(not(any(target_os = "linux", windows)))]
     #[test]
     fn directory_table_matches_the_plan() {
-        let root = Path::new("/s");
-        let dirs: Vec<_> = ManifestBrowser::ALL
-            .iter()
-            .map(|browser| browser.dir_under(root))
-            .collect();
         assert_eq!(
-            dirs,
+            all_hosts_dirs(Path::new("/s")),
             [
                 "/s/Google/Chrome/NativeMessagingHosts",
-                "/s/Chromium/NativeMessagingHosts",
-                "/s/BraveSoftware/Brave-Browser/NativeMessagingHosts",
+                "/s/Google/Chrome Beta/NativeMessagingHosts",
+                "/s/Google/Chrome Dev/NativeMessagingHosts",
+                "/s/Google/Chrome Canary/NativeMessagingHosts",
                 "/s/Microsoft Edge/NativeMessagingHosts",
+                "/s/Microsoft Edge Beta/NativeMessagingHosts",
+                "/s/Microsoft Edge Dev/NativeMessagingHosts",
+                "/s/Microsoft Edge Canary/NativeMessagingHosts",
+                "/s/BraveSoftware/Brave-Browser/NativeMessagingHosts",
+                "/s/BraveSoftware/Brave-Browser-Beta/NativeMessagingHosts",
+                "/s/BraveSoftware/Brave-Browser-Nightly/NativeMessagingHosts",
+                "/s/Vivaldi/NativeMessagingHosts",
+                "/s/com.operasoftware.Opera/NativeMessagingHosts",
+                "/s/com.operasoftware.OperaGX/NativeMessagingHosts",
+                "/s/Arc/User Data/NativeMessagingHosts",
+                "/s/net.imput.helium/NativeMessagingHosts",
+                "/s/Chromium/NativeMessagingHosts",
                 "/s/Mozilla/NativeMessagingHosts",
             ]
             .map(PathBuf::from)
         );
     }
 
+    #[cfg(not(windows))]
+    #[test]
+    fn every_channel_with_a_profile_gets_the_manifest_and_loses_it_on_removal() {
+        let root = tempfile::tempdir().expect("directory");
+        let channels: Vec<_> = ManifestBrowser::Brave.hosts_dirs(root.path()).collect();
+        let (stable_profile, stable_hosts) = &channels[0];
+        let (beta_profile, beta_hosts) = &channels[1];
+        fs::create_dir_all(stable_profile).expect("stable");
+        fs::create_dir_all(beta_profile).expect("beta");
+
+        let outcome = install(root.path(), ManifestBrowser::Brave, exe(), &IDS).expect("install");
+
+        assert_eq!(outcome, Outcome::Written);
+        assert!(stable_hosts.join(MANIFEST_FILE).is_file());
+        assert!(beta_hosts.join(MANIFEST_FILE).is_file());
+        assert!(!channels[2].0.exists(), "no profile, nothing created");
+
+        fs::write(beta_hosts.join(MANIFEST_FILE), b"x").expect("tamper");
+        let outcome = install(root.path(), ManifestBrowser::Brave, exe(), &IDS).expect("install");
+        assert_eq!(
+            outcome,
+            Outcome::Restored,
+            "one tampered channel is reported"
+        );
+
+        remove(root.path(), ManifestBrowser::Brave).expect("remove");
+        assert!(!stable_hosts.join(MANIFEST_FILE).exists());
+        assert!(!beta_hosts.join(MANIFEST_FILE).exists());
+    }
+
+    #[test]
+    fn a_shared_manifest_stays_while_any_browser_using_it_is_on() {
+        let unwanted_with = |enabled: &[ManifestBrowser]| unwanted(enabled);
+        assert_eq!(unwanted_with(&ManifestBrowser::ALL), []);
+        assert_eq!(unwanted_with(&[]), ManifestBrowser::ALL);
+        let only_brave = unwanted_with(&[ManifestBrowser::Brave]);
+        assert!(!only_brave.contains(&ManifestBrowser::Brave));
+        assert!(only_brave.contains(&ManifestBrowser::Edge));
+        assert!(only_brave.contains(&ManifestBrowser::Firefox));
+        // On Windows Chrome's registry key is Brave's too; elsewhere every browser has its own.
+        assert_eq!(
+            only_brave.contains(&ManifestBrowser::Chrome),
+            !cfg!(windows)
+        );
+        assert_eq!(
+            only_brave.contains(&ManifestBrowser::Helium),
+            !cfg!(windows)
+        );
+        assert!(only_brave.contains(&ManifestBrowser::Chromium));
+    }
+
+    #[test]
+    fn identities_and_install_targets_map_both_ways() {
+        for browser in ManifestBrowser::ALL {
+            assert_eq!(
+                ManifestBrowser::for_identity(browser.identity()),
+                Some(browser)
+            );
+        }
+        assert_eq!(
+            ManifestBrowser::for_identity(KnownBrowser::UnverifiedChromium),
+            None
+        );
+        assert!(ManifestBrowser::Chrome.verifiable());
+        assert!(ManifestBrowser::Helium.verifiable());
+        assert_eq!(
+            ManifestBrowser::Chromium.verifiable(),
+            cfg!(target_os = "linux")
+        );
+    }
+
     #[test]
     fn chrome_family_uses_allowed_origins() {
-        for browser in [
-            ManifestBrowser::Chrome,
-            ManifestBrowser::Chromium,
-            ManifestBrowser::Brave,
-            ManifestBrowser::Edge,
-        ] {
+        for browser in ManifestBrowser::ALL
+            .into_iter()
+            .filter(|browser| *browser != ManifestBrowser::Firefox)
+        {
             let json: serde_json::Value =
                 serde_json::from_slice(&render(browser, exe(), &IDS)).expect("json");
             assert_eq!(
@@ -752,10 +1108,20 @@ mod tests {
             ManifestBrowser::Chromium.registry_key(),
             r"Software\Chromium\NativeMessagingHosts\org.vaultkeeper.browser"
         );
-        assert_eq!(
-            ManifestBrowser::Brave.registry_key(),
-            r"Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\org.vaultkeeper.browser"
-        );
+        // Chromium's forks fall back to Chrome's key (launch_context_win.cc), so they share it.
+        for fork in [
+            ManifestBrowser::Brave,
+            ManifestBrowser::Vivaldi,
+            ManifestBrowser::Opera,
+            ManifestBrowser::Arc,
+            ManifestBrowser::Helium,
+        ] {
+            assert_eq!(fork.registry_key(), ManifestBrowser::Chrome.registry_key());
+            assert_eq!(
+                fork.windows_manifest_path(Path::new("/data")),
+                ManifestBrowser::Chrome.windows_manifest_path(Path::new("/data"))
+            );
+        }
         assert_eq!(
             ManifestBrowser::Edge.registry_key(),
             r"Software\Microsoft\Edge\NativeMessagingHosts\org.vaultkeeper.browser"
@@ -773,6 +1139,14 @@ mod tests {
         assert_eq!(
             ManifestBrowser::Firefox.windows_manifest_path(data),
             PathBuf::from("/data/native-messaging/org.vaultkeeper.browser.firefox.json")
+        );
+        assert_eq!(
+            ManifestBrowser::Chromium.windows_manifest_path(data),
+            PathBuf::from("/data/native-messaging/org.vaultkeeper.browser.chromium.json")
+        );
+        assert_eq!(
+            ManifestBrowser::Edge.windows_manifest_path(data),
+            PathBuf::from("/data/native-messaging/org.vaultkeeper.browser.edge.json")
         );
     }
 }

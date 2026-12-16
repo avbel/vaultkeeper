@@ -5,7 +5,10 @@ use std::{
     collections::{HashMap, VecDeque},
     future::Future,
     path::{Path, PathBuf},
-    sync::{Arc, atomic::Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -34,8 +37,11 @@ use crate::{
         manifests::{self, ExtensionIds, ManifestBrowser, Outcome},
         pairing::PairingStore,
         save::{Outcome as SaveOutcome, SaveError, SaveManager, SaveSettings},
+        usage::UsageStore,
     },
-    os::layout::{BROWSER_CHOICES_FILE, BROWSER_PAIRINGS_FILE, browser_endpoint},
+    os::layout::{
+        BROWSER_CHOICES_FILE, BROWSER_PAIRINGS_FILE, BROWSER_USAGE_FILE, browser_endpoint,
+    },
     settings::{BrowserMatch, Settings, ThemeChoice},
 };
 
@@ -63,11 +69,15 @@ pub(super) struct BrowserState {
     limits: std::sync::Mutex<HashMap<[u8; 65], Arc<std::sync::Mutex<Limits>>>>,
     /// Owned here rather than by the listener so a log out clears it while integration is off.
     choices: Arc<std::sync::Mutex<ChoiceStore>>,
+    /// When each paired browser last used the vault; survives log out, unlike `choices`.
+    usage: std::sync::Mutex<UsageStore>,
     /// Passwords generated for pages and not saved yet; kept while integration is off too.
     pub(super) generated: SharedGenerated,
     /// The account the vault was last seen locked or unlocked for; `None` once logged out.
     account: std::sync::Mutex<Option<Identity>>,
     pair_prompts: std::sync::Mutex<VecDeque<Instant>>,
+    /// The listener reads it at every handshake, so the setting needs no restart.
+    allow_unverified: Arc<AtomicBool>,
 }
 
 impl BrowserState {
@@ -87,11 +97,22 @@ impl BrowserState {
             choices: Arc::new(std::sync::Mutex::new(ChoiceStore::load(
                 &data_dir.join(BROWSER_CHOICES_FILE),
             ))),
+            usage: std::sync::Mutex::new(UsageStore::load(
+                &data_dir.join(BROWSER_USAGE_FILE),
+                unix_now(),
+            )),
             generated,
             account: std::sync::Mutex::new(None),
             pair_prompts: std::sync::Mutex::new(VecDeque::new()),
+            allow_unverified: Arc::new(AtomicBool::new(false)),
         }
     }
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
 }
 
 const fn default_match(setting: BrowserMatch) -> DefaultMatch {
@@ -106,25 +127,36 @@ fn app_support(data_dir: &std::path::Path) -> PathBuf {
     crate::daemon::browser::manifests::root(data_dir)
 }
 
+/// Whether `browser` may be served now: integration on and its own switch on; the unverified
+/// identity has "Allow unverified browsers" for its switch. Read on every request, so turning a
+/// switch off stops the browser's open sessions too.
+fn browser_enabled(settings: &Settings, browser: KnownBrowser) -> bool {
+    let switched_on = ManifestBrowser::for_identity(browser)
+        .map_or(settings.browser_unverified, |target| {
+            target.switch(settings)
+        });
+    settings.browser_integration && switched_on
+}
+
 fn enabled_browsers(settings: &Settings) -> Vec<ManifestBrowser> {
     if !settings.browser_integration {
         return Vec::new();
     }
-    [
-        (settings.browser_chrome, ManifestBrowser::Chrome),
-        (settings.browser_edge, ManifestBrowser::Edge),
-        (settings.browser_firefox, ManifestBrowser::Firefox),
-    ]
-    .into_iter()
-    .filter_map(|(on, browser)| on.then_some(browser))
-    .collect()
+    ManifestBrowser::ALL
+        .into_iter()
+        .filter(|browser| browser.switch(settings))
+        .collect()
 }
 
 impl Daemon {
     /// Brings the listener and the manifests in line with the settings. Safe to call on every
     /// settings change: it does nothing when nothing relevant moved.
     pub(super) fn reconcile_browser(self: &Arc<Self>) {
-        let wanted = self.settings().browser_integration;
+        let settings = self.settings();
+        let wanted = settings.browser_integration;
+        self.browser
+            .allow_unverified
+            .store(wanted && settings.browser_unverified, Ordering::SeqCst);
         let (present, running) = {
             let run = guard(&self.browser.run);
             (
@@ -169,16 +201,19 @@ impl Daemon {
                 let _ = previous.await;
             }
             let socket = browser_endpoint(&daemon.data_dir);
-            let control =
-                match BrowserControl::start(socket, daemon.data_dir.join(BROWSER_PAIRINGS_FILE))
-                    .await
-                {
-                    Ok(control) => control,
-                    Err(error) => {
-                        daemon.browser_start_failed(&error);
-                        return;
-                    }
-                };
+            let control = match BrowserControl::start(
+                socket,
+                daemon.data_dir.join(BROWSER_PAIRINGS_FILE),
+                Arc::clone(&daemon.browser.allow_unverified),
+            )
+            .await
+            {
+                Ok(control) => control,
+                Err(error) => {
+                    daemon.browser_start_failed(&error);
+                    return;
+                }
+            };
             let store = control.store();
             daemon.retain_paired_choices(&store).await;
             *guard(&daemon.browser.store) = Some(store);
@@ -219,10 +254,8 @@ impl Daemon {
         let root = app_support(&self.data_dir);
         let daemon = Arc::clone(self);
         drop(self.runtime.spawn_blocking(move || {
-            for browser in ManifestBrowser::ALL {
-                if !enabled.contains(&browser)
-                    && let Err(error) = manifests::remove(&root, browser)
-                {
+            for browser in manifests::unwanted(&enabled) {
+                if let Err(error) = manifests::remove(&root, browser) {
                     tracing::warn!(%error, browser = browser.display_name(), "cannot remove the native messaging manifest");
                 }
             }
@@ -265,7 +298,7 @@ impl Daemon {
         self.browser.epoch.fetch_add(1, Ordering::SeqCst);
     }
 
-    /// A browser whose pairing was removed loses its remembered logins.
+    /// A browser whose pairing was removed loses its remembered logins and its last use.
     async fn retain_paired_choices(&self, store: &AsyncMutex<PairingStore>) {
         let paired: Vec<String> = store
             .lock()
@@ -278,6 +311,7 @@ impl Daemon {
         if let Err(error) = retained {
             tracing::warn!(%error, "cannot drop the remembered logins of removed browsers");
         }
+        guard(&self.browser.usage).retain_keys(&paired);
     }
 
     /// Log out and an account switch forget the remembered logins; a lock, sleep or screen lock
@@ -648,13 +682,7 @@ impl BrowserHost for DaemonBrowser {
     }
 
     fn enabled(&self, browser: KnownBrowser) -> bool {
-        let settings = self.0.settings();
-        let toggled = match browser {
-            KnownBrowser::Chrome => settings.browser_chrome,
-            KnownBrowser::Edge => settings.browser_edge,
-            KnownBrowser::Firefox => settings.browser_firefox,
-        };
-        settings.browser_integration && toggled && !self.0.quitting.load(Ordering::SeqCst)
+        browser_enabled(&self.0.settings(), browser) && !self.0.quitting.load(Ordering::SeqCst)
     }
 
     fn approvals_epoch(&self) -> u64 {
@@ -721,7 +749,92 @@ impl BrowserHost for DaemonBrowser {
         self.0.activity.touch();
     }
 
+    fn used(&self, key: &[u8; 65]) {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+        guard(&self.0.browser.usage).record(&STANDARD.encode(key), unix_now());
+    }
+
     fn changes(&self) -> watch::Receiver<u64> {
         self.0.browser.changes.subscribe()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const VERIFIED: [KnownBrowser; 9] = [
+        KnownBrowser::Chrome,
+        KnownBrowser::Edge,
+        KnownBrowser::Brave,
+        KnownBrowser::Vivaldi,
+        KnownBrowser::Opera,
+        KnownBrowser::Arc,
+        KnownBrowser::Helium,
+        KnownBrowser::Chromium,
+        KnownBrowser::Firefox,
+    ];
+
+    fn on() -> Settings {
+        Settings {
+            browser_integration: true,
+            ..Settings::default()
+        }
+    }
+
+    #[test]
+    fn each_browser_follows_only_its_own_switch() {
+        type SwitchOff = fn(&mut Settings);
+        let switch_off: [(KnownBrowser, SwitchOff); 9] = [
+            (KnownBrowser::Chrome, |s| s.browser_chrome = false),
+            (KnownBrowser::Edge, |s| s.browser_edge = false),
+            (KnownBrowser::Brave, |s| s.browser_brave = false),
+            (KnownBrowser::Vivaldi, |s| s.browser_vivaldi = false),
+            (KnownBrowser::Opera, |s| s.browser_opera = false),
+            (KnownBrowser::Arc, |s| s.browser_arc = false),
+            (KnownBrowser::Helium, |s| s.browser_helium = false),
+            (KnownBrowser::Chromium, |s| s.browser_chromium = false),
+            (KnownBrowser::Firefox, |s| s.browser_firefox = false),
+        ];
+        for (browser, off) in switch_off {
+            let mut settings = on();
+            assert!(
+                browser_enabled(&settings, browser),
+                "{browser:?} on by default"
+            );
+            off(&mut settings);
+            for other in VERIFIED {
+                assert_eq!(
+                    browser_enabled(&settings, other),
+                    other != browser,
+                    "{browser:?} switched off, asking for {other:?}"
+                );
+            }
+            assert!(!browser_enabled(
+                &settings,
+                KnownBrowser::UnverifiedChromium
+            ));
+        }
+    }
+
+    #[test]
+    fn the_unverified_browser_needs_its_own_setting_and_integration() {
+        let mut settings = on();
+        assert!(
+            !browser_enabled(&settings, KnownBrowser::UnverifiedChromium),
+            "off by default"
+        );
+        settings.browser_unverified = true;
+        assert!(browser_enabled(&settings, KnownBrowser::UnverifiedChromium));
+        settings.browser_integration = false;
+        for browser in VERIFIED
+            .into_iter()
+            .chain([KnownBrowser::UnverifiedChromium])
+        {
+            assert!(
+                !browser_enabled(&settings, browser),
+                "{browser:?} with integration off"
+            );
+        }
     }
 }

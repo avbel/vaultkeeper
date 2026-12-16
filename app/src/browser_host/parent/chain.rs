@@ -39,11 +39,15 @@ fn older_parent(
     find(child.parent_pid).filter(|parent| parent.created <= child.created)
 }
 
-const CHROMIUM_SIGNERS: [(&str, KnownBrowser); 3] = [
+/// Leaf subjects as read from each vendor's signed installer (BROWSERS.md section 14). Pure
+/// Chromium builds are unsigned and never match.
+const CHROMIUM_SIGNERS: [(&str, KnownBrowser); 6] = [
     ("Google LLC", KnownBrowser::Chrome),
     ("Microsoft Corporation", KnownBrowser::Edge),
-    // No Brave manifest is installed, so this only matters if one is added by hand.
-    ("Brave Software, Inc.", KnownBrowser::Chrome),
+    ("Brave Software, Inc.", KnownBrowser::Brave),
+    ("Vivaldi Technologies AS", KnownBrowser::Vivaldi),
+    ("Opera Norway AS", KnownBrowser::Opera),
+    ("imput LLC", KnownBrowser::Helium),
 ];
 const FIREFOX_SIGNER: &str = "Mozilla Corporation";
 
@@ -137,7 +141,10 @@ mod tests {
         for (signer, browser) in [
             ("Google LLC", KnownBrowser::Chrome),
             ("Microsoft Corporation", KnownBrowser::Edge),
-            ("Brave Software, Inc.", KnownBrowser::Chrome),
+            ("Brave Software, Inc.", KnownBrowser::Brave),
+            ("Vivaldi Technologies AS", KnownBrowser::Vivaldi),
+            ("Opera Norway AS", KnownBrowser::Opera),
+            ("imput LLC", KnownBrowser::Helium),
         ] {
             assert_eq!(browser_for_signer(signer, &chromium), Some(browser));
             assert_eq!(browser_for_signer(signer, &firefox), None);

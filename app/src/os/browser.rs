@@ -13,6 +13,7 @@ use crate::{
     daemon::browser::{
         manifests::ManifestBrowser,
         pairing::{PairingEntry, PairingStore},
+        usage::Usage,
     },
     hooks::{BrowserPairings, HookError, HookResult},
 };
@@ -20,6 +21,8 @@ use crate::{
 pub struct BrowserFiles {
     pub app_support: PathBuf,
     pub store: PathBuf,
+    /// The daemon's `browser-usage.json`, read only.
+    pub usage: PathBuf,
     pub notify: Notifier,
 }
 
@@ -36,6 +39,10 @@ impl BrowserPairings for BrowserFiles {
                 Vec::new()
             }
         }
+    }
+
+    fn usage(&self) -> Option<Usage> {
+        Usage::read(&self.usage)
     }
 
     fn remove(&self, public_key: &str) -> HookResult<()> {

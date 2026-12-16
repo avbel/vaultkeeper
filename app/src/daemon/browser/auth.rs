@@ -23,15 +23,25 @@ use super::{
     session::{PairingSession, Proof},
 };
 
-/// The verified parent, if it is a browser that can make this kind of call. An unverified parent
-/// reaches here only in development builds, which take the caller's word for it.
+/// The verified parent, if it is a browser that can make this kind of call. A Chromium caller with
+/// no verified parent is the unverified browser, which the listener admits only while the user
+/// allows it; an unverified Firefox reaches here only in development builds.
 pub(super) fn connection_browser(hello: &HostHello) -> Option<KnownBrowser> {
-    match hello.parent.browser {
+    match hello.parent.browser.filter(|browser| browser.is_verified()) {
         Some(browser) => browser.serves(&hello.caller).then_some(browser),
         None => Some(match hello.caller {
-            Caller::Chromium { .. } => KnownBrowser::Chrome,
+            Caller::Chromium { .. } => KnownBrowser::UnverifiedChromium,
             Caller::Firefox { .. } => KnownBrowser::Firefox,
         }),
+    }
+}
+
+/// How the pair prompt names the browser: "Connect <name>?"
+const fn prompt_name(browser: KnownBrowser) -> &'static str {
+    if browser.is_verified() {
+        browser.display_name()
+    } else {
+        "an unverified browser"
     }
 }
 
@@ -54,8 +64,8 @@ where
         Caller::Chromium { origin } => origin.clone(),
         Caller::Firefox { extension_id } => extension_id.clone(),
     };
-    let name = browser.display_name();
-    let mut pairing = PairingSession::new(caller.clone());
+    let name = prompt_name(browser);
+    let mut pairing = PairingSession::new(caller.clone(), browser);
     let (hello_id, protocol, public_key) =
         match tokio::time::timeout(Duration::from_secs(60), next(&mut connection))
             .await

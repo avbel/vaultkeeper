@@ -54,6 +54,30 @@ impl Remembered {
             .get(&self.key, origin)
     }
 
+    /// The user picked a login for this site in the native picker with this browser, on this
+    /// connection or an earlier one; a login remembered here came from such a pick too.
+    pub fn approved(&self, origin: &str) -> bool {
+        self.items.contains_key(origin)
+            || self
+                .choices
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .approved(&self.key, origin)
+    }
+
+    /// Records a pick in the native picker. A failing disk write is logged; the site then keeps
+    /// showing the picker, which is the safe side.
+    pub fn approve(&self, origin: &str) {
+        let stored = self
+            .choices
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .approve(&self.key, origin);
+        if let Err(error) = stored {
+            tracing::warn!(%error, "cannot record the site approval");
+        }
+    }
+
     /// A failing disk write is logged and leaves the fill alone: the approval still holds for
     /// this connection.
     pub fn insert(&mut self, epoch: u64, origin: String, item: ItemId) {

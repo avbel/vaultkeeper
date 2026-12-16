@@ -31,12 +31,24 @@ pub struct ParentInfo {
     pub browser: Option<KnownBrowser>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// A browser as the daemon knows it. Every variant but [`Self::UnverifiedChromium`] is proven by
+/// the host's check of its parent process (code signature or install path); the host never sends
+/// that one, it sends no browser at all. Stored in the pairing file, so names never change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum KnownBrowser {
     Chrome,
     Edge,
     Firefox,
+    Brave,
+    Vivaldi,
+    Opera,
+    Arc,
+    Helium,
+    Chromium,
+    /// A Chromium-based browser whose process could not be verified, admitted only while the user
+    /// allows unverified browsers.
+    UnverifiedChromium,
 }
 
 impl KnownBrowser {
@@ -46,17 +58,29 @@ impl KnownBrowser {
             Self::Chrome => "Google Chrome",
             Self::Edge => "Microsoft Edge",
             Self::Firefox => "Firefox",
+            Self::Brave => "Brave",
+            Self::Vivaldi => "Vivaldi",
+            Self::Opera => "Opera",
+            Self::Arc => "Arc",
+            Self::Helium => "Helium",
+            Self::Chromium => "Chromium",
+            Self::UnverifiedChromium => "Unverified browser",
         }
     }
 
-    /// Edge installs the extension from the Chrome Web Store, so it calls the host as Chromium.
+    #[must_use]
+    pub const fn is_verified(self) -> bool {
+        !matches!(self, Self::UnverifiedChromium)
+    }
+
+    /// Every Chromium-based browser installs the extension from the Chrome Web Store (or its zip),
+    /// so it calls the host as Chromium.
     #[must_use]
     pub const fn serves(self, caller: &Caller) -> bool {
-        matches!(
-            (self, caller),
-            (Self::Chrome | Self::Edge, Caller::Chromium { .. })
-                | (Self::Firefox, Caller::Firefox { .. })
-        )
+        match caller {
+            Caller::Chromium { .. } => !matches!(self, Self::Firefox),
+            Caller::Firefox { .. } => matches!(self, Self::Firefox),
+        }
     }
 }
 
@@ -294,20 +318,78 @@ mod tests {
         }
     }
 
+    const CHROMIUM_FAMILY: [KnownBrowser; 9] = [
+        KnownBrowser::Chrome,
+        KnownBrowser::Edge,
+        KnownBrowser::Brave,
+        KnownBrowser::Vivaldi,
+        KnownBrowser::Opera,
+        KnownBrowser::Arc,
+        KnownBrowser::Helium,
+        KnownBrowser::Chromium,
+        KnownBrowser::UnverifiedChromium,
+    ];
+
     #[test]
     fn browsers_are_named_as_their_vendors_do() {
         assert_eq!(KnownBrowser::Chrome.display_name(), "Google Chrome");
         assert_eq!(KnownBrowser::Edge.display_name(), "Microsoft Edge");
         assert_eq!(KnownBrowser::Firefox.display_name(), "Firefox");
+        assert_eq!(KnownBrowser::Helium.display_name(), "Helium");
+        assert_eq!(
+            KnownBrowser::UnverifiedChromium.display_name(),
+            "Unverified browser"
+        );
     }
 
     #[test]
     fn a_browser_serves_only_the_extension_family_it_runs() {
-        assert!(KnownBrowser::Chrome.serves(&chromium()));
-        assert!(KnownBrowser::Edge.serves(&chromium()));
+        for browser in CHROMIUM_FAMILY {
+            assert!(browser.serves(&chromium()), "{browser:?}");
+            assert!(!browser.serves(&firefox()), "{browser:?}");
+        }
         assert!(KnownBrowser::Firefox.serves(&firefox()));
-        assert!(!KnownBrowser::Chrome.serves(&firefox()));
-        assert!(!KnownBrowser::Edge.serves(&firefox()));
         assert!(!KnownBrowser::Firefox.serves(&chromium()));
+    }
+
+    #[test]
+    fn only_the_unverified_identity_is_unverified() {
+        for browser in CHROMIUM_FAMILY.into_iter().chain([KnownBrowser::Firefox]) {
+            assert_eq!(
+                browser.is_verified(),
+                browser != KnownBrowser::UnverifiedChromium
+            );
+        }
+    }
+
+    /// The pairing file stores these names; renaming one would orphan existing pairings.
+    #[test]
+    fn stored_names_are_stable() {
+        let names: Vec<String> = CHROMIUM_FAMILY
+            .into_iter()
+            .chain([KnownBrowser::Firefox])
+            .map(|browser| {
+                serde_json::to_value(browser)
+                    .expect("name")
+                    .as_str()
+                    .expect("string")
+                    .to_owned()
+            })
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "chrome",
+                "edge",
+                "brave",
+                "vivaldi",
+                "opera",
+                "arc",
+                "helium",
+                "chromium",
+                "unverified_chromium",
+                "firefox"
+            ]
+        );
     }
 }

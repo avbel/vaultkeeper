@@ -290,8 +290,20 @@ pub fn tray_sync_label(
     }
     match last {
         None => "Not synced yet".to_owned(),
-        Some(last) if last.date() == now.date() => format!("Last synced {}", last.format("%H:%M")),
-        Some(last) => format!("Last synced {}", last.format("%-d %b, %H:%M")),
+        Some(last) => format!("Last synced {}", short_time(last, now)),
+    }
+}
+
+/// A local time in few characters: `14:05` today, `3 Dec, 14:05` within a year, and with the
+/// year when it is older.
+#[must_use]
+pub fn short_time(time: NaiveDateTime, now: NaiveDateTime) -> String {
+    if time.date() == now.date() {
+        time.format("%H:%M").to_string()
+    } else if now.signed_duration_since(time).num_days() < 365 {
+        time.format("%-d %b, %H:%M").to_string()
+    } else {
+        time.format("%-d %b %Y, %H:%M").to_string()
     }
 }
 
@@ -514,6 +526,23 @@ mod tests {
 
     fn at(text: &str) -> NaiveDateTime {
         NaiveDateTime::parse_from_str(text, "%Y-%m-%d %H:%M").expect("a test time")
+    }
+
+    #[test]
+    fn short_time_adds_the_date_on_another_day_and_the_year_after_a_year() {
+        let now = at("2026-12-16 18:30");
+        assert_eq!(short_time(at("2026-12-16 09:05"), now), "09:05");
+        assert_eq!(short_time(at("2026-12-03 14:05"), now), "3 Dec, 14:05");
+        assert_eq!(short_time(at("2025-12-17 14:05"), now), "17 Dec, 14:05");
+        assert_eq!(
+            short_time(at("2025-12-16 14:05"), now),
+            "16 Dec 2025, 14:05"
+        );
+        assert_eq!(
+            short_time(at("2026-12-17 08:00"), now),
+            "17 Dec, 08:00",
+            "a clock set back"
+        );
     }
 
     #[test]

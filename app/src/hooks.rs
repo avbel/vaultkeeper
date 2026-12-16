@@ -19,7 +19,7 @@ use vk_vault::VaultService;
 
 use crate::{
     autotype::Stroke,
-    daemon::browser::{manifests::ManifestBrowser, pairing::PairingEntry},
+    daemon::browser::{manifests::ManifestBrowser, pairing::PairingEntry, usage::Usage},
     mock::MockVault,
     settings::Settings,
 };
@@ -155,6 +155,10 @@ pub trait SshAgentControl: Send + Sync {
 pub trait BrowserPairings: Send + Sync {
     fn installed(&self) -> Vec<ManifestBrowser>;
     fn paired(&self) -> Vec<PairingEntry>;
+    /// When each paired browser last used the vault; `None` before the daemon recorded any.
+    fn usage(&self) -> Option<Usage> {
+        None
+    }
     /// Removes the pairing with `public_key` (base64) and tells the daemon to drop its sessions.
     fn remove(&self, public_key: &str) -> HookResult<()>;
 }
@@ -641,6 +645,8 @@ impl BrowserPairings for LogBrowserPairings {
         vec![
             ManifestBrowser::Chrome,
             ManifestBrowser::Edge,
+            ManifestBrowser::Brave,
+            ManifestBrowser::Chromium,
             ManifestBrowser::Firefox,
         ]
     }
@@ -650,6 +656,17 @@ impl BrowserPairings for LogBrowserPairings {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    /// Firefox was used two hours ago; Chrome never, so it shows the unused hint.
+    fn usage(&self) -> Option<Usage> {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs());
+        Some(Usage {
+            since: 1,
+            used: [("A1B2-C3D4-E5F6-0718".to_owned(), now.saturating_sub(7200))].into(),
+        })
     }
 
     fn remove(&self, public_key: &str) -> HookResult<()> {

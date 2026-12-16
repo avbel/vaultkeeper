@@ -20,9 +20,27 @@ fn the_browsers_section_writes_every_setting() {
     settings_tab(&window, "Browsers");
     set_size(&window, 520.0, 6000.0);
     assert_eq!(window.get_browser_state(), "Off");
-    assert!(window.get_chrome_installed());
-    assert!(window.get_edge_installed());
-    assert!(window.get_firefox_installed());
+    let detected: Vec<_> = window
+        .get_detected_browsers()
+        .iter()
+        .map(|row| (row.name.to_string(), row.on))
+        .collect();
+    assert_eq!(
+        detected,
+        [
+            ("Google Chrome".to_owned(), true),
+            ("Microsoft Edge".to_owned(), true),
+            ("Brave".to_owned(), true),
+            ("Chromium".to_owned(), true),
+            ("Firefox".to_owned(), true),
+        ],
+        "the mock's browsers, in the Settings order"
+    );
+    assert!(!window.get_browser_unverified());
+    assert!(
+        !exists(&window, "Warning"),
+        "no warning while unverified browsers are off"
+    );
     assert!(
         exists(&window, "Require Touch ID to fill"),
         "Touch ID is available in the mock"
@@ -38,6 +56,12 @@ fn the_browsers_section_writes_every_setting() {
     click(&window, "Install for Firefox");
     click(&window, "Install for Google Chrome");
     click(&window, "Install for Microsoft Edge");
+    click(&window, "Install for Brave");
+    click(&window, "Allow unverified browsers");
+    assert!(
+        exists(&window, "Warning"),
+        "the weak-security warning shows while it is on"
+    );
     click(&window, "Require Touch ID to fill");
     click(&window, "Offer to save logins");
     click(&window, "Copy TOTP code after filling");
@@ -49,6 +73,9 @@ fn the_browsers_section_writes_every_setting() {
     assert!(!settings.browser_firefox);
     assert!(!settings.browser_chrome);
     assert!(!settings.browser_edge);
+    assert!(!settings.browser_brave);
+    assert!(settings.browser_chromium, "untouched");
+    assert!(settings.browser_unverified);
     assert!(settings.browser_touch_id);
     assert!(!settings.browser_save_prompts);
     assert!(!settings.browser_copy_totp);

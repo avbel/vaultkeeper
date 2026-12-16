@@ -22,6 +22,7 @@ real HTTPS sites beyond the ones tried, a normally installed (signed) Firefox ad
   reconnect or `HTTPS://Host:443` does not reset them; pairing windows are limited to 3/min; unknown requests get
   an error reply; a panicking fill answers `internal`; a background sync during the picker no longer yields
   `denied`; a trailing dot no longer turns a real domain into an intranet name.
+- Changed on 2026-12-16 (D13): the lone-match shortcut needs a pick in the picker on that site with the same pairing first.
 - Changed after the manual run: a lone match on an https page is filled without the picker (setting `browser_fill_single`,
   default on; a deliberate relaxation of D3's "first release needs a click", still gated by the in-page user gesture and by
   Touch ID when that is on), and Touch ID now applies to remembered and single-match fills too.
@@ -51,7 +52,12 @@ real HTTPS sites beyond the ones tried, a normally installed (signed) Firefox ad
   - Duplicate save candidates sent while locked each take one of the three queue slots.
   - Edge is supported (added 2026-11-16: own Settings switch, `KnownBrowser::Edge`, macOS requirement
     `com.microsoft.edgemac`/`UBF8T346G9` and Windows signer "Microsoft Corporation"); its macOS signature and a real
-    Edge run are unverified. Brave and Chromium stay out of version 1 (signatures not checked).
+    Edge run are unverified.
+  - Chromium family (added 2026-12-16): Brave, Vivaldi, Opera, Arc, Helium and Chromium each have an identity
+    (`KnownBrowser`), a Settings switch, verification data per OS and manifests for every release channel; they use
+    the Chrome Web Store extension (or its zip; the `key` keeps the id). A Chromium caller that cannot be verified
+    is `KnownBrowser::UnverifiedChromium`, admitted only while "Allow unverified browsers" is on (D11). Identifiers
+    and paths are in section 14; no fork was run end to end yet.
 - Passkeys (added 2026-11-12, after this plan): a MAIN-world page script (`browsers/src/passkey/page.ts`,
   `document_start`) wraps `navigator.credentials.create/get` and relays through `passkey-relay.js` to the
   background, which takes the origin from the sender and sends `passkey_create` / `passkey_get` /
@@ -109,6 +115,9 @@ vaultkeeper --ui      → picker, pair prompt, save prompt (Slint)   app/ui/brow
 | D7 | The login picked for a site is **remembered per paired browser key and canonical origin until log out** (`browser-choices.json`, item ids only). It survives browser and app restarts, reconnects and vault locks; log out, an account switch and removing the browser's pairing forget it. | Second fill on the same site is instant, also after a restart. The key is proven on every connection, so only the paired browser profile gets it; the remembered item must still match the page and not be a re-prompt item, and `browser_touch_id` still applies. A stolen pairing key therefore fills remembered logins without the picker (Touch ID aside), which the old per-connection rule did not allow. |
 | D8 | Save/update prompts are native. The extension gets **no result** for a save candidate. | No password oracle. |
 | D9 | Wire format on both hops is **JSON**. The host relays bytes and does not parse requests. | One parser and one validator, in the daemon. |
+| D11 | A Chromium-based browser whose parent cannot be verified (pure Chromium on macOS and Windows, portable or self-built forks) connects as `UnverifiedChromium` **only while `browser_unverified` is on** (off by default; Settings warns while on). Such a connection never releases a login without the picker (no single-match fill, no remembered or persisted pick, `auto` is always `no_auto`), its pair prompt says "an unverified browser", and a key paired by a verified browser is refused from it with `denied` and no prompt. Firefox is never admitted unverified. | Any program of this user could pose as such a browser; one approval click stays the limit of what it gets. |
+| D12 | A verified browser **started with a switch that loads or drives an extension** (`--load-extension`, `--disable-extensions-except`, `--remote-debugging-port`/`-pipe`, `--enable-unsafe-extension-debugging`, `--enable-automation`, `--headless`; Firefox `-marionette`, `-start-debugger-server`, `-remote-debugging-port`) **counts as unverified**: the host reads the parent's arguments (`/proc/<pid>/cmdline` under the pidfd on Linux, `KERN_PROCARGS2` after the signature check on macOS, the process's command line via `NtQueryInformationProcess` split with `CommandLineToArgvW` on Windows) and sends no browser (`app/src/browser_host/parent/launch.rs`). Matching is looser than the browsers' parsers (`--`, `-`, `/` on Windows, any case, `=value`). An unreadable command line keeps the browser verified on macOS and Windows (logged) so a failing call cannot lock users out; on Linux the record fails closed like its other fields. | The extension id comes from the public key in its manifest, so anyone can build a copy with our id. Non-branded Chromium builds accept `--load-extension` (verified with Chrome for Testing, section 14), which would run that copy inside a process whose signature checks out. |
+| D13 | The **lone-match shortcut** (`browser_fill_single`) applies only on a site where the user already **picked a login in the native picker with this pairing key** (also a confirmed login saved for another site, which is not remembered). Approvals live in `browser-choices.json` beside the remembered logins (`approved`: key → origins, 256 per key), survive locks, restarts and reconnects, and go with log out, an account switch and removing the pairing. A remembered choice counts as an approval. | Code of this user that took over a pairing (a copied profile key, an extension planted through the profile) could otherwise collect every site's only login, one silent request per site. Now it gets silently only what the user already filled in that browser; every other site shows the picker. Costs one click on the first fill of each site. |
 | D10 | No autofill on page load unless the user turned on `browser_autofill` (off by default). Then only the pick remembered for this paired browser and origin is filled: top frame, https, vault unlocked, `browser_touch_id` off, no window of any kind, at most 3 per origin and minute. Every other fill needs a user gesture. | A filled password is readable by page script, so the user opts in and the envelope stays as narrow as a silent fill can be. |
 
 ## 3. Wire protocols
@@ -198,12 +207,13 @@ is not. The extension is semi-trusted: it is the user's browser, but it may be c
 | Threat | Defence |
 |---|---|
 | Page script reads the vault | Impossible: the page talks to nobody. Only a filled value is visible to the page it was filled in. |
-| Page triggers a fill without the user | Content script accepts only `event.isTrusted` clicks. The first release per origin needs a click in a native window, except the lone-match shortcut below (`browser_fill_single`) and the opt-in fill on page load (`browser_autofill`, off by default; see the next row). |
+| Page triggers a fill without the user | Content script accepts only `event.isTrusted` clicks. The first release per origin and pairing needs a click in a native window (D13 holds the lone-match shortcut, `browser_fill_single`, to that too); the opt-in fill on page load (`browser_autofill`, off by default; see the next row) uses only a login picked before. |
 | Fill on page load (`browser_autofill`, opt-in) | The password is readable by the page's scripts without a click, so the envelope is narrow. Extension: top frame, `https:` page, the first form the detector finds with a visible, empty password field (a typed username is kept), once per page load, only over a connection that is already up and unlocked (it never starts the host or the app), never in a background tab. Daemon: setting on, vault `Unlocked` (never opens the lock screen), `browser_touch_id` off (never a biometric prompt on page load), https page, a remembered or persisted pick for this paired key and canonical origin that still matches the page and is not a re-prompt item, within the auto budget. It never falls back to the picker, the single-match release or the other-site confirmation, shows no window, does not offer an address, copies no TOTP code and does not count as activity for the auto-lock. Every refusal is `no_auto`. |
 | Phishing site with a similar name | Matching is done in the daemon on the URL the *browser* reports, by Bitwarden URI rules. The picker shows the ASCII (punycode) host. Picking a login saved for another site needs an explicit second confirmation. |
 | Clickjacking the in-page icon | A click only opens the native picker. |
-| Compromised extension or renderer asks for other sites | It can only make the native picker appear for that origin, with the browser name and host shown. No list, no search, no release for another site. Rate limits and a cooldown stop prompt bombing. **Relaxation (user's choice, setting `browser_fill_single`, default on):** when exactly one login's saved address matches the page by the Domain rule on an https page, it is released on a trusted in-page click with no window and no host shown, and Touch ID still applies when enabled. That includes user-content subdomains outside the private suffix list (a login saved for `example.com` fills on `attacker.example.com`), as Domain matching does for every fill. Turn the setting off to restore the picker. |
+| Compromised extension or renderer asks for other sites | It can only make the native picker appear for that origin, with the browser name and host shown. No list, no search, no release for another site. Rate limits and a cooldown stop prompt bombing. **Relaxation (user's choice, setting `browser_fill_single`, default on):** when exactly one login's saved address matches the page by the Domain rule on an https page, and the user already picked a login for this origin in the picker with this pairing (D13), it is released on a trusted in-page click with no window and no host shown, and Touch ID still applies when enabled. That includes user-content subdomains outside the private suffix list (a login saved for `example.com` fills on `attacker.example.com`), as Domain matching does for every fill. Turn the setting off to restore the picker. |
 | Local script runs the host binary | D6: parent must be a signed known browser, else `unverified_parent`. Plus D5 pairing. |
+| Malware of this user starts a verified browser with its own copy of the extension (same id) | D12: the launch switches that load or drive an extension demote the browser to unverified (D11), on every OS. **Not closed, accepted:** planting through the profile itself (Preferences / Secure Preferences, whose MAC seed is public, or editing an unpacked install's files), code injection into a running browser on Windows and Linux (on macOS the hardened runtime blocks it), and a process rewriting its own arguments before the host reads them. "Verified" proves the browser binary, not the extension code in it; the pairing key lives in the profile, where same-user code can copy it (hole 6). What remains in the way: the native click for a first release per origin and pairing, which the lone-match shortcut no longer skips (D13), so such code gets silently only the logins of sites already filled in that browser; `browser_touch_id`; and removing the pairing. |
 | Fake host placed in the native-messaging manifest (man in the middle) | The real host it would have to start has a non-browser parent → refused. The daemon also re-checks its manifests (section 9). |
 | Another extension talks to ours | No `externally_connectable`, no `onMessageExternal`; `sender.id` is checked. The native manifest allows one extension id. |
 | Tab navigates between request and fill | Background re-reads the tab URL before delivering; content script re-checks `location.origin` and the request nonce. |
@@ -432,13 +442,15 @@ in-memory pipes, including a length over the limit and a truncated body.
 4. Call `getppid()` again; if it changed, the browser is `None`.
 5. The caller kind must fit the browser: a `Firefox` caller with a Chromium-family parent (or the reverse) → `None`.
 
-`KnownBrowser` has a display name used in prompts. **Version 1 knows only "Google Chrome" and "Firefox"**: Phase 0 verified
-those two signatures on this machine (section 14). Brave, Edge and Chromium were not installed, so their identifiers
-stay unverified; add each one only after reading its real signature with `codesign -dr -`. Note that Chrome's own
-designated requirement also admits the Beta, Dev and Canary identifiers; ours names only `com.google.Chrome`.
+`KnownBrowser` has a display name used in prompts. The per-OS tables are
+`app/src/browser_host/parent/macos_rules.rs` (team and bundle identifiers, release channels included),
+`parent/chain.rs` (Windows leaf signer) and `parent/linux_rules.rs` (root-owned package paths); the values and their
+sources are in section 14. A caller the tables do not prove sends no browser; for a Chromium caller the daemon treats
+that as `UnverifiedChromium` (D11).
 
 Debug builds only (`cfg(debug_assertions)`): the environment variable `VAULTKEEPER_DEV_BROWSER=1` on the **daemon** sets
-`require_verified_parent: false`, so an unsigned Chromium works during development. Release builds ignore it.
+`require_verified_parent: false`. An unverified Chromium then still needs "Allow unverified browsers" on; an unverified
+Firefox is taken at its word. Release builds ignore it.
 
 Done when: `cargo test -p vk-ipc --test browser` and `cargo test -p vaultkeeper browser_host cli` pass, and a manual check
 shows `printf` of a framed `{"type":"status","id":1}` into the binary started from a terminal answers
@@ -569,13 +581,24 @@ Clear every session's `remembered` in `on_state` where `left_session` is true an
 `ssh.forget_approvals()`), and on `PowerEvent::WillSleep` / `ScreenLocked` regardless of `lock_on_sleep`. That
 per-connection map is the only thing a lock forgets.
 
-**Choice store** `browser-choices.json` (`daemon/browser/choices.rs`, 0600, atomic write, next to `browsers.json`): paired
-public key (base64) → canonical origin → item id, at most 64 keys with 256 origins each and 1 MiB. A new site beyond the
+**Choice store** `browser-choices.json` (`daemon/browser/choices.rs`, 0600, atomic write, next to `browsers.json`):
+`{"choices": paired public key (base64) → canonical origin → item id, "approved": key → origins picked in the picker}`
+(D13), at most 64 keys with 256 origins each in either map and 1 MiB. A file from before approvals (the bare
+`choices` map) still loads; an older build reading the new file logs it and starts empty. A new site beyond the
 limit is not remembered; the stored ones stay. A corrupt or oversized file is logged and treated as empty. It is shared
 by every session through `BrowserHost::choices`. It is cleared in `on_state` when the vault is `LoggedOut` or the
 Locked/Unlocked account differs from the last one seen (an account switch, also lock, other account, unlock), never on
 a plain lock, sleep or screen lock. Keys that are no longer in `browsers.json` are dropped when the listener starts and
 whenever the daemon reloads the pairing store after the Settings window removed one.
+
+**Usage store** `browser-usage.json` (`daemon/browser/usage.rs`, 0600, next to `browsers.json`): `{"since": unix s,
+"used": paired public key (base64) → unix s}`. The session calls `BrowserHost::used` after a fill (also a card fill and an
+automatic one), an acknowledged save candidate, a passkey that succeeded and a generated password; status, unlock,
+open-app and failed requests do not count. Each key is rewritten at most once a minute. `since` is set when the file is
+first made, so Settings → Paired browsers can tell a pairing never used ("Never used") from one made before recording
+began ("Not used since update"); 90 days idle adds "Not used for 3 months". The file is kept across log out (it
+describes the pairing, not the account) and loses a key with its pairing, like the choice store. Kept apart from
+`browsers.json`, which decides trust and is not rewritten on every fill.
 
 **`save_candidate`** (`save.rs`): answer `{}` first, then continue in a spawned task that owns the candidate
 (`Zeroizing`).
@@ -728,11 +751,20 @@ Host name: `org.vaultkeeper.browser`. File name: `org.vaultkeeper.browser.json`.
 
 | Browser | Directory |
 |---|---|
-| Chrome | `Google/Chrome/NativeMessagingHosts/` |
+| Chrome | `Google/Chrome{, Beta, Dev, Canary}/NativeMessagingHosts/` |
+| Edge | `Microsoft Edge{, Beta, Dev, Canary}/NativeMessagingHosts/` |
+| Brave | `BraveSoftware/Brave-Browser{,-Beta,-Nightly}/NativeMessagingHosts/` |
+| Vivaldi | `Vivaldi/NativeMessagingHosts/` |
+| Opera | `com.operasoftware.Opera/`, `com.operasoftware.OperaGX/` + `NativeMessagingHosts/` |
+| Arc | `Arc/User Data/NativeMessagingHosts/` |
+| Helium | `net.imput.helium/NativeMessagingHosts/` |
 | Chromium | `Chromium/NativeMessagingHosts/` |
-| Brave | `BraveSoftware/Brave-Browser/NativeMessagingHosts/` |
-| Edge | `Microsoft Edge/NativeMessagingHosts/` |
 | Firefox | `Mozilla/NativeMessagingHosts/` |
+
+A manifest is written into each channel's directory whose profile folder exists. Linux uses the same browsers under
+`~/.config` (section 14). On Windows the forks read Chrome's registry key when their own has none
+(`launch_context_win.cc`), so Brave, Vivaldi, Opera, Arc and Helium share `Software\Google\Chrome\NativeMessagingHosts`;
+that key is removed only once every browser using it is switched off (`manifests::unwanted`).
 
 ```json
 { "name": "org.vaultkeeper.browser", "description": "Vaultkeeper", "type": "stdio",
@@ -1013,7 +1045,7 @@ Run on 2026-11-10 on this Mac (Chrome 157.0.8103.39, Firefox 159.0.1). The throw
 `experiments/psl-check/` (all gitignored).
 
 **Status: Phase 0 is finished** (2026-11-10). The Chrome checks and the focus test (section 8.4) are done.
-Still unverified, none blocking: Brave, Edge and Chromium signatures (excluded from version 1), Firefox key
+Still unverified, none blocking: an end-to-end run in Edge and each Chromium fork, Firefox key
 persistence across a restart, and the Firefox idle port with a normally installed add-on (Phase 7).
 
 Done on 2026-11-10: the **focus test** (section 8.4). The other app stayed frontmost in all variants; the remaining
@@ -1032,8 +1064,11 @@ branded Chrome refuses `--load-extension`; `experiments/browser-spike/chrome-spi
 | Signature, Chrome | Identifier `com.google.Chrome`, team `EQHXZ8M8AV`, hardened runtime plus library validation. Chrome's own designated requirement also accepts `com.google.Chrome.beta`, `.dev` and `.canary`. |
 | Signature, Firefox | Identifier `org.mozilla.firefox`, team `43AQ936H96`, hardened runtime. |
 | Requirement strings against live processes | `codesign --verify -R='identifier "<id>" and anchor apple generic and certificate leaf[subject.OU] = "<team>"' <pid>` (a plain pid; `+pid` does not work): satisfied by the running Chrome and Firefox main processes; fails for a wrong team id, for the other browser's requirement, and for a Chrome helper. This is the same check the host will do with `SecCodeCopyGuestWithAttributes`. |
-| Edge | Supported from 2026-11-16; Edge not installed here, so `com.microsoft.edgemac` / `UBF8T346G9` is **not verified**. |
-| Brave, Chromium | Not installed here, signatures **not verified**. Excluded from version 1 (section 7.3). |
+| Edge | Supported from 2026-11-16; Edge not installed here, so `com.microsoft.edgemac` / `UBF8T346G9` is **not verified**. Channel ids `.Beta`, `.Dev`, `.Canary` assumed. |
+| Chromium family, macOS (2026-12-16) | Team ids: Brave `KL8N8XSYF4` (`com.brave.Browser`, Brave staff statement and an MDM profile; `.beta`, `.nightly` assumed), Vivaldi `4XF3XNRN6Y` (`com.vivaldi.Vivaldi`), Arc `S6N382Y83G` (`company.thebrowser.Browser`, MDM profile), Opera `A2P9LX4JPN` (read from the signed Opera installer, "Developer ID Application: Opera Software AS"; `com.operasoftware.Opera`, `.OperaGX`), Helium `S4Q33XPHB4` (read from Helium.app, identifier `net.imput.helium`, "imput LLC"; also `MAC_TEAM_ID` in Helium's source). Pure Chromium is ad-hoc signed: unverifiable. |
+| Chromium family, Windows (2026-12-16) | Authenticode leaf CNs read from the installers: "Brave Software, Inc.", "Vivaldi Technologies AS", "Opera Norway AS", "imput LLC" (Helium). Chromium snapshots are unsigned: unverifiable. Chromium-branded builds read `Software\Chromium\NativeMessagingHosts` first, then `Software\Google\Chrome\...`; Google-branded only the latter; Edge `Software\Microsoft\Edge`. |
+| Chromium family, Linux (2026-12-16) | Executables: Helium `/opt/helium/helium` (from the .deb), Vivaldi `/opt/vivaldi/vivaldi-bin`, Opera `/usr/lib/x86_64-linux-gnu/opera-stable/opera` (from the .deb; `/usr/bin/opera` links there), Brave `/opt/brave.com/brave{,-beta,-nightly}/brave`, Edge `/opt/microsoft/msedge{,-beta,-dev}/msedge`, distribution Chromium `/usr/lib/chromium/chromium`, `/usr/lib{,64}/chromium-browser/chromium-browser`. Profiles under `~/.config`: `google-chrome{,-beta,-unstable}`, `microsoft-edge{,-beta,-dev}`, `BraveSoftware/Brave-Browser{,-Beta,-Nightly}`, `vivaldi`, `opera`, `net.imput.helium`, `chromium`. Snap Chromium blocks native messaging. AppImage and Flatpak installs are unverified. |
+| Profiles, Windows | `%LOCALAPPDATA%`: `Google\Chrome` (+ Beta, Dev, SxS), `Microsoft\Edge` (+ channels), `BraveSoftware\Brave-Browser`, `Vivaldi`, `imput\Helium` (Helium source), `Chromium`; `%APPDATA%`: `Opera Software\Opera Stable` (+ `Opera GX Stable`), `Mozilla`. Arc is macOS only here. Helium on macOS/Linux also scans Chrome's manifest folders (its `scan-chrome-native-messaging-hosts` patch). |
 | Native port keeps the background alive, Chrome | Measured: a host started after a reload stayed connected with no traffic for 510+ s (past the old 5-minute limit), so an open port keeps the worker alive. If the host dies the port closes and the worker stops, so `onDisconnect` must be handled (it is, section 10.3). Note: reloading the extension closes the port, and the host sees stdin close (it exited at +45 s, as expected). |
 | Native port keeps the background alive, Firefox | Measured: an idle port (no messages, no heartbeat) stayed open for 705 s until the browser was killed, so the 30 s event-page timer did not drop it. **Caveat:** web-ext holds a remote-debugging connection, and an attached debugger can keep an event page alive. Repeat in Phase 7 with a normally installed add-on; if the port drops, add a host heartbeat (a `{"event":"ping"}` every 20 s while connected). MDN's pages contradict each other on this ("a background page does not unload until all … message ports are closed" versus "message ports cannot prevent an event page from shutting down"). |
 | Firefox MV3 background | `background.scripts` with `"type": "module"` works (loaded and ran). `background.service_worker` is **not supported** in Firefox, so two manifests are right. Browser-compat data: module background scripts need Firefox 112+, Chrome 92+. Use `strict_min_version` `128.0`. |
@@ -1041,6 +1076,7 @@ branded Chrome refuses `--load-extension`; `experiments/browser-spike/chrome-spi
 | Non-extractable key in IndexedDB, Firefox | Works in the event page: key pair generated and stored, public key 65 bytes starting `0x04`, ECDSA P-256 signature 64 bytes (IEEE P1363), `verify` true, exporting the private key refused. Persistence across a restart was not tested (the profile was temporary). |
 | Non-extractable key in IndexedDB, Chrome | Works: 65-byte public key, 64-byte signature, verify true, private export refused. After an extension reload the same key was found (`"created":false`) and still signed and verified. |
 | Chrome `--load-extension` | Refused in branded Chrome even with `--disable-features=DisableLoadExtensionCommandLineSwitch`. Manual loading only (section 10.1). |
+| `--load-extension` in non-branded Chromium (2026-12-16) | **Honoured.** Chrome for Testing (Playwright's linux64 build), headless, throwaway `--user-data-dir`: the unpacked extension loaded and `connectNative` started the host; the host's parent was the main browser process, and `/proc/<ppid>/cmdline` showed `--load-extension=…`. Hence D12. Forks (Brave, Vivaldi, Opera, Helium, Edge) were not tried; D12 treats them all alike. |
 | Chrome native-messaging directory with `--user-data-dir` | **Open, and not needed by the plan** (the app registers manifests in the default folders). It only matters for automated runs on a throwaway profile; `chrome-spike.sh` registers the manifest in both places, so its result cannot answer this. |
 | Firefox manifest location on macOS | `~/Library/Application Support/Mozilla/NativeMessagingHosts/<name>.json` works (the host started from it). |
 | Existing manifests on this Mac | `com.8bit.bitwarden.json` in the Chrome, Chromium, Edge and Firefox folders and a Claude one in Chrome and Chromium. Different names from `org.vaultkeeper.browser`, so no clash. |

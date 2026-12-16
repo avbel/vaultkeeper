@@ -436,21 +436,32 @@ The agent listens on the named pipe `\\.\pipe\openssh-ssh-agent`, which is where
 
 ## Browsers
 
-Chrome, Edge and Firefox can fill logins from Vaultkeeper and offer to save new or changed passwords. The
+Firefox and Chromium-based browsers (Chrome, Edge, Brave, Vivaldi, Opera, Arc, Helium and Chromium) can fill logins
+from Vaultkeeper and offer to save new or changed passwords. The
 browser extension is a thin client: it holds no password, key or copy of the vault. Matching, every
 decision and every prompt are in Vaultkeeper's own windows.
 
-1. Settings → Browsers → turn on *Browser integration*, and leave *Install for …* on for the browsers
-   you use. This writes the native messaging connection file for each installed browser
+1. Settings → Browsers → turn on *Browser integration*. *Detected browsers* lists the browsers found on
+   this computer; leave *Install for …* on for the ones you use. This writes the native messaging
+   connection file for each of them and every release channel you have
    (`~/Library/Application Support/<browser>/NativeMessagingHosts/org.vaultkeeper.browser.json`).
    Integration starts only with the signed app build; otherwise the state line says why.
-2. Install the extension (see `browsers/README.md`; Edge installs it from the Chrome Web Store after you
-   allow extensions from other stores) and open its popup. The first connection opens a
+   Vaultkeeper checks the signature of the browser that starts it. A browser it cannot check (pure
+   Chromium on macOS and Windows, portable or self-built browsers) is refused unless you turn on
+   *Allow unverified browsers*. Keep that off: while it is on, any program running under your account
+   can pose as a browser and ask to connect. An unverified browser always shows the picker and never
+   fills on its own, and a browser paired as a verified one cannot be reused from an unverified one.
+   A browser started for automation or debugging (with switches such as `--load-extension`,
+   `--remote-debugging-port` or `--headless`) also counts as unverified.
+2. Install the extension (see `browsers/README.md`). Every Chromium-based browser uses the Chrome Web
+   Store extension or the same zip loaded unpacked (Edge and Opera ask you to allow extensions from
+   other stores first). Then open its popup. The first connection opens a
    *Connect <browser>?* window with a code. Check that it matches the code in the extension popup,
    then click *Connect*. *Deny* is the default; Return does not approve.
 3. **Fill:** click the Vaultkeeper icon in a login field, press ⌘⇧L, or use the popup's *Fill this
    page*. A native window lists the logins saved for the site; pick one with the arrows and Return.
-   When only one login matches the site it is filled at once, with no window (see the setting below).
+   When only one login matches the site it is filled at once, with no window, once you have picked a
+   login for that site in this browser (see the setting below).
    Later fills of the same site in the same browser session need no window until the vault locks, the
    Mac sleeps or the screen locks. *Choose another login…* in the popup always shows the window.
    Picking a login saved for a different site asks for a second confirmation (the default is *Cancel*).
@@ -505,7 +516,7 @@ decision and every prompt are in Vaultkeeper's own windows.
    master password, and requests from a frame of another site. Passkeys in the username field's
    suggestion list (conditional mediation) are left to the browser too. Turn off *Save and use
    passkeys* in Settings → Browsers to leave every site to the browser's own passkeys.
-8. **Settings:** *Require Touch ID to fill* (asked for every fill, including remembered ones and single matches), *Fill at once when only one login matches* (on by default: with exactly one saved login for an encrypted page, no picker is shown; sites with several matches, `http` pages and re-prompt items still show it),
+8. **Settings:** *Require Touch ID to fill* (asked for every fill, including remembered ones and single matches), *Fill at once when only one login matches* (on by default: with exactly one saved login for an encrypted page, no picker is shown once you have picked a login for that site in this browser; the first fill of each site, sites with several matches, `http` pages and re-prompt items still show it),
    *Fill remembered logins when a page opens* (off by default: a login you picked before is filled as an encrypted
    page loads, with no click, only while the vault is unlocked and Touch ID is not required; the trade-off is that
    scripts on that page can read what was filled without you asking for it),
@@ -513,7 +524,9 @@ decision and every prompt are in Vaultkeeper's own windows.
    (the code goes to the clipboard and is cleared like other copies) and *Match sites by* (*Domain*
    or *Exact host*, for saved addresses without their own rule; a saved address's own match
    rule from the Bitwarden web vault always wins). *Paired browsers* lists each connection with its
-   fingerprint and a *Remove* button; removing it closes that browser's live connection.
+   fingerprint, when it last used the vault (a fill, a save, a passkey or a generated password, such
+   as *Last used 3 Dec, 14:05*) and a *Remove* button; a browser unused for 3 months is marked, as
+   it may be left over. Removing it closes that browser's live connection.
 
 The activity log is `~/Library/Logs/vaultkeeper/browser.log`: time, browser, host and item id of
 every fill and how it was released (`picker`, `remembered`, `single` or `auto`), never a secret.

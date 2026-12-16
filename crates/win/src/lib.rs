@@ -10,9 +10,13 @@ pub mod sddl;
 pub mod spawn;
 
 #[cfg(windows)]
+mod process_args;
+#[cfg(windows)]
 mod windows;
 
 pub use identity::ImageIdentity;
+#[cfg(windows)]
+pub use process_args::command_line_of_pid;
 
 #[cfg(windows)]
 pub use spawn::{Child, SpawnOptions, spawn_hardened};

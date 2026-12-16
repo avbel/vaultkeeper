@@ -33,7 +33,7 @@ use super::{
     choices::ChoiceStore,
     fill::{self, CardFillRequest, FillRequest, Filled, FilledCard, Via},
     limits::Limits,
-    pairing::PairingStore,
+    pairing::{Pairing, PairingStore},
     passkey::{self, PasskeyCeremony, PasskeyRequest},
     remembered::Remembered,
     request,
@@ -211,6 +211,9 @@ pub trait BrowserHost: Send + Sync {
     fn filled(&self, record: FillRecord);
     fn open_app(&self, view: AppView);
     fn note_activity(&self);
+    /// The paired browser with `key` used the vault: a fill, a save, a passkey or a generated
+    /// password. Shown as its last use in Settings.
+    fn used(&self, key: &[u8; 65]);
     /// Fires on vault state changes and when the pairing store was reloaded.
     fn changes(&self) -> watch::Receiver<u64>;
 }
@@ -377,6 +380,9 @@ pub async fn serve<H: BrowserHost + 'static, F: FillFlow + 'static>(
             },
             Some(generated) = dispatcher.generating.join_next() => match generated {
                 Ok((id, result)) => {
+                    if result.is_ok() {
+                        dispatcher.host.used(&dispatcher.key);
+                    }
                     let answer = result.map(|password| GeneratedPassword { password });
                     dispatcher.respond(id, answer).await
                 }
@@ -475,7 +481,11 @@ impl<H: BrowserHost + 'static, F: FillFlow + 'static> Dispatcher<H, F> {
 
     /// The pairing may have been removed in Settings since this connection proved its key.
     async fn paired(&self) -> bool {
-        self.store.lock().await.contains(&self.key, &self.caller)
+        self.store
+            .lock()
+            .await
+            .pairing(&self.key, &self.caller, self.kind)
+            == Pairing::Known
     }
 
     async fn fill(
@@ -501,8 +511,19 @@ impl<H: BrowserHost + 'static, F: FillFlow + 'static> Dispatcher<H, F> {
             return self.respond::<()>(id, Err(ErrorCode::RateLimited)).await;
         }
         let epoch = self.host.approvals_epoch();
-        let remembered = self.remembered.get(epoch, &key);
-        let persisted = self.remembered.persisted(&key);
+        // An unverified browser could be any program of this user: nothing it asks for is
+        // released without the picker. A verified one gets the lone match at once only on a site
+        // where the user picked in the picker before, so code that took over the browser's
+        // pairing (BROWSERS.md D13) cannot sweep the vault site by site without a window.
+        let (remembered, persisted, approved) = if self.kind.is_verified() {
+            (
+                self.remembered.get(epoch, &key),
+                self.remembered.persisted(&key),
+                self.remembered.approved(&key),
+            )
+        } else {
+            (None, None, false)
+        };
         let task = FillTask {
             id,
             key,
@@ -514,6 +535,7 @@ impl<H: BrowserHost + 'static, F: FillFlow + 'static> Dispatcher<H, F> {
             epoch,
             remembered,
             persisted,
+            approved,
             browser: self.browser,
             kind: self.kind,
             completions: self.completions.clone(),
@@ -565,6 +587,7 @@ impl<H: BrowserHost + 'static, F: FillFlow + 'static> Dispatcher<H, F> {
         let key = canonical_origin(&origin);
         let epoch = self.host.approvals_epoch();
         let allowed = self.inflight.is_none()
+            && self.kind.is_verified()
             && self.host.browser_autofill()
             && !self.host.browser_touch_id()
             && self.host.status().0 == State::Unlocked
@@ -588,6 +611,7 @@ impl<H: BrowserHost + 'static, F: FillFlow + 'static> Dispatcher<H, F> {
             epoch,
             remembered,
             persisted: None,
+            approved: false,
             browser: self.browser,
             kind: self.kind,
             completions: self.completions.clone(),
@@ -672,6 +696,7 @@ impl<H: BrowserHost + 'static, F: FillFlow + 'static> Dispatcher<H, F> {
             return self.respond::<()>(id, Err(ErrorCode::BadRequest)).await;
         };
         self.respond(id, Ok(serde_json::json!({}))).await?;
+        self.host.used(&self.key);
         self.host.candidate(Candidate {
             browser: self.browser.to_owned(),
             origin: origin.clone(),
@@ -759,6 +784,7 @@ impl<H: BrowserHost + 'static, F: FillFlow + 'static> Dispatcher<H, F> {
                 }
                 if answer.is_ok() {
                     self.host.note_activity();
+                    self.host.used(&self.key);
                 }
                 return self
                     .respond(id, answer.map(|credential| PasskeyResult { credential }))
@@ -768,6 +794,7 @@ impl<H: BrowserHost + 'static, F: FillFlow + 'static> Dispatcher<H, F> {
                 let answer = match answer {
                     Ok(filled) => {
                         self.host.note_activity();
+                        self.host.used(&self.key);
                         self.host.filled(FillRecord {
                             browser: self.browser.to_owned(),
                             host: filled.host,
@@ -805,15 +832,22 @@ impl<H: BrowserHost + 'static, F: FillFlow + 'static> Dispatcher<H, F> {
     }
 
     fn finished(&mut self, origin: &str, epoch: u64, filled: &Filled) {
+        // A pick in the native window, also of a login saved for another site; a lock since
+        // does not undo what the user did.
+        if filled.via == Via::Picker {
+            self.remembered.approve(origin);
+        }
         // A lock during the fill ends the approval it came from.
         if filled.remember && self.host.approvals_epoch() == epoch {
             self.remembered
                 .insert(epoch, origin.to_owned(), filled.item.clone());
         }
         // A page opening is not the user using the vault: it must not postpone the auto-lock.
+        // It is the browser using it, though.
         if filled.via != Via::Auto {
             self.host.note_activity();
         }
+        self.host.used(&self.key);
         self.host.filled(FillRecord {
             browser: self.browser.to_owned(),
             host: filled.host.clone(),
@@ -949,6 +983,8 @@ struct FillTask {
     epoch: u64,
     remembered: Option<ItemId>,
     persisted: Option<ItemId>,
+    /// The site was approved in the picker before; see `Dispatcher::fill`.
+    approved: bool,
     browser: &'static str,
     kind: KnownBrowser,
     completions: mpsc::Sender<Completion>,
@@ -970,6 +1006,7 @@ fn spawn_fill<H: BrowserHost + 'static, F: FillFlow + 'static>(
         epoch,
         remembered,
         persisted,
+        approved,
         browser,
         kind,
         completions,
@@ -979,7 +1016,7 @@ fn spawn_fill<H: BrowserHost + 'static, F: FillFlow + 'static>(
     let host = Arc::clone(host);
     let task = tokio::spawn(async move {
         let (answer, abandoned) = tokio::select! {
-            done = run_fill(&*fills, &host, FillInput { browser, kind, origin, path, choose, auto, fields, remembered, persisted }) => done,
+            done = run_fill(&*fills, &host, FillInput { browser, kind, origin, path, choose, auto, fields, remembered, persisted, approved }) => done,
             _ = cancelled => return,
         };
         let _ = completions
@@ -1223,6 +1260,7 @@ struct FillInput {
     remembered: Option<ItemId>,
     /// The choice that outlives a lock, unlike the connection's approval in `remembered`.
     persisted: Option<ItemId>,
+    approved: bool,
 }
 
 /// A locked vault shows the lock screen first; the picker follows once it is unlocked.
@@ -1264,10 +1302,11 @@ async fn run_fill_inner<H: BrowserHost, F: FillFlow>(
         choose,
         fields,
         remembered,
+        approved,
         ..
     } = input;
     let touch_id = host.browser_touch_id();
-    let fill_single = host.browser_fill_single();
+    let fill_single = host.browser_fill_single() && kind.is_verified() && approved;
     let reason = format!("fill a login in {browser}");
     fills
         .run(

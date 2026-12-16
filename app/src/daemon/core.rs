@@ -33,6 +33,7 @@ use vk_ssh::{ApprovalKind, ApprovalRequest};
 use vk_vault::{SecretStore, Timings, Vault, VaultConfig, VaultService, model::SessionState};
 
 use super::{
+    browser::manifests::ManifestBrowser,
     device,
     hotkey_pause::{HotkeyIssues, HotkeyPause, PAUSE_LIMIT},
     launcher::{Hang, Launcher, judge, restart_after_exit},
@@ -1187,11 +1188,12 @@ impl Daemon {
     }
 }
 
-const fn browser_settings_changed(previous: &Settings, current: &Settings) -> bool {
+fn browser_settings_changed(previous: &Settings, current: &Settings) -> bool {
     previous.browser_integration != current.browser_integration
-        || previous.browser_chrome != current.browser_chrome
-        || previous.browser_edge != current.browser_edge
-        || previous.browser_firefox != current.browser_firefox
+        || previous.browser_unverified != current.browser_unverified
+        || ManifestBrowser::ALL
+            .into_iter()
+            .any(|browser| browser.switch(previous) != browser.switch(current))
 }
 
 /// Losing the network needs nothing: the next request finds out on its own.
@@ -1405,6 +1407,38 @@ pub(super) async fn sleep_or_forever(wait: Option<Duration>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every browser setting restarts the reconciliation; anything else does not.
+    #[test]
+    fn every_browser_switch_counts_as_a_browser_settings_change() {
+        let changes: [fn(&mut Settings); 11] = [
+            |s| s.browser_integration = !s.browser_integration,
+            |s| s.browser_unverified = !s.browser_unverified,
+            |s| s.browser_chrome = !s.browser_chrome,
+            |s| s.browser_edge = !s.browser_edge,
+            |s| s.browser_firefox = !s.browser_firefox,
+            |s| s.browser_brave = !s.browser_brave,
+            |s| s.browser_vivaldi = !s.browser_vivaldi,
+            |s| s.browser_opera = !s.browser_opera,
+            |s| s.browser_arc = !s.browser_arc,
+            |s| s.browser_helium = !s.browser_helium,
+            |s| s.browser_chromium = !s.browser_chromium,
+        ];
+        let previous = Settings::default();
+        for (index, change) in changes.into_iter().enumerate() {
+            let mut current = previous.clone();
+            change(&mut current);
+            assert!(
+                browser_settings_changed(&previous, &current),
+                "change {index}"
+            );
+        }
+        let unrelated = Settings {
+            browser_autofill: !previous.browser_autofill,
+            ..previous.clone()
+        };
+        assert!(!browser_settings_changed(&previous, &unrelated));
+    }
 
     fn who(email: &str) -> Identity {
         Identity {

@@ -24,4 +24,5 @@ pub mod save;
 pub mod save_queue;
 pub mod save_target;
 pub mod session;
+pub mod usage;
 pub mod validation;

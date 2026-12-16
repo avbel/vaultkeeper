@@ -14,6 +14,8 @@ pub struct ProcessRecord {
     pub started: u64,
     /// The resolved path of `/proc/<pid>/exe`.
     pub exe: String,
+    /// `/proc/<pid>/cmdline`, read under the same pidfd.
+    pub args: Vec<String>,
 }
 
 /// Flatpak's portal starts hosts for sandboxed browsers; its parent is checked instead.
@@ -26,15 +28,35 @@ const FIREFOX: [&str; 3] = [
     "/usr/lib64/firefox/firefox",
     "/snap/firefox/*/usr/lib/firefox/firefox",
 ];
-const CHROMIUM: [(&str, KnownBrowser); 5] = [
+/// The main executable of each package, release channels included; AppImage, tarball and
+/// Flatpak installs live elsewhere and stay unverified.
+const CHROMIUM: [(&str, KnownBrowser); 17] = [
     ("/opt/google/chrome/chrome", KnownBrowser::Chrome),
-    ("/usr/lib/chromium/chromium", KnownBrowser::Chrome),
+    ("/opt/google/chrome-beta/chrome", KnownBrowser::Chrome),
+    ("/opt/google/chrome-unstable/chrome", KnownBrowser::Chrome),
+    ("/opt/microsoft/msedge/msedge", KnownBrowser::Edge),
+    ("/opt/microsoft/msedge-beta/msedge", KnownBrowser::Edge),
+    ("/opt/microsoft/msedge-dev/msedge", KnownBrowser::Edge),
+    ("/opt/brave.com/brave/brave", KnownBrowser::Brave),
+    ("/opt/brave.com/brave-beta/brave", KnownBrowser::Brave),
+    ("/opt/brave.com/brave-nightly/brave", KnownBrowser::Brave),
+    ("/opt/vivaldi/vivaldi-bin", KnownBrowser::Vivaldi),
+    ("/opt/vivaldi-snapshot/vivaldi-bin", KnownBrowser::Vivaldi),
+    (
+        "/usr/lib/x86_64-linux-gnu/opera-stable/opera",
+        KnownBrowser::Opera,
+    ),
+    ("/usr/lib/x86_64-linux-gnu/opera/opera", KnownBrowser::Opera),
+    ("/opt/helium/helium", KnownBrowser::Helium),
+    ("/usr/lib/chromium/chromium", KnownBrowser::Chromium),
     (
         "/usr/lib64/chromium-browser/chromium-browser",
-        KnownBrowser::Chrome,
+        KnownBrowser::Chromium,
     ),
-    ("/opt/brave.com/brave/brave", KnownBrowser::Chrome),
-    ("/opt/microsoft/msedge/msedge", KnownBrowser::Edge),
+    (
+        "/usr/lib/chromium-browser/chromium-browser",
+        KnownBrowser::Chromium,
+    ),
 ];
 
 /// The browser behind the host's parent, or `None` for an unknown or untrusted chain: a
@@ -50,7 +72,8 @@ pub fn select_browser(
     } else {
         parent.clone()
     };
-    browser_for_exe(&browser.exe, caller)
+    let known = browser_for_exe(&browser.exe, caller)?;
+    super::launch::vet_args(known, &browser.args, false)
 }
 
 /// A browser must sit at its vendor's install path and match the kind of caller that started
@@ -101,6 +124,7 @@ mod tests {
             parent_pid,
             started,
             exe: exe.to_owned(),
+            args: vec![exe.to_owned()],
         }
     }
 
@@ -126,10 +150,21 @@ mod tests {
             browser_for_exe("/snap/firefox/6123/usr/lib/firefox/firefox", &firefox()),
             Some(KnownBrowser::Firefox)
         );
-        assert_eq!(
-            browser_for_exe("/opt/microsoft/msedge/msedge", &chromium()),
-            Some(KnownBrowser::Edge)
-        );
+        for (exe, browser) in [
+            ("/opt/microsoft/msedge/msedge", KnownBrowser::Edge),
+            ("/opt/brave.com/brave/brave", KnownBrowser::Brave),
+            ("/opt/vivaldi/vivaldi-bin", KnownBrowser::Vivaldi),
+            (
+                "/usr/lib/x86_64-linux-gnu/opera-stable/opera",
+                KnownBrowser::Opera,
+            ),
+            ("/opt/helium/helium", KnownBrowser::Helium),
+            ("/usr/lib/chromium/chromium", KnownBrowser::Chromium),
+            ("/opt/google/chrome-beta/chrome", KnownBrowser::Chrome),
+        ] {
+            assert_eq!(browser_for_exe(exe, &chromium()), Some(browser), "{exe}");
+            assert_eq!(browser_for_exe(exe, &firefox()), None, "{exe}");
+        }
         assert_eq!(
             browser_for_exe("/usr/lib/firefox/firefox", &chromium()),
             None
@@ -143,6 +178,8 @@ mod tests {
     #[test]
     fn lookalike_paths_are_unknown() {
         for exe in [
+            "/home/me/opt/helium/helium",
+            "/tmp/.mount_helium/opt/helium/helium",
             "/home/me/usr/lib/firefox/firefox",
             "/snap/firefox/usr/lib/firefox/firefox",
             "/snap/firefox/1/2/usr/lib/firefox/firefox",
@@ -150,6 +187,7 @@ mod tests {
             "/usr/bin/bwrap",
         ] {
             assert_eq!(browser_for_exe(exe, &firefox()), None, "{exe}");
+            assert_eq!(browser_for_exe(exe, &chromium()), None, "{exe}");
         }
     }
 
@@ -181,6 +219,37 @@ mod tests {
         );
         let bwrap = record(10, 1, 100, "/usr/bin/bwrap");
         assert_eq!(select_browser(&bwrap, &chromium(), |_| None), None);
+    }
+
+    /// A verified binary started to load an unpacked extension or to be driven remotely is not
+    /// vouched for; through the Flatpak proxy it is the browser's own arguments that count.
+    #[test]
+    fn a_browser_started_with_a_risky_switch_is_not_vouched_for() {
+        let planted = ProcessRecord {
+            args: vec![
+                "/usr/lib/chromium/chromium".to_owned(),
+                "--load-extension=/tmp/x".to_owned(),
+            ],
+            ..record(10, 1, 100, "/usr/lib/chromium/chromium")
+        };
+        assert_eq!(select_browser(&planted, &chromium(), |_| None), None);
+
+        let proxy = ProcessRecord {
+            args: vec!["proxy".to_owned(), "--marionette".to_owned()],
+            ..record(20, 10, 200, "/usr/libexec/xdg-native-messaging-proxy")
+        };
+        let driven = ProcessRecord {
+            args: vec!["firefox".to_owned(), "-marionette".to_owned()],
+            ..record(10, 1, 100, "/usr/lib/firefox/firefox")
+        };
+        let plain = record(10, 1, 100, "/usr/lib/firefox/firefox");
+        let lookup = |found: ProcessRecord| move |pid| (pid == found.pid).then(|| found.clone());
+        assert_eq!(select_browser(&proxy, &firefox(), lookup(driven)), None);
+        assert_eq!(
+            select_browser(&proxy, &firefox(), lookup(plain)),
+            Some(KnownBrowser::Firefox),
+            "the proxy's own arguments do not matter"
+        );
     }
 
     #[test]

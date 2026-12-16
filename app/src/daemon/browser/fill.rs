@@ -33,6 +33,8 @@ pub struct FillRequest {
     /// Started by the page opening, not by the user: answered only from what is remembered,
     /// never with a window, a presence check or a wait for an unlock.
     pub auto: bool,
+    /// Release a lone match without the picker. The caller sets it only for a verified browser
+    /// on a site the user already picked a login for in the picker.
     pub fill_single: bool,
     /// The item approved earlier on this connection for this origin, if any.
     pub remembered: Option<ItemId>,

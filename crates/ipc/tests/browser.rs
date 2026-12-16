@@ -2,7 +2,13 @@
 
 mod common;
 
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -46,6 +52,7 @@ async fn browser_socket_handshake_limits_and_relay() {
         BrowserServeOptions {
             verifier: Arc::new(|_: &PeerCredentials| true),
             require_verified_parent: true,
+            allow_unverified_chromium: Arc::new(AtomicBool::new(false)),
             max_connections: 4,
         },
         tx,
@@ -120,4 +127,65 @@ async fn browser_socket_handshake_limits_and_relay() {
     );
     drop(server);
     assert!(!path.exists());
+}
+
+#[tokio::test]
+async fn the_unverified_browser_switch_applies_to_the_next_handshake() {
+    let dir = common::SocketDir::new();
+    let path = dir.path().join("browser.sock");
+    let (tx, mut rx) = mpsc::channel(8);
+    let allow = Arc::new(AtomicBool::new(false));
+    let _server = serve_browser(
+        path.clone(),
+        BrowserServeOptions {
+            verifier: Arc::new(|_: &PeerCredentials| true),
+            require_verified_parent: true,
+            allow_unverified_chromium: Arc::clone(&allow),
+            max_connections: 4,
+        },
+        tx,
+    )
+    .await
+    .expect("browser test operation");
+    let hello = |kind: &str| {
+        let caller = if kind == "chromium" {
+            serde_json::json!({"kind": "chromium", "origin": "chrome-extension://test/"})
+        } else {
+            serde_json::json!({"kind": "firefox", "extension_id": "test"})
+        };
+        serde_json::to_vec(&serde_json::json!({
+            "protocol": 1, "caller": caller,
+            "parent": {"pid": 1, "executable": "browser", "browser": null}
+        }))
+        .expect("browser test operation")
+    };
+    let attempt = |kind: &'static str| {
+        let path = path.clone();
+        let body = hello(kind);
+        async move {
+            let mut stream = UnixStream::connect(&path)
+                .await
+                .expect("browser test operation");
+            send(&mut stream, &body).await;
+            (recv(&mut stream).await, stream)
+        }
+    };
+
+    let (refused, _) = attempt("chromium").await;
+    assert_eq!(refused["reason"], "unverified_parent");
+
+    allow.store(true, Ordering::SeqCst);
+    let (welcome, _open) = attempt("chromium").await;
+    assert_eq!(welcome["ok"], true);
+    let session = rx.recv().await.expect("browser test operation");
+    assert!(session.hello.parent.browser.is_none());
+    let (firefox, _) = attempt("firefox").await;
+    assert_eq!(
+        firefox["reason"], "unverified_parent",
+        "Firefox is never unverified"
+    );
+
+    allow.store(false, Ordering::SeqCst);
+    let (again, _) = attempt("chromium").await;
+    assert_eq!(again["reason"], "unverified_parent");
 }

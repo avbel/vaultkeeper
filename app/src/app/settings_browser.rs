@@ -1,16 +1,77 @@
 //! Settings → Browsers: the master switch, per-browser installs, fill and save options and the
 //! list of paired browsers.
 
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
 use slint::{ModelRc, VecModel};
 use vk_vault::VaultService;
 
 use super::{App, handler};
 use crate::{
     browser_status,
-    daemon::browser::manifests::ManifestBrowser,
+    daemon::browser::{manifests::ManifestBrowser, pairing::PairingEntry, usage::Usage},
     settings::{BrowserMatch, Settings},
-    ui::{PairedBrowserRow, SettingsWindow},
+    ui::{DetectedBrowserRow, PairedBrowserRow, SettingsWindow},
+    viewmodel::{local_time, short_time},
 };
+
+/// A pairing idle this long is pointed out as one that may be left over.
+const IDLE_HINT_SECS: u64 = 90 * 86_400;
+const IDLE_HINT: &str = "Not used for 3 months";
+
+/// What the row says about a paired browser's use, and the hint when it has sat idle for 3
+/// months. Without a record, a browser paired before recording began was perhaps used then.
+fn usage_line(
+    entry: &PairingEntry,
+    usage: Option<&Usage>,
+    now: u64,
+    format: impl Fn(u64) -> String,
+) -> (String, String) {
+    let last = usage.and_then(|usage| usage.used.get(&entry.public_key).copied());
+    let (text, idle_since) = match (last, usage) {
+        (Some(last), _) => (format!("Last used {}", format(last)), Some(last)),
+        (None, Some(usage)) if entry.added >= usage.since => {
+            ("Never used".to_owned(), Some(entry.added))
+        }
+        (None, Some(usage)) => ("Not used since update".to_owned(), Some(usage.since)),
+        (None, None) => ("Not used since update".to_owned(), None),
+    };
+    let idle = idle_since.is_some_and(|since| now.saturating_sub(since) >= IDLE_HINT_SECS);
+    (text, if idle { IDLE_HINT } else { "" }.to_owned())
+}
+
+fn unix_secs(time: SystemTime) -> u64 {
+    time.duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
+}
+
+const UNVERIFIABLE_NOTE: &str =
+    "Cannot be verified on this system: connects only while unverified browsers are allowed";
+
+fn detected_rows(installed: &[ManifestBrowser], settings: &Settings) -> Vec<DetectedBrowserRow> {
+    ManifestBrowser::ALL
+        .into_iter()
+        .zip(0..)
+        .filter(|(browser, _)| installed.contains(browser))
+        .map(|(browser, index)| DetectedBrowserRow {
+            index,
+            name: browser.identity().display_name().into(),
+            note: if browser.verifiable() {
+                ""
+            } else {
+                UNVERIFIABLE_NOTE
+            }
+            .into(),
+            on: browser.switch(settings),
+        })
+        .collect()
+}
+
+fn browser_at(index: i32) -> Option<ManifestBrowser> {
+    ManifestBrowser::ALL
+        .get(usize::try_from(index).ok()?)
+        .copied()
+}
 
 const fn match_index(mode: BrowserMatch) -> i32 {
     match mode {
@@ -42,12 +103,10 @@ impl<S: VaultService> App<S> {
     pub(super) fn fill_browser_settings(&self, window: &SettingsWindow, settings: &Settings) {
         show_state(window, settings);
         let installed = self.hooks.browsers.installed();
-        window.set_chrome_installed(installed.contains(&ManifestBrowser::Chrome));
-        window.set_edge_installed(installed.contains(&ManifestBrowser::Edge));
-        window.set_firefox_installed(installed.contains(&ManifestBrowser::Firefox));
-        window.set_browser_chrome(settings.browser_chrome);
-        window.set_browser_edge(settings.browser_edge);
-        window.set_browser_firefox(settings.browser_firefox);
+        window.set_detected_browsers(ModelRc::new(VecModel::from(detected_rows(
+            &installed, settings,
+        ))));
+        window.set_browser_unverified(settings.browser_unverified);
         window.set_browser_biometric(settings.browser_touch_id);
         window.set_browser_save_prompts(settings.browser_save_prompts);
         window.set_browser_copy_totp(settings.browser_copy_totp);
@@ -59,15 +118,29 @@ impl<S: VaultService> App<S> {
     }
 
     fn show_paired_browsers(&self, window: &SettingsWindow) {
+        let usage = self.hooks.browsers.usage();
+        let now = SystemTime::now();
+        let local_now = local_time(now);
+        let format = |secs| {
+            short_time(
+                local_time(UNIX_EPOCH + Duration::from_secs(secs)),
+                local_now,
+            )
+        };
         let rows: Vec<PairedBrowserRow> = self
             .hooks
             .browsers
             .paired()
             .into_iter()
-            .map(|entry| PairedBrowserRow {
-                name: entry.browser.display_name().into(),
-                fingerprint: entry.fingerprint.into(),
-                key: entry.public_key.into(),
+            .map(|entry| {
+                let (used, hint) = usage_line(&entry, usage.as_ref(), unix_secs(now), format);
+                PairedBrowserRow {
+                    name: entry.browser.display_name().into(),
+                    fingerprint: entry.fingerprint.into(),
+                    key: entry.public_key.into(),
+                    used: used.into(),
+                    hint: hint.into(),
+                }
             })
             .collect();
         window.set_paired_browsers(ModelRc::new(VecModel::from(rows)));
@@ -80,14 +153,13 @@ impl<S: VaultService> App<S> {
                 show_state(window, &app.settings.borrow());
             }
         }));
-        window.on_browser_chrome_toggled(handler!(self, |app, enabled| {
-            app.update_settings(|settings| settings.browser_chrome = enabled);
+        window.on_browser_install_toggled(handler!(self, |app, index, enabled| {
+            if let Some(browser) = browser_at(index) {
+                app.update_settings(|settings| *browser.switch_mut(settings) = enabled);
+            }
         }));
-        window.on_browser_edge_toggled(handler!(self, |app, enabled| {
-            app.update_settings(|settings| settings.browser_edge = enabled);
-        }));
-        window.on_browser_firefox_toggled(handler!(self, |app, enabled| {
-            app.update_settings(|settings| settings.browser_firefox = enabled);
+        window.on_browser_unverified_toggled(handler!(self, |app, enabled| {
+            app.update_settings(|settings| settings.browser_unverified = enabled);
         }));
         window.on_browser_biometric_toggled(handler!(self, |app, enabled| {
             app.update_settings(|settings| settings.browser_touch_id = enabled);
@@ -123,11 +195,101 @@ impl<S: VaultService> App<S> {
 mod tests {
     use super::*;
 
+    fn entry(key: &str, added: u64) -> PairingEntry {
+        PairingEntry {
+            public_key: key.to_owned(),
+            browser: vk_ipc::browser::protocol::KnownBrowser::Chrome,
+            caller: "extension".to_owned(),
+            added,
+            fingerprint: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_paired_browser_shows_its_last_use_and_a_hint_after_3_months_idle() {
+        const DAY: u64 = 86_400;
+        let now = 1_000 * DAY;
+        let usage = Usage {
+            since: 500 * DAY,
+            used: [
+                ("recent".to_owned(), now - DAY),
+                ("old".to_owned(), now - 90 * DAY),
+            ]
+            .into(),
+        };
+        let line = |key, added| {
+            usage_line(&entry(key, added), Some(&usage), now, |secs| {
+                format!("@{secs}")
+            })
+        };
+        assert_eq!(
+            line("recent", DAY),
+            (format!("Last used @{}", now - DAY), String::new())
+        );
+        assert_eq!(line("old", DAY).1, IDLE_HINT);
+        assert_eq!(
+            line("fresh", now - DAY),
+            ("Never used".to_owned(), String::new())
+        );
+        assert_eq!(
+            line("idle", now - 91 * DAY),
+            ("Never used".to_owned(), IDLE_HINT.to_owned())
+        );
+        // Paired before recording began: idle counted from then.
+        assert_eq!(
+            line("legacy", DAY),
+            ("Not used since update".to_owned(), IDLE_HINT.to_owned())
+        );
+        let since_recent = Usage {
+            since: now - DAY,
+            used: std::collections::BTreeMap::new(),
+        };
+        assert_eq!(
+            usage_line(&entry("legacy", DAY), Some(&since_recent), now, |_| {
+                String::new()
+            }),
+            ("Not used since update".to_owned(), String::new())
+        );
+        assert_eq!(
+            usage_line(&entry("any", DAY), None, now, |_| String::new()),
+            ("Not used since update".to_owned(), String::new()),
+            "no file yet: nothing known, no hint"
+        );
+    }
+
     #[test]
     fn match_choice_round_trips_through_the_segmented_index() {
         for mode in [BrowserMatch::Domain, BrowserMatch::Host] {
             assert_eq!(match_mode(match_index(mode)), mode);
         }
         assert_eq!(match_mode(7), BrowserMatch::Domain);
+    }
+
+    #[test]
+    fn detected_rows_keep_the_settings_order_and_point_back_at_their_browser() {
+        let settings = Settings {
+            browser_brave: false,
+            ..Settings::default()
+        };
+        let rows = detected_rows(
+            &[
+                ManifestBrowser::Firefox,
+                ManifestBrowser::Brave,
+                ManifestBrowser::Chromium,
+            ],
+            &settings,
+        );
+        let names: Vec<_> = rows.iter().map(|row| row.name.to_string()).collect();
+        assert_eq!(names, ["Brave", "Chromium", "Firefox"]);
+        for row in &rows {
+            let browser = browser_at(row.index).expect("index");
+            assert_eq!(row.name, browser.identity().display_name());
+            assert_eq!(row.on, browser.switch(&settings));
+        }
+        assert!(!rows[0].on);
+        assert_eq!(rows[0].note, "");
+        assert_eq!(rows[1].note.is_empty(), cfg!(target_os = "linux"));
+        assert_eq!(browser_at(-1), None);
+        assert_eq!(browser_at(9), None);
     }
 }

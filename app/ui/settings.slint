@@ -7,7 +7,7 @@ import { BackupSection } from "backup_settings.slint";
 import { GeneralTab } from "settings_general.slint";
 import { AppearanceTab } from "settings_appearance.slint";
 import { SecurityTab } from "settings_security.slint";
-import { BrowsersTab, PairedBrowserRow } from "settings_browsers.slint";
+import { BrowsersTab, DetectedBrowserRow, PairedBrowserRow } from "settings_browsers.slint";
 import { HotkeyView, ShortcutsTab } from "settings_shortcuts.slint";
 import { SshCliTab } from "settings_ssh_cli.slint";
 
@@ -96,12 +96,8 @@ export component SettingsWindow inherits Window {
     in-out property <bool> browser-integration;
     // The muted line under the master switch: "Off", "On" or why it cannot start.
     in property <string> browser-state;
-    in property <bool> chrome-installed;
-    in property <bool> edge-installed;
-    in property <bool> firefox-installed;
-    in-out property <bool> browser-chrome;
-    in-out property <bool> browser-edge;
-    in-out property <bool> browser-firefox;
+    in property <[DetectedBrowserRow]> detected-browsers;
+    in-out property <bool> browser-unverified;
     in-out property <bool> browser-biometric;
     in-out property <bool> browser-save-prompts;
     in-out property <bool> browser-copy-totp;
@@ -161,9 +157,8 @@ export component SettingsWindow inherits Window {
     callback site-icons-toggled(bool);
     callback shortcuts-toggled(bool);
     callback browser-integration-toggled(bool);
-    callback browser-chrome-toggled(bool);
-    callback browser-edge-toggled(bool);
-    callback browser-firefox-toggled(bool);
+    callback browser-install-toggled(int, bool);
+    callback browser-unverified-toggled(bool);
     callback browser-biometric-toggled(bool);
     callback browser-save-prompts-toggled(bool);
     callback browser-copy-totp-toggled(bool);
@@ -346,15 +341,10 @@ export component SettingsWindow inherits Window {
                         browser-state: root.browser-state;
                         browser-integration <=> root.browser-integration;
                         browser-integration-toggled(a) => { root.browser-integration-toggled(a); }
-                        chrome-installed: root.chrome-installed;
-                        browser-chrome <=> root.browser-chrome;
-                        browser-chrome-toggled(a) => { root.browser-chrome-toggled(a); }
-                        edge-installed: root.edge-installed;
-                        browser-edge <=> root.browser-edge;
-                        browser-edge-toggled(a) => { root.browser-edge-toggled(a); }
-                        firefox-installed: root.firefox-installed;
-                        browser-firefox <=> root.browser-firefox;
-                        browser-firefox-toggled(a) => { root.browser-firefox-toggled(a); }
+                        detected-browsers: root.detected-browsers;
+                        browser-install-toggled(a, b) => { root.browser-install-toggled(a, b); }
+                        browser-unverified <=> root.browser-unverified;
+                        browser-unverified-toggled(a) => { root.browser-unverified-toggled(a); }
                         biometric-available: root.biometric-available;
                         browser-biometric <=> root.browser-biometric;
                         browser-biometric-toggled(a) => { root.browser-biometric-toggled(a); }

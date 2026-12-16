@@ -20,7 +20,10 @@ use windows_sys::Win32::{
     },
 };
 
-use super::chain::{ProcessRecord, browser_for_signer, select_parent};
+use super::{
+    chain::{ProcessRecord, browser_for_signer, select_parent},
+    launch,
+};
 use crate::cli::HostCaller;
 
 pub fn identify(caller: &HostCaller) -> ParentInfo {
@@ -57,6 +60,8 @@ pub fn identify(caller: &HostCaller) -> ParentInfo {
             None
         }
     };
+    let browser = browser
+        .and_then(|browser| launch::vet(browser, vk_win::command_line_of_pid(parent.pid), true));
     ParentInfo {
         pid: i32::try_from(parent.pid).unwrap_or(0),
         executable: path.to_string_lossy().into_owned(),

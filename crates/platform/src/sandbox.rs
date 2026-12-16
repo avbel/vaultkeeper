@@ -191,6 +191,28 @@ pub fn install_paths(install: &Path, home: &Path) -> Option<Vec<PathBuf>> {
     Some(paths)
 }
 
+/// The native messaging manifest directory of every Chromium browser and release channel the
+/// app writes to, relative to the config home. The app's manifest table is tested against it.
+pub const CHROMIUM_MANIFEST_DIRS: [&str; 14] = [
+    "google-chrome/NativeMessagingHosts",
+    "google-chrome-beta/NativeMessagingHosts",
+    "google-chrome-unstable/NativeMessagingHosts",
+    "microsoft-edge/NativeMessagingHosts",
+    "microsoft-edge-beta/NativeMessagingHosts",
+    "microsoft-edge-dev/NativeMessagingHosts",
+    "BraveSoftware/Brave-Browser/NativeMessagingHosts",
+    "BraveSoftware/Brave-Browser-Beta/NativeMessagingHosts",
+    "BraveSoftware/Brave-Browser-Nightly/NativeMessagingHosts",
+    "vivaldi/NativeMessagingHosts",
+    "vivaldi-snapshot/NativeMessagingHosts",
+    "opera/NativeMessagingHosts",
+    "net.imput.helium/NativeMessagingHosts",
+    "chromium/NativeMessagingHosts",
+];
+
+/// Firefox's manifest directory, relative to the home directory.
+pub const FIREFOX_MANIFEST_DIR: &str = ".mozilla/native-messaging-hosts";
+
 /// Read-only: the system and the install. Read-write: our own state, the files we keep up to
 /// date for the desktop, and caches the GPU and font stacks fill. Nothing in the runtime
 /// directory is readable but our socket directory: Wayland and D-Bus need only the connect.
@@ -216,21 +238,20 @@ pub fn rules(dirs: &Dirs<'_>) -> Rules {
     let mut connect: Vec<PathBuf> = SYSTEM_SOCKETS.iter().map(PathBuf::from).collect();
     connect.extend(dirs.session.sockets());
     let config = |relative: &str| dirs.config_home.join(relative);
-    let write = vec![
+    let mut write = vec![
         dirs.data_dir.to_owned(),
         dirs.socket_dir.to_owned(),
         dirs.log_dir.to_owned(),
         config("autostart"),
         config("systemd/user"),
-        config("google-chrome/NativeMessagingHosts"),
-        config("chromium/NativeMessagingHosts"),
-        config("BraveSoftware/Brave-Browser/NativeMessagingHosts"),
-        config("microsoft-edge/NativeMessagingHosts"),
-        dirs.home.join(".mozilla/native-messaging-hosts"),
+    ];
+    write.extend(CHROMIUM_MANIFEST_DIRS.iter().map(|dir| config(dir)));
+    write.extend([
+        dirs.home.join(FIREFOX_MANIFEST_DIR),
         dirs.data_home.join("applications"),
         dirs.data_home.join("icons"),
         dirs.cache_home.to_owned(),
-    ];
+    ]);
     let exec = dirs
         .exec
         .iter()

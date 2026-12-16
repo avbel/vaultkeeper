@@ -3,7 +3,10 @@
 
 use vk_ipc::browser::protocol::KnownBrowser;
 
-use super::linux_rules::{ProcessRecord, parse_stat, select_browser};
+use super::{
+    launch::split_nul,
+    linux_rules::{ProcessRecord, parse_stat, select_browser},
+};
 use crate::cli::HostCaller;
 
 pub fn identify_browser(pid: i32, caller: &HostCaller) -> Option<KnownBrowser> {
@@ -15,6 +18,7 @@ fn record(pid: i32) -> Option<ProcessRecord> {
     let pidfd = vk_ipc::pidfd::open(pid).ok()?;
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     let exe = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
+    let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
     if vk_ipc::pidfd::exited(&pidfd) {
         return None;
     }
@@ -24,5 +28,6 @@ fn record(pid: i32) -> Option<ProcessRecord> {
         parent_pid,
         started,
         exe: exe.to_string_lossy().into_owned(),
+        args: split_nul(&cmdline),
     })
 }

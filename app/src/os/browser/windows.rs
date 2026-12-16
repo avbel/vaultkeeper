@@ -93,6 +93,7 @@ fn remove_under(base: &str, root: &Path, browser: ManifestBrowser) -> io::Result
     }
 }
 
+/// Browsers that share a registry key are written once, under the first of them.
 fn check_and_restore_under(
     base: &str,
     root: &Path,
@@ -102,7 +103,13 @@ fn check_and_restore_under(
 ) -> Vec<(ManifestBrowser, io::Result<Outcome>)> {
     enabled
         .iter()
-        .map(|&browser| (browser, install_under(base, root, browser, exe_path, ids)))
+        .enumerate()
+        .filter(|&(index, browser)| {
+            !enabled[..index]
+                .iter()
+                .any(|earlier| earlier.shares_manifest_with(*browser))
+        })
+        .map(|(_, &browser)| (browser, install_under(base, root, browser, exe_path, ids)))
         .collect()
 }
 
@@ -186,10 +193,10 @@ mod tests {
 
     use super::*;
 
-    const ALL: [ManifestBrowser; 5] = [
+    /// One browser per registry key; the Chromium forks share Chrome's.
+    const DISTINCT: [ManifestBrowser; 4] = [
         ManifestBrowser::Chrome,
         ManifestBrowser::Chromium,
-        ManifestBrowser::Brave,
         ManifestBrowser::Edge,
         ManifestBrowser::Firefox,
     ];
@@ -254,7 +261,7 @@ mod tests {
     fn install_writes_every_browsers_key_and_manifest() {
         let base = TestBase::new();
         let root = tempfile::tempdir().expect("temp dir");
-        for browser in ALL {
+        for browser in ManifestBrowser::ALL {
             let outcome = install_under(
                 &base.0,
                 root.path(),
@@ -263,7 +270,16 @@ mod tests {
                 &ExtensionIds::DEFAULT,
             )
             .expect("install");
-            assert_eq!(outcome, Outcome::Written);
+            let first_of_its_key = DISTINCT.contains(&browser);
+            assert_eq!(
+                outcome,
+                if first_of_its_key {
+                    Outcome::Written
+                } else {
+                    Outcome::Unchanged
+                },
+                "{browser:?}"
+            );
             let manifest = browser.windows_manifest_path(root.path());
             assert!(manifest.is_file(), "{browser:?} manifest");
             assert_eq!(
@@ -308,7 +324,7 @@ mod tests {
         let base = TestBase::new();
         let root = tempfile::tempdir().expect("temp dir");
         let ids = ExtensionIds::DEFAULT;
-        for browser in ALL {
+        for browser in DISTINCT {
             install_under(&base.0, root.path(), browser, &exe(), &ids).expect("install");
         }
         remove_under(&base.0, root.path(), ManifestBrowser::Chrome).expect("remove");
@@ -318,10 +334,42 @@ mod tests {
                 .windows_manifest_path(root.path())
                 .exists()
         );
-        for browser in ALL.into_iter().filter(|b| *b != ManifestBrowser::Chrome) {
+        for browser in DISTINCT
+            .into_iter()
+            .filter(|b| *b != ManifestBrowser::Chrome)
+        {
             assert!(base.value(browser).is_some(), "{browser:?} untouched");
             assert!(browser.windows_manifest_path(root.path()).is_file());
         }
         remove_under(&base.0, root.path(), ManifestBrowser::Chrome).expect("absent is fine");
+    }
+
+    #[test]
+    fn browsers_sharing_chromes_key_are_written_once() {
+        let base = TestBase::new();
+        let root = tempfile::tempdir().expect("temp dir");
+        let results = check_and_restore_under(
+            &base.0,
+            root.path(),
+            &[
+                ManifestBrowser::Brave,
+                ManifestBrowser::Chrome,
+                ManifestBrowser::Helium,
+                ManifestBrowser::Edge,
+            ],
+            &exe(),
+            &ExtensionIds::DEFAULT,
+        );
+        let browsers: Vec<_> = results.iter().map(|(browser, _)| *browser).collect();
+        assert_eq!(browsers, [ManifestBrowser::Brave, ManifestBrowser::Edge]);
+        assert_eq!(
+            base.value(ManifestBrowser::Chrome).as_deref(),
+            Some(
+                ManifestBrowser::Brave
+                    .windows_manifest_path(root.path())
+                    .to_string_lossy()
+                    .as_ref()
+            )
+        );
     }
 }

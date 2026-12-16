@@ -225,6 +225,38 @@ impl PairingStore {
             .iter()
             .any(|entry| entry.public_key == encoded && entry.caller == caller)
     }
+
+    /// How the stored pairing answers a connection from `connection`. A key paired in a verified
+    /// browser is refused from an unverified one, which could be any program of this user; a key
+    /// paired while unverified works from any browser.
+    #[must_use]
+    pub fn pairing(
+        &self,
+        public_key: &[u8; 65],
+        caller: &str,
+        connection: KnownBrowser,
+    ) -> Pairing {
+        let encoded = STANDARD.encode(public_key);
+        let stored = self
+            .paired
+            .iter()
+            .find(|entry| entry.public_key == encoded && entry.caller == caller);
+        match stored {
+            None => Pairing::Unknown,
+            Some(entry) if entry.browser.is_verified() && !connection.is_verified() => {
+                Pairing::Refused
+            }
+            Some(_) => Pairing::Known,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pairing {
+    Unknown,
+    Known,
+    /// Paired in a verified browser and presented by an unverified one.
+    Refused,
 }
 
 pub fn public_key(encoded: &str) -> anyhow::Result<[u8; 65]> {

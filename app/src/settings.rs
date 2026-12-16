@@ -197,10 +197,21 @@ pub struct Settings {
     pub ssh_approval: SshApproval,
     pub ssh_touch_id: bool,
     pub browser_integration: bool,
-    /// Per-browser install switches; they only matter while `browser_integration` is on.
+    /// Per-browser install switches; they only matter while `browser_integration` is on. Each
+    /// writes that browser's manifest and admits it once its process is verified
+    /// (`ManifestBrowser::switch`).
     pub browser_chrome: bool,
     pub browser_edge: bool,
     pub browser_firefox: bool,
+    pub browser_brave: bool,
+    pub browser_vivaldi: bool,
+    pub browser_opera: bool,
+    pub browser_arc: bool,
+    pub browser_helium: bool,
+    pub browser_chromium: bool,
+    /// Admit a Chromium-based browser whose process cannot be verified. Off by default: any
+    /// program of this user could then pose as a browser and ask to pair.
+    pub browser_unverified: bool,
     pub browser_touch_id: bool,
     pub browser_save_prompts: bool,
     pub browser_copy_totp: bool,
@@ -261,6 +272,13 @@ impl Default for Settings {
             browser_chrome: true,
             browser_edge: true,
             browser_firefox: true,
+            browser_brave: true,
+            browser_vivaldi: true,
+            browser_opera: true,
+            browser_arc: true,
+            browser_helium: true,
+            browser_chromium: true,
+            browser_unverified: false,
             browser_touch_id: false,
             browser_save_prompts: true,
             browser_copy_totp: true,
@@ -689,6 +707,17 @@ mod tests {
         assert!(old.browser_chrome);
         assert!(old.browser_edge);
         assert!(old.browser_firefox);
+        for added in [
+            old.browser_brave,
+            old.browser_vivaldi,
+            old.browser_opera,
+            old.browser_arc,
+            old.browser_helium,
+            old.browser_chromium,
+        ] {
+            assert!(added, "a browser added later is on, like the first three");
+        }
+        assert!(!old.browser_unverified, "unverified browsers stay out");
         assert!(!old.browser_touch_id);
         assert!(old.browser_save_prompts);
         assert!(old.browser_copy_totp);
@@ -701,6 +730,8 @@ mod tests {
             browser_chrome: false,
             browser_edge: false,
             browser_firefox: false,
+            browser_helium: false,
+            browser_unverified: true,
             browser_autofill: true,
             browser_default_match: BrowserMatch::Host,
             ..old
@@ -860,6 +891,13 @@ mod tests {
             browser_chrome: false,
             browser_edge: true,
             browser_firefox: false,
+            browser_brave: false,
+            browser_vivaldi: true,
+            browser_opera: false,
+            browser_arc: true,
+            browser_helium: false,
+            browser_chromium: true,
+            browser_unverified: true,
             browser_touch_id: true,
             browser_save_prompts: false,
             browser_copy_totp: false,
