@@ -82,7 +82,7 @@ pub fn menu_bar_dark() -> Option<bool> {
 }
 
 #[cfg(target_os = "macos")]
-pub use macos::MenuBarWatch;
+pub use macos::{MenuBarWatch, ReopenWatch};
 /// Stands in for the key-value observation handle, which only exists on macOS.
 #[cfg(not(target_os = "macos"))]
 pub struct MenuBarWatch;
@@ -101,6 +101,17 @@ pub fn watch_menu_bar(on_change: impl Fn() + 'static) -> Option<MenuBarWatch> {
         let _ = on_change;
         None
     }
+}
+
+/// Calls `on_reopen` on the main thread when macOS asks the running app to reopen: Spotlight,
+/// Launchpad, Finder or `open` on an app that is already running. Without a handler the request
+/// is dropped, and the second launch never reaches the process that could show a window. Must
+/// run after the event loop has started, since AppKit installs its own handler while finishing
+/// the launch and would replace one registered earlier.
+#[cfg(target_os = "macos")]
+#[must_use]
+pub fn watch_reopen(on_reopen: impl Fn() + 'static) -> Option<ReopenWatch> {
+    macos::watch_reopen(on_reopen)
 }
 
 /// How often the Dock icon is matched to the system appearance while it is shown. Slint follows
@@ -149,15 +160,16 @@ mod macos {
 
     use objc2::{
         AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
-        rc::Retained, runtime::AnyObject,
+        rc::Retained, runtime::AnyObject, sel,
     };
     use objc2_app_kit::{
         NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
         NSApplication, NSApplicationActivationPolicy, NSEvent, NSImage, NSScreen, NSWindow,
     };
     use objc2_foundation::{
-        NSArray, NSData, NSDictionary, NSKeyValueChangeKey, NSKeyValueObservingOptions, NSObject,
-        NSObjectNSKeyValueObserverRegistration, NSObjectProtocol, NSString, ns_string,
+        NSAppleEventManager, NSArray, NSData, NSDictionary, NSKeyValueChangeKey,
+        NSKeyValueObservingOptions, NSObject, NSObjectNSKeyValueObserverRegistration,
+        NSObjectProtocol, NSString, ns_string,
     };
 
     use super::{ICON_THEME_POLL, ScreenRect};
@@ -361,6 +373,75 @@ mod macos {
             );
         }
         Some(MenuBarWatch { window, observer })
+    }
+
+    /// 'aevt' / 'rapp': kCoreEventClass / kAEReopenApplication.
+    const CORE_EVENT_CLASS: u32 = u32::from_be_bytes(*b"aevt");
+    const REOPEN_APPLICATION: u32 = u32::from_be_bytes(*b"rapp");
+
+    struct ReopenIvars {
+        on_reopen: Box<dyn Fn()>,
+    }
+
+    define_class!(
+        #[unsafe(super = NSObject)]
+        #[thread_kind = MainThreadOnly]
+        #[ivars = ReopenIvars]
+        struct ReopenHandler;
+
+        unsafe impl NSObjectProtocol for ReopenHandler {}
+
+        impl ReopenHandler {
+            #[unsafe(method(handleReopen:withReplyEvent:))]
+            fn handle_reopen(&self, _event: &AnyObject, _reply: &AnyObject) {
+                (self.ivars().on_reopen)();
+            }
+        }
+    );
+
+    /// Keeps the Apple event handler registered; dropping it unregisters it.
+    pub struct ReopenWatch {
+        manager: Retained<NSAppleEventManager>,
+        // The manager does not retain its handler.
+        _handler: Retained<ReopenHandler>,
+    }
+
+    impl Drop for ReopenWatch {
+        fn drop(&mut self) {
+            // SAFETY: registered for this class and id in `watch_reopen` and not removed since.
+            unsafe {
+                let _: () = msg_send![
+                    &*self.manager,
+                    removeEventHandlerForEventClass: CORE_EVENT_CLASS,
+                    andEventID: REOPEN_APPLICATION
+                ];
+            }
+        }
+    }
+
+    pub(super) fn watch_reopen(on_reopen: impl Fn() + 'static) -> Option<ReopenWatch> {
+        let mtm = MainThreadMarker::new()?;
+        let this = ReopenHandler::alloc(mtm).set_ivars(ReopenIvars {
+            on_reopen: Box::new(on_reopen),
+        });
+        // SAFETY: plain `init` on a freshly allocated NSObject subclass.
+        let handler: Retained<ReopenHandler> = unsafe { msg_send![super(this), init] };
+        let manager = NSAppleEventManager::sharedAppleEventManager();
+        // SAFETY: `handler` implements `handleReopen:withReplyEvent:` with the two event
+        // descriptors AppKit passes, and `ReopenWatch` keeps it alive until it unregisters.
+        unsafe {
+            let _: () = msg_send![
+                &*manager,
+                setEventHandler: &*handler,
+                andSelector: sel!(handleReopen:withReplyEvent:),
+                forEventClass: CORE_EVENT_CLASS,
+                andEventID: REOPEN_APPLICATION
+            ];
+        }
+        Some(ReopenWatch {
+            manager,
+            _handler: handler,
+        })
     }
 
     pub(super) fn screens_and_mouse() -> Option<(Vec<ScreenRect>, (f64, f64))> {

@@ -71,7 +71,10 @@ pub fn install(daemon: &Arc<Daemon>) -> anyhow::Result<TrayIcon> {
     refresh(&tray, daemon);
     tray.show()?;
     #[cfg(target_os = "macos")]
-    follow_menu_bar(&tray, daemon);
+    {
+        follow_menu_bar(&tray, daemon);
+        follow_reopen(daemon);
+    }
     follow_taskbar(&tray);
     let weak = tray.as_weak();
     let watched = Arc::clone(daemon);
@@ -308,6 +311,27 @@ fn follow_menu_bar(tray: &TrayIcon, daemon: &Arc<Daemon>) {
     SCHEME_TIMER.with_borrow_mut(|slot| *slot = Some(timer));
 }
 
+/// Spotlight, Launchpad and Finder do not start a second process for a running app: macOS sends
+/// it a reopen event instead, which opens the Manager here as the tray's double-click does.
+/// Registered on the loop's first turn, because AppKit installs its own handler for the event
+/// while the loop starts and would replace an earlier one.
+#[cfg(target_os = "macos")]
+fn follow_reopen(daemon: &Arc<Daemon>) {
+    let daemon = Arc::clone(daemon);
+    slint::Timer::single_shot(Duration::ZERO, move || {
+        let watch = crate::os::appkit::watch_reopen(move || {
+            tracing::info!("asked to reopen; opening the Manager");
+            run(&daemon, TrayAction::OpenVault);
+        });
+        if watch.is_none() {
+            tracing::warn!(
+                "cannot watch for reopen requests; launching the app again does nothing"
+            );
+        }
+        REOPEN_WATCH.with_borrow_mut(|slot| *slot = watch);
+    });
+}
+
 thread_local! {
     /// The last applied setting, for the taskbar watcher, which has no settings to read.
     static CHOICE: Cell<TrayIconChoice> = const { Cell::new(TrayIconChoice::Auto) };
@@ -315,6 +339,9 @@ thread_local! {
     static TASKBAR_WATCH: RefCell<Option<taskbar::ThemeWatch>> = const { RefCell::new(None) };
     #[cfg(target_os = "macos")]
     static SCHEME_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
+    #[cfg(target_os = "macos")]
+    static REOPEN_WATCH: RefCell<Option<crate::os::appkit::ReopenWatch>> =
+        const { RefCell::new(None) };
     #[cfg(target_os = "macos")]
     static MENU_BAR_WATCH: RefCell<Option<crate::os::appkit::MenuBarWatch>> =
         const { RefCell::new(None) };
