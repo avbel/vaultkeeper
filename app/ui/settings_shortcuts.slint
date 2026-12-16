@@ -80,6 +80,7 @@ export component ShortcutsTab inherits VerticalLayout {
         accepted(accelerator) => { root.hotkey-accepted(2, accelerator); }
     }
     if root.shortcuts-configurable: Btn {
+        tooltip: "Open system shortcuts";
         text: "Change in system settings…";
         clicked => { root.configure-shortcuts(); }
     }
@@ -111,6 +112,7 @@ export component ShortcutsTab inherits VerticalLayout {
                     accessible-value: self.text;
                 }
                 CopyBtn {
+                    tooltip: "Copy bindings";
                     y: 0px;
                     code: 3;
                     label: "Copy shortcut binding lines";
@@ -121,3 +123,4 @@ export component ShortcutsTab inherits VerticalLayout {
         }
     }
 }
+

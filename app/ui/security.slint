@@ -144,6 +144,7 @@ component Steps inherits VerticalLayout {
             horizontal-stretch: 1;
         }
         if index == 0 && root.data.copy != "": CopyBtn {
+            tooltip: "Copy";
             y: 0px;
             code: 3;
             label: "Copy: " + root.data.copy;
@@ -200,6 +201,7 @@ component ProtectionEntry inherits VerticalLayout {
                         Chip { text: root.data.level; tone: root.data.tone; }
                     }
                     if root.data.action != "": Btn {
+                        tooltip: root.data.action;
                         text: root.data.action;
                         label: root.data.action + " " + root.data.title;
                         clicked => { root.action(root.data.id); }
@@ -336,16 +338,19 @@ export component SystemProtection inherits VerticalLayout {
             spacing: Theme.gap;
             alignment: start;
             Btn {
+                tooltip: "Check again";
                 text: root.checking ? "Checking…" : "Re-check";
                 label: root.checking ? "Checking" : "Re-check";
                 enabled: !root.checking;
                 clicked => { root.recheck(); }
             }
             Btn {
+                tooltip: "Copy report";
                 text: "Copy details";
                 clicked => { root.copy-details(); }
             }
             Btn {
+                tooltip: "Open help";
                 text: "Learn more";
                 kind: BtnKind.ghost;
                 clicked => { root.learn-more(); }
@@ -370,6 +375,7 @@ export component SystemProtection inherits VerticalLayout {
                     horizontal-stretch: 1;
                 }
                 Btn {
+                    tooltip: "Dismiss this issue";
                     text: "Forget";
                     label: "Forget " + issue.name;
                     clicked => { root.forget(issue.id); }
@@ -378,3 +384,4 @@ export component SystemProtection inherits VerticalLayout {
         }
     }
 }
+

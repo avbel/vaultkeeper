@@ -20,6 +20,7 @@ component NewMenu inherits Rectangle {
     width: 52px;
     height: Theme.control-height;
     Btn {
+        tooltip: "New item";
         width: 100%;
         height: root.height;
         hint: Keys.cmd + "N";
@@ -444,6 +445,7 @@ export component ManagerWindow inherits Window {
                         new-item(kind) => { root.new-item(kind); }
                     }
                     Btn {
+                        tooltip: "Lock vault";
                         width: Theme.field-height;
                         height: Theme.field-height;
                         y: (parent.height - self.height) / 2;
@@ -454,6 +456,7 @@ export component ManagerWindow inherits Window {
                         clicked => { root.lock(); }
                     }
                     Btn {
+                        tooltip: "Settings";
                         width: Theme.field-height;
                         height: Theme.field-height;
                         y: (parent.height - self.height) / 2;
@@ -797,3 +800,4 @@ export component ManagerWindow inherits Window {
         y: Theme.s1;
     }
 }
+

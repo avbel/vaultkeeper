@@ -135,12 +135,14 @@ component DetailFieldRow inherits Rectangle {
             Rectangle { horizontal-stretch: 1; }
         }
         if root.field.secret: IconBtn {
+            tooltip: root.field.revealed ? "Hide" : "Reveal";
             y: root.stacked ? 0px : (parent.height - self.height) / 2;
             icon: root.field.revealed ? @image-url("icons/eye-off.svg") : @image-url("icons/eye.svg");
             label: (root.field.revealed ? "Hide " : "Reveal ") + root.field.label;
             clicked => { root.reveal(); }
         }
         if root.field.kind == 1: IconBtn {
+            tooltip: "Open in browser";
             y: root.stacked ? 0px : (parent.height - self.height) / 2;
             icon: @image-url("icons/external.svg");
             label: "Open " + root.field.label;
@@ -148,6 +150,7 @@ component DetailFieldRow inherits Rectangle {
             clicked => { root.open(); }
         }
         if root.field.copy >= 0: CopyBtn {
+            tooltip: "Copy";
             y: root.stacked ? 0px : (parent.height - self.height) / 2;
             code: root.field.copy;
             label: "Copy " + root.field.label;
@@ -188,6 +191,7 @@ component RepromptRow inherits Rectangle {
                 init => { self.focus-input(); }
             }
             Btn {
+                tooltip: "Confirm master password";
                 y: (parent.height - self.height) / 2;
                 text: "Confirm";
                 label: "Confirm master password";
@@ -195,6 +199,7 @@ component RepromptRow inherits Rectangle {
                 clicked => { root.submit(password.text); }
             }
             Btn {
+                tooltip: "Cancel";
                 y: (parent.height - self.height) / 2;
                 text: "Cancel";
                 label: "Cancel reprompt";
@@ -273,6 +278,7 @@ component AssignPanel inherits Rectangle {
             spacing: Theme.s2;
             alignment: start;
             Btn {
+                tooltip: root.org-fixed ? "Save collections" : "Move to organization";
                 text: root.org-fixed ? "Save" : "Move";
                 label: root.org-fixed ? "Save collections" : "Move to organization";
                 kind: BtnKind.primary;
@@ -280,6 +286,7 @@ component AssignPanel inherits Rectangle {
                 clicked => { root.submit(); }
             }
             Btn {
+                tooltip: "Discard changes";
                 text: "Cancel";
                 label: "Cancel collections";
                 kind: BtnKind.ghost;
@@ -315,6 +322,7 @@ component PasswordHistoryPanel inherits Rectangle {
                 horizontal-stretch: 1;
             }
             IconBtn {
+                tooltip: "Close history";
                 y: (parent.height - self.height) / 2;
                 icon: @image-url("icons/close.svg");
                 label: "Close password history";
@@ -347,18 +355,21 @@ component PasswordHistoryPanel inherits Rectangle {
                     accessible-value: row.revealed ? self.text : "hidden";
                 }
                 IconBtn {
+                    tooltip: row.revealed ? "Hide" : "Reveal";
                     y: (parent.height - self.height) / 2;
                     icon: row.revealed ? @image-url("icons/eye-off.svg") : @image-url("icons/eye.svg");
                     label: (row.revealed ? "Hide" : "Reveal") + " password used until " + row.date;
                     clicked => { root.reveal(i); }
                 }
                 CopyBtn {
+                    tooltip: "Copy old password";
                     y: (parent.height - self.height) / 2;
                     code: 99;
                     label: "Copy password used until " + row.date;
                     copy => { return root.copy(i); }
                 }
                 if root.can-restore: Btn {
+                    tooltip: "Make this the current password";
                     y: (parent.height - self.height) / 2;
                     text: "Restore";
                     label: "Restore password used until " + row.date;
@@ -408,6 +419,7 @@ component AttachmentsSection inherits VerticalLayout {
             vertical-alignment: center;
         }
         IconBtn {
+            tooltip: "Attach a file";
             y: (parent.height - self.height) / 2;
             icon: @image-url("icons/plus.svg");
             label: "Attach file";
@@ -449,6 +461,7 @@ component AttachmentsSection inherits VerticalLayout {
                 vertical-alignment: center;
             }
             IconBtn {
+                tooltip: "Save file";
                 y: (parent.height - self.height) / 2;
                 icon: @image-url("icons/download.svg");
                 label: "Save " + attachment.name;
@@ -456,6 +469,7 @@ component AttachmentsSection inherits VerticalLayout {
                 clicked => { root.save(i); }
             }
             IconBtn {
+                tooltip: "Delete file";
                 y: (parent.height - self.height) / 2;
                 icon: @image-url("icons/trash.svg");
                 label: "Delete " + attachment.name;
@@ -575,6 +589,7 @@ export component DetailView inherits Rectangle {
                     }
                 }
                 if !root.header.deleted: IconBtn {
+                    tooltip: root.header.favorite ? "Unfavorite" : "Favorite";
                     y: (parent.height - self.height) / 2;
                     icon: root.header.favorite ? @image-url("icons/star-fill.svg") : @image-url("icons/star.svg");
                     tint: root.header.favorite ? Theme.warn : Theme.text-muted;
@@ -654,6 +669,7 @@ export component DetailView inherits Rectangle {
                     accessible-value: self.text;
                 }
                 if root.header.editable && root.header.can-assign && !root.assign-visible: Btn {
+                    tooltip: root.header.collections != "" ? "Change collections" : "Move to organization";
                     y: (parent.height - self.height) / 2;
                     text: root.header.collections != "" ? "Change…" : "Move to organization…";
                     label: root.header.collections != "" ? "Change collections" : "Move to organization";
@@ -716,6 +732,7 @@ export component DetailView inherits Rectangle {
                 spacing: Theme.s2;
                 alignment: start;
                 if !root.header.deleted && root.header.editable: Btn {
+                    tooltip: "Edit item";
                     text: "Edit";
                     hint: Keys.cmd + "E";
                     has-icon: true;
@@ -724,6 +741,7 @@ export component DetailView inherits Rectangle {
                     clicked => { root.edit(); }
                 }
                 if !root.header.deleted && root.header.shareable: Btn {
+                    tooltip: "Share via Send link";
                     text: "Share";
                     label: "Share as a one-time Send link";
                     has-icon: true;
@@ -732,6 +750,7 @@ export component DetailView inherits Rectangle {
                     clicked => { root.share(); }
                 }
                 if root.history-count > 0: Btn {
+                    tooltip: root.history-visible ? "Hide password history" : "Show password history";
                     text: "History (" + root.history-count + ")";
                     label: root.history-visible ? "Hide password history" : "Show password history";
                     has-icon: true;
@@ -739,11 +758,13 @@ export component DetailView inherits Rectangle {
                     clicked => { root.history-toggle(); }
                 }
                 if root.header.deleted: Btn {
+                    tooltip: "Restore from trash";
                     text: "Restore";
                     enabled: root.online;
                     clicked => { root.restore(); }
                 }
                 if !root.header.deleted && root.header.editable: Btn {
+                    tooltip: root.header.archived ? "Unarchive item" : "Archive item";
                     text: root.header.archived ? "Unarchive" : "Archive";
                     label: root.header.archived ? "Unarchive item" : "Archive item";
                     has-icon: true;
@@ -758,6 +779,7 @@ export component DetailView inherits Rectangle {
                     }
                 }
                 if root.header.editable: Btn {
+                    tooltip: root.header.deleted ? "Delete forever" : "Move to trash";
                     text: root.header.deleted ? "Delete permanently" : "Delete";
                     kind: BtnKind.danger;
                     enabled: root.online;
@@ -850,6 +872,7 @@ export component EditForm inherits Rectangle {
                         horizontal-stretch: 1;
                     }
                     Btn {
+                        tooltip: "Save, then switch";
                         y: (parent.height - self.height) / 2;
                         text: "Save";
                         label: "Save changes and switch";
@@ -857,6 +880,7 @@ export component EditForm inherits Rectangle {
                         clicked => { root.leave-save(); }
                     }
                     Btn {
+                        tooltip: "Discard, then switch";
                         y: (parent.height - self.height) / 2;
                         text: "Discard";
                         label: "Discard changes and switch";
@@ -864,6 +888,7 @@ export component EditForm inherits Rectangle {
                         clicked => { root.leave-discard(); }
                     }
                     Btn {
+                        tooltip: "Keep editing";
                         y: (parent.height - self.height) / 2;
                         text: "Cancel";
                         label: "Keep editing";
@@ -893,7 +918,7 @@ export component EditForm inherits Rectangle {
                             }
                         }
                     }
-                    Btn { text: "Remove"; enabled: !field.withheld; clicked => { root.remove-custom(i); } }
+                    Btn { tooltip: "Remove field"; text: "Remove"; enabled: !field.withheld; clicked => { root.remove-custom(i); } }
                 }
                 if field.custom && field.custom-type == 2: Check {
                     text: "Checked";
@@ -910,6 +935,7 @@ export component EditForm inherits Rectangle {
                         horizontal-stretch: 1;
                     }
                     if field.generate: IconBtn {
+                        tooltip: "Generate new value";
                         y: (parent.height - self.height) / 2;
                         icon: @image-url("icons/refresh.svg");
                         label: "Generate " + field.label;
@@ -935,6 +961,7 @@ export component EditForm inherits Rectangle {
             if root.can-add-uri: HorizontalLayout {
                 alignment: start;
                 Btn {
+                    tooltip: "Add a website";
                     text: "+ Add URI";
                     kind: BtnKind.ghost;
                     clicked => { root.add-uri(); }
@@ -944,6 +971,7 @@ export component EditForm inherits Rectangle {
                 alignment: start;
                 spacing: Theme.s1;
                 Btn {
+                    tooltip: "Add text field";
                     text: "+ Text field";
                     clicked => {
                         root.focus-new-custom = true;
@@ -951,6 +979,7 @@ export component EditForm inherits Rectangle {
                     }
                 }
                 Btn {
+                    tooltip: "Add hidden field";
                     text: "+ Hidden field";
                     clicked => {
                         root.focus-new-custom = true;
@@ -959,6 +988,7 @@ export component EditForm inherits Rectangle {
                     }
                 }
                 Btn {
+                    tooltip: "Add checkbox field";
                     text: "+ Checkbox";
                     clicked => {
                         root.focus-new-custom = true;
@@ -1040,12 +1070,14 @@ export component EditForm inherits Rectangle {
                 spacing: Theme.s2;
                 alignment: start;
                 Btn {
+                    tooltip: "Save changes";
                     text: root.saving ? "Saving…" : "Save";
                     kind: BtnKind.primary;
                     enabled: !root.saving;
                     clicked => { root.save(); }
                 }
                 Btn {
+                    tooltip: "Discard changes";
                     text: "Cancel";
                     hint: "Esc";
                     enabled: !root.saving;
@@ -1059,3 +1091,4 @@ export component EditForm inherits Rectangle {
         }
     }
 }
+

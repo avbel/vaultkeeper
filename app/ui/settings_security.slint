@@ -99,12 +99,14 @@ export component SecurityTab inherits VerticalLayout {
     if root.biometric-row-visible: SettingRow {
         text: root.biometric-enrolled ? Theme.biometric-label + " is enrolled" : root.biometric-available ? Theme.biometric-label : Theme.biometric-label + " is not available";
         if root.biometric-available && !root.biometric-enrolled: Btn {
+            tooltip: "Set up " + Theme.biometric-label;
             text: "Enrol";
             label: "Enrol " + Theme.biometric-label;
             enabled: root.unlocked;
             clicked => { root.biometric-enroll(); }
         }
         if root.biometric-enrolled: Btn {
+            tooltip: "Turn off " + Theme.biometric-label;
             text: "Remove";
             label: "Remove " + Theme.biometric-label;
             kind: BtnKind.danger;
@@ -121,6 +123,7 @@ export component SecurityTab inherits VerticalLayout {
     SettingRow {
         text: root.pin-enabled ? "PIN unlock is on" : "Unlock with PIN";
         if !root.pin-editing: Btn {
+            tooltip: root.pin-enabled ? "Change PIN" : "Unlock with a PIN";
             text: root.pin-enabled ? "Change PIN" : "Set PIN";
             label: root.pin-enabled ? "Change PIN" : "Set PIN";
             enabled: root.unlocked;
@@ -132,6 +135,7 @@ export component SecurityTab inherits VerticalLayout {
             }
         }
         if root.pin-enabled && !root.pin-editing: Btn {
+            tooltip: "Turn off PIN unlock";
             text: "Remove";
             label: "Remove PIN";
             kind: BtnKind.danger;
@@ -168,6 +172,7 @@ export component SecurityTab inherits VerticalLayout {
             spacing: Theme.gap;
             alignment: end;
             Btn {
+                tooltip: "Cancel";
                 text: "Cancel";
                 kind: BtnKind.ghost;
                 clicked => {
@@ -178,6 +183,7 @@ export component SecurityTab inherits VerticalLayout {
                 }
             }
             Btn {
+                tooltip: "Save PIN";
                 text: "Save PIN";
                 kind: BtnKind.primary;
                 enabled: !root.pin-busy;
@@ -229,3 +235,4 @@ export component SecurityTab inherits VerticalLayout {
         forget(id) => { root.security-forget(id); }
     }
 }
+

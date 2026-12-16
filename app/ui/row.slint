@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Icon, CopyBtn, KindChip } from "kit.slint";
+import { Icon, CopyBtn, KindChip, TipBody } from "kit.slint";
 
 // Kinds: 0 login, 1 note, 2 card, 3 identity, 4 SSH key, 5 unsupported, 6 Send, 7 bank account,
 // 8 driver's license, 9 passport.
@@ -50,6 +50,10 @@ component AutoTypeBtn inherits Rectangle {
         enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+    }
+
+    if root.enabled: Tooltip {
+        TipBody { text: "Auto-type login"; key: ""; }
     }
 
     HorizontalLayout {
@@ -229,6 +233,7 @@ export component ItemRow inherits Rectangle {
                     y: (parent.height - self.height) / 2;
                     code: 2;
                     label: "Copy TOTP";
+                    tooltip: "Copy TOTP code";
                     emphasized: ta.has-hover || root.selected;
                     copy => { return root.copy(2); }
                 }
@@ -240,3 +245,4 @@ export component ItemRow inherits Rectangle {
         }
     }
 }
+

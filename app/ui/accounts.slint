@@ -184,6 +184,7 @@ export component AccountSwitcher inherits Rectangle {
                         spacing: Theme.s2;
                         alignment: start;
                         Btn {
+                            tooltip: "Sign out of this account";
                             text: "Log out";
                             label: "Confirm log out";
                             kind: BtnKind.danger-filled;
@@ -194,6 +195,7 @@ export component AccountSwitcher inherits Rectangle {
                             }
                         }
                         Btn {
+                            tooltip: "Keep signed in";
                             text: "Cancel";
                             label: "Cancel log out";
                             clicked => { root.confirm-logout = false; }
@@ -204,3 +206,4 @@ export component AccountSwitcher inherits Rectangle {
         }
     }
 }
+

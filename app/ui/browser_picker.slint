@@ -69,8 +69,8 @@ export component BrowserPicker inherits Window {
                         Text { text: root.confirm-text; color: Theme.text; wrap: word-wrap; }
                         HorizontalLayout {
                             alignment: end; spacing: Theme.gap;
-                            Btn { text: "Cancel"; label: "Cancel"; clicked => { root.cancel-confirm(); } }
-                            Btn { text: "Fill anyway"; label: "Fill anyway"; kind: BtnKind.primary; clicked => { root.confirm(); } }
+                            Btn { tooltip: "Don't fill"; text: "Cancel"; label: "Cancel"; clicked => { root.cancel-confirm(); } }
+                            Btn { tooltip: "Fill despite the warning"; text: "Fill anyway"; label: "Fill anyway"; kind: BtnKind.primary; clicked => { root.confirm(); } }
                         }
                     }
                 }
@@ -83,7 +83,7 @@ export component BrowserPicker inherits Window {
                         accepted(text) => { root.submit-password(text); }
                     }
                     Text { text: root.password-error; color: Theme.warn-text; }
-                    Btn { text: "Confirm"; label: "Confirm password"; kind: BtnKind.primary; clicked => { root.submit-password(root.password); } }
+                    Btn { tooltip: "Confirm master password"; text: "Confirm"; label: "Confirm password"; kind: BtnKind.primary; clicked => { root.submit-password(root.password); } }
                 }
                 if !root.confirm-other && !root.reprompt: VerticalLayout {
                     spacing: 8px;
@@ -137,3 +137,4 @@ export component BrowserPicker inherits Window {
         }
     }
 }
+

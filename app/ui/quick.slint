@@ -179,6 +179,7 @@ export component QuickPanel inherits Window {
                         }
                     }
                     if root.locked && root.pin-available: Btn {
+                        tooltip: root.pin-mode ? "Use master password" : "Use PIN";
                         y: (parent.height - self.height) / 2;
                         text: root.pin-mode ? "Password" : "PIN";
                         label: root.pin-mode ? "Use master password" : "Use PIN";
@@ -190,6 +191,7 @@ export component QuickPanel inherits Window {
                         }
                     }
                     if root.locked && root.biometric-available: Btn {
+                        tooltip: "Unlock with " + Theme.biometric-label;
                         y: (parent.height - self.height) / 2;
                         text: Theme.biometric-label;
                         has-icon: true;
@@ -259,3 +261,4 @@ export component QuickPanel inherits Window {
         dismissed => { root.toast-dismissed(); }
     }
 }
+

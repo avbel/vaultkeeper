@@ -97,12 +97,14 @@ export component LoginRequestPrompt inherits Window {
                 spacing: Theme.gap;
                 alignment: end;
                 Btn {
+                    tooltip: "Deny login";
                     text: "Deny";
                     label: "Deny login";
                     enabled: !root.busy;
                     clicked => { root.deny(); }
                 }
                 Btn {
+                    tooltip: "Approve login";
                     text: "Confirm login";
                     label: "Confirm login";
                     kind: BtnKind.primary;
@@ -113,3 +115,4 @@ export component LoginRequestPrompt inherits Window {
         }
     }
 }
+

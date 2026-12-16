@@ -92,6 +92,33 @@ export component KeyCap inherits Rectangle {
     }
 }
 
+// Hover hint shared by the buttons: a short phrase, plus the shortcut when there is one.
+export component TipBody inherits Rectangle {
+    in property <string> text;
+    in property <string> key;
+    background: Theme.surface-raised;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: Theme.border;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        padding-top: 4px;
+        padding-bottom: 4px;
+        spacing: 6px;
+        Text {
+            text: root.text;
+            color: Theme.text;
+            font-size: Theme.font-meta;
+        }
+        if root.key != "": Text {
+            text: root.key;
+            color: Theme.text-muted;
+            font-size: Theme.font-meta;
+        }
+    }
+}
+
 export component Btn inherits Rectangle {
     in property <string> text;
     in property <string> hint;
@@ -101,6 +128,8 @@ export component Btn inherits Rectangle {
     in property <BtnKind> kind: BtnKind.normal;
     in property <bool> enabled: true;
     in property <string> label: text;
+    // Short hover hint saying what the button does.
+    in property <string> tooltip;
     callback clicked();
 
     property <color> fg: kind == BtnKind.primary ? Theme.accent-fg
@@ -135,6 +164,10 @@ export component Btn inherits Rectangle {
         enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+    }
+
+    if root.tooltip != "": Tooltip {
+        TipBody { text: root.tooltip; key: root.hint; }
     }
 
     HorizontalLayout {
@@ -182,6 +215,7 @@ export component IconBtn inherits Rectangle {
     in property <string> hint;
     in property <color> tint: Theme.text-muted;
     in property <bool> enabled: true;
+    in property <string> tooltip: label;
     callback clicked();
 
     width: Theme.control-height;
@@ -202,6 +236,10 @@ export component IconBtn inherits Rectangle {
         clicked => { root.clicked(); }
     }
 
+    if root.tooltip != "": Tooltip {
+        TipBody { text: root.tooltip; key: root.hint; }
+    }
+
     Icon {
         source: root.icon;
         tint: ta.has-hover ? Theme.text : root.tint;
@@ -215,6 +253,7 @@ export component CopyBtn inherits Rectangle {
     in property <string> label;
     in property <bool> emphasized: false;
     in property <bool> enabled: true;
+    in property <string> tooltip: label;
     callback copy() -> bool;
 
     property <bool> copied: false;
@@ -244,6 +283,10 @@ export component CopyBtn inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.trigger(); }
+    }
+
+    if root.tooltip != "": Tooltip {
+        TipBody { text: root.tooltip; key: ""; }
     }
 
     Rectangle {

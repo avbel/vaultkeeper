@@ -70,9 +70,9 @@ export component BrowserSavePrompt inherits Window {
                 HorizontalLayout {
                     spacing: Theme.gap;
                     alignment: end;
-                    if !root.address && !root.passkey-save && !root.passkey-sign-in: Btn { text: "Never for this site"; label: "Never for this site"; clicked => { root.never(); } }
-                    Btn { text: "Not now"; label: "Not now"; clicked => { root.dismiss(); } }
-                    Btn { text: root.passkey-sign-in ? "Sign in" : root.address ? "Add" : root.update ? "Update" : "Save"; label: self.text; kind: BtnKind.primary; clicked => { root.save(root.choice-index); } }
+                    if !root.address && !root.passkey-save && !root.passkey-sign-in: Btn { tooltip: "Never offer for this site"; text: "Never for this site"; label: "Never for this site"; clicked => { root.never(); } }
+                    Btn { tooltip: "Skip this time"; text: "Not now"; label: "Not now"; clicked => { root.dismiss(); } }
+                    Btn { tooltip: root.passkey-sign-in ? "Sign in with passkey" : root.address ? "Add to vault" : root.update ? "Update saved login" : "Save to vault"; text: root.passkey-sign-in ? "Sign in" : root.address ? "Add" : root.update ? "Update" : "Save"; label: self.text; kind: BtnKind.primary; clicked => { root.save(root.choice-index); } }
                 }
                 Rectangle {
                     height: 3px;
@@ -84,3 +84,4 @@ export component BrowserSavePrompt inherits Window {
         }
     }
 }
+

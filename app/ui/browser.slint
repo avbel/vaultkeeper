@@ -61,8 +61,8 @@ export component BrowserPairPrompt inherits Window {
                 HorizontalLayout {
                     spacing: Theme.gap;
                     alignment: end;
-                    Btn { text: "Deny"; hint: "Esc"; label: "Deny"; clicked => { root.deny(); } }
-                    Btn { text: "Connect"; label: "Connect"; kind: BtnKind.primary; clicked => { root.approve(); } }
+                    Btn { tooltip: "Refuse connection"; text: "Deny"; hint: "Esc"; label: "Deny"; clicked => { root.deny(); } }
+                    Btn { tooltip: "Allow this browser"; text: "Connect"; label: "Connect"; kind: BtnKind.primary; clicked => { root.approve(); } }
                 }
                 Rectangle {
                     height: 3px;
@@ -80,3 +80,4 @@ export component BrowserPairPrompt inherits Window {
         }
     }
 }
+

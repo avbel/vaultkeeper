@@ -50,6 +50,7 @@ export component SshCliTab inherits VerticalLayout {
             max-width: 260px;
         }
         CopyBtn {
+            tooltip: "Copy socket path";
             y: 4px;
             code: 3;
             label: "Copy socket path";
@@ -90,6 +91,7 @@ export component SshCliTab inherits VerticalLayout {
                     accessible-value: self.text;
                 }
                 CopyBtn {
+                    tooltip: "Copy SSH config";
                     y: 0px;
                     code: 3;
                     label: "Copy SSH config lines";
@@ -162,6 +164,7 @@ export component SshCliTab inherits VerticalLayout {
             accessible-value: self.text;
         }
         CopyBtn {
+            tooltip: "Copy setup command";
             y: 0px;
             code: 3;
             label: "Copy CLI setup command";
@@ -170,3 +173,4 @@ export component SshCliTab inherits VerticalLayout {
         }
     }
 }
+

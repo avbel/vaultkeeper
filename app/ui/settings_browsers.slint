@@ -117,6 +117,7 @@ export component BrowsersTab inherits VerticalLayout {
             accessible-value: self.text;
         }
         Btn {
+            tooltip: "Unpair this browser";
             text: "Remove";
             label: "Remove " + paired.name;
             kind: BtnKind.danger;
@@ -124,3 +125,4 @@ export component BrowsersTab inherits VerticalLayout {
         }
     }
 }
+

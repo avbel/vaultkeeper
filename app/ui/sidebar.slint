@@ -149,6 +149,7 @@ component SidebarRow inherits Rectangle {
             horizontal-stretch: 1;
         }
         if root.entry.label == "Folders": IconBtn {
+            tooltip: "New folder";
             width: 22px;
             height: 22px;
             icon: @image-url("icons/plus.svg");
@@ -197,6 +198,7 @@ component SidebarRow inherits Rectangle {
         // Faded out rather than removed: opening the menu takes the hover away, and removing the
         // button in the middle of its click closed the menu again at once.
         if root.entry.kind == 2 && root.online && !root.entry.busy: IconBtn {
+            tooltip: "Folder actions";
             y: (parent.height - self.height) / 2;
             width: 22px;
             height: 22px;
@@ -290,6 +292,7 @@ export component Sidebar inherits Rectangle {
     clip: true;
 
     IconBtn {
+        tooltip: root.collapsed ? "Show sidebar" : "Hide sidebar";
         x: (Theme.rail-width - self.width) / 2;
         y: Theme.s1;
         icon: @image-url("icons/sidebar.svg");
@@ -423,3 +426,4 @@ export component Sidebar inherits Rectangle {
         }
     }
 }
+

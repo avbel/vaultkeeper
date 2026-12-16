@@ -102,12 +102,14 @@ component PasswordForm inherits VerticalLayout {
         spacing: Theme.gap;
         alignment: end;
         if BackupState.password-set: Btn {
+            tooltip: "Remove backup password";
             text: "Remove password";
             kind: BtnKind.danger;
             enabled: !BackupState.busy;
             clicked => { BackupState.remove-password(BackupState.master-password); }
         }
         Btn {
+            tooltip: "Discard changes";
             text: "Cancel";
             kind: BtnKind.ghost;
             clicked => {
@@ -119,6 +121,7 @@ component PasswordForm inherits VerticalLayout {
             }
         }
         Btn {
+            tooltip: "Save backup password";
             text: "Save password";
             kind: BtnKind.primary;
             enabled: !BackupState.busy;
@@ -161,6 +164,7 @@ component ExportForm inherits VerticalLayout {
         spacing: Theme.gap;
         alignment: end;
         Btn {
+            tooltip: "Cancel export";
             text: "Cancel";
             kind: BtnKind.ghost;
             clicked => {
@@ -172,6 +176,7 @@ component ExportForm inherits VerticalLayout {
             }
         }
         Btn {
+            tooltip: "Pick a folder and export";
             text: "Choose folder and export…";
             kind: BtnKind.primary;
             enabled: !BackupState.busy;
@@ -203,6 +208,7 @@ component RestoreForm inherits VerticalLayout {
         spacing: Theme.gap;
         alignment: end;
         Btn {
+            tooltip: "Cancel restore";
             text: "Cancel";
             label: "Cancel the restore";
             kind: BtnKind.ghost;
@@ -213,6 +219,7 @@ component RestoreForm inherits VerticalLayout {
             }
         }
         Btn {
+            tooltip: "Restore selected backup";
             text: "Restore";
             kind: BtnKind.primary;
             enabled: !BackupState.busy;
@@ -243,6 +250,7 @@ export component BackupSection inherits VerticalLayout {
             accessible-value: self.text;
         }
         Btn {
+            tooltip: "Choose backup folder";
             text: "Choose…";
             label: "Choose the backup folder";
             clicked => { BackupState.choose-folder(); }
@@ -271,6 +279,7 @@ export component BackupSection inherits VerticalLayout {
     SettingRow {
         text: BackupState.password-set ? "Backup password is set" : "Backup password";
         if !BackupState.password-editing: Btn {
+            tooltip: BackupState.password-set ? "Change backup password" : "Encrypt backups";
             text: BackupState.password-set ? "Change" : "Set password";
             label: BackupState.password-set ? "Change the backup password" : "Set the backup password";
             enabled: BackupState.unlocked;
@@ -302,6 +311,7 @@ export component BackupSection inherits VerticalLayout {
             accessible-value: self.text;
         }
         Btn {
+            tooltip: "Run a backup now";
             text: BackupState.busy ? "Working…" : "Back up now";
             enabled: BackupState.unlocked && BackupState.password-set && BackupState.folder != "" && !BackupState.busy;
             clicked => { BackupState.back-up-now(); }
@@ -310,6 +320,7 @@ export component BackupSection inherits VerticalLayout {
     SettingRow {
         text: "Export the vault once";
         if !BackupState.exporting: Btn {
+            tooltip: "Export vault to a file";
             text: "Export vault…";
             enabled: BackupState.unlocked && !BackupState.busy;
             clicked => {
@@ -325,6 +336,7 @@ export component BackupSection inherits VerticalLayout {
     SettingRow {
         text: "Restore from a backup";
         if !BackupState.restore-asking: Btn {
+            tooltip: "Restore from a backup";
             text: "Restore…";
             label: "Choose a backup to restore";
             enabled: BackupState.unlocked && !BackupState.busy;
@@ -339,3 +351,4 @@ export component BackupSection inherits VerticalLayout {
         text: BackupState.export-result;
     }
 }
+

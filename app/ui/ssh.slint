@@ -116,6 +116,7 @@ export component SshPrompt inherits Window {
                     spacing: Theme.gap;
                     alignment: end;
                     Btn {
+                        tooltip: "Refuse signing";
                         text: "Deny";
                         hint: "Esc";
                         label: "Deny";
@@ -123,6 +124,7 @@ export component SshPrompt inherits Window {
                         clicked => { root.deny(); }
                     }
                     Btn {
+                        tooltip: "Allow signing";
                         text: root.biometric-required ? "Approve with " + Theme.biometric-label : "Approve";
                         hint: "Return";
                         label: "Approve";
@@ -160,3 +162,4 @@ export component SshPrompt inherits Window {
         }
     }
 }
+

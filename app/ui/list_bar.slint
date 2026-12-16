@@ -17,6 +17,7 @@ component MoveMenu inherits Rectangle {
     width: btn.preferred-width;
     height: Theme.control-height;
     btn := Btn {
+        tooltip: "Move to folder";
         width: 100%;
         height: root.height;
         text: "Move";
@@ -104,6 +105,7 @@ export component ListBar inherits VerticalLayout {
             horizontal-stretch: 1;
         }
         Btn {
+            tooltip: "Select multiple items";
             text: "Select";
             label: "Select items";
             kind: BtnKind.ghost;
@@ -111,6 +113,7 @@ export component ListBar inherits VerticalLayout {
             clicked => { root.start-selecting(); }
         }
         if root.view == ListPane.trash && root.trash-count > 0: Btn {
+            tooltip: "Delete all trash forever";
             text: "Empty trash";
             kind: BtnKind.danger;
             enabled: root.online;
@@ -139,6 +142,7 @@ export component ListBar inherits VerticalLayout {
         HorizontalLayout {
             spacing: Theme.s2;
             Btn {
+                tooltip: root.all-checked ? "Deselect all" : "Select all";
                 text: root.all-checked ? "Deselect all" : "Select all";
                 kind: BtnKind.ghost;
                 enabled: root.all-checked || root.can-select;
@@ -162,6 +166,7 @@ export component ListBar inherits VerticalLayout {
                 accessible-value: self.text;
             }
             Btn {
+                tooltip: "Leave select mode";
                 text: "Cancel";
                 label: "Leave select mode";
                 kind: BtnKind.ghost;
@@ -194,6 +199,7 @@ export component ListBar inherits VerticalLayout {
                 }
             }
             if root.view == ListPane.items: Btn {
+                tooltip: "Archive selected";
                 text: "Archive";
                 label: "Archive selected items";
                 has-icon: true;
@@ -202,6 +208,7 @@ export component ListBar inherits VerticalLayout {
                 clicked => { root.run(BatchCode.archive); }
             }
             if root.view == ListPane.archive: Btn {
+                tooltip: "Unarchive selected";
                 text: "Unarchive";
                 label: "Unarchive selected items";
                 has-icon: true;
@@ -210,6 +217,7 @@ export component ListBar inherits VerticalLayout {
                 clicked => { root.run(BatchCode.unarchive); }
             }
             if root.view != ListPane.trash: Btn {
+                tooltip: "Move selected to trash";
                 text: "Delete";
                 label: "Move selected items to the trash";
                 kind: BtnKind.danger;
@@ -217,12 +225,14 @@ export component ListBar inherits VerticalLayout {
                 clicked => { root.confirming = 0; }
             }
             if root.view == ListPane.trash: Btn {
+                tooltip: "Restore selected";
                 text: "Restore";
                 label: "Restore selected items";
                 enabled: root.act;
                 clicked => { root.run(BatchCode.restore); }
             }
             if root.view == ListPane.trash: Btn {
+                tooltip: "Delete selected forever";
                 text: "Delete permanently";
                 label: "Delete selected items permanently";
                 kind: BtnKind.danger;
@@ -248,3 +258,4 @@ export component ListBar inherits VerticalLayout {
     }
     Divider { }
 }
+

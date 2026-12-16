@@ -115,6 +115,7 @@ export component LockWindow inherits Window {
         // The biometric unlock is the default action when enrolled: ↵ on an empty password field triggers it,
         // and typing a password falls back to the master password.
         if root.biometric-available: Btn {
+            tooltip: "Unlock with " + Theme.biometric-label;
             height: 36px * Theme.scale;
             text: root.busy ? "Waiting for " + Theme.biometric-label + "…" : "Unlock with " + Theme.biometric-label;
             label: "Unlock with " + Theme.biometric-label;
@@ -178,6 +179,7 @@ export component LockWindow inherits Window {
             accessible-value: self.text;
         }
         Btn {
+            tooltip: "Unlock with master password";
             text: root.busy && !root.biometric-available ? "Unlocking…" : "Unlock";
             kind: root.biometric-available ? BtnKind.normal : BtnKind.primary;
             enabled: !root.busy;
@@ -517,6 +519,7 @@ export component LoginWindow inherits Window {
         if root.step != 3: HorizontalLayout {
             spacing: Theme.s2;
             Btn {
+                tooltip: "Continue";
                 horizontal-stretch: 1;
                 text: root.busy ? "Working…"
                     : root.step == 0 ? "Log in"
@@ -554,12 +557,14 @@ export component LoginWindow inherits Window {
             spacing: Theme.s2;
             alignment: start;
             if root.step > 0: Btn {
+                tooltip: "Go back";
                 text: "Back";
                 kind: BtnKind.ghost;
                 enabled: !root.busy;
                 clicked => { root.back(); }
             }
             if root.can-cancel: Btn {
+                tooltip: "Cancel sign-in";
                 text: "Cancel";
                 kind: BtnKind.ghost;
                 enabled: !root.busy;
@@ -573,3 +578,4 @@ export component LoginWindow inherits Window {
         y: Theme.s1;
     }
 }
+

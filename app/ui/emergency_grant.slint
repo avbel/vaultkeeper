@@ -96,12 +96,14 @@ export component GrantDetail inherits Rectangle {
                     spacing: Theme.s2;
                     alignment: start;
                     Btn {
+                        tooltip: "Confirm contact";
                         text: "Confirm";
                         kind: BtnKind.primary;
                         enabled: root.can-act;
                         clicked => { EmergencyState.confirm-submit(); }
                     }
                     Btn {
+                        tooltip: "Cancel";
                         text: "Cancel";
                         enabled: !EmergencyState.busy;
                         clicked => { EmergencyState.back(); }
@@ -136,6 +138,7 @@ export component GrantDetail inherits Rectangle {
                 HorizontalLayout {
                     alignment: start;
                     Btn {
+                        tooltip: "Save access settings";
                         text: "Save changes";
                         enabled: root.can-act;
                         clicked => { EmergencyState.update-submit(); }
@@ -147,47 +150,55 @@ export component GrantDetail inherits Rectangle {
                 spacing: Theme.s2;
                 alignment: start;
                 if EmergencyState.grant.can-approve: Btn {
+                    tooltip: "Grant access now";
                     text: "Approve";
                     kind: BtnKind.primary;
                     enabled: root.can-act;
                     clicked => { EmergencyState.approve(); }
                 }
                 if EmergencyState.grant.can-reject: Btn {
+                    tooltip: "Reject request";
                     text: "Reject";
                     kind: BtnKind.danger;
                     enabled: root.can-act;
                     clicked => { EmergencyState.confirm = 2; }
                 }
                 if EmergencyState.grant.can-resend: Btn {
+                    tooltip: "Send invite again";
                     text: "Resend invite";
                     enabled: root.can-act;
                     clicked => { EmergencyState.reinvite(); }
                 }
                 if EmergencyState.grant.can-confirm: Btn {
+                    tooltip: "Confirm this contact";
                     text: "Confirm…";
                     kind: BtnKind.primary;
                     enabled: root.can-act;
                     clicked => { EmergencyState.confirm-open(); }
                 }
                 if EmergencyState.grant.can-initiate: Btn {
+                    tooltip: "Ask for vault access";
                     text: "Request access";
                     kind: BtnKind.primary;
                     enabled: root.can-act;
                     clicked => { EmergencyState.initiate(); }
                 }
                 if EmergencyState.grant.can-view: Btn {
+                    tooltip: "Open shared vault";
                     text: "View vault";
                     kind: BtnKind.primary;
                     enabled: root.can-act;
                     clicked => { EmergencyState.view-vault(); }
                 }
                 if EmergencyState.grant.can-takeover: Btn {
+                    tooltip: "Reset owner's password";
                     text: "Take over account…";
                     kind: BtnKind.danger;
                     enabled: root.can-act;
                     clicked => { EmergencyState.takeover-open(); }
                 }
                 if EmergencyState.grant.can-remove: Btn {
+                    tooltip: "Remove contact";
                     text: EmergencyState.grant.remove-label;
                     kind: BtnKind.danger;
                     enabled: root.can-act;
@@ -223,3 +234,4 @@ export component GrantDetail inherits Rectangle {
         }
     }
 }
+

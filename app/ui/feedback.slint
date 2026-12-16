@@ -65,6 +65,7 @@ export component Toast inherits Rectangle {
             max-height: root.max-text-height;
         }
         if root.action != "": Btn {
+            tooltip: root.action;
             y: (parent.height - self.height) / 2;
             text: root.action;
             kind: BtnKind.ghost;
@@ -155,6 +156,7 @@ export component EmptyState inherits VerticalLayout {
         alignment: center;
         padding-top: Theme.s1;
         Btn {
+            tooltip: root.action;
             text: root.action;
             hint: root.action-hint;
             kind: BtnKind.normal;
@@ -241,6 +243,7 @@ export component InlineConfirm inherits Rectangle {
             horizontal-stretch: 1;
         }
         Btn {
+            tooltip: "Confirm";
             y: (parent.height - self.height) / 2;
             text: root.yes;
             label: "Confirm " + root.subject;
@@ -248,6 +251,7 @@ export component InlineConfirm inherits Rectangle {
             clicked => { root.confirmed(); }
         }
         Btn {
+            tooltip: "Cancel";
             y: (parent.height - self.height) / 2;
             text: root.no;
             label: "Cancel " + root.subject;
@@ -255,3 +259,4 @@ export component InlineConfirm inherits Rectangle {
         }
     }
 }
+

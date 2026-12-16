@@ -59,12 +59,14 @@ export component InviteForm inherits Rectangle {
                 spacing: Theme.s2;
                 alignment: start;
                 Btn {
+                    tooltip: "Send invitation";
                     text: "Send invite";
                     kind: BtnKind.primary;
                     enabled: root.online && !EmergencyState.busy;
                     clicked => { EmergencyState.invite-submit(); }
                 }
                 Btn {
+                    tooltip: "Cancel";
                     text: "Cancel";
                     enabled: !EmergencyState.busy;
                     clicked => { EmergencyState.back(); }
@@ -103,12 +105,14 @@ export component AcceptForm inherits Rectangle {
                 spacing: Theme.s2;
                 alignment: start;
                 Btn {
+                    tooltip: "Accept invitation";
                     text: "Accept";
                     kind: BtnKind.primary;
                     enabled: root.online && !EmergencyState.busy;
                     clicked => { EmergencyState.accept-submit(); }
                 }
                 Btn {
+                    tooltip: "Cancel";
                     text: "Cancel";
                     enabled: !EmergencyState.busy;
                     clicked => { EmergencyState.back(); }
@@ -171,12 +175,14 @@ export component TakeoverForm inherits Rectangle {
                 spacing: Theme.s2;
                 alignment: start;
                 Btn {
+                    tooltip: "Set new master password";
                     text: "Change master password";
                     kind: BtnKind.danger-filled;
                     enabled: root.online && !EmergencyState.busy;
                     clicked => { EmergencyState.takeover-submit(); }
                 }
                 Btn {
+                    tooltip: "Cancel takeover";
                     text: "Cancel";
                     enabled: !EmergencyState.busy;
                     clicked => { EmergencyState.back(); }
@@ -190,3 +196,4 @@ export component TakeoverForm inherits Rectangle {
         }
     }
 }
+

@@ -111,6 +111,7 @@ export component SendDetailView inherits Rectangle {
             HorizontalLayout {
                 alignment: start;
                 Btn {
+                    tooltip: "Copy Send link";
                     text: "Copy link";
                     label: "Copy Send link";
                     kind: BtnKind.primary;
@@ -142,11 +143,13 @@ export component SendDetailView inherits Rectangle {
                     accessible-value: self.text;
                 }
                 if root.send.text-secret: IconBtn {
+                    tooltip: root.send.text-revealed ? "Hide" : "Reveal";
                     icon: root.send.text-revealed ? @image-url("icons/eye-off.svg") : @image-url("icons/eye.svg");
                     label: root.send.text-revealed ? "Hide text" : "Reveal text";
                     clicked => { root.toggle-text(); }
                 }
                 CopyBtn {
+                    tooltip: "Copy text";
                     code: 99;
                     label: "Copy text";
                     emphasized: true;
@@ -168,6 +171,7 @@ export component SendDetailView inherits Rectangle {
                 spacing: Theme.s2;
                 alignment: start;
                 if root.send.is-text: Btn {
+                    tooltip: "Edit Send";
                     text: "Edit";
                     hint: Keys.cmd + "E";
                     has-icon: true;
@@ -176,11 +180,13 @@ export component SendDetailView inherits Rectangle {
                     clicked => { root.edit(); }
                 }
                 if root.send.has-password: Btn {
+                    tooltip: "Remove Send password";
                     text: "Remove password";
                     enabled: root.online && !root.busy;
                     clicked => { root.confirm-remove-password = true; }
                 }
                 Btn {
+                    tooltip: "Delete Send";
                     text: "Delete";
                     kind: BtnKind.danger;
                     enabled: root.online && !root.busy;
@@ -303,6 +309,7 @@ export component SendEditForm inherits Rectangle {
                 alignment: start;
                 spacing: Theme.s2;
                 Btn {
+                    tooltip: "Pick a file";
                     text: root.file-name == "" ? "Choose file…" : "Change file…";
                     enabled: !root.saving;
                     clicked => { root.choose-file(); }
@@ -342,6 +349,7 @@ export component SendEditForm inherits Rectangle {
                     horizontal-stretch: 1;
                 }
                 IconBtn {
+                    tooltip: "Generate password";
                     y: (parent.height - self.height) / 2;
                     icon: @image-url("icons/refresh.svg");
                     label: "Generate password";
@@ -380,12 +388,14 @@ export component SendEditForm inherits Rectangle {
                 spacing: Theme.s2;
                 alignment: start;
                 Btn {
+                    tooltip: "Save Send";
                     text: root.saving ? (root.send-type == 1 ? "Uploading…" : "Saving…") : "Save";
                     kind: BtnKind.primary;
                     enabled: !root.saving;
                     clicked => { root.save(); }
                 }
                 Btn {
+                    tooltip: "Discard changes";
                     text: "Cancel";
                     hint: "Esc";
                     enabled: !root.saving;
@@ -399,3 +409,4 @@ export component SendEditForm inherits Rectangle {
         }
     }
 }
+

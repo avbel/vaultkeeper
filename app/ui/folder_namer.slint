@@ -65,6 +65,7 @@ export component FolderNamer inherits VerticalLayout {
         spacing: Theme.s2;
         alignment: end;
         Btn {
+            tooltip: "Cancel";
             text: "Cancel";
             label: "Cancel new folder";
             kind: BtnKind.ghost;
@@ -72,6 +73,7 @@ export component FolderNamer inherits VerticalLayout {
             clicked => { root.cancelled(); }
         }
         Btn {
+            tooltip: root.verdict.state == 2 ? "Move to folder" : "Create folder and move";
             text: root.verdict.state == 2 ? "Move" : "Create and move";
             label: root.verdict.state == 2 ? "Move to " + root.verdict.existing : root.purpose;
             kind: BtnKind.primary;
@@ -80,3 +82,4 @@ export component FolderNamer inherits VerticalLayout {
         }
     }
 }
+
