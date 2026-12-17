@@ -80,13 +80,35 @@ fn a_chromium_caller_without_a_verified_parent_is_the_unverified_browser() {
         connection_browser(&hello(chromium(), Some(KnownBrowser::Helium))),
         Some(KnownBrowser::Helium)
     );
-    // Only development builds let an unverified Firefox through the listener.
-    let firefox = Caller::Firefox {
+}
+
+#[test]
+fn a_firefox_caller_without_a_verified_parent_is_the_unverified_firefox() {
+    let firefox = || Caller::Firefox {
         extension_id: "x@y".into(),
     };
     assert_eq!(
-        connection_browser(&hello(firefox, None)),
-        Some(KnownBrowser::Firefox)
+        connection_browser(&hello(firefox(), None)),
+        Some(KnownBrowser::UnverifiedFirefox)
+    );
+    for fork in [
+        KnownBrowser::LibreWolf,
+        KnownBrowser::Waterfox,
+        KnownBrowser::Zen,
+        KnownBrowser::Floorp,
+        KnownBrowser::IceCat,
+    ] {
+        assert_eq!(
+            connection_browser(&hello(firefox(), Some(fork))),
+            Some(fork)
+        );
+    }
+    let chromium = Caller::Chromium {
+        origin: "chrome-extension://x/".into(),
+    };
+    assert_eq!(
+        connection_browser(&hello(chromium, Some(KnownBrowser::Zen))),
+        None
     );
 }
 

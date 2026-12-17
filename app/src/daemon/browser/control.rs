@@ -47,7 +47,7 @@ impl BrowserControl {
             BrowserServeOptions {
                 verifier: Arc::new(verifier),
                 require_verified_parent: !dev_browser_enabled(),
-                allow_unverified_chromium: allow_unverified,
+                allow_unverified,
                 max_connections: MAX_SESSIONS,
             },
             sender,
@@ -201,7 +201,7 @@ mod tests {
     }
 }
 
-fn dev_browser_enabled() -> bool {
+pub(super) fn dev_browser_enabled() -> bool {
     cfg!(debug_assertions)
         && std::env::var_os("VAULTKEEPER_DEV_BROWSER").as_deref() == Some(std::ffi::OsStr::new("1"))
 }

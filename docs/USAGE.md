@@ -436,7 +436,8 @@ The agent listens on the named pipe `\\.\pipe\openssh-ssh-agent`, which is where
 
 ## Browsers
 
-Firefox and Chromium-based browsers (Chrome, Edge, Brave, Vivaldi, Opera, Arc, Helium and Chromium) can fill logins
+Firefox, Firefox-based browsers (LibreWolf, Waterfox, Zen, Floorp and GNU IceCat) and Chromium-based browsers
+(Chrome, Edge, Brave, Vivaldi, Opera, Arc, Helium and Chromium) can fill logins
 from Vaultkeeper and offer to save new or changed passwords. The
 browser extension is a thin client: it holds no password, key or copy of the vault. Matching, every
 decision and every prompt are in Vaultkeeper's own windows.
@@ -444,16 +445,19 @@ decision and every prompt are in Vaultkeeper's own windows.
 1. Settings → Browsers → turn on *Browser integration*. *Detected browsers* lists the browsers found on
    this computer; turn on *Use with …* for the ones you use (all are off at first). This writes the native messaging
    connection file for each of them and every release channel you have
-   (`~/Library/Application Support/<browser>/NativeMessagingHosts/org.vaultkeeper.browser.json`).
+   (`~/Library/Application Support/<browser>/NativeMessagingHosts/org.vaultkeeper.browser.json`). The
+   Firefox-based browsers all read Firefox's file, which stays while any of them is on.
    Integration starts only with the signed app build; otherwise the state line says why.
    Vaultkeeper checks the signature of the browser that starts it. A browser it cannot check (pure
-   Chromium on macOS and Windows, portable or self-built browsers) is refused unless you turn on
+   Chromium on macOS and Windows; LibreWolf and Floorp on Windows; IceCat outside Linux packages; Zen and
+   Waterfox tarball, AppImage or Flatpak installs; portable or self-built browsers) is refused unless you turn on
    *Allow unverified browsers*. Keep that off: while it is on, any program running under your account
    can pose as a browser and ask to connect. An unverified browser always shows the picker and never
    fills on its own, and a browser paired as a verified one cannot be reused from an unverified one.
    A browser started for automation or debugging (with switches such as `--load-extension`,
    `--remote-debugging-port` or `--headless`) also counts as unverified.
-2. Install the extension (see `browsers/README.md`). Every Chromium-based browser uses the Chrome Web
+2. Install the extension (see `browsers/README.md`). Every Firefox-based browser uses the Firefox Add-ons
+   extension. Every Chromium-based browser uses the Chrome Web
    Store extension or the same zip loaded unpacked (Edge and Opera ask you to allow extensions from
    other stores first). Then open its popup. The first connection opens a
    *Connect <browser>?* window with a code. Check that it matches the code in the extension popup,

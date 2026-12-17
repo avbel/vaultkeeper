@@ -21,20 +21,12 @@ const MESSAGES: Record<string, Unavailable> = {
     text: "Vaultkeeper has too many browser connections.",
     hint: "Close other browser windows and try again.",
   },
+  unverified_parent: {
+    text: "Vaultkeeper could not verify this browser.",
+    hint: "Settings → Browsers → Allow unverified browsers lets it connect, with weaker security.",
+  },
 };
 
-/**
- * Only a Chromium-based browser can be let in unverified; a Firefox the app cannot verify
- * stays out whatever the settings say, so it is not sent looking for the switch.
- */
-export function unavailableMessage(reason: string, firefox: boolean): Unavailable | undefined {
-  if (reason === "unverified_parent") {
-    return {
-      text: "Vaultkeeper could not verify this browser.",
-      hint: firefox
-        ? "Use Firefox as installed from mozilla.org or your distribution's package."
-        : "Settings → Browsers → Allow unverified browsers lets it connect, with weaker security.",
-    };
-  }
+export function unavailableMessage(reason: string): Unavailable | undefined {
   return MESSAGES[reason];
 }

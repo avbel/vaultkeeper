@@ -23,6 +23,11 @@ const HOSTS_DIR: &str = "NativeMessagingHosts";
 /// Firefox on Linux spells it in lower case.
 #[cfg(target_os = "linux")]
 const FIREFOX_LINUX_HOSTS_DIR: &str = "native-messaging-hosts";
+/// Firefox's folder below the manifest root, which holds its manifest directory.
+#[cfg(target_os = "linux")]
+const MOZILLA_DIR: &str = ".mozilla";
+#[cfg(not(target_os = "linux"))]
+const MOZILLA_DIR: &str = "Mozilla";
 /// Subdirectory of the data dir holding the per-user Windows manifests; the registry keys point at
 /// a file inside it (§7.8).
 pub const WINDOWS_MANIFESTS_DIR: &str = "native-messaging";
@@ -59,10 +64,15 @@ pub enum ManifestBrowser {
     Helium,
     Chromium,
     Firefox,
+    LibreWolf,
+    Waterfox,
+    Zen,
+    Floorp,
+    IceCat,
 }
 
 impl ManifestBrowser {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 14] = [
         Self::Chrome,
         Self::Edge,
         Self::Brave,
@@ -72,6 +82,11 @@ impl ManifestBrowser {
         Self::Helium,
         Self::Chromium,
         Self::Firefox,
+        Self::LibreWolf,
+        Self::Waterfox,
+        Self::Zen,
+        Self::Floorp,
+        Self::IceCat,
     ];
 
     #[must_use]
@@ -86,6 +101,11 @@ impl ManifestBrowser {
             Self::Helium => "Helium",
             Self::Chromium => "Chromium",
             Self::Firefox => "Firefox",
+            Self::LibreWolf => "LibreWolf",
+            Self::Waterfox => "Waterfox",
+            Self::Zen => "Zen",
+            Self::Floorp => "Floorp",
+            Self::IceCat => "IceCat",
         }
     }
 
@@ -103,6 +123,11 @@ impl ManifestBrowser {
             Self::Helium => KnownBrowser::Helium,
             Self::Chromium => KnownBrowser::Chromium,
             Self::Firefox => KnownBrowser::Firefox,
+            Self::LibreWolf => KnownBrowser::LibreWolf,
+            Self::Waterfox => KnownBrowser::Waterfox,
+            Self::Zen => KnownBrowser::Zen,
+            Self::Floorp => KnownBrowser::Floorp,
+            Self::IceCat => KnownBrowser::IceCat,
         }
     }
 
@@ -119,6 +144,11 @@ impl ManifestBrowser {
             Self::Helium => settings.browser_helium,
             Self::Chromium => settings.browser_chromium,
             Self::Firefox => settings.browser_firefox,
+            Self::LibreWolf => settings.browser_librewolf,
+            Self::Waterfox => settings.browser_waterfox,
+            Self::Zen => settings.browser_zen,
+            Self::Floorp => settings.browser_floorp,
+            Self::IceCat => settings.browser_icecat,
         }
     }
 
@@ -133,6 +163,11 @@ impl ManifestBrowser {
             Self::Helium => &mut settings.browser_helium,
             Self::Chromium => &mut settings.browser_chromium,
             Self::Firefox => &mut settings.browser_firefox,
+            Self::LibreWolf => &mut settings.browser_librewolf,
+            Self::Waterfox => &mut settings.browser_waterfox,
+            Self::Zen => &mut settings.browser_zen,
+            Self::Floorp => &mut settings.browser_floorp,
+            Self::IceCat => &mut settings.browser_icecat,
         }
     }
 
@@ -147,13 +182,23 @@ impl ManifestBrowser {
     /// Whether the host can prove a process of this browser on this system; one it cannot
     /// connects only while unverified browsers are allowed. Pure Chromium builds carry no vendor
     /// signature on macOS and Windows; on Linux the distribution's package path proves them.
+    /// LibreWolf and Floorp are signed on Windows by services that sign many open-source
+    /// projects (OSSign, SignPath), so the signer does not single them out. IceCat ships only in
+    /// Linux distributions. Zen and Waterfox release Linux builds as tarballs, AppImages and
+    /// Flatpaks, which live outside any root-owned path; only their Arch packages are proven.
     #[must_use]
     pub const fn verifiable(self) -> bool {
-        !matches!(self, Self::Chromium) || cfg!(target_os = "linux")
+        match self {
+            Self::Chromium | Self::IceCat => cfg!(target_os = "linux"),
+            Self::LibreWolf | Self::Floorp => !cfg!(windows),
+            Self::Zen | Self::Waterfox => !cfg!(target_os = "linux"),
+            _ => true,
+        }
     }
 
-    /// The profile directory of each release channel, relative to the manifest root. A browser
-    /// reads manifests from `NativeMessagingHosts` inside it (Chromium's `DIR_USER_DATA`).
+    /// The profile directory of each release channel, relative to the manifest root. A Chromium
+    /// browser reads manifests from `NativeMessagingHosts` inside it (Chromium's
+    /// `DIR_USER_DATA`); a Firefox fork reads Firefox's ([`Self::hosts_dir_of`]).
     #[cfg(target_os = "linux")]
     const fn profile_dirs(self) -> &'static [&'static str] {
         match self {
@@ -177,7 +222,13 @@ impl ManifestBrowser {
             Self::Arc => &[],
             Self::Helium => &[".config/net.imput.helium"],
             Self::Chromium => &[".config/chromium"],
-            Self::Firefox => &[".mozilla"],
+            // Firefox 147 and later put new profiles under the XDG config home.
+            Self::Firefox => &[".mozilla/firefox", ".config/mozilla/firefox"],
+            Self::LibreWolf => &[".librewolf", ".config/librewolf"],
+            Self::Waterfox => &[".waterfox"],
+            Self::Zen => &[".zen", ".config/zen"],
+            Self::Floorp => &[".floorp", ".config/floorp"],
+            Self::IceCat => &[".mozilla/icecat"],
         }
     }
 
@@ -211,7 +262,12 @@ impl ManifestBrowser {
             Self::Arc => &[],
             Self::Helium => &["imput/Helium"],
             Self::Chromium => &["Chromium"],
-            Self::Firefox => &["Mozilla"],
+            Self::Firefox => &["Mozilla/Firefox"],
+            Self::LibreWolf => &["librewolf"],
+            Self::Waterfox => &["Waterfox"],
+            Self::Zen => &["zen"],
+            Self::Floorp => &["Floorp"],
+            Self::IceCat => &["Mozilla/icecat"],
         }
     }
 
@@ -240,13 +296,18 @@ impl ManifestBrowser {
             Self::Arc => &["Arc/User Data"],
             Self::Helium => &["net.imput.helium"],
             Self::Chromium => &["Chromium"],
-            Self::Firefox => &["Mozilla"],
+            Self::Firefox => &["Firefox"],
+            Self::LibreWolf => &["librewolf"],
+            Self::Waterfox => &["Waterfox"],
+            Self::Zen => &["zen"],
+            Self::Floorp => &["Floorp"],
+            Self::IceCat => &["Mozilla/icecat"],
         }
     }
 
     #[cfg(target_os = "linux")]
     const fn hosts_dir(self) -> &'static str {
-        if self.is_firefox() {
+        if self.is_gecko() {
             FIREFOX_LINUX_HOSTS_DIR
         } else {
             HOSTS_DIR
@@ -265,10 +326,21 @@ impl ManifestBrowser {
         root.join(self.profile_dirs().first().copied().unwrap_or_default())
     }
 
+    /// Where the browser installed at `profile` reads manifests. Every Firefox fork reads
+    /// Firefox's directory: Zen, Floorp and IceCat only that one, LibreWolf and Waterfox after
+    /// their own. So they all share Firefox's manifest, which exists while any of them is on.
+    fn hosts_dir_of(self, root: &Path, profile: &Path) -> PathBuf {
+        if self.is_gecko() {
+            root.join(MOZILLA_DIR).join(self.hosts_dir())
+        } else {
+            profile.join(self.hosts_dir())
+        }
+    }
+
     /// The stable channel's manifest directory.
     #[must_use]
     pub fn dir_under(self, app_support: &Path) -> PathBuf {
-        self.profile_dir(app_support).join(self.hosts_dir())
+        self.hosts_dir_of(app_support, &self.profile_dir(app_support))
     }
 
     #[must_use]
@@ -281,7 +353,7 @@ impl ManifestBrowser {
     fn hosts_dirs(self, root: &Path) -> impl Iterator<Item = (PathBuf, PathBuf)> {
         self.profile_dirs().iter().map(move |profile| {
             let profile = root.join(profile);
-            let hosts = profile.join(self.hosts_dir());
+            let hosts = self.hosts_dir_of(root, &profile);
             (profile, hosts)
         })
     }
@@ -311,11 +383,13 @@ impl ManifestBrowser {
 
     #[cfg(windows)]
     const fn roaming(self) -> bool {
-        matches!(self, Self::Firefox | Self::Opera)
+        self.is_gecko() || matches!(self, Self::Opera)
     }
 
-    const fn is_firefox(self) -> bool {
-        matches!(self, Self::Firefox)
+    /// Firefox or one of its forks.
+    #[must_use]
+    pub const fn is_gecko(self) -> bool {
+        self.identity().is_gecko()
     }
 
     /// The vendor segment of the Windows registry path. Chromium's own forks read Chrome's key
@@ -327,18 +401,24 @@ impl ManifestBrowser {
             }
             Self::Chromium => "Chromium",
             Self::Edge => r"Microsoft\Edge",
-            Self::Firefox => "Mozilla",
+            Self::Firefox
+            | Self::LibreWolf
+            | Self::Waterfox
+            | Self::Zen
+            | Self::Floorp
+            | Self::IceCat => "Mozilla",
         }
     }
 
     /// Whether removing this browser's manifest would take away `other`'s too: on Windows the
-    /// Chromium forks share Chrome's registry key and its manifest file.
+    /// Chromium forks share Chrome's registry key and its manifest file, and on every system the
+    /// Firefox forks share Firefox's manifest.
     #[must_use]
     pub fn shares_manifest_with(self, other: Self) -> bool {
         if cfg!(windows) {
             self.registry_software_key() == other.registry_software_key()
         } else {
-            self == other
+            self == other || (self.is_gecko() && other.is_gecko())
         }
     }
 
@@ -365,7 +445,12 @@ impl ManifestBrowser {
             }
             Self::Chromium => "chromium",
             Self::Edge => "edge",
-            Self::Firefox => "firefox",
+            Self::Firefox
+            | Self::LibreWolf
+            | Self::Waterfox
+            | Self::Zen
+            | Self::Floorp
+            | Self::IceCat => "firefox",
         }
     }
 
@@ -421,7 +506,7 @@ struct Manifest<'a> {
 #[must_use]
 pub fn render(browser: ManifestBrowser, exe_path: &Path, ids: &ExtensionIds<'_>) -> Vec<u8> {
     let path = exe_path.to_string_lossy();
-    let firefox = browser.is_firefox();
+    let firefox = browser.is_gecko();
     let manifest = Manifest {
         name: HOST_NAME,
         description: "Vaultkeeper",
@@ -492,11 +577,8 @@ fn install_in(dir: &Path, wanted: &[u8]) -> io::Result<Outcome> {
         Existing::Missing => Outcome::Written,
         Existing::Differs => Outcome::Restored,
     };
-    match fs::create_dir(dir) {
-        Ok(()) => {}
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-        Err(error) => return Err(error),
-    }
+    // A Firefox fork may be installed without Firefox, so Firefox's folder may be missing too.
+    fs::create_dir_all(dir)?;
     write_atomic(dir, &target, wanted)?;
     Ok(outcome)
 }
@@ -698,6 +780,17 @@ mod tests {
                 "/home/me/.config/opera/NativeMessagingHosts",
                 "/home/me/.config/net.imput.helium/NativeMessagingHosts",
                 "/home/me/.config/chromium/NativeMessagingHosts",
+                // Each profile folder of Firefox (2), LibreWolf (2), Waterfox, Zen (2),
+                // Floorp (2) and IceCat: they all read Firefox's directory.
+                "/home/me/.mozilla/native-messaging-hosts",
+                "/home/me/.mozilla/native-messaging-hosts",
+                "/home/me/.mozilla/native-messaging-hosts",
+                "/home/me/.mozilla/native-messaging-hosts",
+                "/home/me/.mozilla/native-messaging-hosts",
+                "/home/me/.mozilla/native-messaging-hosts",
+                "/home/me/.mozilla/native-messaging-hosts",
+                "/home/me/.mozilla/native-messaging-hosts",
+                "/home/me/.mozilla/native-messaging-hosts",
                 "/home/me/.mozilla/native-messaging-hosts",
             ]
             .map(PathBuf::from)
@@ -714,7 +807,7 @@ mod tests {
         let mut chromium: Vec<String> = Vec::new();
         for browser in ManifestBrowser::ALL {
             for (_, hosts) in browser.hosts_dirs(home) {
-                if browser == ManifestBrowser::Firefox {
+                if browser.is_gecko() {
                     assert_eq!(hosts, home.join(FIREFOX_MANIFEST_DIR));
                 } else {
                     let relative = hosts.strip_prefix(home.join(".config")).expect("config");
@@ -771,6 +864,12 @@ mod tests {
                 "/s/Arc/User Data/NativeMessagingHosts",
                 "/s/net.imput.helium/NativeMessagingHosts",
                 "/s/Chromium/NativeMessagingHosts",
+                // Firefox, LibreWolf, Waterfox, Zen, Floorp and IceCat.
+                "/s/Mozilla/NativeMessagingHosts",
+                "/s/Mozilla/NativeMessagingHosts",
+                "/s/Mozilla/NativeMessagingHosts",
+                "/s/Mozilla/NativeMessagingHosts",
+                "/s/Mozilla/NativeMessagingHosts",
                 "/s/Mozilla/NativeMessagingHosts",
             ]
             .map(PathBuf::from)
@@ -826,6 +925,42 @@ mod tests {
             !cfg!(windows)
         );
         assert!(only_brave.contains(&ManifestBrowser::Chromium));
+        // Every Firefox fork reads Firefox's manifest, on every system.
+        let only_zen = unwanted_with(&[ManifestBrowser::Zen]);
+        for gecko in [
+            ManifestBrowser::Firefox,
+            ManifestBrowser::LibreWolf,
+            ManifestBrowser::Waterfox,
+            ManifestBrowser::Zen,
+            ManifestBrowser::Floorp,
+            ManifestBrowser::IceCat,
+        ] {
+            assert!(!only_zen.contains(&gecko), "{gecko:?}");
+        }
+        assert!(only_zen.contains(&ManifestBrowser::Chrome));
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn a_firefox_fork_writes_firefoxs_manifest_even_without_firefox() {
+        let root = root_with(ManifestBrowser::Zen);
+        assert!(!ManifestBrowser::Firefox.installed(root.path()));
+
+        let outcome = install(root.path(), ManifestBrowser::Zen, exe(), &IDS).expect("install");
+
+        assert_eq!(outcome, Outcome::Written);
+        let shared = ManifestBrowser::Firefox.manifest_path(root.path());
+        assert_eq!(ManifestBrowser::Zen.manifest_path(root.path()), shared);
+        assert_eq!(read_json(&shared)["allowed_extensions"][0], IDS.firefox);
+        assert!(
+            !ManifestBrowser::Zen
+                .profile_dir(root.path())
+                .join(ManifestBrowser::Zen.hosts_dir())
+                .exists(),
+            "nothing inside the fork's own profile"
+        );
+        let again = install(root.path(), ManifestBrowser::Zen, exe(), &IDS).expect("install");
+        assert_eq!(again, Outcome::Unchanged);
     }
 
     #[test]
@@ -840,19 +975,34 @@ mod tests {
             ManifestBrowser::for_identity(KnownBrowser::UnverifiedChromium),
             None
         );
+        assert_eq!(
+            ManifestBrowser::for_identity(KnownBrowser::UnverifiedFirefox),
+            None
+        );
         assert!(ManifestBrowser::Chrome.verifiable());
         assert!(ManifestBrowser::Helium.verifiable());
+        assert!(ManifestBrowser::Firefox.verifiable());
         assert_eq!(
             ManifestBrowser::Chromium.verifiable(),
             cfg!(target_os = "linux")
         );
+        assert_eq!(
+            ManifestBrowser::IceCat.verifiable(),
+            cfg!(target_os = "linux")
+        );
+        for shared_signer in [ManifestBrowser::LibreWolf, ManifestBrowser::Floorp] {
+            assert_eq!(shared_signer.verifiable(), !cfg!(windows));
+        }
+        for unpackaged in [ManifestBrowser::Zen, ManifestBrowser::Waterfox] {
+            assert_eq!(unpackaged.verifiable(), !cfg!(target_os = "linux"));
+        }
     }
 
     #[test]
     fn chrome_family_uses_allowed_origins() {
         for browser in ManifestBrowser::ALL
             .into_iter()
-            .filter(|browser| *browser != ManifestBrowser::Firefox)
+            .filter(|browser| !browser.is_gecko())
         {
             let json: serde_json::Value =
                 serde_json::from_slice(&render(browser, exe(), &IDS)).expect("json");
@@ -870,19 +1020,25 @@ mod tests {
     }
 
     #[test]
-    fn firefox_uses_allowed_extensions() {
-        let json: serde_json::Value =
-            serde_json::from_slice(&render(ManifestBrowser::Firefox, exe(), &IDS)).expect("json");
-        assert_eq!(
-            json,
-            serde_json::json!({
-                "name": "org.vaultkeeper.browser",
-                "description": "Vaultkeeper",
-                "type": "stdio",
-                "path": EXE,
-                "allowed_extensions": ["browser-extension@vaultkeeper"],
-            })
-        );
+    fn firefox_family_uses_allowed_extensions() {
+        for browser in ManifestBrowser::ALL
+            .into_iter()
+            .filter(|browser| browser.is_gecko())
+        {
+            let json: serde_json::Value =
+                serde_json::from_slice(&render(browser, exe(), &IDS)).expect("json");
+            assert_eq!(
+                json,
+                serde_json::json!({
+                    "name": "org.vaultkeeper.browser",
+                    "description": "Vaultkeeper",
+                    "type": "stdio",
+                    "path": EXE,
+                    "allowed_extensions": ["browser-extension@vaultkeeper"],
+                }),
+                "{browser:?}"
+            );
+        }
     }
 
     #[test]
@@ -1130,6 +1286,20 @@ mod tests {
             ManifestBrowser::Firefox.registry_key(),
             r"Software\Mozilla\NativeMessagingHosts\org.vaultkeeper.browser"
         );
+        // Firefox's forks keep its registry path (`NativeManifests.sys.mjs`), so they share it.
+        for fork in [
+            ManifestBrowser::LibreWolf,
+            ManifestBrowser::Waterfox,
+            ManifestBrowser::Zen,
+            ManifestBrowser::Floorp,
+            ManifestBrowser::IceCat,
+        ] {
+            assert_eq!(fork.registry_key(), ManifestBrowser::Firefox.registry_key());
+            assert_eq!(
+                fork.windows_manifest_path(Path::new("/data")),
+                ManifestBrowser::Firefox.windows_manifest_path(Path::new("/data"))
+            );
+        }
 
         let data = Path::new("/data");
         assert_eq!(

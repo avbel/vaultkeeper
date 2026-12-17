@@ -52,7 +52,7 @@ async fn browser_socket_handshake_limits_and_relay() {
         BrowserServeOptions {
             verifier: Arc::new(|_: &PeerCredentials| true),
             require_verified_parent: true,
-            allow_unverified_chromium: Arc::new(AtomicBool::new(false)),
+            allow_unverified: Arc::new(AtomicBool::new(false)),
             max_connections: 4,
         },
         tx,
@@ -140,7 +140,7 @@ async fn the_unverified_browser_switch_applies_to_the_next_handshake() {
         BrowserServeOptions {
             verifier: Arc::new(|_: &PeerCredentials| true),
             require_verified_parent: true,
-            allow_unverified_chromium: Arc::clone(&allow),
+            allow_unverified: Arc::clone(&allow),
             max_connections: 4,
         },
         tx,
@@ -173,17 +173,18 @@ async fn the_unverified_browser_switch_applies_to_the_next_handshake() {
 
     let (refused, _) = attempt("chromium").await;
     assert_eq!(refused["reason"], "unverified_parent");
+    let (refused, _) = attempt("firefox").await;
+    assert_eq!(refused["reason"], "unverified_parent");
 
     allow.store(true, Ordering::SeqCst);
     let (welcome, _open) = attempt("chromium").await;
     assert_eq!(welcome["ok"], true);
     let session = rx.recv().await.expect("browser test operation");
     assert!(session.hello.parent.browser.is_none());
-    let (firefox, _) = attempt("firefox").await;
-    assert_eq!(
-        firefox["reason"], "unverified_parent",
-        "Firefox is never unverified"
-    );
+    let (firefox, _open_firefox) = attempt("firefox").await;
+    assert_eq!(firefox["ok"], true);
+    let session = rx.recv().await.expect("browser test operation");
+    assert!(session.hello.parent.browser.is_none());
 
     allow.store(false, Ordering::SeqCst);
     let (again, _) = attempt("chromium").await;

@@ -31,9 +31,9 @@ pub struct ParentInfo {
     pub browser: Option<KnownBrowser>,
 }
 
-/// A browser as the daemon knows it. Every variant but [`Self::UnverifiedChromium`] is proven by
-/// the host's check of its parent process (code signature or install path); the host never sends
-/// that one, it sends no browser at all. Stored in the pairing file, so names never change.
+/// A browser as the daemon knows it. Every variant but the two unverified ones is proven by the
+/// host's check of its parent process (code signature or install path); the host never sends
+/// those, it sends no browser at all. Stored in the pairing file, so names never change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum KnownBrowser {
@@ -49,6 +49,16 @@ pub enum KnownBrowser {
     /// A Chromium-based browser whose process could not be verified, admitted only while the user
     /// allows unverified browsers.
     UnverifiedChromium,
+    #[serde(rename = "librewolf")]
+    LibreWolf,
+    Waterfox,
+    Zen,
+    Floorp,
+    #[serde(rename = "icecat")]
+    IceCat,
+    /// A Firefox-based browser whose process could not be verified, admitted only while the user
+    /// allows unverified browsers.
+    UnverifiedFirefox,
 }
 
 impl KnownBrowser {
@@ -64,22 +74,52 @@ impl KnownBrowser {
             Self::Arc => "Arc",
             Self::Helium => "Helium",
             Self::Chromium => "Chromium",
-            Self::UnverifiedChromium => "Unverified browser",
+            Self::LibreWolf => "LibreWolf",
+            Self::Waterfox => "Waterfox",
+            Self::Zen => "Zen Browser",
+            Self::Floorp => "Floorp",
+            Self::IceCat => "GNU IceCat",
+            Self::UnverifiedChromium | Self::UnverifiedFirefox => "Unverified browser",
         }
     }
 
     #[must_use]
     pub const fn is_verified(self) -> bool {
-        !matches!(self, Self::UnverifiedChromium)
+        !matches!(self, Self::UnverifiedChromium | Self::UnverifiedFirefox)
+    }
+
+    /// Firefox and its forks, which install the extension from Firefox Add-ons (or the signed
+    /// xpi) and call the host as Firefox.
+    #[must_use]
+    pub const fn is_gecko(self) -> bool {
+        matches!(
+            self,
+            Self::Firefox
+                | Self::LibreWolf
+                | Self::Waterfox
+                | Self::Zen
+                | Self::Floorp
+                | Self::IceCat
+                | Self::UnverifiedFirefox
+        )
     }
 
     /// Every Chromium-based browser installs the extension from the Chrome Web Store (or its zip),
-    /// so it calls the host as Chromium.
+    /// so it calls the host as Chromium; every Firefox-based one calls it as Firefox.
     #[must_use]
     pub const fn serves(self, caller: &Caller) -> bool {
         match caller {
-            Caller::Chromium { .. } => !matches!(self, Self::Firefox),
-            Caller::Firefox { .. } => matches!(self, Self::Firefox),
+            Caller::Chromium { .. } => !self.is_gecko(),
+            Caller::Firefox { .. } => self.is_gecko(),
+        }
+    }
+
+    /// The identity of a caller whose parent could not be verified.
+    #[must_use]
+    pub const fn unverified(caller: &Caller) -> Self {
+        match caller {
+            Caller::Chromium { .. } => Self::UnverifiedChromium,
+            Caller::Firefox { .. } => Self::UnverifiedFirefox,
         }
     }
 }
@@ -330,16 +370,31 @@ mod tests {
         KnownBrowser::UnverifiedChromium,
     ];
 
+    const FIREFOX_FAMILY: [KnownBrowser; 7] = [
+        KnownBrowser::Firefox,
+        KnownBrowser::LibreWolf,
+        KnownBrowser::Waterfox,
+        KnownBrowser::Zen,
+        KnownBrowser::Floorp,
+        KnownBrowser::IceCat,
+        KnownBrowser::UnverifiedFirefox,
+    ];
+
     #[test]
     fn browsers_are_named_as_their_vendors_do() {
         assert_eq!(KnownBrowser::Chrome.display_name(), "Google Chrome");
         assert_eq!(KnownBrowser::Edge.display_name(), "Microsoft Edge");
         assert_eq!(KnownBrowser::Firefox.display_name(), "Firefox");
         assert_eq!(KnownBrowser::Helium.display_name(), "Helium");
-        assert_eq!(
-            KnownBrowser::UnverifiedChromium.display_name(),
-            "Unverified browser"
-        );
+        assert_eq!(KnownBrowser::LibreWolf.display_name(), "LibreWolf");
+        assert_eq!(KnownBrowser::Zen.display_name(), "Zen Browser");
+        assert_eq!(KnownBrowser::IceCat.display_name(), "GNU IceCat");
+        for unverified in [
+            KnownBrowser::UnverifiedChromium,
+            KnownBrowser::UnverifiedFirefox,
+        ] {
+            assert_eq!(unverified.display_name(), "Unverified browser");
+        }
     }
 
     #[test]
@@ -348,18 +403,36 @@ mod tests {
             assert!(browser.serves(&chromium()), "{browser:?}");
             assert!(!browser.serves(&firefox()), "{browser:?}");
         }
-        assert!(KnownBrowser::Firefox.serves(&firefox()));
-        assert!(!KnownBrowser::Firefox.serves(&chromium()));
+        for browser in FIREFOX_FAMILY {
+            assert!(browser.serves(&firefox()), "{browser:?}");
+            assert!(!browser.serves(&chromium()), "{browser:?}");
+        }
     }
 
     #[test]
-    fn only_the_unverified_identity_is_unverified() {
-        for browser in CHROMIUM_FAMILY.into_iter().chain([KnownBrowser::Firefox]) {
+    fn only_the_unverified_identities_are_unverified() {
+        for browser in CHROMIUM_FAMILY.into_iter().chain(FIREFOX_FAMILY) {
             assert_eq!(
                 browser.is_verified(),
-                browser != KnownBrowser::UnverifiedChromium
+                !matches!(
+                    browser,
+                    KnownBrowser::UnverifiedChromium | KnownBrowser::UnverifiedFirefox
+                ),
+                "{browser:?}"
             );
         }
+    }
+
+    #[test]
+    fn an_unverified_caller_gets_the_unverified_identity_of_its_family() {
+        assert_eq!(
+            KnownBrowser::unverified(&chromium()),
+            KnownBrowser::UnverifiedChromium
+        );
+        assert_eq!(
+            KnownBrowser::unverified(&firefox()),
+            KnownBrowser::UnverifiedFirefox
+        );
     }
 
     /// The pairing file stores these names; renaming one would orphan existing pairings.
@@ -367,7 +440,7 @@ mod tests {
     fn stored_names_are_stable() {
         let names: Vec<String> = CHROMIUM_FAMILY
             .into_iter()
-            .chain([KnownBrowser::Firefox])
+            .chain(FIREFOX_FAMILY)
             .map(|browser| {
                 serde_json::to_value(browser)
                     .expect("name")
@@ -388,7 +461,13 @@ mod tests {
                 "helium",
                 "chromium",
                 "unverified_chromium",
-                "firefox"
+                "firefox",
+                "librewolf",
+                "waterfox",
+                "zen",
+                "floorp",
+                "icecat",
+                "unverified_firefox"
             ]
         );
     }

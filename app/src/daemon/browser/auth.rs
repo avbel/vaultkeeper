@@ -23,16 +23,19 @@ use super::{
     session::{PairingSession, Proof},
 };
 
-/// The verified parent, if it is a browser that can make this kind of call. A Chromium caller with
-/// no verified parent is the unverified browser, which the listener admits only while the user
-/// allows it; an unverified Firefox reaches here only in development builds.
+/// The verified parent, if it is a browser that can make this kind of call. A caller with no
+/// verified parent is the unverified browser of its family, which the listener admits only while
+/// the user allows it. Development builds take an unverified Firefox at its word (BROWSERS.md
+/// section 7), so the WebDriver-driven end-to-end run pairs as Firefox.
 pub(super) fn connection_browser(hello: &HostHello) -> Option<KnownBrowser> {
     match hello.parent.browser.filter(|browser| browser.is_verified()) {
         Some(browser) => browser.serves(&hello.caller).then_some(browser),
-        None => Some(match hello.caller {
-            Caller::Chromium { .. } => KnownBrowser::UnverifiedChromium,
-            Caller::Firefox { .. } => KnownBrowser::Firefox,
-        }),
+        None if super::control::dev_browser_enabled()
+            && matches!(hello.caller, Caller::Firefox { .. }) =>
+        {
+            Some(KnownBrowser::Firefox)
+        }
+        None => Some(KnownBrowser::unverified(&hello.caller)),
     }
 }
 

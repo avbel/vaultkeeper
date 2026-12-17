@@ -763,7 +763,7 @@ impl BrowserHost for DaemonBrowser {
 mod tests {
     use super::*;
 
-    const VERIFIED: [KnownBrowser; 9] = [
+    const VERIFIED: [KnownBrowser; 14] = [
         KnownBrowser::Chrome,
         KnownBrowser::Edge,
         KnownBrowser::Brave,
@@ -773,6 +773,16 @@ mod tests {
         KnownBrowser::Helium,
         KnownBrowser::Chromium,
         KnownBrowser::Firefox,
+        KnownBrowser::LibreWolf,
+        KnownBrowser::Waterfox,
+        KnownBrowser::Zen,
+        KnownBrowser::Floorp,
+        KnownBrowser::IceCat,
+    ];
+
+    const UNVERIFIED: [KnownBrowser; 2] = [
+        KnownBrowser::UnverifiedChromium,
+        KnownBrowser::UnverifiedFirefox,
     ];
 
     /// Integration on with every browser enabled, as a user who switched them all on.
@@ -790,7 +800,7 @@ mod tests {
     #[test]
     fn each_browser_follows_only_its_own_switch() {
         type SwitchOff = fn(&mut Settings);
-        let switch_off: [(KnownBrowser, SwitchOff); 9] = [
+        let switch_off: [(KnownBrowser, SwitchOff); 14] = [
             (KnownBrowser::Chrome, |s| s.browser_chrome = false),
             (KnownBrowser::Edge, |s| s.browser_edge = false),
             (KnownBrowser::Brave, |s| s.browser_brave = false),
@@ -800,6 +810,11 @@ mod tests {
             (KnownBrowser::Helium, |s| s.browser_helium = false),
             (KnownBrowser::Chromium, |s| s.browser_chromium = false),
             (KnownBrowser::Firefox, |s| s.browser_firefox = false),
+            (KnownBrowser::LibreWolf, |s| s.browser_librewolf = false),
+            (KnownBrowser::Waterfox, |s| s.browser_waterfox = false),
+            (KnownBrowser::Zen, |s| s.browser_zen = false),
+            (KnownBrowser::Floorp, |s| s.browser_floorp = false),
+            (KnownBrowser::IceCat, |s| s.browser_icecat = false),
         ];
         for (browser, off) in switch_off {
             let mut settings = on();
@@ -815,27 +830,27 @@ mod tests {
                     "{browser:?} switched off, asking for {other:?}"
                 );
             }
-            assert!(!browser_enabled(
-                &settings,
-                KnownBrowser::UnverifiedChromium
-            ));
+            for unverified in UNVERIFIED {
+                assert!(!browser_enabled(&settings, unverified), "{unverified:?}");
+            }
         }
     }
 
     #[test]
-    fn the_unverified_browser_needs_its_own_setting_and_integration() {
+    fn the_unverified_browsers_need_their_own_setting_and_integration() {
         let mut settings = on();
-        assert!(
-            !browser_enabled(&settings, KnownBrowser::UnverifiedChromium),
-            "off by default"
-        );
+        for unverified in UNVERIFIED {
+            assert!(
+                !browser_enabled(&settings, unverified),
+                "{unverified:?} off by default"
+            );
+        }
         settings.browser_unverified = true;
-        assert!(browser_enabled(&settings, KnownBrowser::UnverifiedChromium));
+        for unverified in UNVERIFIED {
+            assert!(browser_enabled(&settings, unverified), "{unverified:?}");
+        }
         settings.browser_integration = false;
-        for browser in VERIFIED
-            .into_iter()
-            .chain([KnownBrowser::UnverifiedChromium])
-        {
+        for browser in VERIFIED.into_iter().chain(UNVERIFIED) {
             assert!(
                 !browser_enabled(&settings, browser),
                 "{browser:?} with integration off"

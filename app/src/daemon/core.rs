@@ -1411,7 +1411,7 @@ mod tests {
     /// Every browser setting restarts the reconciliation; anything else does not.
     #[test]
     fn every_browser_switch_counts_as_a_browser_settings_change() {
-        let changes: [fn(&mut Settings); 11] = [
+        let changes: [fn(&mut Settings); 16] = [
             |s| s.browser_integration = !s.browser_integration,
             |s| s.browser_unverified = !s.browser_unverified,
             |s| s.browser_chrome = !s.browser_chrome,
@@ -1423,6 +1423,11 @@ mod tests {
             |s| s.browser_arc = !s.browser_arc,
             |s| s.browser_helium = !s.browser_helium,
             |s| s.browser_chromium = !s.browser_chromium,
+            |s| s.browser_librewolf = !s.browser_librewolf,
+            |s| s.browser_waterfox = !s.browser_waterfox,
+            |s| s.browser_zen = !s.browser_zen,
+            |s| s.browser_floorp = !s.browser_floorp,
+            |s| s.browser_icecat = !s.browser_icecat,
         ];
         let previous = Settings::default();
         for (index, change) in changes.into_iter().enumerate() {

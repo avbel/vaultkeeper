@@ -96,8 +96,7 @@ function body(current: PopupStatus | null): HTMLElement[] {
   }
   switch (current.phase) {
     case "unavailable": {
-      const firefox = api.runtime.getURL("/").startsWith("moz-extension:");
-      const known = unavailableMessage(current.reason ?? "", firefox);
+      const known = unavailableMessage(current.reason ?? "");
       const text = known?.text ?? "Cannot reach Vaultkeeper.";
       const hint = known?.hint ?? current.reason ?? "";
       return [

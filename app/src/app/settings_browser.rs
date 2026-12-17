@@ -290,6 +290,8 @@ mod tests {
         assert_eq!(rows[0].note, "");
         assert_eq!(rows[1].note.is_empty(), cfg!(target_os = "linux"));
         assert_eq!(browser_at(-1), None);
-        assert_eq!(browser_at(9), None);
+        let past_the_end = i32::try_from(ManifestBrowser::ALL.len()).expect("small");
+        assert_eq!(browser_at(past_the_end - 1), Some(ManifestBrowser::IceCat));
+        assert_eq!(browser_at(past_the_end), None);
     }
 }

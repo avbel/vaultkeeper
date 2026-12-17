@@ -22,11 +22,22 @@ pub struct ProcessRecord {
 const PROXY: &str = "/xdg-native-messaging-proxy";
 
 /// Install paths of the browsers we trust, as distribution packages and the vendors' own
-/// repositories lay them out. `*` stands for one snap revision directory.
-const FIREFOX: [&str; 3] = [
-    "/usr/lib/firefox/firefox",
-    "/usr/lib64/firefox/firefox",
-    "/snap/firefox/*/usr/lib/firefox/firefox",
+/// repositories lay them out. `*` stands for one snap revision directory. Zen and Waterfox
+/// publish no package of their own; their Arch packages put them under `/opt`.
+const FIREFOX: [(&str, KnownBrowser); 10] = [
+    ("/usr/lib/firefox/firefox", KnownBrowser::Firefox),
+    ("/usr/lib64/firefox/firefox", KnownBrowser::Firefox),
+    (
+        "/snap/firefox/*/usr/lib/firefox/firefox",
+        KnownBrowser::Firefox,
+    ),
+    ("/usr/share/librewolf/librewolf", KnownBrowser::LibreWolf),
+    ("/usr/lib/librewolf/librewolf", KnownBrowser::LibreWolf),
+    ("/opt/waterfox/waterfox", KnownBrowser::Waterfox),
+    ("/opt/zen-browser-bin/zen-bin", KnownBrowser::Zen),
+    ("/usr/lib/floorp/floorp", KnownBrowser::Floorp),
+    ("/usr/lib/icecat/icecat", KnownBrowser::IceCat),
+    ("/usr/lib64/icecat/icecat-bin", KnownBrowser::IceCat),
 ];
 /// The main executable of each package, release channels included; AppImage, tarball and
 /// Flatpak installs live elsewhere and stay unverified.
@@ -82,8 +93,8 @@ pub fn browser_for_exe(exe: &str, caller: &HostCaller) -> Option<KnownBrowser> {
     match caller {
         HostCaller::Firefox { .. } => FIREFOX
             .iter()
-            .any(|pattern| matches(pattern, exe))
-            .then_some(KnownBrowser::Firefox),
+            .find(|(pattern, _)| matches(pattern, exe))
+            .map(|&(_, browser)| browser),
         HostCaller::Chromium { .. } => CHROMIUM
             .iter()
             .find(|(path, _)| *path == exe)
@@ -151,6 +162,18 @@ mod tests {
             Some(KnownBrowser::Firefox)
         );
         for (exe, browser) in [
+            ("/usr/share/librewolf/librewolf", KnownBrowser::LibreWolf),
+            ("/usr/lib/librewolf/librewolf", KnownBrowser::LibreWolf),
+            ("/opt/waterfox/waterfox", KnownBrowser::Waterfox),
+            ("/opt/zen-browser-bin/zen-bin", KnownBrowser::Zen),
+            ("/usr/lib/floorp/floorp", KnownBrowser::Floorp),
+            ("/usr/lib/icecat/icecat", KnownBrowser::IceCat),
+            ("/usr/lib64/icecat/icecat-bin", KnownBrowser::IceCat),
+        ] {
+            assert_eq!(browser_for_exe(exe, &firefox()), Some(browser), "{exe}");
+            assert_eq!(browser_for_exe(exe, &chromium()), None, "{exe}");
+        }
+        for (exe, browser) in [
             ("/opt/microsoft/msedge/msedge", KnownBrowser::Edge),
             ("/opt/brave.com/brave/brave", KnownBrowser::Brave),
             ("/opt/vivaldi/vivaldi-bin", KnownBrowser::Vivaldi),
@@ -185,6 +208,9 @@ mod tests {
             "/snap/firefox/1/2/usr/lib/firefox/firefox",
             "/usr/lib/firefox/firefox-bin",
             "/usr/bin/bwrap",
+            "/home/me/.local/share/zen/zen",
+            "/tmp/.mount_zen/zen",
+            "/home/me/opt/waterfox/waterfox",
         ] {
             assert_eq!(browser_for_exe(exe, &firefox()), None, "{exe}");
             assert_eq!(browser_for_exe(exe, &chromium()), None, "{exe}");

@@ -66,18 +66,41 @@ const CHROMIUM_SIGNERS: [Signer; 7] = [
     },
 ];
 
-const FIREFOX_SIGNER: Signer = Signer {
-    browser: KnownBrowser::Firefox,
-    team: "43AQ936H96",
-    identifiers: &["org.mozilla.firefox"],
-};
+/// Firefox and the forks that ship a notarized Mac build (IceCat has none).
+const FIREFOX_SIGNERS: [Signer; 5] = [
+    Signer {
+        browser: KnownBrowser::Firefox,
+        team: "43AQ936H96",
+        identifiers: &["org.mozilla.firefox"],
+    },
+    Signer {
+        browser: KnownBrowser::LibreWolf,
+        team: "2S5C46ZFKS",
+        identifiers: &["net.librewolf.librewolf"],
+    },
+    Signer {
+        browser: KnownBrowser::Waterfox,
+        team: "PZWYM7N4GF",
+        identifiers: &["net.waterfox.waterfox"],
+    },
+    Signer {
+        browser: KnownBrowser::Zen,
+        team: "9V5K9TP787",
+        identifiers: &["app.zen-browser.zen"],
+    },
+    Signer {
+        browser: KnownBrowser::Floorp,
+        team: "DV2U35YBHT",
+        identifiers: &["app.floorp.Floorp"],
+    },
+];
 
 /// Only browsers of the caller's kind may vouch for it, so a Firefox cannot vouch for a Chromium
 /// origin.
 pub fn candidates(caller: &HostCaller) -> &'static [Signer] {
     match caller {
         HostCaller::Chromium { .. } => &CHROMIUM_SIGNERS,
-        HostCaller::Firefox { .. } => std::slice::from_ref(&FIREFOX_SIGNER),
+        HostCaller::Firefox { .. } => &FIREFOX_SIGNERS,
     }
 }
 
@@ -116,7 +139,7 @@ mod tests {
 
     #[test]
     fn a_requirement_names_every_channel_and_pins_the_team() {
-        let firefox = requirement(&FIREFOX_SIGNER);
+        let firefox = requirement(&FIREFOX_SIGNERS[0]);
         assert_eq!(
             firefox,
             "(identifier \"org.mozilla.firefox\") and anchor apple generic and certificate leaf[subject.OU] = \"43AQ936H96\""
@@ -126,6 +149,10 @@ mod tests {
             "(identifier \"com.google.Chrome\" or identifier \"com.google.Chrome.beta\" or "
         ));
         assert!(chrome.ends_with("leaf[subject.OU] = \"EQHXZ8M8AV\""));
+        assert_eq!(
+            requirement(&FIREFOX_SIGNERS[3]),
+            "(identifier \"app.zen-browser.zen\") and anchor apple generic and certificate leaf[subject.OU] = \"9V5K9TP787\""
+        );
     }
 
     #[test]
@@ -144,13 +171,22 @@ mod tests {
             ]
         );
         let firefox: Vec<_> = candidates(&firefox()).iter().map(|s| s.browser).collect();
-        assert_eq!(firefox, [KnownBrowser::Firefox]);
+        assert_eq!(
+            firefox,
+            [
+                KnownBrowser::Firefox,
+                KnownBrowser::LibreWolf,
+                KnownBrowser::Waterfox,
+                KnownBrowser::Zen,
+                KnownBrowser::Floorp,
+            ]
+        );
     }
 
     #[test]
     fn teams_look_like_apple_team_ids_and_identifiers_are_unique() {
         let mut seen = HashSet::new();
-        for signer in CHROMIUM_SIGNERS.iter().chain([&FIREFOX_SIGNER]) {
+        for signer in CHROMIUM_SIGNERS.iter().chain(&FIREFOX_SIGNERS) {
             assert_eq!(signer.team.len(), 10, "{}", signer.team);
             assert!(
                 signer

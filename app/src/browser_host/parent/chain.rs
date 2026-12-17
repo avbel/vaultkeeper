@@ -49,18 +49,28 @@ const CHROMIUM_SIGNERS: [(&str, KnownBrowser); 6] = [
     ("Opera Norway AS", KnownBrowser::Opera),
     ("imput LLC", KnownBrowser::Helium),
 ];
-const FIREFOX_SIGNER: &str = "Mozilla Corporation";
+/// LibreWolf and Floorp are signed by shared open-source signing services and IceCat has no
+/// Windows build, so only these forks are told apart by their signer.
+const FIREFOX_SIGNERS: [(&str, KnownBrowser); 3] = [
+    ("Mozilla Corporation", KnownBrowser::Firefox),
+    ("BrowserWorks Ltd", KnownBrowser::Waterfox),
+    (
+        "Open Source Developer Oscar Gonzalez Moreno",
+        KnownBrowser::Zen,
+    ),
+];
 
 /// A browser must be signed by its vendor and match the kind of caller that started the host, so
 /// a Firefox-signed parent cannot vouch for a Chromium origin.
 pub fn browser_for_signer(signer: &str, caller: &HostCaller) -> Option<KnownBrowser> {
-    match caller {
-        HostCaller::Chromium { .. } => CHROMIUM_SIGNERS
-            .iter()
-            .find(|(name, _)| *name == signer)
-            .map(|&(_, browser)| browser),
-        HostCaller::Firefox { .. } => (signer == FIREFOX_SIGNER).then_some(KnownBrowser::Firefox),
-    }
+    let signers: &[(&str, KnownBrowser)] = match caller {
+        HostCaller::Chromium { .. } => &CHROMIUM_SIGNERS,
+        HostCaller::Firefox { .. } => &FIREFOX_SIGNERS,
+    };
+    signers
+        .iter()
+        .find(|(name, _)| *name == signer)
+        .map(|&(_, browser)| browser)
 }
 
 #[cfg(test)]
@@ -149,11 +159,21 @@ mod tests {
             assert_eq!(browser_for_signer(signer, &chromium), Some(browser));
             assert_eq!(browser_for_signer(signer, &firefox), None);
         }
-        assert_eq!(
-            browser_for_signer("Mozilla Corporation", &firefox),
-            Some(KnownBrowser::Firefox)
-        );
-        assert_eq!(browser_for_signer("Mozilla Corporation", &chromium), None);
+        for (signer, browser) in [
+            ("Mozilla Corporation", KnownBrowser::Firefox),
+            ("BrowserWorks Ltd", KnownBrowser::Waterfox),
+            (
+                "Open Source Developer Oscar Gonzalez Moreno",
+                KnownBrowser::Zen,
+            ),
+        ] {
+            assert_eq!(browser_for_signer(signer, &firefox), Some(browser));
+            assert_eq!(browser_for_signer(signer, &chromium), None);
+        }
+        // Signing services for many projects: LibreWolf's and Floorp's signers prove neither.
+        for shared in ["SignPath Foundation", "OSSign (Scheibling Consulting AB)"] {
+            assert_eq!(browser_for_signer(shared, &firefox), None);
+        }
         assert_eq!(browser_for_signer("Evil Inc.", &chromium), None);
     }
 }

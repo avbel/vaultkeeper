@@ -190,6 +190,7 @@ fn sandbox(data_dir: &Path, socket_dir: &Path) -> crate::os::self_protection::Sa
     }
     // Pinned before `restrict`, so a file replaced in between is noticed: the worst case is one
     // extra restart. Each grant holds for the file it named now; a replaced one needs a restart.
+    create_firefox_hosts_parent(&home);
     create_write_dirs(&rules.write);
     // Added after the directories are created: a missing backup folder must stay missing.
     let settings = crate::os::settings_file::SettingsFile::read(
@@ -222,6 +223,21 @@ fn sandbox(data_dir: &Path, socket_dir: &Path) -> crate::os::self_protection::Sa
             tracing::warn!(%error, "the Landlock sandbox could not be applied");
             Sandbox::Failed(error.to_string())
         }
+    }
+}
+
+/// Every Firefox-based browser reads Firefox's manifest directory, whose parent is missing when
+/// only a fork, or a Firefox with its profile under `~/.config`, is installed.
+#[cfg(target_os = "linux")]
+fn create_firefox_hosts_parent(home: &Path) {
+    use crate::daemon::browser::manifests::ManifestBrowser;
+    let firefox_family = ManifestBrowser::ALL
+        .into_iter()
+        .any(|browser| browser.is_gecko() && browser.installed(home));
+    if let Some(parent) = ManifestBrowser::Firefox.dir_under(home).parent()
+        && firefox_family
+    {
+        create_write_dirs(&[parent.to_path_buf()]);
     }
 }
 
@@ -674,5 +690,19 @@ mod tests {
         );
         assert!(!chrome.exists() && !config.join("google-chrome").exists());
         assert!(!firefox.exists());
+    }
+
+    #[test]
+    fn a_firefox_fork_alone_gets_firefoxs_host_directory() {
+        let home = tempfile::tempdir().expect("tempdir");
+        let firefox = home.path().join(".mozilla/native-messaging-hosts");
+        create_firefox_hosts_parent(home.path());
+        create_write_dirs(std::slice::from_ref(&firefox));
+        assert!(!firefox.exists(), "no Firefox-based browser installed");
+
+        std::fs::create_dir_all(home.path().join(".config/zen")).expect("zen profile");
+        create_firefox_hosts_parent(home.path());
+        create_write_dirs(std::slice::from_ref(&firefox));
+        assert!(firefox.is_dir());
     }
 }

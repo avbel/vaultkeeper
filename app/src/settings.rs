@@ -220,8 +220,15 @@ pub struct Settings {
     pub browser_helium: bool,
     #[serde(default = "legacy_browser_switch")]
     pub browser_chromium: bool,
-    /// Admit a Chromium-based browser whose process cannot be verified. Off by default: any
-    /// program of this user could then pose as a browser and ask to pair.
+    /// The Firefox forks came after new installs started with every browser off, so a file
+    /// lacking them leaves them off too.
+    pub browser_librewolf: bool,
+    pub browser_waterfox: bool,
+    pub browser_zen: bool,
+    pub browser_floorp: bool,
+    pub browser_icecat: bool,
+    /// Admit a browser whose process cannot be verified. Off by default: any program of this
+    /// user could then pose as a browser and ask to pair.
     pub browser_unverified: bool,
     pub browser_touch_id: bool,
     pub browser_save_prompts: bool,
@@ -289,6 +296,11 @@ impl Default for Settings {
             browser_arc: false,
             browser_helium: false,
             browser_chromium: false,
+            browser_librewolf: false,
+            browser_waterfox: false,
+            browser_zen: false,
+            browser_floorp: false,
+            browser_icecat: false,
             browser_unverified: false,
             browser_touch_id: false,
             browser_save_prompts: true,
@@ -721,9 +733,13 @@ mod tests {
         let old: Settings = serde_json::from_str(r#"{"theme":"dark"}"#).expect("old settings");
         for browser in crate::daemon::browser::manifests::ManifestBrowser::ALL {
             assert!(!browser.switch(&fresh), "{browser:?} waits for the user");
-            assert!(
+            // The Firefox forks were added after the default changed: nobody had them on.
+            let added_since = browser.identity().is_gecko()
+                && browser != crate::daemon::browser::manifests::ManifestBrowser::Firefox;
+            assert_eq!(
                 browser.switch(&old),
-                "{browser:?} stays on after an upgrade"
+                !added_since,
+                "{browser:?} after an upgrade"
             );
         }
         let off: Settings =
@@ -928,6 +944,11 @@ mod tests {
             browser_arc: true,
             browser_helium: false,
             browser_chromium: true,
+            browser_librewolf: true,
+            browser_waterfox: false,
+            browser_zen: true,
+            browser_floorp: false,
+            browser_icecat: true,
             browser_unverified: true,
             browser_touch_id: true,
             browser_save_prompts: false,
