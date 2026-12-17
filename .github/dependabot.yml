@@ -1,0 +1,42 @@
+version: 2
+
+# One pull request per week for every ecosystem below.
+multi-ecosystem-groups:
+  weekly:
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Dubai
+    labels:
+      - dependencies
+
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
+    commit-message:
+      prefix: "chore(deps)"
+    cooldown:
+      default-days: 4
+
+  - package-ecosystem: npm
+    directory: /browsers
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
+    commit-message:
+      prefix: "chore(deps)"
+    cooldown:
+      default-days: 4
+
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
+    commit-message:
+      prefix: "chore(deps)"
+    cooldown:
+      default-days: 4
