@@ -775,11 +775,16 @@ mod tests {
         KnownBrowser::Firefox,
     ];
 
+    /// Integration on with every browser enabled, as a user who switched them all on.
     fn on() -> Settings {
-        Settings {
+        let mut settings = Settings {
             browser_integration: true,
             ..Settings::default()
+        };
+        for browser in crate::daemon::browser::manifests::ManifestBrowser::ALL {
+            *browser.switch_mut(&mut settings) = true;
         }
+        settings
     }
 
     #[test]

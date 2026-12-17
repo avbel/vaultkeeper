@@ -1,6 +1,6 @@
 mod common;
 
-use common::{Setup, click, exists, harness, set_size, settings_tab};
+use common::{Setup, click, exists, harness, set_size, settings_tab, value_of};
 use slint::Model as _;
 use vaultkeeper::{
     browser_status::{start_blocker, state_line},
@@ -28,13 +28,13 @@ fn the_browsers_section_writes_every_setting() {
     assert_eq!(
         detected,
         [
-            ("Google Chrome".to_owned(), true),
-            ("Microsoft Edge".to_owned(), true),
-            ("Brave".to_owned(), true),
-            ("Chromium".to_owned(), true),
-            ("Firefox".to_owned(), true),
+            ("Google Chrome".to_owned(), false),
+            ("Microsoft Edge".to_owned(), false),
+            ("Brave".to_owned(), false),
+            ("Chromium".to_owned(), false),
+            ("Firefox".to_owned(), false),
         ],
-        "the mock's browsers, in the Settings order"
+        "the mock's browsers, in the Settings order, off until the user enables them"
     );
     assert!(!window.get_browser_unverified());
     assert!(
@@ -53,10 +53,14 @@ fn the_browsers_section_writes_every_setting() {
         state_line(true, start_blocker())
     );
 
-    click(&window, "Install for Firefox");
-    click(&window, "Install for Google Chrome");
-    click(&window, "Install for Microsoft Edge");
-    click(&window, "Install for Brave");
+    assert!(
+        value_of(&window, "Extension notice").contains("GitHub release page"),
+        "says where the extension comes from"
+    );
+    click(&window, "Use with Firefox");
+    click(&window, "Use with Google Chrome");
+    click(&window, "Use with Microsoft Edge");
+    click(&window, "Use with Brave");
     click(&window, "Allow unverified browsers");
     assert!(
         exists(&window, "Warning"),
@@ -70,11 +74,11 @@ fn the_browsers_section_writes_every_setting() {
     click(&window, "Save and use passkeys");
     window.invoke_browser_match_selected(1);
     let settings = saved(&h);
-    assert!(!settings.browser_firefox);
-    assert!(!settings.browser_chrome);
-    assert!(!settings.browser_edge);
-    assert!(!settings.browser_brave);
-    assert!(settings.browser_chromium, "untouched");
+    assert!(settings.browser_firefox, "off until enabled");
+    assert!(settings.browser_chrome);
+    assert!(settings.browser_edge);
+    assert!(settings.browser_brave);
+    assert!(!settings.browser_chromium, "untouched");
     assert!(settings.browser_unverified);
     assert!(settings.browser_touch_id);
     assert!(!settings.browser_save_prompts);

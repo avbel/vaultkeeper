@@ -37,7 +37,7 @@ Optionally turn on Touch ID in Settings.
 
 ## 4. Connect Chrome
 
-1. In Vaultkeeper: **Settings → Browsers** → turn on **Browser integration** and keep **Install for Chrome** on.
+1. In Vaultkeeper: **Settings → Browsers** → turn on **Browser integration** and turn on **Use with Chrome**.
 2. In Chrome open `chrome://extensions`, turn on **Developer mode** (top right), click **Load unpacked** and choose the
    folder `~/Library/Application Support/Vaultkeeper/chrome-extension` (the installer opens it in Finder; in the file
    dialog press ⌘⇧G and paste the path). Do not delete or move this folder afterwards.
@@ -50,7 +50,7 @@ loaded from a folder.
 
 ## 4b. Connect Firefox
 
-1. In Vaultkeeper: **Settings → Browsers** → turn on **Install for Firefox**.
+1. In Vaultkeeper: **Settings → Browsers** → turn on **Use with Firefox**.
 2. Drag `vaultkeeper-firefox.xpi` onto a Firefox window and click **Add**. It is signed by Mozilla, so no developer
    setting is needed.
 3. Click the extension icon and approve the **Connect Firefox?** window the same way as for Chrome.

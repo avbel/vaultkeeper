@@ -442,7 +442,7 @@ browser extension is a thin client: it holds no password, key or copy of the vau
 decision and every prompt are in Vaultkeeper's own windows.
 
 1. Settings → Browsers → turn on *Browser integration*. *Detected browsers* lists the browsers found on
-   this computer; leave *Install for …* on for the ones you use. This writes the native messaging
+   this computer; turn on *Use with …* for the ones you use (all are off at first). This writes the native messaging
    connection file for each of them and every release channel you have
    (`~/Library/Application Support/<browser>/NativeMessagingHosts/org.vaultkeeper.browser.json`).
    Integration starts only with the signed app build; otherwise the state line says why.
@@ -549,7 +549,7 @@ Known limits:
   page load. The extension connects when the browser starts (only once it has been paired before; this starts the app
   if it is closed, as a click on the extension does), and a fill on a restored tab waits up to 3 s for that connection.
 
-To remove a browser, turn off *Install for …* (the connection file is deleted), remove the pairing,
+To remove a browser, turn off *Use with …* (the connection file is deleted), remove the pairing,
 and remove the extension in the browser.
 
 ## Start at login

@@ -737,8 +737,9 @@ different one produces `Save { update_of }` and the vault item changes after `Sa
 A new section `SectionLabel { text: "BROWSERS"; }` after "SSH AGENT", built from `SettingRow`, `Toggle`, `Segmented`:
 
 - "Browser integration" toggle, with one muted line under it for the state: "Off", "On", or the reason it cannot start.
-- One row per installed browser (detected by its application-support directory, section 9) with a toggle "Install for
-  <browser>".
+- One row per installed browser (detected by its application-support directory, section 9) with a toggle "Use with
+  <browser>", off until the user turns it on (a settings file written before this default changed and lacking the field keeps it on), under a muted notice that each browser also needs the extension (Chrome Web Store, Firefox Add-ons or
+  the GitHub release page).
 - "Require Touch ID to fill" (shown only when Touch ID is available), "Offer to save logins", "Copy TOTP code after
   filling", "Match sites by" (`Segmented`: "Domain", "Exact host").
 - "Paired browsers": one row per entry with browser name, fingerprint in `Theme.mono` and a "Remove" `Btn`. Removing
@@ -962,7 +963,7 @@ Vite+ documents `vp test` as non-watch by default; import test APIs from `vite-p
 
 Manual end-to-end script (run in Chrome and in Firefox, light and dark theme):
 
-1. Enable integration, install for the browser, load the extension. The pair prompt appears with the same code as the
+1. Enable integration, turn on "Use with" for the browser, load the extension. The pair prompt appears with the same code as the
    popup. Deny → the popup says denied. Reconnect, approve → connected.
 2. On a site with one saved login: click the field icon → picker → Return → both fields filled, focus back in the browser.
    Click the icon again → filled with no picker.

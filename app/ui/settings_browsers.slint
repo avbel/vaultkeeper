@@ -45,6 +45,16 @@ export component BrowsersTab inherits VerticalLayout {
         toggled(v) => { root.browser-integration-toggled(v); }
     }
     SectionLabel { text: "DETECTED BROWSERS"; }
+    // Enabling a browser only connects it to the app; the extension is installed in the browser.
+    Text {
+        text: "Each browser also needs the Vaultkeeper extension: from the Chrome Web Store (Chrome, Edge and other Chromium browsers), from Firefox Add-ons, or from the GitHub release page (github.com/avbel/vaultkeeper/releases).";
+        color: Theme.text-muted;
+        font-size: Theme.font-hint;
+        wrap: word-wrap;
+        accessible-role: AccessibleRole.text;
+        accessible-label: "Extension notice";
+        accessible-value: self.text;
+    }
     if root.detected-browsers.length == 0: Text {
         text: "No supported browser found on this computer";
         color: Theme.text-muted;
@@ -52,7 +62,7 @@ export component BrowsersTab inherits VerticalLayout {
         wrap: word-wrap;
     }
     for detected in root.detected-browsers: Toggle {
-        text: "Install for " + detected.name;
+        text: "Use with " + detected.name;
         description: detected.note;
         enabled: root.browser-integration;
         checked: detected.on;

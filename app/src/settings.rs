@@ -197,17 +197,28 @@ pub struct Settings {
     pub ssh_approval: SshApproval,
     pub ssh_touch_id: bool,
     pub browser_integration: bool,
-    /// Per-browser install switches; they only matter while `browser_integration` is on. Each
-    /// writes that browser's manifest and admits it once its process is verified
-    /// (`ManifestBrowser::switch`).
+    /// Per-browser switches ("Use with …"); they only matter while `browser_integration` is on.
+    /// Each writes that browser's manifest and admits it once its process is verified
+    /// (`ManifestBrowser::switch`). Off for a new install, so only the browsers the user picks
+    /// are connected; a file written before that default changed and lacking a field keeps that
+    /// browser on, as it was then.
+    #[serde(default = "legacy_browser_switch")]
     pub browser_chrome: bool,
+    #[serde(default = "legacy_browser_switch")]
     pub browser_edge: bool,
+    #[serde(default = "legacy_browser_switch")]
     pub browser_firefox: bool,
+    #[serde(default = "legacy_browser_switch")]
     pub browser_brave: bool,
+    #[serde(default = "legacy_browser_switch")]
     pub browser_vivaldi: bool,
+    #[serde(default = "legacy_browser_switch")]
     pub browser_opera: bool,
+    #[serde(default = "legacy_browser_switch")]
     pub browser_arc: bool,
+    #[serde(default = "legacy_browser_switch")]
     pub browser_helium: bool,
+    #[serde(default = "legacy_browser_switch")]
     pub browser_chromium: bool,
     /// Admit a Chromium-based browser whose process cannot be verified. Off by default: any
     /// program of this user could then pose as a browser and ask to pair.
@@ -269,15 +280,15 @@ impl Default for Settings {
             ssh_approval: SshApproval::Always,
             ssh_touch_id: false,
             browser_integration: false,
-            browser_chrome: true,
-            browser_edge: true,
-            browser_firefox: true,
-            browser_brave: true,
-            browser_vivaldi: true,
-            browser_opera: true,
-            browser_arc: true,
-            browser_helium: true,
-            browser_chromium: true,
+            browser_chrome: false,
+            browser_edge: false,
+            browser_firefox: false,
+            browser_brave: false,
+            browser_vivaldi: false,
+            browser_opera: false,
+            browser_arc: false,
+            browser_helium: false,
+            browser_chromium: false,
             browser_unverified: false,
             browser_touch_id: false,
             browser_save_prompts: true,
@@ -370,6 +381,10 @@ impl GeneratorPrefs {
 
 /// A damaged `generator` entry falls back to the defaults instead of failing the whole file.
 const fn legacy_ssh_agent() -> bool {
+    true
+}
+
+const fn legacy_browser_switch() -> bool {
     true
 }
 
@@ -698,6 +713,22 @@ mod tests {
         assert!(!off.ssh_agent);
         let json = serde_json::to_string(&Settings::default()).expect("serialize");
         assert!(json.contains(r#""ssh_agent":false"#), "{json}");
+    }
+
+    #[test]
+    fn detected_browsers_are_off_for_new_installs_and_on_for_files_that_predate_the_default() {
+        let fresh = Settings::default();
+        let old: Settings = serde_json::from_str(r#"{"theme":"dark"}"#).expect("old settings");
+        for browser in crate::daemon::browser::manifests::ManifestBrowser::ALL {
+            assert!(!browser.switch(&fresh), "{browser:?} waits for the user");
+            assert!(
+                browser.switch(&old),
+                "{browser:?} stays on after an upgrade"
+            );
+        }
+        let off: Settings =
+            serde_json::from_str(r#"{"browser_chrome":false}"#).expect("explicit off");
+        assert!(!off.browser_chrome);
     }
 
     #[test]
