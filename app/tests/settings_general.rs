@@ -1,0 +1,33 @@
+//! The General tab names the account server's software and this app's version.
+
+mod common;
+
+use common::{Setup, harness, pump, set_size};
+use i_slint_backend_testing::{ElementHandle, ElementRoot};
+
+/// The row's value; the row's own label text carries the same accessible label but no value.
+fn row_value(root: &impl ElementRoot, label: &str) -> String {
+    ElementHandle::find_by_accessible_label(root, label)
+        .filter_map(|element| element.accessible_value())
+        .map(|value| value.to_string())
+        .find(|value| !value.is_empty())
+        .unwrap_or_default()
+}
+
+#[test]
+fn general_tab_shows_the_server_software_and_the_app_version() {
+    let h = harness(Setup::default());
+    h.app.start(false);
+    h.app.open_settings();
+    let settings = h.app.settings_window().expect("settings");
+    set_size(&settings, 520.0, 6000.0);
+    pump();
+    assert_eq!(
+        row_value(&settings, "Server software"),
+        format!("Vaultwarden {}", vaultkeeper::mock::MOCK_SERVER_VERSION)
+    );
+    assert_eq!(
+        row_value(&settings, "Vaultkeeper version"),
+        env!("CARGO_PKG_VERSION")
+    );
+}

@@ -535,6 +535,7 @@ impl VaultService for MockVault {
             return Err(not_bitwarden());
         }
         Ok(ServerProbe {
+            software: Some("Vaultwarden".to_owned()),
             version: Some(MOCK_SERVER_VERSION.to_owned()),
         })
     }

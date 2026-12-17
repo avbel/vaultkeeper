@@ -614,6 +614,7 @@ impl VaultService for FakeVault {
             return Err(Error::Api(vk_api::Error::Http(transport_failure().await)));
         }
         Ok(ServerProbe {
+            software: Some("Vaultwarden".to_owned()),
             version: Some(PROBE_VERSION.to_owned()),
         })
     }

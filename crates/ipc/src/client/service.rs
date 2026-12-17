@@ -193,7 +193,7 @@ impl VaultService for RemoteVault {
             .call(Call::ProbeServer(server.as_str().to_owned()))
             .await?
         {
-            Reply::ServerProbe { version } => Ok(ServerProbe { version }),
+            Reply::ServerProbe { software, version } => Ok(ServerProbe { software, version }),
             _ => Err(unexpected()),
         }
     }

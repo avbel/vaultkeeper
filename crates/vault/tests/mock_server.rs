@@ -849,10 +849,19 @@ async fn probe_reports_the_version_and_needs_no_session() {
         .respond_with(ResponseTemplate::new(200).set_body_string(r#""1.37.5""#))
         .mount(&fake.server)
         .await;
+    Mock::given(method("GET"))
+        .and(path("/api/config"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string(r#"{"version":"2025.12.0","server":{"name":"Vaultwarden"}}"#),
+        )
+        .mount(&fake.server)
+        .await;
     let harness = harness();
     assert_eq!(harness.vault.state(), SessionState::LoggedOut);
 
     let probe = harness.vault.probe_server(&fake.url()).await.unwrap();
+    assert_eq!(probe.software.as_deref(), Some("Vaultwarden"));
     assert_eq!(probe.version.as_deref(), Some("1.37.5"));
     assert_eq!(harness.vault.state(), SessionState::LoggedOut);
     assert!(
@@ -870,7 +879,29 @@ async fn probe_keeps_a_path_prefix_and_tolerates_a_missing_version() {
 
     let probe = harness.vault.probe_server(&prefixed).await.unwrap();
     assert_eq!(probe.version, None, "404 on /vw/api/version");
+    assert_eq!(probe.software, None, "404 on /vw/api/config");
+    assert_eq!(fake.requests_to("/vw/api/config").await.len(), 1);
     assert_eq!(fake.requests_to("/vw/api/version").await.len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn probe_of_a_server_that_stalls_ends_within_seconds() {
+    let fake = Fake::start().await;
+    fake.mount_status("GET", "/alive", 200).await;
+    Mock::given(method("GET"))
+        .and(path("/api/config"))
+        .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_secs(30)))
+        .mount(&fake.server)
+        .await;
+    let harness = harness();
+    let started = std::time::Instant::now();
+    let error = harness.vault.probe_server(&fake.url()).await.unwrap_err();
+    assert!(error.is_offline(), "{error:?}");
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        started.elapsed()
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

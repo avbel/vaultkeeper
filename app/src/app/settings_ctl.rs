@@ -13,7 +13,7 @@ use crate::{
         TrayIconChoice, option_at, option_index,
     },
     ui::SettingsWindow,
-    viewmodel::host,
+    viewmodel::{self, host},
 };
 
 /// The tray icon is a menu bar icon on macOS and a tray icon on Windows and Linux.
@@ -101,6 +101,21 @@ impl<S: VaultService> App<S> {
         }
     }
 
+    /// Names the server software on the General tab once the server answers.
+    fn probe_settings_server(&self, window: &SettingsWindow, server: url::Url) {
+        window.set_server_software("Checking…".into());
+        let vault = Arc::clone(&self.vault);
+        let window = window.as_weak();
+        self.exec.spawn(
+            async move { vault.probe_server(&server).await },
+            move |result| {
+                if let Some(window) = window.upgrade() {
+                    window.set_server_software(viewmodel::server_software_text(&result).into());
+                }
+            },
+        );
+    }
+
     fn fill_settings(&self, window: &SettingsWindow) {
         let settings = self.settings.borrow().clone();
         let account = self
@@ -114,6 +129,10 @@ impl<S: VaultService> App<S> {
                 .map_or_else(String::new, |account| host(&account.server))
                 .into(),
         );
+        window.set_app_version(env!("CARGO_PKG_VERSION").into());
+        if let Some(account) = &account {
+            self.probe_settings_server(window, account.server.clone());
+        }
         window.set_theme_index(settings.theme.index());
         window.set_tray_icon_index(settings.tray_icon.index());
         window.set_tray_icon_label(tray_icon_label().into());

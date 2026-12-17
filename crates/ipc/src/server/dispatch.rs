@@ -479,6 +479,7 @@ async fn probe<S: VaultService>(service: &S, server: &str) -> Result<Reply, Wire
     let server = url::Url::parse(server).map_err(crate::ConvertError::Url)?;
     reply(service.probe_server(&server).await, |probe| {
         Reply::ServerProbe {
+            software: probe.software,
             version: probe.version,
         }
     })

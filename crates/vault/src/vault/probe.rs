@@ -1,16 +1,27 @@
-//! The login screen's server check: `/alive`, then the release from `/api/version`.
+//! The server check of the login screen and Settings: `/alive`, then the software from
+//! `/api/config` and the release from `/api/version`.
 
 use std::time::Duration;
 
 use url::Url;
 use vk_api::Prober;
 
-use crate::{Result, model::ServerProbe};
+use crate::{Error, Result, model::ServerProbe};
 
+/// The whole check ends by then, so a server that does not answer leaves the login line and the
+/// Settings row waiting a moment, not the full request timeout.
+const PROBE_DEADLINE: Duration = Duration::from_secs(3);
+
+/// A check past the deadline is [`Error::Offline`].
 pub(super) async fn probe(server: &Url, timeout: Duration) -> Result<ServerProbe> {
-    let prober = Prober::new(server, timeout)?;
-    prober.alive().await?;
-    Ok(ServerProbe {
-        version: prober.version().await,
-    })
+    let deadline = timeout.min(PROBE_DEADLINE);
+    let prober = Prober::new(server, deadline)?;
+    let check = async {
+        prober.alive().await?;
+        let (software, version) = tokio::join!(prober.software(), prober.version());
+        Ok(ServerProbe { software, version })
+    };
+    tokio::time::timeout(deadline, check)
+        .await
+        .map_err(|_| Error::Offline)?
 }

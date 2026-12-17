@@ -17,7 +17,7 @@ use crate::dto::{
     SendSummaryDto, SessionStateDto, TotpCodeDto, TwoFactorAnswerDto, WireError,
 };
 
-pub const PROTOCOL_VERSION: u32 = 34;
+pub const PROTOCOL_VERSION: u32 = 35;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Login waits on the KDF and the server, sync and attachments on transfers, a Touch ID unlock
@@ -762,7 +762,10 @@ pub enum Reply {
     Sends(Vec<SendSummaryDto>),
     Send(SendSummaryDto),
     SendDraft(Box<SendDraftDto>),
-    ServerProbe { version: Option<String> },
+    ServerProbe {
+        software: Option<String>,
+        version: Option<String>,
+    },
     SiteIcon(crate::SiteIcon),
     Generated(Vec<crate::GeneratedDto>),
     Security(crate::SecurityReportDto),

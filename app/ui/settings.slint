@@ -22,6 +22,8 @@ export component SettingsWindow inherits Window {
     default-font-size: Theme.font-body;
 
     in property <string> server;
+    in property <string> server-software;
+    in property <string> app-version;
     in-out property <int> theme-index;
     in-out property <int> tray-icon-index;
     // "Tray icon" on Windows, "Menu bar icon" on macOS.
@@ -259,6 +261,8 @@ export component SettingsWindow inherits Window {
                     spacing: Theme.s2;
                     if root.tab == 0: GeneralTab {
                         server: root.server;
+                        server-software: root.server-software;
+                        app-version: root.app-version;
                         start-at-login <=> root.start-at-login;
                         start-at-login-toggled(a) => { root.start-at-login-toggled(a); }
                         updates-managed-note: root.updates-managed-note;

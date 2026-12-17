@@ -491,6 +491,8 @@ pub struct AttachmentView {
 /// What the login screen shows after the server URL was checked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerProbe {
+    /// The software `/api/config` names: "Vaultwarden", "Bitwarden"; `None` when it does not say.
+    pub software: Option<String>,
     /// The version `/api/version` reports (Vaultwarden's own release, e.g. "1.37.5"); `None` when
     /// the server answers `/alive` but not that endpoint.
     pub version: Option<String>,

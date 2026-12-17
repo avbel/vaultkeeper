@@ -2,9 +2,27 @@ import { Theme } from "theme.slint";
 import { Divider, SectionLabel, Toggle } from "kit.slint";
 import { SettingRow } from "setting_row.slint";
 
-/// The General tab of Settings: the account and what happens at start.
+// A label with a muted, read-only value on the right.
+component ValueRow inherits SettingRow {
+    in property <string> value;
+    Text {
+        text: root.value;
+        color: Theme.text-muted;
+        font-size: Theme.font-body;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: AccessibleRole.text;
+        accessible-label: root.text;
+        accessible-value: self.text;
+    }
+}
+
+/// The General tab of Settings: the account, what happens at start, and the versions.
 export component GeneralTab inherits VerticalLayout {
     in property <string> server;
+    // The account server's software and release ("Vaultwarden 1.37.5"), "Checking…" until known.
+    in property <string> server-software;
+    in property <string> app-version;
     in-out property <bool> start-at-login;
     callback start-at-login-toggled(bool);
     in property <string> updates-managed-note;
@@ -17,19 +35,8 @@ export component GeneralTab inherits VerticalLayout {
     vertical-stretch: 0;
     spacing: Theme.s2;
     SectionLabel { text: "ACCOUNT"; }
-    SettingRow {
-        text: "Server";
-        Text {
-            text: root.server;
-            color: Theme.text-muted;
-            font-size: Theme.font-body;
-            vertical-alignment: center;
-            overflow: elide;
-            accessible-role: AccessibleRole.text;
-            accessible-label: "Server";
-            accessible-value: self.text;
-        }
-    }
+    ValueRow { text: "Server"; value: root.server; }
+    if root.server != "": ValueRow { text: "Server software"; value: root.server-software; }
     Divider { }
     SectionLabel { text: "STARTUP"; }
     Toggle { text: "Start at login"; checked <=> root.start-at-login; toggled(v) => { root.start-at-login-toggled(v); } }
@@ -49,4 +56,7 @@ export component GeneralTab inherits VerticalLayout {
         }
     }
     Toggle { text: "Ask to unlock on start"; checked <=> root.ask-unlock-on-start; toggled(v) => { root.ask-unlock-toggled(v); } }
+    Divider { }
+    SectionLabel { text: "ABOUT"; }
+    ValueRow { text: "Vaultkeeper version"; value: root.app-version; }
 }

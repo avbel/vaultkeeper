@@ -312,6 +312,7 @@ async fn probe_names_the_vaultwarden_release_before_any_login() {
         .unwrap();
     let test = TestVault::new();
     let probe = test.vault.probe_server(&env.vw).await.unwrap();
+    assert_eq!(probe.software.as_deref(), Some("Vaultwarden"));
     assert_eq!(probe.version.as_deref(), Some(expected.as_str()));
     assert_eq!(test.vault.state(), SessionState::LoggedOut);
 }

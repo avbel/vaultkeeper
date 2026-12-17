@@ -442,13 +442,37 @@ pub fn login_error(error: &Error) -> LoginError {
 #[must_use]
 pub fn probe_text(result: &vk_vault::Result<vk_vault::model::ServerProbe>) -> (String, bool) {
     match result {
-        Ok(probe) => match &probe.version {
-            Some(version) => (format!("Reachable · Vaultwarden {version}"), true),
+        Ok(probe) => match server_software(probe) {
+            Some(software) => (format!("Reachable · {software}"), true),
             None => ("Reachable".to_owned(), true),
         },
-        Err(error) => match login_error(error) {
-            LoginError::Server(text) | LoginError::General(text) => (text, false),
-        },
+        Err(error) => (probe_error(error), false),
+    }
+}
+
+/// The Settings line naming the account's server software, or why it is unknown.
+#[must_use]
+pub fn server_software_text(result: &vk_vault::Result<vk_vault::model::ServerProbe>) -> String {
+    match result {
+        Ok(probe) => server_software(probe).unwrap_or_else(|| "Unknown".to_owned()),
+        Err(error) => probe_error(error),
+    }
+}
+
+/// "Vaultwarden 1.37.5". A server with `/api/version` but no `/api/config` is a Vaultwarden
+/// older than 1.28, so the name is filled in for it.
+fn server_software(probe: &vk_vault::model::ServerProbe) -> Option<String> {
+    match (&probe.software, &probe.version) {
+        (Some(software), Some(version)) => Some(format!("{software} {version}")),
+        (Some(software), None) => Some(software.clone()),
+        (None, Some(version)) => Some(format!("Vaultwarden {version}")),
+        (None, None) => None,
+    }
+}
+
+fn probe_error(error: &Error) -> String {
+    match login_error(error) {
+        LoginError::Server(text) | LoginError::General(text) => text,
     }
 }
 
@@ -797,14 +821,37 @@ mod tests {
     #[test]
     fn probe_lines() {
         let found = Ok(vk_vault::model::ServerProbe {
+            software: Some("Vaultwarden".to_owned()),
             version: Some("1.37.5".to_owned()),
         });
         assert_eq!(
             probe_text(&found),
             ("Reachable · Vaultwarden 1.37.5".to_owned(), true)
         );
-        let bare = Ok(vk_vault::model::ServerProbe { version: None });
+        let bitwarden = Ok(vk_vault::model::ServerProbe {
+            software: Some("Bitwarden".to_owned()),
+            version: Some("2025.11.1".to_owned()),
+        });
+        assert_eq!(
+            probe_text(&bitwarden),
+            ("Reachable · Bitwarden 2025.11.1".to_owned(), true)
+        );
+        let old = Ok(vk_vault::model::ServerProbe {
+            software: None,
+            version: Some("1.25.0".to_owned()),
+        });
+        assert_eq!(
+            probe_text(&old),
+            ("Reachable · Vaultwarden 1.25.0".to_owned(), true)
+        );
+        let bare = Ok(vk_vault::model::ServerProbe {
+            software: None,
+            version: None,
+        });
         assert_eq!(probe_text(&bare), ("Reachable".to_owned(), true));
+        assert_eq!(server_software_text(&bitwarden), "Bitwarden 2025.11.1");
+        assert_eq!(server_software_text(&bare), "Unknown");
+        assert_eq!(server_software_text(&Err(Error::Offline)), CANT_REACH);
         assert_eq!(
             probe_text(&Err(Error::Offline)),
             (CANT_REACH.to_owned(), false)

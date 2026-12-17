@@ -358,6 +358,7 @@ async fn server_probe_round_trips_in_any_state() {
     let (vault, _events) = daemon.connect().await;
     let server = common::url("https://vw.lan:8443/vw");
     let probe = vault.probe_server(&server).await.expect("probe");
+    assert_eq!(probe.software.as_deref(), Some("Vaultwarden"));
     assert_eq!(probe.version.as_deref(), Some(common::PROBE_VERSION));
     assert!(
         daemon
