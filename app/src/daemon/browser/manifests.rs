@@ -222,8 +222,14 @@ impl ManifestBrowser {
             Self::Arc => &[],
             Self::Helium => &[".config/net.imput.helium"],
             Self::Chromium => &[".config/chromium"],
-            // Firefox 147 and later put new profiles under the XDG config home.
-            Self::Firefox => &[".mozilla/firefox", ".config/mozilla/firefox"],
+            // Firefox 147 and later put new profiles under the XDG config home; the snap and the
+            // Flatpak keep theirs in their own home and read manifests through the portal.
+            Self::Firefox => &[
+                ".mozilla/firefox",
+                ".config/mozilla/firefox",
+                "snap/firefox/common/.mozilla/firefox",
+                ".var/app/org.mozilla.firefox/.mozilla/firefox",
+            ],
             Self::LibreWolf => &[".librewolf", ".config/librewolf"],
             Self::Waterfox => &[".waterfox"],
             Self::Zen => &[".zen", ".config/zen"],
@@ -780,8 +786,10 @@ mod tests {
                 "/home/me/.config/opera/NativeMessagingHosts",
                 "/home/me/.config/net.imput.helium/NativeMessagingHosts",
                 "/home/me/.config/chromium/NativeMessagingHosts",
-                // Each profile folder of Firefox (2), LibreWolf (2), Waterfox, Zen (2),
+                // Each profile folder of Firefox (4), LibreWolf (2), Waterfox, Zen (2),
                 // Floorp (2) and IceCat: they all read Firefox's directory.
+                "/home/me/.mozilla/native-messaging-hosts",
+                "/home/me/.mozilla/native-messaging-hosts",
                 "/home/me/.mozilla/native-messaging-hosts",
                 "/home/me/.mozilla/native-messaging-hosts",
                 "/home/me/.mozilla/native-messaging-hosts",
@@ -938,6 +946,24 @@ mod tests {
             assert!(!only_zen.contains(&gecko), "{gecko:?}");
         }
         assert!(only_zen.contains(&ManifestBrowser::Chrome));
+    }
+
+    /// A snap Firefox keeps no profile in `~/.mozilla` but reads the manifest there.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_snap_firefox_is_detected_and_gets_the_manifest_in_the_real_home() {
+        let root = tempfile::tempdir().expect("directory");
+        fs::create_dir_all(root.path().join("snap/firefox/common/.mozilla/firefox"))
+            .expect("snap profile");
+        assert!(ManifestBrowser::Firefox.installed(root.path()));
+        let outcome = install(root.path(), ManifestBrowser::Firefox, exe(), &IDS).expect("install");
+        assert_eq!(outcome, Outcome::Written);
+        assert!(
+            root.path()
+                .join(".mozilla/native-messaging-hosts")
+                .join(MANIFEST_FILE)
+                .is_file()
+        );
     }
 
     #[cfg(not(windows))]

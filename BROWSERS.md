@@ -64,7 +64,8 @@ real HTTPS sites beyond the ones tried, a normally installed (signed) Firefox ad
     that one, LibreWolf and Waterfox after their own; Windows always `Software\Mozilla`), so they share Firefox's
     manifest, written while any of them is on and installed. A Firefox caller that cannot be verified is
     `KnownBrowser::UnverifiedFirefox`, admitted under D11 like an unverified Chromium. Firefox itself is now
-    detected by its profile folder (`.mozilla/firefox`, `.config/mozilla/firefox`, `Firefox`, `Mozilla\Firefox`),
+    detected by its profile folder (`.mozilla/firefox`, `.config/mozilla/firefox`, the snap's and the Flatpak's
+    `.mozilla/firefox`, `Firefox`, `Mozilla\Firefox`),
     since a fork may create `.mozilla`. No fork was run end to end yet.
 - Passkeys (added 2026-11-12, after this plan): a MAIN-world page script (`browsers/src/passkey/page.ts`,
   `document_start`) wraps `navigator.credentials.create/get` and relays through `passkey-relay.js` to the
