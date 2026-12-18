@@ -94,7 +94,8 @@ async fn keep_what_is_sent(fake: &Fake, first: &Cipher) {
     fake.mount_status("GET", "/alive", 200).await;
 }
 
-/// Paths the server saw, in order.
+/// Paths the server saw, in order, without the background poll for login approvals, which
+/// can land at any moment.
 async fn routes(fake: &Fake) -> Vec<String> {
     fake.server
         .received_requests()
@@ -102,6 +103,7 @@ async fn routes(fake: &Fake) -> Vec<String> {
         .unwrap_or_default()
         .iter()
         .map(|request| request.url.path().to_owned())
+        .filter(|path| path != "/api/auth-requests/pending")
         .collect()
 }
 
