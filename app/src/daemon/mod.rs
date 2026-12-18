@@ -99,6 +99,11 @@ fn write_desktop_entry() {
 /// quick part: what can refuse, with no tool spawned and no bus asked.
 fn prepare_dirs() -> anyhow::Result<(PathBuf, PathBuf)> {
     let data_dir = crate::os::layout::data_dir().context("create the data directory")?;
+    // Before anything reads the folder: a build the BPF protection does not know is refused
+    // there, and this says why (and offers to enrol it) instead of failing on some file.
+    #[cfg(target_os = "linux")]
+    crate::os::linux::bpf::ensure_access(&data_dir, true)
+        .inspect_err(|refusal| crate::refusal::present(&data_dir, &refusal.to_string()))?;
     crate::os::startup_check::enforce(&data_dir)?;
     crate::os::security_gate::enforce(crate::os::security_gate::Role::Launch, &data_dir)
         .inspect_err(|refusal| crate::refusal::present(&data_dir, &refusal.to_string()))?;
@@ -113,6 +118,9 @@ fn prepare_dirs() -> anyhow::Result<(PathBuf, PathBuf)> {
 /// window up to here harmless.
 fn harden_daemon(data_dir: &Path, socket_dir: &Path) -> anyhow::Result<()> {
     use crate::os::{security_gate, self_protection};
+    // Before the report, whose BPF probe runs the canary against the registered folders.
+    #[cfg(target_os = "linux")]
+    crate::os::linux::bpf::register(data_dir, socket_dir);
     // The full report, before Landlock: its systemd-creds probe is what the token store reuses.
     let report = security_gate::enforce(security_gate::Role::Daemon, data_dir)
         .inspect_err(|refusal| crate::refusal::present(data_dir, &refusal.to_string()))?;

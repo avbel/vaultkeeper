@@ -3,11 +3,13 @@ resolver = "3"
 members = [
     "app",
     "crates/api",
+    "crates/bpf-helper",
     "crates/crypto",
     "crates/gen",
     "crates/ipc",
     "crates/linux",
     "crates/platform",
+    "crates/release-sig",
     "crates/ssh",
     "crates/vault",
     "crates/webauthn",
@@ -30,6 +32,7 @@ vk-gen = { path = "crates/gen" }
 vk-ipc = { path = "crates/ipc" }
 vk-linux = { path = "crates/linux" }
 vk-platform = { path = "crates/platform" }
+vk-release-sig = { path = "crates/release-sig" }
 vk-ssh = { path = "crates/ssh" }
 vk-vault = { path = "crates/vault" }
 vk-webauthn = { path = "crates/webauthn" }

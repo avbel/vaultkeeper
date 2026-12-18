@@ -78,6 +78,16 @@ pub struct Facts {
     pub memory_read: Option<Result<(), String>>,
     /// The Landlock outcome; `None` until the daemon decided it.
     pub sandbox: Option<super::self_protection::Sandbox>,
+    /// The BPF protection; probed for the daemon's report only.
+    pub bpf: Option<BpfFact>,
+}
+
+/// The BPF probe's verdict, as plain data: `Err` holds its reason, `fix` what the row's action
+/// copies or runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BpfFact {
+    pub result: Result<(), String>,
+    pub fix: Option<String>,
 }
 
 /// What the D-Bus name probes found; only the daemon asks (the CLI never pays for a bus round
@@ -224,6 +234,7 @@ pub fn chains(facts: &Facts, role: Role) -> Vec<Chain> {
         });
     }
     if role == Role::Daemon {
+        chains.extend(facts.bpf.as_ref().map(bpf_chain));
         chains.extend(hotkey_chain(facts));
         chains.extend(
             facts
@@ -239,6 +250,77 @@ pub fn chains(facts: &Facts, role: Role) -> Vec<Chain> {
         );
     }
     chains
+}
+
+/// The BPF LSM gate (linux-ideas.md §12): unknown programs are kept out of the data and runtime
+/// folders and away from the daemon's memory. Optional, so it only reports.
+fn bpf_chain(bpf: &BpfFact) -> Chain {
+    Chain {
+        id: "bpf",
+        name: "BPF protection",
+        required: Required::Status,
+        minimum: 0,
+        links: vec![link("bpf-lsm", "BPF LSM", &bpf.result)],
+        fix: bpf.fix.clone(),
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn bpf_fact_of(bpf: &vk_linux::bpf_probe::Protection, distro: Distro) -> BpfFact {
+    use vk_linux::bpf_probe::Protection;
+    let fix = match bpf {
+        Protection::Active { .. } | Protection::NotRegistered => None,
+        Protection::NoBpfLsm(list) => Some(vk_linux::bpf_advice::lsm_fix(to_linux(distro), list)),
+        Protection::NotEnrolled { .. } => Some("vaultkeeper security enroll".to_owned()),
+        Protection::Stopped => Some("sudo systemctl start vaultkeeper-bpf".to_owned()),
+        Protection::Incompatible { .. } => {
+            Some(format!("sudo {} update", vk_linux::bpf::HELPER_PATH))
+        }
+        Protection::NotInstalled | Protection::CanaryFailed(_) => {
+            Some("sudo vaultkeeper security install".to_owned())
+        }
+    };
+    BpfFact {
+        result: if bpf.is_active() {
+            Ok(())
+        } else {
+            Err(bpf.reason())
+        },
+        fix,
+    }
+}
+
+#[cfg(target_os = "linux")]
+const fn to_linux(distro: Distro) -> vk_linux::distro::Distro {
+    match distro {
+        Distro::Ubuntu => vk_linux::distro::Distro::Ubuntu,
+        Distro::Fedora => vk_linux::distro::Distro::Fedora,
+        Distro::Omarchy => vk_linux::distro::Distro::Omarchy,
+        Distro::OtherArch => vk_linux::distro::Distro::OtherArch,
+        Distro::Other => vk_linux::distro::Distro::Other,
+    }
+}
+
+/// The BPF probe for the daemon's report. The canary runs `cat`, which the Landlock sandbox
+/// forbids; under it a later check keeps the startup verdict: an active protection that was
+/// never self-tested is not reported active.
+#[cfg(target_os = "linux")]
+fn bpf_fact(distro: Distro) -> Option<BpfFact> {
+    use vk_linux::bpf_probe::{self, Protection};
+    let data_dir = crate::os::layout::data_dir().ok()?;
+    let sandboxed = matches!(
+        super::self_protection::sandbox(),
+        Some(super::self_protection::Sandbox::Applied { .. })
+    );
+    let mut protection = bpf_probe::probe(&data_dir, !sandboxed);
+    if !sandboxed {
+        bpf_probe::set_enforced(protection.is_active());
+    } else if protection.is_active() && !bpf_probe::startup_verdict() {
+        protection = Protection::CanaryFailed(
+            "not self-tested since Vaultkeeper started; restart it".to_owned(),
+        );
+    }
+    Some(bpf_fact_of(&protection, distro))
 }
 
 /// C9: the portal binds the shortcuts (Full); otherwise the user pastes the compositor lines
@@ -514,6 +596,11 @@ impl Facts {
             },
             memory_read: super::self_protection::memory_read(),
             sandbox: super::self_protection::sandbox(),
+            bpf: if role == Role::Daemon {
+                bpf_fact(detect_distro())
+            } else {
+                None
+            },
         }
     }
 }
@@ -652,6 +739,7 @@ mod tests {
             },
             memory_read: None,
             sandbox: None,
+            bpf: None,
         }
     }
 
@@ -724,6 +812,37 @@ mod tests {
         assert_eq!(
             ids(Role::Launch),
             ["kernel", "runtime-dir", "wayland", "key-memory"]
+        );
+    }
+
+    #[test]
+    fn the_bpf_row_reports_and_never_refuses() {
+        let has = |report: &Report| report.chains.iter().any(|chain| chain.id == "bpf");
+        assert!(!has(&evaluate(&good(), Role::Daemon)));
+        let missing = Facts {
+            bpf: Some(BpfFact {
+                result: Err("the vaultkeeper-bpf helper is not installed".to_owned()),
+                fix: Some("sudo vaultkeeper security install".to_owned()),
+            }),
+            ..good()
+        };
+        let report = evaluate(&missing, Role::Daemon);
+        assert_eq!(chain_of(&report, "bpf").status, ChainStatus::Off);
+        assert_eq!(
+            decide(&report, false, None),
+            Decision::Proceed { warn: false }
+        );
+        assert!(!has(&evaluate(&missing, Role::Ui)));
+        let active = Facts {
+            bpf: Some(BpfFact {
+                result: Ok(()),
+                fix: None,
+            }),
+            ..good()
+        };
+        assert_eq!(
+            chain_of(&evaluate(&active, Role::Daemon), "bpf").status,
+            ChainStatus::Full
         );
     }
 

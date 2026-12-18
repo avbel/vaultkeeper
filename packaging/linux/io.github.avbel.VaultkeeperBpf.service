@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=io.github.avbel.VaultkeeperBpf
+Exec=/usr/local/libexec/vaultkeeper/vaultkeeper-bpf serve
+User=root
+SystemdService=vaultkeeper-bpf-dbus.service

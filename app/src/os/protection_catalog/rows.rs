@@ -16,10 +16,11 @@ pub struct RowText {
 }
 
 /// Chain ids in the order a group lists them.
-const ORDER: [&str; 13] = [
+const ORDER: [&str; 14] = [
     "key-memory",
     "memory-read",
     "secret-files",
+    "bpf",
     "sandbox",
     "kernel",
     "runtime-dir",
@@ -112,6 +113,7 @@ pub fn text(chain: &ChainDto, level: Level) -> RowText {
         "memory-read" => memory_read(level, &why),
         "secret-files" => secret_files(chain, &why),
         "sandbox" => sandbox(chain, &why),
+        "bpf" => bpf(level, &why),
         "kernel" => kernel(id, level, &why),
         "runtime-dir" => runtime_dir(level, &why),
         "wayland" => wayland(level, &why),
@@ -169,6 +171,67 @@ fn memory_read(level: Level, why: &str) -> RowText {
         "Stops other programs running as you from reading Vaultkeeper's memory or attaching a debugger.",
         detail,
         technical,
+    )
+}
+
+/// Reasons of the BPF probe (vk_linux::bpf_probe) the wording and the action tell apart.
+pub const BPF_NOT_ENROLLED_WHY: &str = "this build is not enrolled";
+pub const BPF_NOT_INSTALLED_WHY: &str = "the vaultkeeper-bpf helper is not installed";
+pub const BPF_NO_LSM_WHY: &str = "the kernel's LSM list lacks bpf";
+pub const BPF_NOT_REGISTERED_WHY: &str = "this user's folders are not protected yet";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BpfKind {
+    Active,
+    NotInstalled,
+    NotEnrolled,
+    NotRegistered,
+    NoLsm,
+    Other,
+}
+
+pub fn bpf_kind(level: Level, why: &str) -> BpfKind {
+    if level == Level::Active {
+        BpfKind::Active
+    } else if why.starts_with(BPF_NOT_ENROLLED_WHY) {
+        BpfKind::NotEnrolled
+    } else if why.starts_with(BPF_NOT_INSTALLED_WHY) {
+        BpfKind::NotInstalled
+    } else if why.starts_with(BPF_NOT_REGISTERED_WHY) {
+        BpfKind::NotRegistered
+    } else if why.starts_with(BPF_NO_LSM_WHY) {
+        BpfKind::NoLsm
+    } else {
+        BpfKind::Other
+    }
+}
+
+fn bpf(level: Level, why: &str) -> RowText {
+    let detail = match bpf_kind(level, why) {
+        BpfKind::Active => {
+            "On. Only this Vaultkeeper build can open its folder, use its sockets or attach to it."
+                .to_owned()
+        }
+        BpfKind::NotInstalled => {
+            "Off. It is optional and needs a one-time install as administrator.".to_owned()
+        }
+        BpfKind::NotEnrolled => {
+            "Installed, but this Vaultkeeper build is not enrolled yet, as after an update."
+                .to_owned()
+        }
+        BpfKind::NotRegistered => {
+            "Installed, but your folders are not protected yet: Vaultkeeper registers them when it starts."
+                .to_owned()
+        }
+        BpfKind::NoLsm => stopped("Not available:", why),
+        BpfKind::Other => stopped("Not in effect:", why),
+    };
+    row(
+        Group::Isolation,
+        "Protection from other programs",
+        "Keeps programs you run, even ones running as you, from reading Vaultkeeper's files, talking to its sockets or reading its memory.",
+        detail,
+        "BPF LSM + fs-verity",
     )
 }
 

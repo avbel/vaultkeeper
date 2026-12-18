@@ -8,3 +8,6 @@ libm.so.6
 libgcc_s.so.1
 libudev.so.1
 libfontconfig.so.1
+# vaultkeeper-bpf (libbpf); root installs it, the formula's runtime packages need them as well.
+libelf.so.1
+libz.so.1

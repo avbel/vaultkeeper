@@ -9,7 +9,7 @@ use super::*;
 use crate::{
     daemon::security::to_dto,
     os::{
-        security_gate::{Desktop, Distro, Facts, Role, chains},
+        security_gate::{BpfFact, Desktop, Distro, Facts, Role, chains},
         self_protection::{Sandbox, memory_chain, sandbox_chain},
     },
 };
@@ -33,6 +33,7 @@ fn facts(creds: Backend) -> Facts {
         },
         memory_read: Some(Ok(())),
         sandbox: Some(Sandbox::NotRequested),
+        bpf: None,
     }
 }
 
@@ -449,5 +450,72 @@ fn the_plain_text_lists_rows_then_the_desktop_group() {
     assert!(
         cli.contains("App sandbox, Memory reading by other programs"),
         "{cli}"
+    );
+}
+
+fn with_bpf(result: Result<(), &str>, fix: Option<&str>) -> Vec<ProtectionRow> {
+    rows(&Facts {
+        bpf: Some(BpfFact {
+            result: result.map_err(str::to_owned),
+            fix: fix.map(str::to_owned),
+        }),
+        ..facts(Backend::Host)
+    })
+}
+
+#[test]
+fn the_bpf_row_offers_install_or_enroll_by_what_is_missing() {
+    let rows = with_bpf(
+        Err(rows::BPF_NOT_INSTALLED_WHY),
+        Some("sudo vaultkeeper security install"),
+    );
+    let bpf = row(&rows, "bpf");
+    assert_eq!(bpf.action, INSTALL_ACTION);
+    assert_eq!(bpf.copy, "sudo vaultkeeper security install");
+    assert!(
+        bpf.detail.starts_with("Off. It is optional"),
+        "{}",
+        bpf.detail
+    );
+
+    let rows = with_bpf(
+        Err(rows::BPF_NOT_ENROLLED_WHY),
+        Some("vaultkeeper security enroll"),
+    );
+    let bpf = row(&rows, "bpf");
+    assert_eq!(bpf.action, ENROLL_ACTION);
+    assert!(bpf.detail.contains("not enrolled yet"), "{}", bpf.detail);
+
+    let rows = with_bpf(
+        Err("the kernel's LSM list lacks bpf (landlock,yama)"),
+        Some(
+            "The kernel's LSM list (landlock,yama) lacks bpf. Add it, then reboot:\n  sudo grubby",
+        ),
+    );
+    let bpf = row(&rows, "bpf");
+    assert_eq!(bpf.action, "");
+    assert_eq!(bpf.notes.len(), 2);
+
+    let rows = with_bpf(Ok(()), None);
+    let bpf = row(&rows, "bpf");
+    assert_eq!(bpf.action, "");
+    assert!(bpf.detail.starts_with("On."), "{}", bpf.detail);
+}
+
+/// The catalog matches the probe's reasons by prefix; both sides must keep the same words.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_bpf_reasons_match_the_probe() {
+    use vk_linux::bpf_probe::{NOT_ENROLLED_WHY, NOT_INSTALLED_WHY, Protection};
+    assert_eq!(rows::BPF_NOT_ENROLLED_WHY, NOT_ENROLLED_WHY);
+    assert_eq!(rows::BPF_NOT_INSTALLED_WHY, NOT_INSTALLED_WHY);
+    assert_eq!(
+        rows::BPF_NOT_REGISTERED_WHY,
+        vk_linux::bpf_probe::NOT_REGISTERED_WHY
+    );
+    assert!(
+        Protection::NoBpfLsm("landlock".to_owned())
+            .reason()
+            .starts_with(rows::BPF_NO_LSM_WHY)
     );
 }

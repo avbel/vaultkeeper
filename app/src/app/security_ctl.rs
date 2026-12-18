@@ -232,6 +232,17 @@ impl<S: VaultService> App<S> {
     }
 
     fn copy_security_fix(&self, id: &str) {
+        #[cfg(target_os = "linux")]
+        {
+            let rows = catalog_rows(&self.security.borrow());
+            let enroll = rows.iter().any(|row| {
+                row.id == id && row.action == crate::os::protection_catalog::ENROLL_ACTION
+            });
+            if enroll {
+                self.enroll_this_build();
+                return;
+            }
+        }
         let fix = self
             .security
             .borrow()
@@ -241,6 +252,38 @@ impl<S: VaultService> App<S> {
             .and_then(|chain| chain.fix.clone());
         if let Some(fix) = fix {
             self.copy_text("the install command", &Zeroizing::new(fix));
+        }
+    }
+
+    /// The polkit dialog asks for the administrator; the helper then lets this build open its
+    /// folder, and the re-check shows the row active.
+    #[cfg(target_os = "linux")]
+    fn enroll_this_build(&self) {
+        let exe = match crate::os::linux::bpf::own_binary() {
+            Ok(exe) => exe,
+            Err(error) => {
+                self.toast(&format!("Cannot find this build: {error}"), true);
+                return;
+            }
+        };
+        self.toast("Waiting for the administrator password…", false);
+        self.exec.spawn(
+            crate::os::linux::bpf::enroll(exe),
+            handler!(self, |app, result| app.enrolled(result)),
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    fn enrolled(&self, result: anyhow::Result<String>) {
+        match result {
+            Ok(_) => {
+                self.toast("This build is enrolled", false);
+                self.check_security(false);
+            }
+            Err(error) => {
+                tracing::warn!(%error, "enrolment failed");
+                self.toast(&format!("Not enrolled: {error}"), true);
+            }
         }
     }
 

@@ -228,6 +228,8 @@ pub fn rules(dirs: &Dirs<'_>) -> Rules {
         "/sys",
         "/dev",
         "/var/cache",
+        // The BPF helper's status file (vk_linux::bpf::STATUS_FILE).
+        "/run/vaultkeeper-bpf",
     ]
     .iter()
     .map(PathBuf::from)

@@ -1,0 +1,14 @@
+[Unit]
+Description=Vaultkeeper BPF LSM protection
+Documentation=https://github.com/avbel/vaultkeeper
+After=local-fs.target sys-fs-bpf.mount
+Before=systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/libexec/vaultkeeper/vaultkeeper-bpf load
+ExecStop=/usr/local/libexec/vaultkeeper/vaultkeeper-bpf unload
+
+[Install]
+WantedBy=multi-user.target

@@ -133,7 +133,11 @@ pub fn ensure_private_dir(path: &Path) -> io::Result<()> {
         builder.create(path)?;
         #[cfg(unix)]
         {
-            fs::set_permissions(path, fs::Permissions::from_mode(DIR_MODE))?;
+            // Only when needed: the BPF protection refuses even a no-op chmod from a build it
+            // does not know, and the caller should reach the check that explains that.
+            if previous_mode != Some(DIR_MODE) {
+                fs::set_permissions(path, fs::Permissions::from_mode(DIR_MODE))?;
+            }
             // The startup check runs after this and then finds nothing to repair, so this is the
             // only place that can name the old mode.
             if let Some(mode) = previous_mode.filter(|mode| *mode != DIR_MODE) {

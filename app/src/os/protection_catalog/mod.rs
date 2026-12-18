@@ -178,6 +178,21 @@ fn asked_for_and_failed(chain: &ChainDto) -> bool {
 }
 
 const BPF_CHAIN: &str = "bpf";
+/// The row actions of the BPF row: Settings runs the enrolment for the first and copies the
+/// install command for the second.
+pub const ENROLL_ACTION: &str = "Enroll…";
+pub const INSTALL_ACTION: &str = "Install…";
+
+fn bpf_action(chain: &ChainDto, level: Level) -> &'static str {
+    if chain.id != BPF_CHAIN || chain.fix.is_none() {
+        return "";
+    }
+    match rows::bpf_kind(level, &rows::why(chain)) {
+        rows::BpfKind::NotEnrolled => ENROLL_ACTION,
+        rows::BpfKind::NotInstalled | rows::BpfKind::Other => INSTALL_ACTION,
+        rows::BpfKind::Active | rows::BpfKind::NotRegistered | rows::BpfKind::NoLsm => "",
+    }
+}
 
 /// The finished row for one chain. A chain the catalog does not know is described from its own
 /// report, so a new chain shows before it has wording.
@@ -187,7 +202,7 @@ pub fn describe(chain: &ChainDto, distro: Distro) -> ProtectionRow {
     let text = rows::text(chain, level);
     let remedy = remedies::remedy(chain, level, distro);
     let tone = tone_of(chain, text.group, level);
-    let installable = chain.id == BPF_CHAIN && chain.state != ChainState::Full;
+    let action = bpf_action(chain, level);
     ProtectionRow {
         id: chain.id.clone(),
         group: text.group,
@@ -201,11 +216,7 @@ pub fn describe(chain: &ChainDto, distro: Distro) -> ProtectionRow {
         steps: remedy.steps,
         notes: remedy.notes,
         copy: remedy.copy,
-        action: if installable && chain.fix.is_some() {
-            "Install…".to_owned()
-        } else {
-            String::new()
-        },
+        action: action.to_owned(),
     }
 }
 

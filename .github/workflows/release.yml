@@ -618,7 +618,7 @@ jobs:
         run: |
           sudo apt-get -qq update
           sudo apt-get -qq install -y libfontconfig1-dev libxkbcommon-dev libwayland-dev \
-            libdbus-1-dev libudev-dev clang libelf-dev zlib1g-dev rpm
+            libdbus-1-dev libudev-dev clang libelf-dev zlib1g-dev rpm fsverity
 
       - name: Install toolchain
         run: |
@@ -633,8 +633,25 @@ jobs:
 
       - name: Build
         run: |
-          cargo build --release --locked -p vaultkeeper --target ${{ matrix.target }}
-          strip target/${{ matrix.target }}/release/vaultkeeper
+          cargo build --release --locked -p vaultkeeper -p vaultkeeper-bpf --target ${{ matrix.target }}
+          strip target/${{ matrix.target }}/release/vaultkeeper target/${{ matrix.target }}/release/vaultkeeper-bpf
+
+      # vaultkeeper-bpf enrols a binary only with this signature (linux-plan.md 4d). The digest is
+      # of the stripped binary the packages ship; bundle-linux.sh checks it still matches.
+      - name: Sign the fs-verity digest
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          release=target/${{ matrix.target }}/release
+          fsverity digest --compact --hash-alg sha256 --block-size 4096 "$release/vaultkeeper" \
+            > "$release/vaultkeeper.verity"
+          echo "fs-verity digest: $(cat "$release/vaultkeeper.verity")"
+          if [ -z "$UPDATE_SIGNING_KEY" ]; then
+            echo "::warning::UPDATE_SIGNING_KEY is not set: this build can only be enrolled with vaultkeeper-bpf enroll --unsigned"
+            exit 0
+          fi
+          scripts/sign-update-asset.sh "$release/vaultkeeper.verity" "${TAG#v}" \
+            "vaultkeeper ${TAG#v} ${{ matrix.target }} fsverity"
 
       - name: Bundle
         run: |

@@ -159,6 +159,14 @@ fn take_skip_flag(mut args: Vec<String>) -> (Vec<String>, bool) {
 /// The CLI checks only what it needs (kernel, runtime dir) and exits with `EX_CONFIG` on refusal.
 fn refuse_cli_if_unsafe() -> anyhow::Result<()> {
     let data_dir = vaultkeeper::os::layout::data_dir()?;
+    #[cfg(target_os = "linux")]
+    if let Err(refusal) = vaultkeeper::os::linux::bpf::ensure_access(&data_dir, false) {
+        #[allow(clippy::print_stderr)]
+        {
+            eprint!("{refusal}");
+        }
+        std::process::exit(security_gate::REFUSED_EXIT);
+    }
     if let Err(refusal) = security_gate::enforce(security_gate::Role::Cli, &data_dir) {
         #[allow(clippy::print_stderr)]
         {
@@ -185,9 +193,18 @@ fn status_text(report: &vk_platform::security::Report) -> String {
     report.table()
 }
 
-/// `vaultkeeper security status [--technical] | requirements | accept`.
+/// `vaultkeeper security status [--technical] | requirements | accept | install | enroll | verify
+/// | uninstall`; the last four drive the BPF helper (Linux).
 fn security_command(args: &[String]) -> anyhow::Result<()> {
-    let report = security_gate::report(security_gate::Role::Daemon);
+    let probes = !matches!(
+        args.first().map(String::as_str),
+        Some("install" | "enroll" | "verify" | "uninstall")
+    );
+    let report = if probes {
+        security_gate::report(security_gate::Role::Daemon)
+    } else {
+        vk_platform::security::Report::default()
+    };
     match args {
         [command] if command == "status" => {
             write!(std::io::stdout(), "{}", status_text(&report))?;
@@ -218,8 +235,22 @@ fn security_command(args: &[String]) -> anyhow::Result<()> {
             vaultkeeper::os::settings_file::SettingsFile::write(&path, &settings)?;
             writeln!(std::io::stdout(), "{message}")?;
         }
+        #[cfg(target_os = "linux")]
+        [command] if ["install", "verify", "uninstall"].contains(&command.as_str()) => {
+            write!(
+                std::io::stdout(),
+                "{}",
+                vaultkeeper::os::linux::bpf::forward(command)?
+            )?;
+        }
+        #[cfg(target_os = "linux")]
+        [command] if command == "enroll" => {
+            let exe = vaultkeeper::os::linux::bpf::own_binary()?;
+            let digest = zbus::block_on(vaultkeeper::os::linux::bpf::enroll(exe.clone()))?;
+            writeln!(std::io::stdout(), "Enrolled {} ({digest}).", exe.display())?;
+        }
         _ => anyhow::bail!(
-            "Usage: vaultkeeper security status [--technical] | requirements | accept"
+            "Usage: vaultkeeper security status [--technical] | requirements | accept | install | enroll | verify | uninstall"
         ),
     }
     Ok(())

@@ -52,6 +52,7 @@ pub const USAGE: &str = r#"Usage: vaultkeeper status | lock | sync
                [--reveal-password P] [--max-views N] [--hide-email] [--send-immediately]
        vaultkeeper --help | --version
        vaultkeeper security status [--technical] | requirements | accept
+       vaultkeeper security install | enroll | verify | uninstall
        vaultkeeper [tray | daemon | search | generator]
        vaultkeeper --mock [tray | search | generator] [--offline] [--unlocked]
                [--theme system|light|dark] [--demo-ssh] [--size WxH] [--select QUERY]
@@ -138,6 +139,12 @@ Security (Linux)
   security requirements   Print what Vaultkeeper needs from the system and how to fix it.
   security accept         Start despite the protections refused right now; a new
                           issue refuses again.
+  security install        Install the BPF protection (vaultkeeper-bpf) and enrol this build;
+                          prints the sudo command when not run as root.
+  security enroll         Let this build open its protected files after an upgrade (asks for
+                          the administrator password).
+  security verify         Print what the BPF protection loads, enrols and protects.
+  security uninstall      Remove the BPF protection.
   --skip-security-issues  Start once despite refused protections.
 
 Keep Vaultkeeper running. In Settings, turn on "Enable CLI access", then check

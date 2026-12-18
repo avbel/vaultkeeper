@@ -1,0 +1,33 @@
+[package]
+name = "vaultkeeper-bpf"
+description = "Root helper that loads Vaultkeeper's BPF LSM programs and enrols release builds"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "vaultkeeper-bpf"
+path = "src/main.rs"
+
+[dependencies]
+sha2.workspace = true
+thiserror.workspace = true
+vk-linux.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libbpf-rs = "0.28.0"
+libc = "0.2.191"
+tokio = { workspace = true, features = ["rt"] }
+vk-release-sig.workspace = true
+zbus = { version = "6.6.0", default-features = false, features = ["proxy", "service", "tokio"] }
+
+[target.'cfg(target_os = "linux")'.build-dependencies]
+libbpf-cargo = "0.28.0"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

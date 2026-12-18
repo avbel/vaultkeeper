@@ -1,0 +1,10 @@
+[Unit]
+Description=Vaultkeeper BPF helper (D-Bus)
+Documentation=https://github.com/avbel/vaultkeeper
+
+[Service]
+Type=dbus
+BusName=io.github.avbel.VaultkeeperBpf
+ExecStart=/usr/local/libexec/vaultkeeper/vaultkeeper-bpf serve
+NoNewPrivileges=yes
+PrivateTmp=yes

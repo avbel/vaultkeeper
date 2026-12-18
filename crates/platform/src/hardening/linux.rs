@@ -18,11 +18,13 @@ pub(super) fn harden() {
 }
 
 /// The Linux stand-in for the macOS hardened runtime: non-dumpable, and Yama stops same-user
-/// attach on top of that. The BPF ptrace gate joins this as an alternative in step 4c.
+/// attach on top of that; or the BPF ptrace gate, which refuses attach whatever Yama says, once
+/// the daemon found it enforced.
 #[must_use]
 pub fn is_hardened() -> bool {
-    vk_linux::probes::dumpable() == Ok(false)
-        && vk_linux::probes::yama_scope().is_ok_and(|scope| scope >= 1)
+    let classic = vk_linux::probes::dumpable() == Ok(false)
+        && vk_linux::probes::yama_scope().is_ok_and(|scope| scope >= 1);
+    classic || vk_linux::bpf_probe::enforced()
 }
 
 #[cfg(test)]

@@ -6,7 +6,7 @@ use vk_ipc::ChainDto;
 
 use super::{
     Level,
-    rows::{SandboxKind, creds_mechanism, creds_why, sandbox_kind, why},
+    rows::{BpfKind, SandboxKind, bpf_kind, creds_mechanism, creds_why, sandbox_kind, why},
 };
 use crate::os::{
     security_gate::Distro,
@@ -48,6 +48,48 @@ impl Remedy {
     }
 }
 
+fn bpf(chain: &ChainDto, level: Level) -> Remedy {
+    let fix = chain.fix.clone().unwrap_or_default();
+    match bpf_kind(level, &why(chain)) {
+        BpfKind::Active => Remedy::default(),
+        BpfKind::NotEnrolled => Remedy::steps(
+            "How to turn it on",
+            &[
+                "Click Enroll… and enter the administrator password.",
+                "Or run in a terminal: vaultkeeper security enroll",
+            ],
+            &fix,
+        ),
+        BpfKind::NotInstalled => Remedy::steps(
+            "How to turn it on",
+            &[
+                "Run in a terminal: sudo vaultkeeper security install",
+                "Restart Vaultkeeper.",
+            ],
+            &fix,
+        )
+        .with_notes(&["It needs Linux 6.12 or newer with bpf in the kernel's LSM list."]),
+        BpfKind::NotRegistered => Remedy::notes(
+            "How to turn it on",
+            &["Restart Vaultkeeper. If this stays, the log names why the registration failed."],
+        ),
+        BpfKind::NoLsm => Remedy {
+            title: "How to turn it on".to_owned(),
+            notes: fix.lines().map(str::to_owned).collect(),
+            ..Remedy::default()
+        },
+        BpfKind::Other => Remedy {
+            title: "How to fix it".to_owned(),
+            steps: vec![
+                format!("Run in a terminal: {fix}"),
+                "Restart Vaultkeeper.".to_owned(),
+            ],
+            notes: Vec::new(),
+            copy: fix,
+        },
+    }
+}
+
 /// The command step 1 of the sandbox remedy copies.
 pub const SANDBOX_COMMAND: &str = "mkdir -p ~/.config/environment.d && echo VAULTKEEPER_LANDLOCK=1 > ~/.config/environment.d/vaultkeeper.conf";
 
@@ -58,6 +100,7 @@ pub fn remedy(chain: &ChainDto, level: Level, distro: Distro) -> Remedy {
     let active = chain.active_id.as_deref().unwrap_or("");
     match chain.id.as_str() {
         "sandbox" => sandbox(chain),
+        "bpf" => bpf(chain, level),
         "secret-files" => secret_files(chain),
         "key-memory" => key_memory(chain, distro),
         "kernel" => kernel(distro),

@@ -47,9 +47,38 @@ pub struct PidfdInfo {
 /// `_IOWR(PIDFS_IOCTL_MAGIC = 0xFF, 11, struct pidfd_info)`.
 pub const PIDFD_GET_INFO: u64 = ioc_read_write(0xFF, 11, size_of::<PidfdInfo>());
 
+/// `include/uapi/linux/fsverity.h` `struct fsverity_enable_arg`.
+#[repr(C)]
+#[derive(Debug, Default, Clone, Copy)]
+pub struct FsverityEnableArg {
+    pub version: u32,
+    pub hash_algorithm: u32,
+    pub block_size: u32,
+    pub salt_size: u32,
+    pub salt_ptr: u64,
+    pub sig_size: u32,
+    pub reserved1: u32,
+    pub sig_ptr: u64,
+    pub reserved2: [u64; 11],
+}
+
+pub const FS_VERITY_HASH_ALG_SHA256: u32 = 1;
+pub const FS_VERITY_SHA256_SIZE: usize = 32;
+
+/// `_IOW('f', 133, struct fsverity_enable_arg)`.
+pub const FS_IOC_ENABLE_VERITY: u64 = ioc(WRITE, b'f' as u64, 133, size_of::<FsverityEnableArg>());
+/// `_IOWR('f', 134, struct fsverity_digest)`; the struct is the 4-byte header, the digest follows.
+pub const FS_IOC_MEASURE_VERITY: u64 = ioc_read_write(b'f' as u64, 134, 4);
+
+const WRITE: u64 = 1;
+const READ_WRITE: u64 = 3;
+
 const fn ioc_read_write(kind: u64, number: u64, size: usize) -> u64 {
-    const READ_WRITE: u64 = 3;
-    (READ_WRITE << 30) | ((size as u64) << 16) | (kind << 8) | number
+    ioc(READ_WRITE, kind, number, size)
+}
+
+const fn ioc(direction: u64, kind: u64, number: u64, size: usize) -> u64 {
+    (direction << 30) | ((size as u64) << 16) | (kind << 8) | number
 }
 
 #[cfg(test)]
@@ -60,5 +89,12 @@ mod tests {
     fn pidfd_info_matches_the_ver0_size_and_request_number() {
         assert_eq!(size_of::<PidfdInfo>(), 64);
         assert_eq!(PIDFD_GET_INFO, 0xC040_FF0B);
+    }
+
+    #[test]
+    fn fsverity_requests_match_the_uapi_numbers() {
+        assert_eq!(size_of::<FsverityEnableArg>(), 128);
+        assert_eq!(FS_IOC_ENABLE_VERITY, 0x4080_6685);
+        assert_eq!(FS_IOC_MEASURE_VERITY, 0xC004_6686);
     }
 }

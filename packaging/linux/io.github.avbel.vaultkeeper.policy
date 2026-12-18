@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Vaultkeeper</vendor>
+  <vendor_url>https://github.com/avbel/vaultkeeper</vendor_url>
+
+  <action id="io.github.avbel.vaultkeeper.bpf.enroll">
+    <description>Let a Vaultkeeper version open its protected files</description>
+    <message>Authentication is required to let this version of Vaultkeeper open its protected files</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+
+  <action id="io.github.avbel.vaultkeeper.bpf.register">
+    <description>Protect your Vaultkeeper folders</description>
+    <message>Authentication is required to protect your Vaultkeeper folders</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+
+  <action id="io.github.avbel.vaultkeeper.quick-unlock">
+    <description>Unlock Vaultkeeper</description>
+    <message>Authentication is required to unlock Vaultkeeper</message>
+    <defaults>
+      <allow_any>auth_self</allow_any>
+      <allow_inactive>auth_self</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+  </action>
+</policyconfig>
