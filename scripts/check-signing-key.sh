@@ -8,7 +8,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${UPDATE_SIGNING_KEY:?UPDATE_SIGNING_KEY must hold the Ed25519 private key}"
 
-embedded=$(sed -n 's/^pub const RELEASE_PUBLIC_KEY_HEX: &str = "\([0-9a-f]*\)";$/\1/p' crates/release-sig/src/lib.rs)
+# rustfmt may put the value on the line after the name, so read both.
+embedded=$(grep -A1 '^pub const RELEASE_PUBLIC_KEY_HEX' crates/release-sig/src/lib.rs | grep -o '"[0-9a-f]*"' | head -1 | tr -d '"' || true)
 derived=$(printf '%s\n' "$UPDATE_SIGNING_KEY" | openssl pkey -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n')
 
 if [ -z "$embedded" ]; then
