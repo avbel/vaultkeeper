@@ -15,7 +15,9 @@ const PROBE_DEADLINE: Duration = Duration::from_secs(3);
 /// A check past the deadline is [`Error::Offline`].
 pub(super) async fn probe(server: &Url, timeout: Duration) -> Result<ServerProbe> {
     let deadline = timeout.min(PROBE_DEADLINE);
-    let prober = Prober::new(server, deadline)?;
+    // A request's own timeout outlasts the deadline: otherwise a stalled /api/config could time
+    // out first, count as "software unknown" and pass a server that never answered.
+    let prober = Prober::new(server, deadline + Duration::from_secs(1))?;
     let check = async {
         prober.alive().await?;
         let (software, version) = tokio::join!(prober.software(), prober.version());
