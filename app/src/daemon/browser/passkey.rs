@@ -19,9 +19,13 @@ use vk_webauthn::{
     PasskeyKey, Registration, RequestOptions, b64,
 };
 
-use super::validation;
+use super::{
+    save::{sanitize_page_text, shown_username},
+    validation,
+};
 
 const PROMPT_TIMEOUT: Duration = Duration::from_secs(90);
+const STORED_PAGE_TEXT_CHARS: usize = 128;
 /// What a vault passkey answers `getTransports()` with, as the Bitwarden clients do.
 const TRANSPORTS: [&str; 2] = ["internal", "hybrid"];
 
@@ -200,8 +204,9 @@ const fn next_counter(stored: u32) -> u32 {
 
 fn choice(found: &PasskeyMatch) -> ItemSummaryDto {
     let mut summary = ItemSummaryDto::from(&found.summary);
-    if !found.user_name.is_empty() {
-        summary.subtitle = found.user_name.as_str().into();
+    let shown = shown_username(&found.user_name);
+    if !shown.is_empty() {
+        summary.subtitle = shown.into();
     }
     summary
 }
@@ -248,13 +253,14 @@ where
         .logins_for(page, request.default_match)
         .map_err(|error| vault_error(&error))?;
     let choices = save_choices(&logins, &existing);
+    let shown_user = shown_username(&options.user.name);
     let reply = tokio::time::timeout(
         PROMPT_TIMEOUT,
         prompt(BrowserPrompt::Passkey {
             browser: request.browser.clone(),
             host: page.host_ascii().to_owned(),
             save: true,
-            user_name: options.user.name.clone(),
+            user_name: shown_user,
             choices: choices.clone(),
             return_to: request.return_to.clone(),
         }),
@@ -284,31 +290,17 @@ where
     )
     .map_err(|_| ErrorCode::Internal)?;
     let discoverable = options.wants_discoverable();
-    let target = match target {
-        Some(id) => PasskeyTarget::Existing(ItemId(id)),
-        None => PasskeyTarget::New {
-            name: match options.rp.name.trim() {
-                "" => rp_id.clone(),
-                name => name.to_owned(),
-            },
-            username: options.user.name.clone(),
-            uri: page.origin(),
-        },
-    };
+    let (target, new_passkey) = build_new_passkey(
+        target,
+        &options,
+        page,
+        &rp_id,
+        credential_id,
+        &key,
+        discoverable,
+    )?;
     vault
-        .save_passkey(
-            target,
-            NewPasskey {
-                credential_id,
-                key_pkcs8: key.to_pkcs8_der().map_err(|_| ErrorCode::Internal)?,
-                rp_id,
-                rp_name: options.rp.name.clone(),
-                user_handle: options.user.id.0.clone(),
-                user_name: options.user.name.clone(),
-                user_display_name: options.user.display_name.clone(),
-                discoverable,
-            },
-        )
+        .save_passkey(target, new_passkey)
         .await
         .map_err(|error| vault_error(&error))?;
     Ok(registration_json(
@@ -316,6 +308,43 @@ where
         options.extensions.cred_props == Some(true),
         discoverable,
     ))
+}
+
+fn build_new_passkey(
+    target: Option<std::sync::Arc<str>>,
+    options: &CreationOptions,
+    page: &PageUrl,
+    rp_id: &str,
+    credential_id: Vec<u8>,
+    key: &PasskeyKey,
+    discoverable: bool,
+) -> Result<(PasskeyTarget, NewPasskey), ErrorCode> {
+    let rp_name = sanitize_page_text(options.rp.name.trim(), STORED_PAGE_TEXT_CHARS);
+    let user_name = sanitize_page_text(&options.user.name, STORED_PAGE_TEXT_CHARS);
+    let user_display_name = sanitize_page_text(&options.user.display_name, STORED_PAGE_TEXT_CHARS);
+    let target = match target {
+        Some(id) => PasskeyTarget::Existing(ItemId(id)),
+        None => PasskeyTarget::New {
+            name: if rp_name.is_empty() {
+                rp_id.to_owned()
+            } else {
+                rp_name.clone()
+            },
+            username: user_name.clone(),
+            uri: page.origin(),
+        },
+    };
+    let passkey = NewPasskey {
+        credential_id,
+        key_pkcs8: key.to_pkcs8_der().map_err(|_| ErrorCode::Internal)?,
+        rp_id: rp_id.to_owned(),
+        rp_name,
+        user_handle: options.user.id.0.clone(),
+        user_name,
+        user_display_name,
+        discoverable,
+    };
+    Ok((target, passkey))
 }
 
 /// Logins the new passkey may go into: editable, no master-password re-prompt, and none that
@@ -492,5 +521,13 @@ mod tests {
         assert_eq!(next_counter(0), 0);
         assert_eq!(next_counter(41), 42);
         assert_eq!(next_counter(u32::MAX), u32::MAX);
+    }
+
+    #[test]
+    fn passkey_choices_strip_control_and_bidi_characters_from_user_names() {
+        let mut match_item = passkey("p1", 1, true, false);
+        match_item.user_name = "al\u{202E}ice\n\u{0}@example.com".into();
+        let dto = choice(&match_item);
+        assert_eq!(&*dto.subtitle, "alice@example.com");
     }
 }

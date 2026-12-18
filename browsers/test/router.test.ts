@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { NativeError } from "../src/background/native.ts";
 import { createRouter, type RouterDeps, type SenderLike } from "../src/background/router.ts";
 import type { ToContent } from "../src/shared/messages.ts";
+import { sameOriginWithAncestors, type FrameWindow } from "../src/shared/origin.ts";
 
 const RUNTIME_ID = "ext-id";
 const PAGE = "https://shop.example/login?next=/a#frag";
@@ -11,7 +12,7 @@ function sender(overrides: Partial<SenderLike> = {}): SenderLike {
     id: RUNTIME_ID,
     url: PAGE,
     frameId: 0,
-    tab: { id: 5, url: PAGE, incognito: false },
+    tab: { id: 5, url: PAGE, incognito: false, active: true },
     ...overrides,
   };
 }
@@ -31,7 +32,7 @@ function setup(
     options.request ??
       (async (type: string) => (type === "fill" ? { username: "alice", password: "s3cret" } : {})),
   );
-  const sent: { tabId: number; message: ToContent; frameId: number }[] = [];
+  const sent: { tabId: number; message: ToContent; frameId: number; documentId?: string }[] = [];
   const injectContent = vi.fn(async (_tabId: number) => undefined);
   const status = {
     phase: options.phase ?? "ready",
@@ -44,8 +45,12 @@ function setup(
     injectContent,
     sendToTab:
       options.sendToTab ??
-      (async (tabId, message, frameId) => {
-        sent.push({ tabId, message, frameId });
+      (async (tabId, message, frameId, documentId) => {
+        sent.push(
+          documentId === undefined
+            ? { tabId, message, frameId }
+            : { tabId, message, frameId, documentId },
+        );
       }),
     session: {
       request: request as unknown as RouterDeps["session"]["request"],
@@ -272,7 +277,7 @@ describe("automatic fill", () => {
     const http = "http://localhost:3000/login";
     const cases = [
       { message: AUTO, from: sender({ frameId: 3 }) },
-      { message: AUTO, from: sender({ url: http, tab: { id: 5, url: http } }) },
+      { message: AUTO, from: sender({ url: http, tab: { id: 5, url: http, active: true } }) },
       { message: { ...AUTO, choose: true }, from: sender() },
     ];
     for (const { message, from } of cases) {
@@ -384,7 +389,7 @@ describe("generate flow", () => {
     const { router, sent } = setup({ request: async () => ({ password: "x" }) });
     await router.handleContentMessage(
       GENERATE,
-      sender({ tab: { id: 5, url: PAGE, incognito: true } }),
+      sender({ tab: { id: 5, url: PAGE, incognito: true, active: true } }),
     );
     await router.idle();
     expect(sent[0]?.message).toMatchObject({ kind: "generate_result", saves: false });
@@ -725,5 +730,122 @@ describe("router passkeys", () => {
       await router.idle();
       expect(cancels()).toEqual([]);
     });
+  });
+
+  it("falls back locally without calling the host when passkey options exceed the size cap", async () => {
+    const { router, request, sent } = setup();
+    const huge = {
+      ...GET,
+      options: { challenge: "AQ", blob: "A".repeat(60_000) },
+    };
+    expect(await router.handleContentMessage(huge, sender())).toEqual({ accepted: true });
+    await router.idle();
+    expect(request).not.toHaveBeenCalled();
+    expect(sent[0]?.message).toEqual({
+      kind: "passkey_result",
+      nonce: "p1",
+      outcome: "fallback",
+    });
+  });
+
+  it("refuses interactive requests from inactive background tabs while keeping save and cancel", async () => {
+    const { router, request } = setup();
+    const bg = sender({ tab: { id: 5, url: PAGE, incognito: false, active: false } });
+    expect(await router.handleContentMessage(FILL, bg)).toEqual({ accepted: false });
+    expect(
+      await router.handleContentMessage(
+        {
+          kind: "card_fill_request",
+          nonce: "c1",
+          fields: {
+            cardholder_name: true,
+            number: true,
+            exp_month: true,
+            exp_year: true,
+            code: true,
+          },
+          path: "/",
+        },
+        bg,
+      ),
+    ).toEqual({ accepted: false });
+    expect(
+      await router.handleContentMessage(
+        { kind: "generate_request", nonce: "g1", limits: { min_length: 8, max_length: 32 } },
+        bg,
+      ),
+    ).toEqual({ accepted: false });
+    expect(await router.handleContentMessage(GET, bg)).toEqual({ accepted: false });
+    expect(
+      await router.handleContentMessage(
+        { kind: "save_candidate", username: "bob", password: "pw", candidate: "login" },
+        bg,
+      ),
+    ).toEqual({ accepted: true });
+    await router.idle();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith("save_candidate", expect.anything());
+  });
+
+  it("binds credential delivery to sender.documentId when provided", async () => {
+    const { router, sent } = setup();
+    await router.handleContentMessage(FILL, sender({ frameId: 2, documentId: "doc-abc" }));
+    await router.idle();
+    expect(sent[0]).toMatchObject({ tabId: 5, frameId: 2, documentId: "doc-abc" });
+  });
+});
+
+describe("sameOriginWithAncestors", () => {
+  it("allows top-level and same-origin chains and rejects A->B->A and opaque origins", () => {
+    const topA: FrameWindow = {
+      location: { origin: "https://victim.example" },
+      top: null,
+      parent: null,
+    };
+    (topA as { top: unknown; parent: unknown }).top = topA;
+    (topA as { parent: unknown }).parent = topA;
+    expect(sameOriginWithAncestors(topA)).toBe(true);
+
+    const sameChild: FrameWindow = {
+      location: { origin: "https://victim.example" },
+      top: topA,
+      parent: topA,
+    };
+    expect(sameOriginWithAncestors(sameChild)).toBe(true);
+
+    const middleB: FrameWindow = {
+      location: { origin: "https://evil.example" },
+      top: topA,
+      parent: topA,
+    };
+    const abaLeaf: FrameWindow = {
+      location: { origin: "https://victim.example" },
+      top: topA,
+      parent: middleB,
+    };
+    expect(sameOriginWithAncestors(abaLeaf)).toBe(false);
+
+    const throwingParent = {
+      get location(): never {
+        throw new Error("SecurityError");
+      },
+      top: topA,
+      parent: topA,
+    };
+    const opaqueParentLeaf: FrameWindow = {
+      location: { origin: "https://victim.example" },
+      top: topA,
+      parent: throwingParent,
+    };
+    expect(sameOriginWithAncestors(opaqueParentLeaf)).toBe(false);
+
+    const sandboxed: FrameWindow = {
+      location: { origin: "null" },
+      top: null,
+      parent: null,
+    };
+    (sandboxed as { top: unknown; parent: unknown }).top = sandboxed;
+    (sandboxed as { parent: unknown }).parent = sandboxed;
+    expect(sameOriginWithAncestors(sandboxed)).toBe(false);
   });
 });

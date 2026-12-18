@@ -412,9 +412,25 @@ describe("findLoginForms", () => {
 });
 
 describe("isVisible", () => {
-  const stub = (el: HTMLInputElement, width: number, height: number, shown = true) => {
+  const stub = (
+    el: Element,
+    width: number,
+    height: number,
+    shown = true,
+    coords: { left?: number; top?: number } = {},
+  ) => {
+    const left = coords.left ?? 10;
+    const top = coords.top ?? 10;
     el.getClientRects = () => (shown ? [{}] : []) as unknown as DOMRectList;
-    el.getBoundingClientRect = () => ({ width, height }) as DOMRect;
+    el.getBoundingClientRect = () =>
+      ({
+        width,
+        height,
+        left,
+        top,
+        right: left + width,
+        bottom: top + height,
+      }) as DOMRect;
   };
 
   test("requires layout, size, visibility and opacity", () => {
@@ -433,6 +449,29 @@ describe("isVisible", () => {
     expect(isVisible(a!)).toBe(false);
     stub(a!, 100, 20, false);
     expect(isVisible(a!)).toBe(false);
+  });
+
+  test("rejects ancestor zero opacity, clipped containers, off-screen coords, and clip hiding", () => {
+    render(`
+      <div style="opacity: 0"><input id="anc-op" type="password"></div>
+      <div style="opacity: 0.2"><div style="opacity: 0.2"><input id="nested-op" type="password"></div></div>
+      <div id="clip-wrap" style="overflow: hidden"><input id="clipped" type="password"></div>
+      <input id="offscreen" type="password">
+      <input id="sr-only" type="password" style="clip: rect(0px, 0px, 0px, 0px)">
+      <input id="clip-path" type="password" style="clip-path: inset(100%)">
+    `);
+    for (const id of ["anc-op", "nested-op", "clipped", "sr-only", "clip-path"]) {
+      stub(input(`#${id}`), 120, 24);
+    }
+    stub(document.getElementById("clip-wrap")!, 0, 0, true, { left: 0, top: 0 });
+    stub(input("#offscreen"), 120, 24, true, { left: -9999, top: 10 });
+
+    expect(isVisible(input("#anc-op"))).toBe(false);
+    expect(isVisible(input("#nested-op"))).toBe(false);
+    expect(isVisible(input("#clipped"))).toBe(false);
+    expect(isVisible(input("#offscreen"))).toBe(false);
+    expect(isVisible(input("#sr-only"))).toBe(false);
+    expect(isVisible(input("#clip-path"))).toBe(false);
   });
 });
 

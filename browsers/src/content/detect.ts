@@ -1,4 +1,4 @@
-import { composedClosest, composedContains, composedParent } from "./dom.ts";
+import { composedClosest, composedContains, composedParent, isVisibleControl } from "./dom.ts";
 
 export interface LoginForm {
   username?: HTMLInputElement;
@@ -16,8 +16,6 @@ export interface DetectOptions {
   isVisible?: (el: HTMLInputElement) => boolean;
 }
 
-const MIN_SIZE_PX = 8;
-const MIN_OPACITY = 0.1;
 const USERNAME_TYPES = new Set(["text", "email", "tel"]);
 const USERNAME_STEP_NAME = /user|login|identifier/i;
 const EMAIL_NAME = /e-?mail/i;
@@ -25,25 +23,10 @@ const USERNAME_WORDS = /e-?mail|user|login|account|identifier|phone|mobile/i;
 const NOT_USERNAME_WORDS = /search|captcha|code|otp|one.?time|verif|coupon|promo/i;
 
 export function isVisible(el: HTMLInputElement): boolean {
-  if (!el.isConnected || el.disabled || el.readOnly) {
+  if (el.disabled || el.readOnly) {
     return false;
   }
-  if (el.getClientRects().length === 0) {
-    return false;
-  }
-  const rect = el.getBoundingClientRect();
-  if (rect.width < MIN_SIZE_PX || rect.height < MIN_SIZE_PX) {
-    return false;
-  }
-  const style = el.ownerDocument.defaultView?.getComputedStyle(el);
-  if (!style) {
-    return false;
-  }
-  if (style.visibility === "hidden" || style.visibility === "collapse") {
-    return false;
-  }
-  const opacity = Number.parseFloat(style.opacity);
-  return Number.isNaN(opacity) || opacity >= MIN_OPACITY;
+  return isVisibleControl(el);
 }
 
 export function autocompleteTokens(el: HTMLInputElement): Set<string> {

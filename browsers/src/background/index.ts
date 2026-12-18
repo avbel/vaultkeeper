@@ -58,7 +58,8 @@ async function broadcastTheme(theme: Theme): Promise<void> {
 const router = createRouter({
   runtimeId: api.runtime.id,
   getTab: (tabId) => api.tabs.get(tabId),
-  sendToTab: (tabId, message, frameId) => api.tabs.sendMessage(tabId, message, { frameId }),
+  sendToTab: (tabId, message, frameId, documentId) =>
+    api.tabs.sendMessage(tabId, message, documentId ? { frameId, documentId } : { frameId }),
   injectContent: async (tabId) => {
     await api.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ["content.js"] });
   },

@@ -116,7 +116,7 @@ where
         if !authorized().await {
             return Err(ErrorCode::Denied);
         }
-        let revealed = reveal_retrying(
+        let (revealed, _) = reveal_retrying(
             vault,
             snapshot,
             &item,
@@ -124,6 +124,10 @@ where
             (request.default_match, false),
             fields,
         )?;
+        // A sync while Touch ID was open may have enabled master-password re-prompt on this item.
+        if revealed.reprompt {
+            return Err(ErrorCode::Denied);
+        }
         return Ok(filled(revealed, item, &page, via));
     }
     let reply = tokio::time::timeout(
@@ -163,7 +167,10 @@ where
     {
         return Err(ErrorCode::Denied);
     }
-    let revealed = reveal_retrying(
+    let pre_reprompted = matches
+        .iter()
+        .any(|found| found.summary.id == item && found.summary.reprompt);
+    let (revealed, retried) = reveal_retrying(
         vault,
         snapshot,
         &item,
@@ -171,6 +178,9 @@ where
         (request.default_match, confirmed_other_site),
         fields,
     )?;
+    if retried && revealed.reprompt && !pre_reprompted {
+        return Err(ErrorCode::Denied);
+    }
     Ok(filled(revealed, item, &page, Via::Picker))
 }
 
@@ -204,7 +214,7 @@ where
         username: request.fields.username,
         password: request.fields.password,
     };
-    let revealed = reveal_retrying(
+    let (revealed, _) = reveal_retrying(
         vault,
         snapshot,
         &item,
@@ -238,7 +248,7 @@ fn reveal_retrying(
     page: &PageUrl,
     (default_match, confirmed_other_site): (DefaultMatch, bool),
     fields: BrowserFields,
-) -> Result<BrowserCredentials, ErrorCode> {
+) -> Result<(BrowserCredentials, bool), ErrorCode> {
     let reveal = |snapshot| {
         vault.browser_reveal(
             snapshot,
@@ -258,10 +268,13 @@ fn reveal_retrying(
                 return Err(ErrorCode::Denied);
             }
             reveal(fresh)
+                .map(|credentials| (credentials, true))
+                .map_err(|error| vault_error(&error))
         }
-        result => result,
+        result => result
+            .map(|credentials| (credentials, false))
+            .map_err(|error| vault_error(&error)),
     }
-    .map_err(|error| vault_error(&error))
 }
 
 /// The login to release without the picker, if any. A remembered approval applies only to an
@@ -375,7 +388,11 @@ where
         exp_year: request.fields.exp_year,
         code: request.fields.code,
     };
-    let revealed = reveal_card_retrying(vault, snapshot, &item, fields)?;
+    let pre_reprompted = cards.iter().any(|card| card.id == item && card.reprompt);
+    let (revealed, retried) = reveal_card_retrying(vault, snapshot, &item, fields)?;
+    if retried && revealed.reprompt && !pre_reprompted {
+        return Err(ErrorCode::Denied);
+    }
     Ok(FilledCard {
         result: CardFillResult {
             cardholder_name: revealed.cardholder_name,
@@ -394,7 +411,7 @@ fn reveal_card_retrying(
     snapshot: BrowserSnapshot,
     item: &ItemId,
     fields: BrowserCardFields,
-) -> Result<BrowserCard, ErrorCode> {
+) -> Result<(BrowserCard, bool), ErrorCode> {
     let reveal = |snapshot| vault.browser_reveal_card(snapshot, item, fields);
     match reveal(snapshot) {
         Err(Error::Conflict) => {
@@ -405,10 +422,13 @@ fn reveal_card_retrying(
                 return Err(ErrorCode::Denied);
             }
             reveal(fresh)
+                .map(|card| (card, true))
+                .map_err(|error| vault_error(&error))
         }
-        result => result,
+        result => result
+            .map(|card| (card, false))
+            .map_err(|error| vault_error(&error)),
     }
-    .map_err(|error| vault_error(&error))
 }
 
 fn vault_error(error: &Error) -> ErrorCode {

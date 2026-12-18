@@ -1,4 +1,4 @@
-import { composedClosest, composedContains, composedParent } from "./dom.ts";
+import { composedClosest, composedContains, composedParent, isVisibleControl } from "./dom.ts";
 
 export type CardFieldElement = HTMLInputElement | HTMLSelectElement;
 
@@ -24,8 +24,6 @@ interface Classified {
   explicit: boolean;
 }
 
-const MIN_SIZE_PX = 8;
-const MIN_OPACITY = 0.1;
 const CARD_INPUT_TYPES = new Set(["text", "tel", "number"]);
 
 const EXCLUDED_WORDS =
@@ -43,28 +41,13 @@ const EXP_FORMAT_PATTERN = /\bmm\s*[/-]\s*yy(?:yy)?\b/i;
 const EXP_COMBINED_PATTERN = /expir|exp.?date|valid.?thru|valid.?until/i;
 
 export function isVisibleCardControl(el: CardFieldElement): boolean {
-  if (!el.isConnected || el.disabled) {
+  if (el.disabled) {
     return false;
   }
   if (el instanceof HTMLInputElement && el.readOnly) {
     return false;
   }
-  if (el.getClientRects().length === 0) {
-    return false;
-  }
-  const rect = el.getBoundingClientRect();
-  if (rect.width < MIN_SIZE_PX || rect.height < MIN_SIZE_PX) {
-    return false;
-  }
-  const style = el.ownerDocument.defaultView?.getComputedStyle(el);
-  if (!style) {
-    return false;
-  }
-  if (style.visibility === "hidden" || style.visibility === "collapse") {
-    return false;
-  }
-  const opacity = Number.parseFloat(style.opacity);
-  return Number.isNaN(opacity) || opacity >= MIN_OPACITY;
+  return isVisibleControl(el);
 }
 
 function autocompleteTokens(el: CardFieldElement): Set<string> {

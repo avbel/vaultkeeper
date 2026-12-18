@@ -208,7 +208,7 @@ function render(): void {
 
 api.runtime.onMessage.addListener((message: unknown, sender) => {
   const push = message as PopupPush | undefined;
-  if (sender.id === api.runtime.id && push?.kind === "popup_status_changed") {
+  if (sender.id === api.runtime.id && !sender.tab && push?.kind === "popup_status_changed") {
     status = push.status;
     render();
   }

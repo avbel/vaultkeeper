@@ -575,7 +575,7 @@ impl<S: VaultService> App<S> {
                 (
                     browser,
                     host,
-                    user_name.chars().take(64).collect::<String>(),
+                    sanitize_prompt_text(user_name),
                     false,
                     passkey_choices(choices, *save),
                     None,
@@ -592,7 +592,7 @@ impl<S: VaultService> App<S> {
             } => (
                 browser,
                 host,
-                username.chars().take(64).collect::<String>(),
+                sanitize_prompt_text(username),
                 update_of.is_some() || (!choices.is_empty() && !allow_new),
                 save_choices(choices, *allow_new),
                 None,
@@ -867,6 +867,20 @@ impl<S: VaultService> App<S> {
 
 const SUGGESTIONS: usize = 8;
 
+/// Defense-in-depth in the UI process: page-supplied text loses control and BiDi characters.
+fn sanitize_prompt_text(text: &str) -> String {
+    text.chars()
+        .filter(|c| {
+            !c.is_control()
+                && !matches!(
+                    c,
+                    '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+                )
+        })
+        .take(64)
+        .collect()
+}
+
 /// The site's own name: "google" for accounts.google.com. `None` for IP addresses, single-label
 /// hosts and names too short to search by.
 fn site_label(host: &str) -> Option<String> {
@@ -963,5 +977,19 @@ mod site_label_tests {
         ] {
             assert_eq!(site_label(host), None, "{host}");
         }
+    }
+
+    #[test]
+    fn prompt_text_sanitization_drops_control_and_bidi_characters() {
+        assert_eq!(
+            super::sanitize_prompt_text("al\u{202E}ice\n\r\u{0}@x"),
+            "alice@x"
+        );
+        assert_eq!(
+            super::sanitize_prompt_text(&"a".repeat(100))
+                .chars()
+                .count(),
+            64
+        );
     }
 }

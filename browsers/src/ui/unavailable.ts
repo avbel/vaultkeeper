@@ -28,5 +28,5 @@ const MESSAGES: Record<string, Unavailable> = {
 };
 
 export function unavailableMessage(reason: string): Unavailable | undefined {
-  return MESSAGES[reason];
+  return Object.hasOwn(MESSAGES, reason) ? MESSAGES[reason] : undefined;
 }

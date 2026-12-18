@@ -1,5 +1,6 @@
 import { api } from "../shared/api.ts";
 import type { Theme, ToBackground, ToContent } from "../shared/messages.ts";
+import { sameOriginWithAncestors } from "../shared/origin.ts";
 import { forwardToBackground } from "../shared/send.ts";
 import { iconAction, type ActionDeps } from "./actions.ts";
 import { createAutofill } from "./autofill.ts";
@@ -312,7 +313,7 @@ function main(): void {
 // A page open before the extension loaded gets the script injected on demand; running it twice
 // in the same isolated world would register every listener and a second icon again. A script
 // that shut itself down after an update clears the flag, so a later injection runs again.
-if (!guarded[GUARD]) {
+if (!guarded[GUARD] && sameOriginWithAncestors(window)) {
   guarded[GUARD] = true;
   main();
 }

@@ -12,5 +12,7 @@ describe("unavailableMessage", () => {
   it("keeps the other reasons and knows nothing of unknown ones", () => {
     expect(unavailableMessage("busy")?.text).toBe("Vaultkeeper has too many browser connections.");
     expect(unavailableMessage("something_new")).toBeUndefined();
+    expect(unavailableMessage("toString")).toBeUndefined();
+    expect(unavailableMessage("__proto__")).toBeUndefined();
   });
 });

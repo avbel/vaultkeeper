@@ -173,6 +173,9 @@ impl Vault {
             .login_entries()
             .find(|entry| entry.summary.id == *item)
             .ok_or(Error::NotFound)?;
+        if entry.summary.reprompt {
+            return Err(Error::NotFound);
+        }
         let key = unlocked.keys.cipher_key(&entry.cipher)?;
         let passkey = stored(&entry.cipher, &key)
             .into_iter()
@@ -374,5 +377,75 @@ mod tests {
         assert_eq!(plain("discoverable"), "true");
         assert_eq!(fields["creationDate"], "2026-11-12T10:00:00.000Z");
         assert_eq!(fields.len(), 13);
+    }
+
+    #[tokio::test]
+    async fn passkey_secret_refuses_reprompt_logins() {
+        use crate::{MemorySecretStore, VaultConfig, index::VaultData, testutil};
+
+        let dir = std::env::temp_dir().join(format!("vk-pk-reprompt-{}", uuid::Uuid::new_v4()));
+        let account_dir = dir.join("accounts").join(testutil::USER_ID);
+        std::fs::create_dir_all(&account_dir).unwrap();
+        std::fs::write(
+            dir.join("accounts.json"),
+            serde_json::json!({"accounts": [{
+                "id": testutil::USER_ID, "server": "https://example.com", "email": "a@example.com"
+            }]})
+            .to_string(),
+        )
+        .unwrap();
+        std::fs::write(
+            account_dir.join("account.json"),
+            serde_json::json!({
+                "id": testutil::USER_ID, "server": "https://example.com", "email": "a@example.com",
+                "kdf": {"kind": 0, "iterations": 600_000}, "key": "unused"
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let config = VaultConfig::new(
+            dir.clone(),
+            vk_api::DeviceInfo {
+                identifier: uuid::Uuid::new_v4(),
+                name: "test".into(),
+                device_type: 7,
+            },
+            tokio::runtime::Handle::current(),
+        );
+        let vault = Vault::open(config, Arc::new(MemorySecretStore::new())).unwrap();
+        let keys = testutil::ring();
+        let mut login = testutil::login("l1", "Protected", "alice", "pw", &keys);
+        login.reprompt = 1;
+        let cred_id = vec![7; 16];
+        let encrypted_pk = encrypt_passkey(
+            &NewPasskey {
+                credential_id: cred_id.clone(),
+                key_pkcs8: Zeroizing::new(vec![1, 2, 3]),
+                rp_id: "example.com".to_owned(),
+                rp_name: "Example".to_owned(),
+                user_handle: vec![9],
+                user_name: "alice".to_owned(),
+                user_display_name: "Alice".to_owned(),
+                discoverable: true,
+            },
+            "2026-11-12T10:00:00.000Z",
+            &keys.user(),
+        )
+        .unwrap();
+        login.login.as_mut().unwrap().extra.insert(
+            encrypt::PASSKEYS.to_owned(),
+            Value::Array(vec![encrypted_pk]),
+        );
+        let data = VaultData::build(testutil::sync(vec![login], vec![]), &keys);
+        vault.inner.write_state().active.as_mut().unwrap().unlocked =
+            Some(super::super::Unlocked::new(keys, data));
+
+        let snapshot = vault.browser_snapshot().unwrap();
+        assert!(matches!(
+            vault.passkey_secret(snapshot, &ItemId("l1".into()), &cred_id, "example.com"),
+            Err(Error::NotFound)
+        ));
+        drop(vault);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -3,8 +3,11 @@
 
 import { api } from "../shared/api.ts";
 import type { ToBackground } from "../shared/messages.ts";
+import { sameOriginWithAncestors } from "../shared/origin.ts";
 import { forwardToBackground } from "../shared/send.ts";
 import { CANCEL, type Outcome, parseOutcome, parseRequest } from "./bridge.ts";
+
+const MAX_WAITING = 16;
 
 function forward(message: ToBackground): Promise<boolean> {
   return forwardToBackground((m: ToBackground) => api.runtime.sendMessage(m), message);
@@ -30,6 +33,11 @@ function main(): void {
     const request = parseRequest(event.data);
     const port = event.ports[0];
     if (!request || !port || waiting.has(request.id)) {
+      return;
+    }
+    if (!sameOriginWithAncestors(window) || waiting.size >= MAX_WAITING) {
+      port.postMessage({ outcome: "fallback" } satisfies Outcome);
+      port.close();
       return;
     }
     const nonce = request.id;

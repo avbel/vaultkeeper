@@ -14,15 +14,26 @@ export interface SenderLike {
   id?: string | undefined;
   url?: string | undefined;
   frameId?: number | undefined;
+  documentId?: string | undefined;
   tab?:
-    | { id?: number | undefined; url?: string | undefined; incognito?: boolean | undefined }
+    | {
+        id?: number | undefined;
+        url?: string | undefined;
+        incognito?: boolean | undefined;
+        active?: boolean | undefined;
+      }
     | undefined;
 }
 
 export interface RouterDeps {
   runtimeId: string;
   getTab(tabId: number): Promise<{ url?: string | undefined }>;
-  sendToTab(tabId: number, message: ToContent, frameId: number): Promise<unknown>;
+  sendToTab(
+    tabId: number,
+    message: ToContent,
+    frameId: number,
+    documentId?: string,
+  ): Promise<unknown>;
   /** Injects the content script into frame 0 of a tab that was open before the extension loaded. */
   injectContent(tabId: number): Promise<void>;
   session: {
@@ -42,13 +53,18 @@ export interface RouterDeps {
 interface VerifiedSender {
   tabId: number;
   frameId: number;
+  documentId?: string;
   origin: string;
   path: string;
   incognito: boolean;
+  active: boolean;
 }
 
 const MAX_NONCE = 128;
 const MAX_FIELD_LENGTH = 4096;
+/** Leaves headroom under the native host's 64 KiB frame limit for the request envelope and origin. */
+const MAX_PASSKEY_OPTIONS_BYTES = 49_152;
+const UTF8 = new TextEncoder();
 /** How long an automatic fill waits for a handshake that the browser start is still running. */
 const HANDSHAKE_WAIT_MS = 3000;
 const NO_RECEIVER = /receiving end does not exist|could not establish connection/i;
@@ -79,13 +95,18 @@ export function createRouter(deps: RouterDeps) {
     if (frameOrigin === null || frameOrigin !== tabOrigin || !sender.url) {
       return null;
     }
-    return {
+    const verified: VerifiedSender = {
       tabId: sender.tab.id,
       frameId: sender.frameId ?? 0,
       origin: frameOrigin,
       path: webPath(sender.url),
       incognito: sender.tab.incognito === true,
+      active: sender.tab.active === true,
     };
+    if (typeof sender.documentId === "string" && sender.documentId.length > 0) {
+      verified.documentId = sender.documentId;
+    }
+    return verified;
   }
 
   async function runFill(
@@ -94,7 +115,7 @@ export function createRouter(deps: RouterDeps) {
   ): Promise<void> {
     const reply = await fillReply(from, message);
     if (reply) {
-      await deps.sendToTab(from.tabId, reply, from.frameId).catch(() => undefined);
+      await deps.sendToTab(from.tabId, reply, from.frameId, from.documentId).catch(() => undefined);
     }
   }
 
@@ -193,7 +214,7 @@ export function createRouter(deps: RouterDeps) {
     if (webOrigin(tab?.url) !== from.origin) {
       return;
     }
-    await deps.sendToTab(from.tabId, reply, from.frameId).catch(() => undefined);
+    await deps.sendToTab(from.tabId, reply, from.frameId, from.documentId).catch(() => undefined);
   }
 
   async function runSave(
@@ -245,7 +266,7 @@ export function createRouter(deps: RouterDeps) {
     if (webOrigin(tab?.url) !== from.origin) {
       return;
     }
-    await deps.sendToTab(from.tabId, reply, from.frameId).catch(() => undefined);
+    await deps.sendToTab(from.tabId, reply, from.frameId, from.documentId).catch(() => undefined);
   }
 
   async function runPasskey(
@@ -264,7 +285,7 @@ export function createRouter(deps: RouterDeps) {
       return;
     }
     const reply: ToContent = { kind: "passkey_result", nonce: message.nonce, ...outcome };
-    await deps.sendToTab(from.tabId, reply, from.frameId).catch(() => undefined);
+    await deps.sendToTab(from.tabId, reply, from.frameId, from.documentId).catch(() => undefined);
   }
 
   // Everything but an explicit refusal goes to the browser's own WebAuthn, so an app that is
@@ -273,6 +294,9 @@ export function createRouter(deps: RouterDeps) {
     from: VerifiedSender,
     message: Extract<ToBackground, { kind: "passkey_request" }>,
   ): Promise<PasskeyOutcome> {
+    if (!passkeyOptionsFit(message.options)) {
+      return { outcome: "fallback" };
+    }
     // Read afresh after each await: the probe changes it.
     const phase = (): string => deps.session.status.phase;
     if (phase() === "unavailable") {
@@ -335,18 +359,30 @@ export function createRouter(deps: RouterDeps) {
       }
       switch (parsed.kind) {
         case "fill_request":
+          if (!from.active) {
+            return { accepted: false };
+          }
           track(runFill(from, parsed));
           break;
         case "card_fill_request":
+          if (!from.active) {
+            return { accepted: false };
+          }
           track(runCardFill(from, parsed));
           break;
         case "save_candidate":
           track(runSave(from, parsed));
           break;
         case "generate_request":
+          if (!from.active) {
+            return { accepted: false };
+          }
           track(runGenerate(from, parsed));
           break;
         case "passkey_request":
+          if (!from.active) {
+            return { accepted: false };
+          }
           passkeysInFlight.add(passkeyKey(from, parsed.nonce));
           track(runPasskey(from, parsed));
           break;
@@ -400,6 +436,15 @@ export function createRouter(deps: RouterDeps) {
 
 function passkeyKey(from: VerifiedSender, nonce: string): string {
   return `${from.tabId}:${from.frameId}:${nonce}`;
+}
+
+function passkeyOptionsFit(options: object): boolean {
+  try {
+    const encoded = JSON.stringify(options);
+    return encoded !== undefined && UTF8.encode(encoded).byteLength <= MAX_PASSKEY_OPTIONS_BYTES;
+  } catch {
+    return false;
+  }
 }
 
 function isFillFields(value: unknown): value is FillFields {

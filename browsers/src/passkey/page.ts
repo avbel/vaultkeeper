@@ -2,6 +2,7 @@
 // passkeys for navigator.credentials.create/get and hands every request the vault does not take
 // to the browser's own WebAuthn, untouched.
 
+import { sameOriginWithAncestors } from "../shared/origin.ts";
 import {
   CANCEL,
   CHANNEL,
@@ -90,8 +91,15 @@ function install(): void {
       : new DOMException("The operation either timed out or was not allowed.", "NotAllowedError");
   }
 
+  function canIntercept(): boolean {
+    if (!sameOriginWithAncestors(window)) {
+      return false;
+    }
+    return globalThis.document?.visibilityState !== "hidden";
+  }
+
   credentials.create = async (options?: CredentialCreationOptions): Promise<Credential | null> => {
-    if (!options?.publicKey) {
+    if (!options?.publicKey || !canIntercept()) {
       return nativeCreate(options);
     }
     let encoded: JsonObject;
@@ -113,7 +121,7 @@ function install(): void {
 
   credentials.get = async (options?: CredentialRequestOptions): Promise<Credential | null> => {
     // Conditional (autofill) requests stay with the browser in this version.
-    if (!options?.publicKey || options.mediation === "conditional") {
+    if (!options?.publicKey || options.mediation === "conditional" || !canIntercept()) {
       return nativeGet(options);
     }
     let encoded: JsonObject;

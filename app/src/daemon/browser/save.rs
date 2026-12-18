@@ -35,17 +35,23 @@ use super::{
 const PROMPT_TIMEOUT: Duration = Duration::from_secs(30);
 const SHOWN_USERNAME_CHARS: usize = 64;
 
-/// The username comes from the page, so control and bidirectional-format characters are
-/// dropped: they could reorder or hide parts of the text in the native prompt.
-fn shown_username(username: &str) -> String {
-    username
-        .chars()
+/// Page-supplied text shown in a native prompt or stored from a site loses control and
+/// bidirectional-format characters so it cannot reorder or hide parts of the text in trusted UI.
+pub(super) fn sanitize_page_text(text: &str, max_chars: usize) -> String {
+    text.chars()
         .filter(|c| {
             !c.is_control()
-                && !matches!(c, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+                && !matches!(
+                    c,
+                    '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+                )
         })
-        .take(SHOWN_USERNAME_CHARS)
+        .take(max_chars)
         .collect()
+}
+
+pub(super) fn shown_username(username: &str) -> String {
+    sanitize_page_text(username, SHOWN_USERNAME_CHARS)
 }
 
 pub struct SaveSettings {

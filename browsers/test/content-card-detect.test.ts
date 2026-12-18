@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test } from "vite-plus/test";
-import { findCardForms } from "../src/content/card-detect.ts";
+import { findCardForms, isVisibleCardControl } from "../src/content/card-detect.ts";
 import { findLoginForms } from "../src/content/detect.ts";
 import { input, render } from "./content-dom.ts";
 
@@ -121,5 +121,24 @@ describe("findCardForms", () => {
       </form>
     `);
     expect(findLoginForms(document, { isVisible: alwaysVisible })).toEqual([]);
+  });
+
+  test("isVisibleCardControl rejects card fields hidden by ancestor opacity or off-screen coords", () => {
+    render(`
+      <form>
+        <div style="opacity: 0"><input id="hidden-pan" autocomplete="cc-number"></div>
+        <input id="offscreen-cvc" autocomplete="cc-csc">
+      </form>
+    `);
+    const pan = input("#hidden-pan");
+    const cvc = input("#offscreen-cvc");
+    pan.getClientRects = () => [{}] as unknown as DOMRectList;
+    pan.getBoundingClientRect = () =>
+      ({ width: 120, height: 24, left: 10, top: 10, right: 130, bottom: 34 }) as DOMRect;
+    cvc.getClientRects = () => [{}] as unknown as DOMRectList;
+    cvc.getBoundingClientRect = () =>
+      ({ width: 80, height: 24, left: -9999, top: 10, right: -9919, bottom: 34 }) as DOMRect;
+    expect(isVisibleCardControl(pan)).toBe(false);
+    expect(isVisibleCardControl(cvc)).toBe(false);
   });
 });

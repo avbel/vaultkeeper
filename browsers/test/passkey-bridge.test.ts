@@ -17,8 +17,16 @@ class FakeAttestation {}
 
 function installFakes(): void {
   const target = new EventTarget();
-  const fakeWindow = {
+  const fakeWindow: {
+    location: { origin: string };
+    top: unknown;
+    parent: unknown;
+    addEventListener: typeof target.addEventListener;
+    postMessage: (data: unknown, origin: string, transfer?: MessagePort[]) => void;
+  } = {
     location: { origin: ORIGIN },
+    top: null,
+    parent: null,
     addEventListener: target.addEventListener.bind(target),
     postMessage(data: unknown, origin: string, transfer: MessagePort[] = []) {
       expect(origin).toBe(ORIGIN);
@@ -31,8 +39,11 @@ function installFakes(): void {
       queueMicrotask(() => target.dispatchEvent(event));
     },
   };
+  fakeWindow.top = fakeWindow;
+  fakeWindow.parent = fakeWindow;
   const globals = globalThis as Record<string, unknown>;
   globals.window = fakeWindow;
+  globals.document = { visibilityState: "visible" };
   Object.defineProperty(globalThis, "navigator", {
     value: { credentials: { get: nativeGet, create: nativeCreate } },
     configurable: true,
@@ -160,6 +171,34 @@ describe("passkey page script and relay", () => {
     expect(await navigator.credentials.get({ password: true } as CredentialRequestOptions)).toBe(
       "native get",
     );
+    expect(sent).toEqual([]);
+  });
+
+  it("falls back to the browser on opaque origins, cross-origin ancestors, and hidden documents", async () => {
+    const win = globalThis.window as unknown as {
+      location: { origin: string };
+      top: unknown;
+      parent: unknown;
+    };
+    const doc = globalThis.document as unknown as { visibilityState: string };
+
+    // Sandboxed opaque origin must not throw SyntaxError on window.postMessage.
+    win.location.origin = "null";
+    expect(await navigator.credentials.get(GET)).toBe("native get");
+    win.location.origin = ORIGIN;
+
+    // A -> B -> A nested cross-origin ancestor must bypass the vault.
+    win.parent = { location: { origin: "https://evil.example" }, top: win, parent: win };
+    win.top = { location: { origin: ORIGIN }, top: null, parent: null };
+    expect(await navigator.credentials.get(GET)).toBe("native get");
+    win.parent = win;
+    win.top = win;
+
+    // Hidden background tab must bypass the vault.
+    doc.visibilityState = "hidden";
+    expect(await navigator.credentials.get(GET)).toBe("native get");
+    doc.visibilityState = "visible";
+
     expect(sent).toEqual([]);
   });
 });
