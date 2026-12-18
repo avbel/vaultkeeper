@@ -26,6 +26,7 @@ use crate::{
 };
 
 pub const STATE_FILE: &str = "/var/lib/vaultkeeper-bpf/state";
+const LOCK_FILE: &str = "/var/lib/vaultkeeper-bpf/lock";
 /// The triple the release signature must name.
 pub const TRIPLE: &str = env!("VK_TARGET");
 
@@ -93,17 +94,27 @@ pub fn read_state() -> Result<State> {
     }
 }
 
+/// Creates `dir` and each missing parent with `dir_mode`, whatever the umask: on Fedora the
+/// installer creates /usr/local/share/dbus-1 too, and a 0700 parent hid the D-Bus service file
+/// from dbus-broker. Existing directories (/etc/systemd/system and the like) keep their mode.
+fn create_dirs(dir: &Path, dir_mode: u32) -> Result<()> {
+    let missing: Vec<&Path> = dir.ancestors().take_while(|path| !path.exists()).collect();
+    for path in missing.into_iter().rev() {
+        match fs::create_dir(path) {
+            Ok(()) => fs::set_permissions(path, fs::Permissions::from_mode(dir_mode))?,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok(())
+}
+
 /// Writes `contents` next to `path` and renames it over, so a reader never sees half a file.
 fn write_atomic(path: &Path, contents: &str, mode: u32, dir_mode: u32) -> Result<()> {
     let dir = path
         .parent()
         .ok_or_else(|| Failure::new(exit::FAILED, "no parent dir"))?;
-    // Only a directory the helper creates gets its mode; /etc/systemd/system and the like keep
-    // theirs.
-    if !dir.exists() {
-        fs::create_dir_all(dir)?;
-        fs::set_permissions(dir, fs::Permissions::from_mode(dir_mode))?;
-    }
+    create_dirs(dir, dir_mode)?;
     let temp = dir.join(format!(
         ".{}.{}.new",
         path.file_name()
@@ -132,7 +143,7 @@ struct StateLock {
 
 impl StateLock {
     fn take() -> Result<Self> {
-        let path = Path::new(STATE_FILE).with_file_name("lock");
+        let path = Path::new(LOCK_FILE);
         let dir = path
             .parent()
             .ok_or_else(|| Failure::new(exit::FAILED, "no state dir"))?;
@@ -145,7 +156,7 @@ impl StateLock {
             .create(true)
             .truncate(false)
             .mode(0o600)
-            .open(&path)?;
+            .open(path)?;
         // SAFETY: flock takes a descriptor this File owns; the lock is released when it closes.
         if unsafe { libc::flock(std::os::fd::AsRawFd::as_raw_fd(&file), libc::LOCK_EX) } != 0 {
             return Err(std::io::Error::last_os_error().into());
@@ -639,6 +650,7 @@ pub fn uninstall() -> Result<()> {
         templates::POLKIT_POLICY_PATH,
         STATUS_FILE,
         STATE_FILE,
+        LOCK_FILE,
     ] {
         match fs::remove_file(path) {
             Ok(()) => {}
@@ -654,6 +666,16 @@ pub fn uninstall() -> Result<()> {
     .flatten()
     {
         let _ = fs::remove_dir(dir);
+    }
+    // The D-Bus service folders the installer may have created, while they are empty.
+    for dir in Path::new(templates::DBUS_SERVICE_PATH)
+        .ancestors()
+        .skip(1)
+        .take_while(|dir| *dir != Path::new("/usr/local/share"))
+    {
+        if fs::remove_dir(dir).is_err() {
+            break;
+        }
     }
     let _ = run("systemctl", &["daemon-reload"]);
     reload_dbus();
@@ -795,6 +817,19 @@ pub fn caller_enrolled(pid: u32, pidfd: Option<&std::os::fd::OwnedFd>) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_directory_the_helper_creates_gets_the_mode() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join("share/dbus-1/system-services/x.service");
+        write_atomic(&file, "x", 0o644, 0o750).expect("write");
+        for sub in ["share", "share/dbus-1", "share/dbus-1/system-services"] {
+            let mode = fs::metadata(dir.path().join(sub)).expect("dir").mode() & 0o777;
+            assert_eq!(mode, 0o750, "{sub}");
+        }
+        let kept = fs::metadata(dir.path()).expect("dir").mode() & 0o777;
+        assert_ne!(kept, 0o750, "an existing directory keeps its mode");
+    }
 
     #[test]
     fn only_a_vaultkeeper_folder_can_be_registered() {
