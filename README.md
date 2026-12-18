@@ -358,7 +358,8 @@ app's own, which start a real daemon process and drive it over IPC. Docker is re
   memory reading by other programs, sealed sign-in data, connection peer checks, a private runtime folder and more)
   and refuses to start when a required one is missing. Settings → *System
   protection* and `vaultkeeper security status` show what is in use; see "System protection" in
-  [docs/USAGE.md](docs/USAGE.md).
+  [docs/USAGE.md](docs/USAGE.md). An optional BPF protection keeps other programs running as you away from
+  Vaultkeeper's files, sockets and memory; see [Linux: optional BPF protection](#linux-optional-bpf-protection).
 - On macOS, the daemon and UI process talk over a Unix socket with mode 0600. The daemon checks the peer's uid and code
   signature (audit token plus `SecCode`) and accepts only a UI process with its own signature. On Windows, the daemon
   creates a named pipe and passes the connected client handle to the UI process at launch.
@@ -389,6 +390,47 @@ and the [Linux design](docs/solutions/linux-support.md).
   Hyprland, make the idle daemon lock through `loginctl lock-session`.
 - **Not yet:** fingerprint unlock (PIN unlock works). The Landlock app sandbox is available but off by
   default.
+
+## Linux: optional BPF protection
+
+By default, any program running under your account can read the files Vaultkeeper keeps in its data folder, talk to its
+sockets, or attach a debugger, unless the system blocks it. The optional BPF protection closes that gap with a small
+kernel policy (a BPF LSM program) loaded by a root helper, `vaultkeeper-bpf`:
+
+- Only the Vaultkeeper build you enrolled can open, rename or delete the files in its data folder and connect to its
+  sockets. A copied, patched or unknown binary is refused, even when it runs as you.
+- No other program can attach to Vaultkeeper, read its memory, or stop it with a signal, whatever the ptrace settings.
+- A build is identified by its fs-verity digest, which the release pipeline signs. The helper checks that signature
+  before it enrols a build, and fs-verity then makes the enrolled file read-only for good.
+- Root is not restricted; the protection is about other programs running as you.
+
+**Requirements:** Linux 6.12 or newer with `bpf` in the kernel's LSM list, and a filesystem with fs-verity support
+(btrfs works as is; ext4 needs its `verity` feature). When something is missing, the installer stops and prints the
+exact change for your system (the boot option, or the `tune2fs -O verity` command). The helper ships in the Homebrew
+install and the release `.tar.gz` (`libexec/vaultkeeper-bpf`); the `.deb` and `.rpm` do not include it yet.
+
+**Turn it on** once, from a terminal (sudo does not search Homebrew's folder, hence the full path):
+
+```sh
+sudo "$(command -v vaultkeeper)" security install
+```
+
+This installs the helper and a system service that loads the protection at every boot, then enrols the running build.
+Restart Vaultkeeper: it registers its folders when it starts, and Settings → *System protection* shows
+*Protection from other programs: Active* once a self-test confirms that a plain program is refused.
+
+**After an update** the new build is not enrolled yet. Vaultkeeper asks for the administrator password once to enrol
+it (or use *Enroll…* in Settings, or `vaultkeeper security enroll`).
+
+**Check, pause, remove:**
+
+```sh
+sudo "$(command -v vaultkeeper)" security verify     # what is loaded, enrolled and protected
+sudo systemctl stop vaultkeeper-bpf                   # pause until the next boot
+sudo "$(command -v vaultkeeper)" security uninstall  # remove the helper, its service and its policy
+```
+
+Details and design: [BPF protection notes](docs/solutions/linux-bpf-spike.md).
 
 ## License
 

@@ -63,7 +63,7 @@ fn bpf(chain: &ChainDto, level: Level) -> Remedy {
         BpfKind::NotInstalled => Remedy::steps(
             "How to turn it on",
             &[
-                "Run in a terminal: sudo vaultkeeper security install",
+                "Copy the command and run it in a terminal; it asks for your password.",
                 "Restart Vaultkeeper.",
             ],
             &fix,

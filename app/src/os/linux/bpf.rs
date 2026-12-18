@@ -30,7 +30,7 @@ where
             zbus::Error::MethodError(_, Some(text), _) => anyhow::anyhow!(text),
             zbus::Error::FDO(fdo) => match *fdo {
                 zbus::fdo::Error::ServiceUnknown(_) => anyhow::anyhow!(
-                    "the BPF protection is not installed; install it with: sudo vaultkeeper security install"
+                    "the BPF protection is not installed; install it with: sudo \"$(command -v vaultkeeper)\" security install"
                 ),
                 zbus::fdo::Error::AccessDenied(text) | zbus::fdo::Error::Failed(text) => {
                     anyhow::anyhow!(text)

@@ -276,9 +276,7 @@ fn bpf_fact_of(bpf: &vk_linux::bpf_probe::Protection, distro: Distro) -> BpfFact
         Protection::Incompatible { .. } => {
             Some(format!("sudo {} update", vk_linux::bpf::HELPER_PATH))
         }
-        Protection::NotInstalled | Protection::CanaryFailed(_) => {
-            Some("sudo vaultkeeper security install".to_owned())
-        }
+        Protection::NotInstalled | Protection::CanaryFailed(_) => Some(install_command()),
     };
     BpfFact {
         result: if bpf.is_active() {
@@ -287,6 +285,20 @@ fn bpf_fact_of(bpf: &vk_linux::bpf_probe::Protection, distro: Distro) -> BpfFact
             Err(bpf.reason())
         },
         fix,
+    }
+}
+
+/// sudo does not search Homebrew's folder, so the command names this binary by its path.
+#[cfg(target_os = "linux")]
+fn install_command() -> String {
+    let binary = vk_platform::install_kind::current_install_path().map_or_else(
+        || "vaultkeeper".to_owned(),
+        |path| path.display().to_string(),
+    );
+    if binary.contains(char::is_whitespace) {
+        format!("sudo '{binary}' security install")
+    } else {
+        format!("sudo {binary} security install")
     }
 }
 
