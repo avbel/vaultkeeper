@@ -14,6 +14,8 @@ depends=(
     'libglvnd'
     'fontconfig'
     'systemd-libs'
+    'libelf'
+    'zlib'
 )
 provides=('vaultkeeper')
 conflicts=('vaultkeeper')
@@ -27,6 +29,17 @@ package() {
     local _dir="vaultkeeper-v${pkgver}-${CARCH}-unknown-linux-gnu"
 
     install -Dm0755 "${srcdir}/${_dir}/bin/vaultkeeper" "${pkgdir}/usr/bin/vaultkeeper"
+    # The optional BPF protection: `sudo vaultkeeper security install` turns it on, and enrols
+    # /usr/bin/vaultkeeper with the signed fs-verity digest below.
+    install -Dm0755 "${srcdir}/${_dir}/libexec/vaultkeeper-bpf" \
+        "${pkgdir}/usr/libexec/vaultkeeper/vaultkeeper-bpf"
+    local _file
+    for _file in vaultkeeper.verity vaultkeeper.verity.minisig; do
+        if [ -f "${srcdir}/${_dir}/share/vaultkeeper/${_file}" ]; then
+            install -Dm0644 "${srcdir}/${_dir}/share/vaultkeeper/${_file}" \
+                "${pkgdir}/usr/share/vaultkeeper/${_file}"
+        fi
+    done
 
     # Override the tarball's homebrew marker so Vaultkeeper knows pacman owns updates.
     install -d -m0755 "${pkgdir}/usr/share/vaultkeeper"

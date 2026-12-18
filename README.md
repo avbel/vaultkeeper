@@ -406,10 +406,12 @@ kernel policy (a BPF LSM program) loaded by a root helper, `vaultkeeper-bpf`:
 
 **Requirements:** Linux 6.12 or newer with `bpf` in the kernel's LSM list, and a filesystem with fs-verity support
 (btrfs works as is; ext4 needs its `verity` feature). When something is missing, the installer stops and prints the
-exact change for your system (the boot option, or the `tune2fs -O verity` command). The helper ships in the Homebrew
-install and the release `.tar.gz` (`libexec/vaultkeeper-bpf`); the `.deb` and `.rpm` do not include it yet.
+exact change for your system (the boot option, or the `tune2fs -O verity` command). The helper (`vaultkeeper-bpf`)
+ships in every Linux package: the `.deb` and `.rpm`, the Homebrew install and the release `.tar.gz`. Nothing extra
+is downloaded.
 
-**Turn it on** once, from a terminal (sudo does not search Homebrew's folder, hence the full path):
+**Turn it on** once, from a terminal. With the `.deb` or `.rpm`, `sudo vaultkeeper security install` is enough; the
+form below also works for Homebrew, whose folder sudo does not search:
 
 ```sh
 sudo "$(command -v vaultkeeper)" security install

@@ -99,5 +99,5 @@ Root on ext4 without `verity`; tests on a loop-mounted ext4 made with `mkfs.ext4
 
 - The whole binary is trusted in every role (daemon, UI, CLI, browser host), and anyone can run it with any arguments; only the daemon needs the data dir. A separate daemon executable with its own digest class would shrink that (advisor finding; a design change, not part of 4a–4d).
 - A hard link made before the helper was installed keeps a second name outside the data dir. `verify` reports files in the data dir with more than one link.
-- Packages: the deb and rpm do not ship the helper yet; the tarball (and so Homebrew) does.
+- Packages: every Linux package ships the helper. The deb, rpm and PKGBUILD install /usr/libexec/vaultkeeper/vaultkeeper-bpf and /usr/share/vaultkeeper/vaultkeeper.verity(.minisig); the tarball (and so Homebrew) uses libexec/ and share/ inside its folder.
 - The release key (2026-12-18): the public half is `RELEASE_PUBLIC_KEY_HEX` in `crates/release-sig`; the private half is the `UPDATE_SIGNING_KEY` secret, which `scripts/check-signing-key.sh` checks against it in every release.
