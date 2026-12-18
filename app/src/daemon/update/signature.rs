@@ -196,16 +196,13 @@ mod tests {
     }
 
     #[test]
-    fn the_placeholder_key_refuses_everything() {
+    fn the_embedded_release_key_refuses_a_test_signature() {
         let dir = tempfile::tempdir().expect("temp dir");
         let version: Version = "99.0.0".parse().expect("version");
         let comment = format!("vaultkeeper {version} {}", release::asset_name(version));
         let (asset, signature) = signed_asset(dir.path(), &SECRET, b"payload", &comment);
-        assert!(matches!(public_key(), Err(VerifyError::PlaceholderKey)));
-        assert!(matches!(
-            verify(&asset, &signature, &release(version)),
-            Err(VerifyError::PlaceholderKey)
-        ));
+        assert!(public_key().is_ok(), "the release key is embedded");
+        assert!(verify(&asset, &signature, &release(version)).is_err());
     }
 
     #[test]

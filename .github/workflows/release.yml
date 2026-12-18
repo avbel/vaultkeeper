@@ -636,6 +636,14 @@ jobs:
           cargo build --release --locked -p vaultkeeper -p vaultkeeper-bpf --target ${{ matrix.target }}
           strip target/${{ matrix.target }}/release/vaultkeeper target/${{ matrix.target }}/release/vaultkeeper-bpf
 
+      - name: Check the signing key
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -n "$UPDATE_SIGNING_KEY" ]; then
+            scripts/check-signing-key.sh
+          fi
+
       # vaultkeeper-bpf enrols a binary only with this signature (linux-plan.md 4d). The digest is
       # of the stripped binary the packages ship; bundle-linux.sh checks it still matches.
       - name: Sign the fs-verity digest

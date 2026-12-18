@@ -19,9 +19,12 @@ pub const SIG_ALG: [u8; 2] = *b"Ed";
 pub const KEY_ID_LEN: usize = 8;
 pub const SIGNATURE_LEN: usize = 64;
 
-/// The public key that signs releases. All zeroes until the project's release key is generated;
-/// the placeholder must refuse every signature, never accept one.
-const RELEASE_PUBLIC_KEY: [u8; 32] = [0_u8; 32];
+/// The public key that signs releases, as 64 hex digits (`openssl pkey -pubout -outform DER`,
+/// last 32 bytes). Empty until the project's release key is generated: the placeholder must
+/// refuse every signature, never accept one. scripts/check-signing-key.sh reads this line and
+/// fails a release whose UPDATE_SIGNING_KEY does not match it.
+pub const RELEASE_PUBLIC_KEY_HEX: &str =
+    "113bdebd67dca0d1ade3883cff86f555100f26402dbc3735f8edf868cb708a78";
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum Error {
@@ -35,10 +38,22 @@ pub enum Error {
 
 /// The release key embedded in the binary; `Err(PlaceholderKey)` until the real key exists.
 pub fn public_key() -> Result<VerifyingKey, Error> {
-    if RELEASE_PUBLIC_KEY.iter().all(|byte| *byte == 0) {
+    key_from_hex(RELEASE_PUBLIC_KEY_HEX)
+}
+
+fn key_from_hex(text: &str) -> Result<VerifyingKey, Error> {
+    if text.len() != 64 || !text.is_ascii() {
         return Err(Error::PlaceholderKey);
     }
-    VerifyingKey::from_bytes(&RELEASE_PUBLIC_KEY).map_err(|_| Error::PlaceholderKey)
+    let mut bytes = [0_u8; 32];
+    for (index, byte) in bytes.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&text[index * 2..index * 2 + 2], 16)
+            .map_err(|_| Error::PlaceholderKey)?;
+    }
+    if bytes.iter().all(|byte| *byte == 0) {
+        return Err(Error::PlaceholderKey);
+    }
+    VerifyingKey::from_bytes(&bytes).map_err(|_| Error::PlaceholderKey)
 }
 
 /// Checks `signature_text` over the file whose SHA-512 is `prehash` and returns the signed
@@ -199,6 +214,22 @@ mod tests {
     }
 
     #[test]
+    fn the_hex_key_parses_and_placeholders_refuse() {
+        let hex = key()
+            .as_bytes()
+            .iter()
+            .fold(String::new(), |mut out, byte| {
+                use std::fmt::Write as _;
+                let _ = write!(out, "{byte:02x}");
+                out
+            });
+        assert_eq!(key_from_hex(&hex), Ok(key()));
+        assert_eq!(key_from_hex(""), Err(Error::PlaceholderKey));
+        assert_eq!(key_from_hex(&"0".repeat(64)), Err(Error::PlaceholderKey));
+        assert_eq!(key_from_hex(&"zz".repeat(32)), Err(Error::PlaceholderKey));
+    }
+
+    #[test]
     fn returns_the_trusted_comment_of_a_good_signature() {
         let text = sign_for_tests(&SECRET, &sha512(b"payload"), "vaultkeeper 1.2.3 x");
         assert_eq!(
@@ -231,7 +262,7 @@ mod tests {
     }
 
     #[test]
-    fn the_placeholder_key_refuses() {
-        assert_eq!(public_key(), Err(Error::PlaceholderKey));
+    fn the_embedded_release_key_is_a_valid_key() {
+        assert!(public_key().is_ok());
     }
 }
