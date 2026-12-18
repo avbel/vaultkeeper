@@ -9,11 +9,10 @@ fn main() {
         "cargo:rustc-env=VK_TARGET={}",
         std::env::var("TARGET").expect("cargo sets TARGET")
     );
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("linux") {
-        return;
-    }
     #[cfg(target_os = "linux")]
-    build();
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
+        build();
+    }
 }
 
 #[cfg(target_os = "linux")]

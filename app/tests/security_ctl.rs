@@ -292,15 +292,15 @@ mod linux {
     fn security_ctl_the_bpf_row_offers_install_and_copies_the_command() {
         let missing = SecurityReportDto {
             chains: vec![ChainDto {
-                fix: Some("sudo vaultkeeper-bpf install".to_owned()),
+                fix: Some("sudo /usr/bin/vaultkeeper security install".to_owned()),
                 ..chain("bpf", "BPF LSM", ChainState::Off, None)
             }],
         };
         let (h, window) = open(vec![missing], opened());
-        click(&window, "Install… BPF LSM");
+        click(&window, "Install… Protection from other programs");
         assert_eq!(
             h.clipboard.last().as_deref(),
-            Some("sudo vaultkeeper-bpf install")
+            Some("sudo /usr/bin/vaultkeeper security install")
         );
     }
 
