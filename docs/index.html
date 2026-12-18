@@ -737,23 +737,23 @@
             <article class="card" data-rv>
               <div class="card-ic" aria-hidden="true">
                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+              </div>
+              <h3>Optional kernel lock on Linux</h3>
+              <p>Only the Vaultkeeper build you enrolled can open its vault files or read its memory. Other programs are refused by the kernel, even when they run as you.</p>
+              <a href="https://github.com/avbel/vaultkeeper#linux-optional-bpf-protection" target="_blank" rel="noopener noreferrer" class="card-link">How it works &rarr;</a>
+            </article>
+            <article class="card card--wide" data-rv>
+              <div class="card-ic" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <polyline points="16 18 22 12 16 6"></polyline>
                   <polyline points="8 6 2 12 8 18"></polyline>
                 </svg>
               </div>
               <h3>Open source, start to finish</h3>
               <p>Licensed under GPL-3.0, built in the open on GitHub, and published with verifiable checksums for every release.</p>
-            </article>
-            <article class="card card--wide" data-rv>
-              <div class="card-ic" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                </svg>
-              </div>
-              <h3>Optional kernel lock on Linux</h3>
-              <p>Turn on the BPF protection and only the Vaultkeeper build you enrolled can open its vault files, use its sockets, or read its memory. Copied or unknown programs are refused by the kernel, even when they run as you. Builds are identified by a signed fs-verity digest. One command sets it up: <code>sudo "$(command -v vaultkeeper)" security install</code>.</p>
-              <a href="https://github.com/avbel/vaultkeeper#linux-optional-bpf-protection" target="_blank" rel="noopener noreferrer" class="card-link">How it works &rarr;</a>
             </article>
           </div>
 

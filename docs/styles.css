@@ -1510,10 +1510,6 @@ a.store-badge:hover {
   grid-column: 1 / -1;
 }
 
-.card--wide code {
-  font-size: 0.85em;
-  overflow-wrap: anywhere;
-}
 
 .trust-note {
   margin-top: 22px;
