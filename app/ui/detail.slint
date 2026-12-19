@@ -90,7 +90,25 @@ component DetailFieldRow inherits Rectangle {
             vertical-alignment: root.field.kind == 3 ? top : center;
             overflow: elide;
         }
-        if root.field.kind != 2: Text {
+        // Non-secret values are selectable so part of a note can be copied. Secrets stay plain Text:
+        // Ctrl+C on a selection would bypass CopyBtn, which marks the clipboard entry as secret and
+        // clears it later.
+        if root.field.kind != 2 && !root.field.secret: TextInput {
+            read-only: true;
+            single-line: root.field.kind != 3 && !root.field.mono;
+            text: root.field.value;
+            color: root.field.kind == 1 ? Theme.accent : Theme.text;
+            font-size: Theme.font-body;
+            font-family: root.field.mono ? Theme.mono : "";
+            vertical-alignment: root.field.kind == 3 ? top : center;
+            wrap: root.field.kind == 3 ? word-wrap : root.field.mono ? char-wrap : no-wrap;
+            horizontal-stretch: 1;
+            accessible-role: AccessibleRole.text-input;
+            accessible-label: root.field.label;
+            accessible-value: self.text;
+            accessible-read-only: true;
+        }
+        if root.field.kind != 2 && root.field.secret: Text {
             text: root.field.value;
             color: root.field.kind == 1 ? Theme.accent : Theme.text;
             font-size: Theme.font-body;
