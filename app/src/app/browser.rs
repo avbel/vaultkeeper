@@ -625,6 +625,7 @@ impl<S: VaultService> App<S> {
         window.set_host(host.as_str().into());
         window.set_username(username.into());
         window.set_update(update);
+        set_update_target(&window, &queued.request.prompt);
         set_generated_flags(&window, &queued.request.prompt);
         window.set_address(item_name.is_some());
         window.set_passkey_save(passkey == Some(true));
@@ -874,11 +875,45 @@ fn sanitize_prompt_text(text: &str) -> String {
             !c.is_control()
                 && !matches!(
                     c,
-                    '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+                    '\u{061C}'
+                        | '\u{200E}'
+                        | '\u{200F}'
+                        | '\u{2028}'
+                        | '\u{2029}'
+                        | '\u{202A}'..='\u{202E}'
+                        | '\u{2066}'..='\u{2069}'
                 )
         })
         .take(64)
         .collect()
+}
+
+/// The site a login is saved under, when it is not the page's own: the user sees where the
+/// login they are about to overwrite belongs. Empty for a stored address without a web host
+/// (an app URI, a `^…` regex rule). The scheme may be missing, as for `uri_match::matches`.
+fn saved_site_note(saved_uri: Option<&str>, page_host: &str) -> String {
+    let Some(saved_uri) = saved_uri.filter(|uri| !uri.is_empty()) else {
+        return String::new();
+    };
+    let parsed = if saved_uri.contains("://") {
+        url::Url::parse(saved_uri)
+    } else {
+        url::Url::parse(&format!("https://{saved_uri}"))
+    };
+    let Ok(parsed) = parsed else {
+        return String::new();
+    };
+    let Some(saved_host) = parsed
+        .host_str()
+        .filter(|_| matches!(parsed.scheme(), "http" | "https"))
+        .map(|host| host.trim_end_matches('.'))
+    else {
+        return String::new();
+    };
+    if saved_host.eq_ignore_ascii_case(page_host.trim_end_matches('.')) {
+        return String::new();
+    }
+    sanitize_prompt_text(saved_host)
 }
 
 /// The site's own name: "google" for accounts.google.com. `None` for IP addresses, single-label
@@ -939,6 +974,18 @@ fn passkey_choices(choices: &[vk_ipc::dto::ItemSummaryDto], save: bool) -> Vec<S
     labels
 }
 
+fn set_update_target(window: &BrowserSavePrompt, prompt: &BrowserPrompt) {
+    if let BrowserPrompt::Save {
+        host,
+        update_of: Some(item),
+        ..
+    } = prompt
+    {
+        window.set_update_target(sanitize_prompt_text(&item.name).into());
+        window.set_update_target_site(saved_site_note(item.primary_uri.as_deref(), host).into());
+    }
+}
+
 fn set_generated_flags(window: &BrowserSavePrompt, prompt: &BrowserPrompt) {
     if let BrowserPrompt::Save {
         generated,
@@ -948,6 +995,79 @@ fn set_generated_flags(window: &BrowserSavePrompt, prompt: &BrowserPrompt) {
     {
         window.set_generated(*generated);
         window.set_allow_new(*allow_new);
+    }
+}
+
+#[cfg(test)]
+mod sanitize_tests {
+    use super::sanitize_prompt_text;
+
+    #[test]
+    fn separators_and_letter_marks_are_dropped() {
+        assert_eq!(
+            sanitize_prompt_text("a\u{061C}b\u{2028}c\u{2029}d\u{202E}e"),
+            "abcde"
+        );
+    }
+}
+
+#[cfg(test)]
+mod saved_site_note_tests {
+    use super::saved_site_note;
+
+    #[test]
+    fn same_host_needs_no_note() {
+        assert_eq!(
+            saved_site_note(Some("https://Example.com/login"), "example.com"),
+            ""
+        );
+    }
+
+    #[test]
+    fn other_host_is_named() {
+        assert_eq!(
+            saved_site_note(Some("https://accounts.example.org/x"), "example.com"),
+            "accounts.example.org"
+        );
+    }
+
+    #[test]
+    fn missing_or_empty_uri_needs_no_note() {
+        assert_eq!(saved_site_note(None, "example.com"), "");
+        assert_eq!(saved_site_note(Some(""), "example.com"), "");
+    }
+
+    #[test]
+    fn scheme_less_address_is_compared_by_host() {
+        assert_eq!(saved_site_note(Some("example.com"), "example.com"), "");
+        assert_eq!(
+            saved_site_note(Some("example.com:8443/x"), "example.com"),
+            ""
+        );
+        assert_eq!(saved_site_note(Some("Example.com./"), "example.com"), "");
+        assert_eq!(
+            saved_site_note(Some("other.org"), "example.com"),
+            "other.org"
+        );
+    }
+
+    #[test]
+    fn address_without_a_web_host_needs_no_note() {
+        assert_eq!(
+            saved_site_note(Some("androidapp://com.example.app"), "example.com"),
+            ""
+        );
+        assert_eq!(saved_site_note(Some("example org"), "example.com"), "");
+        assert_eq!(
+            saved_site_note(Some("^https://.*\\.example\\.com/$"), "example.com"),
+            ""
+        );
+    }
+
+    #[test]
+    fn bidi_controls_are_dropped() {
+        let note = saved_site_note(Some("https://a\u{202E}b.example.org"), "example.com");
+        assert!(!note.contains('\u{202E}'));
     }
 }
 
