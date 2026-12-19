@@ -630,6 +630,15 @@ fn passkey_request_for(
     save: bool,
     choices: Vec<ItemSummaryDto>,
 ) -> (BrowserPromptRequest, oneshot::Receiver<BrowserReply>) {
+    passkey_request_with(user_name, save, false, choices)
+}
+
+fn passkey_request_with(
+    user_name: &str,
+    save: bool,
+    master_password: bool,
+    choices: Vec<ItemSummaryDto>,
+) -> (BrowserPromptRequest, oneshot::Receiver<BrowserReply>) {
     let (reply, receiver) = oneshot::channel();
     (
         BrowserPromptRequest {
@@ -640,6 +649,7 @@ fn passkey_request_for(
                 user_name: user_name.into(),
                 choices,
                 return_to: None,
+                master_password,
             },
             reply,
         },
@@ -712,6 +722,71 @@ fn passkey_sign_in_answers_with_the_chosen_login_or_not_now() {
         "Not now",
     );
     assert_eq!(answer.try_recv(), Ok(BrowserReply::Dismissed));
+}
+
+#[test]
+fn a_passkey_without_a_biometric_asks_for_the_master_password_in_the_same_window() {
+    let h = harness(Setup::default());
+    let item = address_item(&h);
+    let (request, mut answer) = passkey_request_with("octocat", false, true, vec![item.clone()]);
+    h.app.request_browser_prompt(request);
+    let prompt = h.app.browser_save_prompt().expect("passkey prompt");
+    assert!(!prompt.get_password_step());
+
+    click(&prompt, "Sign in");
+    assert!(answer.try_recv().is_err(), "the password comes first");
+    assert!(prompt.get_password_step());
+
+    key(&prompt, &special(Key::Return), Mods::default());
+    assert!(
+        answer.try_recv().is_err(),
+        "an empty password answers nothing"
+    );
+
+    type_into(&prompt, "Master password", "wrong");
+    key(&prompt, &special(Key::Return), Mods::default());
+    assert!(
+        answer.try_recv().is_err(),
+        "a wrong password keeps the prompt open"
+    );
+    assert!(!prompt.get_password_error().is_empty());
+    assert!(h.app.browser_save_prompt().is_some());
+
+    type_into(&prompt, "Master password", MOCK_MASTER_PASSWORD);
+    key(&prompt, &special(Key::Return), Mods::default());
+    assert_eq!(
+        answer.try_recv(),
+        Ok(BrowserReply::Save {
+            target: Some(item.id.clone())
+        })
+    );
+    assert!(h.app.browser_save_prompt().is_none());
+}
+
+#[test]
+fn leaving_the_passkey_password_step_hands_the_request_to_the_browser() {
+    let h = harness(Setup::default());
+    let item = address_item(&h);
+    let (request, mut answer) = passkey_request_with("octocat", false, true, vec![item]);
+    h.app.request_browser_prompt(request);
+    let prompt = h.app.browser_save_prompt().expect("passkey prompt");
+    click(&prompt, "Sign in");
+    click(&prompt, "Cancel");
+    assert_eq!(answer.try_recv(), Ok(BrowserReply::Dismissed));
+    assert!(h.app.browser_save_prompt().is_none());
+}
+
+#[test]
+fn a_new_passkey_login_is_confirmed_with_the_password_too() {
+    let h = harness(Setup::default());
+    let (request, mut answer) = passkey_request_with("someone", true, true, Vec::new());
+    h.app.request_browser_prompt(request);
+    let prompt = h.app.browser_save_prompt().expect("passkey prompt");
+    click(&prompt, "Save");
+    assert!(answer.try_recv().is_err());
+    type_into(&prompt, "Master password", MOCK_MASTER_PASSWORD);
+    click(&prompt, "Confirm password");
+    assert_eq!(answer.try_recv(), Ok(BrowserReply::Save { target: None }));
 }
 
 #[test]

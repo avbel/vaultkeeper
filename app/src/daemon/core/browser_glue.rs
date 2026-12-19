@@ -36,6 +36,7 @@ use crate::{
         limits::Limits,
         manifests::{self, ExtensionIds, ManifestBrowser, Outcome},
         pairing::PairingStore,
+        passkey::PasskeyVerification,
         save::{Outcome as SaveOutcome, SaveError, SaveManager, SaveSettings},
         usage::UsageStore,
     },
@@ -677,8 +678,16 @@ impl BrowserHost for DaemonBrowser {
         self.0.settings().browser_passkeys
     }
 
-    fn touch_id_available(&self) -> bool {
-        self.0.touch_id.is_available()
+    fn passkey_verification(&self) -> PasskeyVerification {
+        if self.0.touch_id.is_available() {
+            PasskeyVerification::Biometric
+        } else {
+            PasskeyVerification::MasterPassword
+        }
+    }
+
+    fn password_verified(&self, since: tokio::time::Instant) -> bool {
+        self.0.vault.take_password_verification(since)
     }
 
     fn enabled(&self, browser: KnownBrowser) -> bool {

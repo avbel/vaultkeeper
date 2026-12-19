@@ -34,7 +34,7 @@ use super::{
     fill::{self, CardFillRequest, FillRequest, Filled, FilledCard, Via},
     limits::Limits,
     pairing::{Pairing, PairingStore},
-    passkey::{self, PasskeyCeremony, PasskeyRequest},
+    passkey::{self, PasskeyCeremony, PasskeyRequest, PasskeyVerification},
     remembered::Remembered,
     request,
 };
@@ -194,9 +194,15 @@ pub trait BrowserHost: Send + Sync {
     /// Off by default: fills the remembered login as a page opens, with no click.
     fn browser_autofill(&self) -> bool;
     fn browser_passkeys(&self) -> bool;
-    /// Passkeys always ask for Touch ID; without it they are left to the browser.
-    fn touch_id_available(&self) -> bool {
-        true
+    /// What proves the user is there before a passkey signs: Touch ID where a biometric exists,
+    /// otherwise the master password.
+    fn passkey_verification(&self) -> PasskeyVerification {
+        PasskeyVerification::Biometric
+    }
+    /// Whether the vault itself verified the master password at or after `since`, once. The
+    /// prompt's UI runs that check, but only the vault's record of it counts.
+    fn password_verified(&self, _since: tokio::time::Instant) -> bool {
+        false
     }
     /// Integration and the per-request permission must still hold right now.
     fn enabled(&self, browser: KnownBrowser) -> bool;
@@ -630,7 +636,7 @@ impl<H: BrowserHost + 'static, F: FillFlow + 'static> Dispatcher<H, F> {
         origin: String,
         options: serde_json::Value,
     ) -> Result<(), Closed> {
-        if !self.host.browser_passkeys() || !self.host.touch_id_available() {
+        if !self.host.browser_passkeys() {
             return self.respond::<()>(id, Err(ErrorCode::Fallback)).await;
         }
         if self.inflight.is_some() {
@@ -647,6 +653,7 @@ impl<H: BrowserHost + 'static, F: FillFlow + 'static> Dispatcher<H, F> {
             ceremony,
             origin,
             options,
+            verification: self.host.passkey_verification(),
             browser: self.browser,
             kind: self.kind,
             completions: self.completions.clone(),
@@ -1151,6 +1158,7 @@ struct PasskeyTask {
     ceremony: PasskeyCeremony,
     origin: String,
     options: serde_json::Value,
+    verification: PasskeyVerification,
     browser: &'static str,
     kind: KnownBrowser,
     completions: mpsc::Sender<Completion>,
@@ -1221,6 +1229,8 @@ async fn run_passkey<H: BrowserHost, F: FillFlow>(
     let return_to = host.return_to().await;
     let reason = format!("use a passkey in {}", task.browser);
     let kind = task.kind;
+    // Taken before the prompt opens, so a check typed into it can only be newer.
+    let started = tokio::time::Instant::now();
     fills
         .passkey(
             PasskeyRequest {
@@ -1230,6 +1240,7 @@ async fn run_passkey<H: BrowserHost, F: FillFlow>(
                 options: task.options.clone(),
                 default_match: host.default_match(),
                 return_to,
+                verification: task.verification,
             },
             |prompt| async {
                 match host.prompt(prompt).await {
@@ -1245,7 +1256,12 @@ async fn run_passkey<H: BrowserHost, F: FillFlow>(
                     reply => reply,
                 }
             },
-            || host.presence(&reason),
+            || async {
+                match task.verification {
+                    PasskeyVerification::Biometric => host.presence(&reason).await,
+                    PasskeyVerification::MasterPassword => host.password_verified(started),
+                }
+            },
             // The last check before the vault is touched; past it a cancel no longer applies.
             || async move { host.enabled(kind) && commit.begin_write() },
         )

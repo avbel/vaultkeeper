@@ -1286,12 +1286,106 @@ mod passkeys {
                 "nothing is stored without Touch ID"
             );
 
+            rig.shutdown().await;
+        });
+    }
+
+    fn password_prompt(asked: &harness::Asked) -> bool {
+        let BrowserPrompt::Passkey {
+            master_password, ..
+        } = &asked.prompt
+        else {
+            panic!("expected the passkey prompt, got {:?}", asked.prompt);
+        };
+        *master_password
+    }
+
+    async fn verify_password(rig: &Rig) {
+        let verified = rig
+            .daemon
+            .vault()
+            .verify_master_password(zeroize::Zeroizing::new(harness::PASSWORD.to_owned()))
+            .await;
+        assert!(matches!(verified, Ok(true)));
+    }
+
+    #[test]
+    fn without_a_biometric_the_master_password_confirms_a_passkey() {
+        run(async {
+            let mut rig = Rig::start().await;
             rig.touch_id.available.store(false, Ordering::SeqCst);
-            assert_failure(
-                &host.request(create(GITHUB, &creation(&[]))).await,
-                "fallback",
-            );
-            rig.ui.no_prompt().await;
+            let mut host = rig.open(&Extension::chrome(30)).await;
+
+            let id = host.submit(create(GITHUB, &creation(&[]))).await;
+            let asked = rig.ui.prompt().await;
+            assert!(password_prompt(&asked), "the prompt asks for the password");
+            verify_password(&rig).await;
+            asked.answer(BrowserReply::Save { target: None });
+            let reply = host.response(id).await;
+            assert_eq!(reply["ok"], true, "{reply}");
+            let registration = &reply["result"]["credential"];
+            let auth_data = unb64(&registration["response"]["authenticatorData"]);
+            assert_eq!(auth_data[32] & 0x04, 0x04, "user verified");
+            assert_eq!(rig.touch_id.checks.load(Ordering::SeqCst), 0);
+            assert_eq!(rig.fake.writes().await, 1);
+
+            let held = registration["rawId"].as_str().unwrap().to_owned();
+            let id = host.submit(get(GITHUB, &[&held])).await;
+            let asked = rig.ui.prompt().await;
+            assert!(password_prompt(&asked));
+            let BrowserPrompt::Passkey { choices, .. } = &asked.prompt else {
+                unreachable!();
+            };
+            let target = Some(choices[0].id.clone());
+            verify_password(&rig).await;
+            asked.answer(BrowserReply::Save { target });
+            let reply = host.response(id).await;
+            assert_eq!(reply["ok"], true, "{reply}");
+            let auth_data = unb64(&reply["result"]["credential"]["response"]["authenticatorData"]);
+            assert_eq!(auth_data[32] & 0x04, 0x04, "user verified");
+            rig.shutdown().await;
+        });
+    }
+
+    #[test]
+    fn an_answer_the_vault_did_not_see_checked_signs_nothing() {
+        run(async {
+            let mut rig = Rig::start().await;
+            rig.touch_id.available.store(false, Ordering::SeqCst);
+            let mut host = rig.open(&Extension::chrome(31)).await;
+
+            // A UI that only claims the user typed the password.
+            let id = host.submit(create(GITHUB, &creation(&[]))).await;
+            rig.ui
+                .prompt()
+                .await
+                .answer(BrowserReply::Save { target: None });
+            assert_failure(&host.response(id).await, "fallback");
+            assert_eq!(rig.fake.writes().await, 0);
+
+            // A check from before the prompt opened does not count.
+            verify_password(&rig).await;
+            let id = host.submit(create(GITHUB, &creation(&[]))).await;
+            rig.ui
+                .prompt()
+                .await
+                .answer(BrowserReply::Save { target: None });
+            assert_failure(&host.response(id).await, "fallback");
+            assert_eq!(rig.fake.writes().await, 0);
+
+            // One check answers one ceremony.
+            let id = host.submit(create(GITHUB, &creation(&[]))).await;
+            let asked = rig.ui.prompt().await;
+            verify_password(&rig).await;
+            asked.answer(BrowserReply::Save { target: None });
+            assert_eq!(host.response(id).await["ok"], true);
+            let id = host.submit(create(GITHUB, &creation(&[]))).await;
+            rig.ui
+                .prompt()
+                .await
+                .answer(BrowserReply::Save { target: None });
+            assert_failure(&host.response(id).await, "fallback");
+            assert_eq!(rig.fake.writes().await, 1);
             rig.shutdown().await;
         });
     }

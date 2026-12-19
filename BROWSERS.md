@@ -71,7 +71,9 @@ real HTTPS sites beyond the ones tried, a normally installed (signed) Firefox ad
   `document_start`) wraps `navigator.credentials.create/get` and relays through `passkey-relay.js` to the
   background, which takes the origin from the sender and sends `passkey_create` / `passkey_get` /
   `passkey_cancel` on `browser.sock`. The daemon (`app/src/daemon/browser/passkey.rs`) checks the rpId,
-  shows `BrowserPrompt::Passkey` in the save window, always asks Touch ID, then signs or stores
+  shows `BrowserPrompt::Passkey` in the save window, then verifies the user (Touch ID, or, with no biometric,
+  the master password typed in that same window and recorded by the vault itself via `Vault::take_password_verification`),
+  then signs or stores
   (`crates/vault/src/vault/passkeys.rs`, Bitwarden's `fido2Credentials` format). Anything else answers
   `fallback` and the page script calls the browser's own WebAuthn. Deferred: conditional mediation,
   cross-origin iframes, Related Origin Requests.

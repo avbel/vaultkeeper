@@ -616,6 +616,64 @@ async fn offline_unlock_and_user_key_unlock_use_only_the_cache() {
     assert!(error.is_offline(), "{error:?}");
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_master_password_check_is_recorded_once_for_the_session_that_ran_it() {
+    let fake = Fake::start().await;
+    let harness = logged_in(&fake, vec![fake.login("c1", "Cached", "pw")]).await;
+    let vault = &harness.vault;
+    let before = tokio::time::Instant::now();
+    assert!(
+        !vault.take_password_verification(before),
+        "nothing checked yet"
+    );
+
+    assert!(
+        !vault
+            .verify_master_password(Zeroizing::new("wrong".into()))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !vault.take_password_verification(before),
+        "a wrong password records nothing"
+    );
+
+    assert!(
+        vault
+            .verify_master_password(Zeroizing::new(PASSWORD.into()))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !vault.take_password_verification(tokio::time::Instant::now() + Duration::from_secs(1)),
+        "a check older than `since` does not count"
+    );
+
+    assert!(
+        vault
+            .verify_master_password(Zeroizing::new(PASSWORD.into()))
+            .await
+            .unwrap()
+    );
+    assert!(vault.take_password_verification(before));
+    assert!(
+        !vault.take_password_verification(before),
+        "one check answers one ask"
+    );
+
+    assert!(
+        vault
+            .verify_master_password(Zeroizing::new(PASSWORD.into()))
+            .await
+            .unwrap()
+    );
+    vault.lock();
+    assert!(
+        !vault.take_password_verification(before),
+        "a lock forgets the check"
+    );
+}
+
 struct FailingDeletes(MemorySecretStore);
 
 impl SecretStore for FailingDeletes {

@@ -113,6 +113,9 @@ pub(crate) struct Inner {
     pin_lock: tokio::sync::Mutex<()>,
     /// One backup or export at a time, whichever asked for it.
     backup_lock: tokio::sync::Mutex<()>,
+    /// The epoch and moment of the last master password this process checked itself. Lets the
+    /// daemon rely on a check its UI ran without trusting the UI's word for it.
+    password_verified: Mutex<Option<(u64, Instant)>>,
 }
 
 pub(crate) struct State {
@@ -211,6 +214,7 @@ impl Vault {
             site_breaches: Mutex::new(site_breaches::SiteBreachMemory::default()),
             pin_lock: tokio::sync::Mutex::new(()),
             backup_lock: tokio::sync::Mutex::new(()),
+            password_verified: Mutex::new(None),
             config,
         };
         Ok(Self {
@@ -282,6 +286,18 @@ impl Vault {
 
     pub async fn set_account_settings(&self, settings: serde_json::Value) -> Result<()> {
         self.inner.set_account_settings(settings).await
+    }
+
+    /// Whether the master password was verified correctly at or after `since`, in the current
+    /// unlocked session. Each verification answers one call, so a check cannot be reused.
+    #[must_use]
+    pub fn take_password_verification(&self, since: Instant) -> bool {
+        let epoch = self.inner.read_state().epoch;
+        let mut stamp = lock(&self.inner.password_verified);
+        match stamp.take() {
+            Some((verified_epoch, at)) => verified_epoch == epoch && at >= since,
+            None => false,
+        }
     }
 }
 

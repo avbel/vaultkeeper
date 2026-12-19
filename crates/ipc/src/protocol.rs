@@ -17,7 +17,7 @@ use crate::dto::{
     SendSummaryDto, SessionStateDto, TotpCodeDto, TwoFactorAnswerDto, WireError,
 };
 
-pub const PROTOCOL_VERSION: u32 = 36;
+pub const PROTOCOL_VERSION: u32 = 37;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Login waits on the KDF and the server, sync and attachments on transfers, a Touch ID unlock
@@ -460,7 +460,7 @@ pub enum BrowserPrompt {
     /// A page asks for a vault passkey: to sign in (`save` false; `choices` are the logins holding
     /// one for the site) or to create one (`save` true; `choices` are logins to store it in). The
     /// answer is `Save { target }`, `None` meaning a new login, or `Dismissed` to leave the request
-    /// to the browser. Touch ID follows in the daemon.
+    /// to the browser. Touch ID follows in the daemon, unless `master_password` is set.
     Passkey {
         browser: String,
         host: String,
@@ -469,6 +469,10 @@ pub enum BrowserPrompt {
         user_name: String,
         choices: Vec<ItemSummaryDto>,
         return_to: Option<TypingTarget>,
+        /// No biometric is available, so the prompt asks for the master password before it
+        /// answers. The UI only checks it with `verify_master_password`; the daemon relies on
+        /// the vault's own record of that check, never on the UI's word.
+        master_password: bool,
     },
 }
 

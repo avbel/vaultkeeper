@@ -607,17 +607,21 @@ impl Inner {
         self: &Arc<Self>,
         password: Zeroizing<String>,
     ) -> Result<bool> {
-        let record = {
+        let (epoch, record) = {
             let state = self.read_state();
-            state
+            let record = state
                 .active
                 .as_ref()
                 .ok_or(Error::LoggedOut)?
                 .record
-                .clone()
+                .clone();
+            (state.epoch, record)
         };
         match self.derive_user_key(&record, password).await {
-            Ok(_) => Ok(true),
+            Ok(_) => {
+                *lock(&self.password_verified) = Some((epoch, Instant::now()));
+                Ok(true)
+            }
             Err(Error::InvalidPassword) => Ok(false),
             Err(other) => Err(other),
         }

@@ -115,7 +115,7 @@ export component BrowsersTab inherits VerticalLayout {
     }
     Toggle {
         text: "Save and use passkeys";
-        description: "Sites create and sign in with passkeys kept in the vault, after " + Theme.biometric-label + ". Off: the browser's own passkeys answer.";
+        description: "Sites create and sign in with passkeys kept in the vault, after " + Theme.biometric-label + " or, without one, your master password. Off: the browser's own passkeys answer.";
         checked <=> root.browser-passkeys;
         toggled(v) => { root.browser-passkeys-toggled(v); }
     }

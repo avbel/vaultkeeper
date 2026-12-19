@@ -23,6 +23,7 @@ use super::{
     dispatch::{BrowserHost, Candidate, FillFlow, serve},
     fill::{FillRequest, Filled, Via},
     pairing::PairingStore,
+    passkey::PasskeyVerification,
 };
 
 struct StubHost {
@@ -35,6 +36,11 @@ struct StubHost {
     prompts: AtomicUsize,
     unlocks: AtomicUsize,
     presences: AtomicUsize,
+    /// Passkeys are confirmed with the master password, as without a biometric.
+    master_password: AtomicBool,
+    /// What the vault says about a master password check; `password_checks` counts the asks.
+    password_ok: AtomicBool,
+    password_checks: AtomicUsize,
     replies: Mutex<Vec<BrowserReply>>,
     unlocked: Mutex<Vec<oneshot::Sender<()>>>,
     activity: AtomicUsize,
@@ -64,6 +70,9 @@ impl StubHost {
             prompts: AtomicUsize::new(0),
             unlocks: AtomicUsize::new(0),
             presences: AtomicUsize::new(0),
+            master_password: AtomicBool::new(false),
+            password_ok: AtomicBool::new(false),
+            password_checks: AtomicUsize::new(0),
             replies: Mutex::new(Vec::new()),
             unlocked: Mutex::new(Vec::new()),
             activity: AtomicUsize::new(0),
@@ -154,6 +163,17 @@ impl BrowserHost for StubHost {
     }
     fn browser_passkeys(&self) -> bool {
         true
+    }
+    fn passkey_verification(&self) -> PasskeyVerification {
+        if self.master_password.load(Ordering::SeqCst) {
+            PasskeyVerification::MasterPassword
+        } else {
+            PasskeyVerification::Biometric
+        }
+    }
+    fn password_verified(&self, _since: tokio::time::Instant) -> bool {
+        self.password_checks.fetch_add(1, Ordering::SeqCst);
+        self.password_ok.load(Ordering::SeqCst)
     }
     fn browser_touch_id(&self) -> bool {
         self.touch_id.load(Ordering::SeqCst)
@@ -1784,6 +1804,117 @@ async fn card_fill_always_prompts_and_never_remembers_a_choice() {
             .expect("choices")
             .get(&key_b64, "https://shop.test"),
         None
+    );
+    drop(incoming_tx);
+    task.await.expect("serve ends");
+}
+
+/// Answers a passkey with whatever its `presence` check says, and notes how it was to be verified.
+struct PresenceProbe {
+    methods: Mutex<Vec<PasskeyVerification>>,
+}
+
+impl FillFlow for PresenceProbe {
+    fn run<P, PFut, T, TFut, A, AFut>(
+        &self,
+        _request: FillRequest,
+        _prompt: P,
+        _presence: T,
+        _authorized: A,
+    ) -> impl Future<Output = Result<Filled, ErrorCode>> + Send
+    where
+        P: FnOnce(BrowserPrompt) -> PFut + Send,
+        PFut: Future<Output = BrowserReply> + Send,
+        T: FnOnce() -> TFut + Send,
+        TFut: Future<Output = bool> + Send,
+        A: FnOnce() -> AFut + Send,
+        AFut: Future<Output = bool> + Send,
+    {
+        std::future::ready(Err(ErrorCode::Internal))
+    }
+
+    async fn passkey<P, PFut, T, TFut, A, AFut>(
+        &self,
+        request: super::passkey::PasskeyRequest,
+        _prompt: P,
+        presence: T,
+        _authorized: A,
+    ) -> Result<serde_json::Value, ErrorCode>
+    where
+        P: FnOnce(BrowserPrompt) -> PFut + Send,
+        PFut: Future<Output = BrowserReply> + Send,
+        T: FnOnce() -> TFut + Send,
+        TFut: Future<Output = bool> + Send,
+        A: FnOnce() -> AFut + Send,
+        AFut: Future<Output = bool> + Send,
+    {
+        self.methods
+            .lock()
+            .expect("methods")
+            .push(request.verification);
+        if presence().await {
+            Ok(serde_json::json!({"id": "credential"}))
+        } else {
+            Err(ErrorCode::Fallback)
+        }
+    }
+}
+
+/// Where no biometric exists the vault's own record of a master password check stands in for
+/// Touch ID; a passkey never signs on a UI's claim alone.
+#[tokio::test]
+async fn a_passkey_is_verified_by_the_method_the_host_names() {
+    let (connection, incoming_tx, mut outgoing_rx) = connection();
+    let (host, _changes) = StubHost::new();
+    let pairing = store();
+    let probe = Arc::new(PresenceProbe {
+        methods: Mutex::new(Vec::new()),
+    });
+    let task = tokio::spawn(serve(
+        connection,
+        pairing.0,
+        Arc::clone(&probe),
+        Arc::clone(&host),
+    ));
+    authenticate(&incoming_tx, &mut outgoing_rx, &pairing.1).await;
+    let mut ask = async |id: u64| {
+        incoming_tx
+            .send(passkey_frame(
+                "passkey_get",
+                id,
+                &format!("https://pk{id}.test"),
+            ))
+            .await
+            .expect("send");
+        next(&mut outgoing_rx).await
+    };
+
+    let reply = ask(1).await;
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert_eq!(host.presences.load(Ordering::SeqCst), 1, "Touch ID asked");
+    assert_eq!(host.password_checks.load(Ordering::SeqCst), 0);
+
+    host.master_password.store(true, Ordering::SeqCst);
+    let reply = ask(2).await;
+    assert_eq!(reply["error"], "fallback", "no check seen, nothing signs");
+    assert_eq!(host.password_checks.load(Ordering::SeqCst), 1);
+
+    host.password_ok.store(true, Ordering::SeqCst);
+    let reply = ask(3).await;
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert_eq!(host.password_checks.load(Ordering::SeqCst), 2);
+    assert_eq!(
+        host.presences.load(Ordering::SeqCst),
+        1,
+        "the biometric is not asked once the password is the check"
+    );
+    assert_eq!(
+        *probe.methods.lock().expect("methods"),
+        [
+            PasskeyVerification::Biometric,
+            PasskeyVerification::MasterPassword,
+            PasskeyVerification::MasterPassword,
+        ]
     );
     drop(incoming_tx);
     task.await.expect("serve ends");

@@ -35,6 +35,17 @@ pub enum PasskeyCeremony {
     Get,
 }
 
+/// How the user proves presence before a passkey signs. Either way the passkey is marked
+/// user-verified only after the daemon itself saw the check pass.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PasskeyVerification {
+    /// Touch ID, Windows Hello or the desktop's fingerprint reader.
+    Biometric,
+    /// The master password, typed in the prompt. Where it is the check, a login that asks for
+    /// the master password is covered by it, so its passkeys are offered too.
+    MasterPassword,
+}
+
 pub struct PasskeyRequest {
     pub browser: String,
     pub ceremony: PasskeyCeremony,
@@ -42,6 +53,7 @@ pub struct PasskeyRequest {
     pub options: Value,
     pub default_match: DefaultMatch,
     pub return_to: Option<TypingTarget>,
+    pub verification: PasskeyVerification,
 }
 
 /// The caller must cancel this future when the page gives up, on disconnect or disable;
@@ -106,7 +118,7 @@ where
     let found = vault
         .passkeys_for(&rp_id)
         .map_err(|error| vault_error(&error))?;
-    let usable = usable_passkeys(found, &options);
+    let usable = usable_passkeys(found, &options, request.verification);
     if usable.is_empty() {
         // Sites ask for a security key this way too: the browser must answer at once.
         return Err(ErrorCode::Fallback);
@@ -123,6 +135,7 @@ where
             user_name: String::new(),
             choices: usable.iter().map(choice).collect(),
             return_to: request.return_to.clone(),
+            master_password: request.verification == PasskeyVerification::MasterPassword,
         }),
     )
     .await
@@ -173,12 +186,18 @@ where
 }
 
 /// The allow list names the keys the site knows of; without one, only discoverable passkeys
-/// may be offered. Logins that need the master password are left to the browser: the prompt
-/// has no password field.
-fn usable_passkeys(found: Vec<PasskeyMatch>, options: &RequestOptions) -> Vec<PasskeyMatch> {
+/// may be offered. Logins that need the master password are left to the browser unless the
+/// master password is the check: a fingerprint cannot stand in for it.
+fn usable_passkeys(
+    found: Vec<PasskeyMatch>,
+    options: &RequestOptions,
+    verification: PasskeyVerification,
+) -> Vec<PasskeyMatch> {
     found
         .into_iter()
-        .filter(|found| !found.summary.reprompt)
+        .filter(|found| {
+            !found.summary.reprompt || verification == PasskeyVerification::MasterPassword
+        })
         .filter(|found| {
             if options.allow_credentials.is_empty() {
                 found.discoverable
@@ -252,7 +271,7 @@ where
     let logins = vault
         .logins_for(page, request.default_match)
         .map_err(|error| vault_error(&error))?;
-    let choices = save_choices(&logins, &existing);
+    let choices = save_choices(&logins, &existing, request.verification);
     let shown_user = shown_username(&options.user.name);
     let reply = tokio::time::timeout(
         PROMPT_TIMEOUT,
@@ -263,6 +282,7 @@ where
             user_name: shown_user,
             choices: choices.clone(),
             return_to: request.return_to.clone(),
+            master_password: request.verification == PasskeyVerification::MasterPassword,
         }),
     )
     .await
@@ -347,13 +367,21 @@ fn build_new_passkey(
     Ok((target, passkey))
 }
 
-/// Logins the new passkey may go into: editable, no master-password re-prompt, and none that
-/// holds a passkey for this site already, which saving would replace without a word.
-fn save_choices(logins: &[vk_vault::LoginMatch], existing: &[PasskeyMatch]) -> Vec<ItemSummaryDto> {
+/// Logins the new passkey may go into: editable, no master-password re-prompt unless the master
+/// password is the check, and none that holds a passkey for this site already, which saving
+/// would replace without a word.
+fn save_choices(
+    logins: &[vk_vault::LoginMatch],
+    existing: &[PasskeyMatch],
+    verification: PasskeyVerification,
+) -> Vec<ItemSummaryDto> {
     logins
         .iter()
         .map(|login| &login.summary)
-        .filter(|summary| summary.editable && !summary.reprompt)
+        .filter(|summary| {
+            summary.editable
+                && (!summary.reprompt || verification == PasskeyVerification::MasterPassword)
+        })
         .filter(|summary| !existing.iter().any(|found| found.summary.id == summary.id))
         .map(ItemSummaryDto::from)
         .collect()
@@ -468,8 +496,11 @@ mod tests {
         found.iter().map(|found| &*found.summary.id.0).collect()
     }
 
+    const BIOMETRIC: PasskeyVerification = PasskeyVerification::Biometric;
+    const PASSWORD: PasskeyVerification = PasskeyVerification::MasterPassword;
+
     #[test]
-    fn offers_allowed_or_discoverable_passkeys_never_reprompt_items() {
+    fn offers_allowed_or_discoverable_passkeys_never_reprompt_items_to_a_biometric() {
         let found = || {
             vec![
                 passkey("listed", 1, false, false),
@@ -478,14 +509,32 @@ mod tests {
             ]
         };
         assert_eq!(
-            ids(&usable_passkeys(found(), &request(&[1, 3]))),
+            ids(&usable_passkeys(found(), &request(&[1, 3]), BIOMETRIC)),
             ["listed"]
         );
         assert_eq!(
-            ids(&usable_passkeys(found(), &request(&[]))),
+            ids(&usable_passkeys(found(), &request(&[]), BIOMETRIC)),
             ["discoverable"]
         );
-        assert!(usable_passkeys(found(), &request(&[9])).is_empty());
+        assert!(usable_passkeys(found(), &request(&[9]), BIOMETRIC).is_empty());
+    }
+
+    #[test]
+    fn the_master_password_check_also_covers_reprompt_items() {
+        let found = || {
+            vec![
+                passkey("listed", 1, false, false),
+                passkey("guarded", 3, true, true),
+            ]
+        };
+        assert_eq!(
+            ids(&usable_passkeys(found(), &request(&[1, 3]), PASSWORD)),
+            ["listed", "guarded"]
+        );
+        assert_eq!(
+            ids(&usable_passkeys(found(), &request(&[]), PASSWORD)),
+            ["guarded"]
+        );
     }
 
     #[test]
@@ -501,9 +550,14 @@ mod tests {
             login("read-only", false, false),
         ];
         let existing = [passkey("holds-one", 1, true, false)];
-        let choices = save_choices(&logins, &existing);
-        let offered: Vec<&str> = choices.iter().map(|choice| &*choice.id).collect();
-        assert_eq!(offered, ["free"]);
+        let offered = |verification| {
+            save_choices(&logins, &existing, verification)
+                .iter()
+                .map(|choice| choice.id.to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(offered(BIOMETRIC), ["free"]);
+        assert_eq!(offered(PASSWORD), ["free", "guarded"]);
     }
 
     #[test]

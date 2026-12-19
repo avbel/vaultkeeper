@@ -45,7 +45,13 @@ pub(super) struct BrowserQueue {
     rows: Vec<ItemSummary>,
     matched: HashSet<Arc<str>>,
     selected: Option<(ItemSummary, bool)>,
+    /// What the user picked in a passkey prompt that waits for the master password.
+    passkey_pick: Option<PasskeyPick>,
 }
+
+/// The login a passkey goes to, or a new one, held while the master password is asked.
+#[derive(Clone)]
+struct PasskeyPick(Option<Arc<str>>);
 
 impl<S: VaultService> App<S> {
     pub fn request_browser_prompt(&self, request: BrowserPromptRequest) {
@@ -636,7 +642,7 @@ impl<S: VaultService> App<S> {
             window.set_choice_index(index);
         }
         let id = queued.id;
-        window.on_save(handler!(self, |app, index| app.save_browser(id, index)));
+        self.connect_save_answers(&window, id);
         window.on_dismiss(handler!(self, |app| app.finish_browser(id, BrowserReply::Dismissed)));
         self.dismiss_on_close(&window, id);
         window.on_never(handler!(self, |app| app
@@ -682,7 +688,12 @@ impl<S: VaultService> App<S> {
                 BrowserPrompt::Save {
                     update_of, choices, ..
                 } => (update_of, choices),
-                BrowserPrompt::Passkey { save, choices, .. } => {
+                BrowserPrompt::Passkey {
+                    save,
+                    choices,
+                    master_password,
+                    ..
+                } => {
                     let index = usize::try_from(index).ok();
                     let target = index
                         .and_then(|index| choices.get(index))
@@ -691,8 +702,13 @@ impl<S: VaultService> App<S> {
                     if target.is_none() && !(*save && index == Some(choices.len())) {
                         return;
                     }
+                    let master_password = *master_password;
                     drop(queue);
-                    self.finish_browser(id, BrowserReply::Save { target });
+                    if master_password {
+                        self.ask_passkey_password(id, target);
+                    } else {
+                        self.finish_browser(id, BrowserReply::Save { target });
+                    }
                     return;
                 }
                 BrowserPrompt::AddAddress { item, .. } => {
@@ -718,6 +734,101 @@ impl<S: VaultService> App<S> {
             }
         };
         self.finish_browser(id, BrowserReply::Save { target });
+    }
+
+    fn connect_save_answers(&self, window: &BrowserSavePrompt, id: u64) {
+        window.on_save(handler!(self, |app, index| app.save_browser(id, index)));
+        window.on_submit_password(handler!(self, |app, password| app
+            .verify_passkey_password(id, Zeroizing::new(password.to_string()))));
+    }
+
+    /// Without a biometric the passkey is confirmed with the master password, asked in this same
+    /// window: the user just clicked in it, so what they type next cannot land in the page.
+    fn ask_passkey_password(&self, id: u64, target: Option<Arc<str>>) {
+        let timer = Timer::default();
+        timer.start(
+            TimerMode::SingleShot,
+            Duration::from_secs(PASSWORD_STEP_SECONDS),
+            handler!(self, |app| app.finish_browser(id, BrowserReply::Dismissed)),
+        );
+        {
+            let mut queue = self.browser.borrow_mut();
+            if queue
+                .current
+                .as_ref()
+                .is_none_or(|current| current.id != id)
+            {
+                return;
+            }
+            if let Some(old) = queue.timer.replace(timer) {
+                old.stop();
+                retire(old);
+            }
+            queue.passkey_pick = Some(PasskeyPick(target));
+        }
+        if let Some(window) = self.browser_save_prompt.borrow().as_ref() {
+            window.set_seconds_total(i32::try_from(PASSWORD_STEP_SECONDS).unwrap_or(60));
+            window.set_seconds_left(i32::try_from(PASSWORD_STEP_SECONDS).unwrap_or(60));
+            window.set_password_step(true);
+        }
+    }
+
+    /// The daemon does not take the UI's word for this check: the vault records it, and the
+    /// passkey ceremony asks the vault once the answer arrives.
+    fn verify_passkey_password(&self, id: u64, password: Zeroizing<String>) {
+        if password.is_empty() {
+            return;
+        }
+        let target = {
+            let queue = self.browser.borrow();
+            if queue
+                .current
+                .as_ref()
+                .is_none_or(|current| current.id != id)
+            {
+                return;
+            }
+            let Some(PasskeyPick(target)) = queue.passkey_pick.clone() else {
+                return;
+            };
+            target
+        };
+        if let Some(window) = self.browser_save_prompt.borrow().as_ref() {
+            window.set_password("".into());
+            window.set_password_error("".into());
+        }
+        let vault = Arc::clone(&self.vault);
+        self.exec.spawn(
+            async move { vault.verify_master_password(password).await },
+            handler!(self, |app, result| {
+                let current = app
+                    .browser
+                    .borrow()
+                    .current
+                    .as_ref()
+                    .is_some_and(|current| current.id == id);
+                if !current {
+                    return;
+                }
+                match result {
+                    Ok(true) => app.finish_browser(id, BrowserReply::Save { target }),
+                    Ok(false) => {
+                        app.set_passkey_password_error("Wrong master password · try again");
+                    }
+                    Err(error) => {
+                        tracing::warn!(%error, "master password check for a passkey failed");
+                        app.set_passkey_password_error("Could not check the password · try again");
+                    }
+                }
+            }),
+        );
+    }
+
+    fn set_passkey_password_error(&self, text: &str) {
+        if let Some(window) = self.browser_save_prompt.borrow().as_ref() {
+            window.set_password("".into());
+            window.set_password_error(text.into());
+        }
     }
 
     /// A compositor can close a prompt itself (Sway's `kill`); the request must not stay current
@@ -756,6 +867,7 @@ impl<S: VaultService> App<S> {
             queue.rows.clear();
             queue.matched.clear();
             queue.selected = None;
+            queue.passkey_pick = None;
             queue.current.take().map(|item| item.request)
         };
         let return_to = request.as_ref().and_then(|request| match &request.prompt {
@@ -774,6 +886,7 @@ impl<S: VaultService> App<S> {
             self.window_closed();
         }
         if let Some(window) = self.browser_save_prompt.borrow_mut().take() {
+            window.set_password("".into());
             hide(&window);
             retire(window);
             self.window_closed();
@@ -830,6 +943,7 @@ impl<S: VaultService> App<S> {
             queue.rows.clear();
             queue.matched.clear();
             queue.selected = None;
+            queue.passkey_pick = None;
             queue
                 .current
                 .take()
@@ -847,6 +961,7 @@ impl<S: VaultService> App<S> {
             self.window_closed();
         }
         if let Some(window) = self.browser_save_prompt.borrow_mut().take() {
+            window.set_password("".into());
             hide(&window);
             retire(window);
             self.window_closed();
@@ -867,6 +982,10 @@ impl<S: VaultService> App<S> {
 }
 
 const SUGGESTIONS: usize = 8;
+
+/// Longer than the 30 s a plain answer gets: typing a password takes a while, and the daemon
+/// waits 90 s for a passkey prompt.
+const PASSWORD_STEP_SECONDS: u64 = 60;
 
 /// Defense-in-depth in the UI process: page-supplied text loses control and BiDi characters.
 fn sanitize_prompt_text(text: &str) -> String {
