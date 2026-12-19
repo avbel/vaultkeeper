@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Btn, BtnKind, Check, Field, Icon, SectionLabel } from "kit.slint";
+import { Btn, BtnKind, Field, Icon, SectionLabel, Select } from "kit.slint";
 
 export component SshPrompt inherits Window {
     title: "SSH sign request";
@@ -7,7 +7,7 @@ export component SshPrompt inherits Window {
     no-frame: true;
     always-on-top: true;
     width: 420px;
-    height: root.reprompt ? 372px : 300px;
+    height: (root.reprompt ? 376px : 304px) * Theme.scale;
     background: Theme.surface;
     default-font-size: Theme.font-body;
 
@@ -21,14 +21,18 @@ export component SshPrompt inherits Window {
     in property <bool> reprompt;
     in-out property <string> password;
     in property <string> password-error;
-    in-out property <bool> remember;
-    // "SSH requires approval: remember until lock"; with "always" nothing is remembered.
+    // Index into `remember-options`; 0 is always "ask every time".
+    in-out property <int> remember-index: 0;
+    in property <[string]> remember-options: ["Ask every time"];
+    // Shown after "Approve" once a choice other than 0 is picked, index-aligned with the options.
+    in property <[string]> remember-short: [""];
+    // "SSH requires approval: allow remembering"; with "always" nothing is remembered.
     in property <bool> allow-remember: true;
     in-out property <int> seconds-left: 30;
     in property <int> timeout: 30;
 
-    callback approve(bool);
-    callback submit-password(string, bool);
+    callback approve(int);
+    callback submit-password(string, int);
     callback deny();
 
     // Visual countdown only; the auto-deny itself is a Rust timer so it fires even if this
@@ -53,10 +57,16 @@ export component SshPrompt inherits Window {
                 }
                 if event.text == Key.Return && !root.busy {
                     if root.reprompt {
-                        root.submit-password(root.password, root.remember);
+                        root.submit-password(root.password, root.remember-index);
                     } else {
-                        root.approve(root.remember);
+                        root.approve(root.remember-index);
                     }
+                    return accept;
+                }
+                // Clamped, not wrapping: holding Down ends at "Until lock" instead of coming back
+                // round to something that looks safe.
+                if (event.text == Key.UpArrow || event.text == Key.DownArrow) && root.allow-remember && !root.busy {
+                    root.remember-index = clamp(root.remember-index + (event.text == Key.DownArrow ? 1 : -1), 0, max(0, root.remember-options.length - 1));
                     return accept;
                 }
                 return reject;
@@ -100,14 +110,37 @@ export component SshPrompt inherits Window {
                     color: Theme.text-muted;
                     wrap: char-wrap;
                 }
-                if root.allow-remember: Check { text: "Remember for this key until lock"; checked <=> root.remember; }
+                if root.allow-remember: HorizontalLayout {
+                    spacing: Theme.s2;
+                    Text {
+                        text: "Don't ask again for this key";
+                        color: Theme.text;
+                        font-size: Theme.font-body;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                    }
+                    if Theme.show-shortcuts: Text {
+                        text: "↑↓";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-meta;
+                        vertical-alignment: center;
+                        accessible-role: AccessibleRole.none;
+                    }
+                    Select {
+                        width: 160px * Theme.scale;
+                        label: "Don't ask again for this key";
+                        options: root.remember-options;
+                        index <=> root.remember-index;
+                    }
+                }
                 if root.reprompt: VerticalLayout {
                     spacing: 6px;
                     Field {
                         init => { self.focus-input(); }
                         placeholder: "Master password"; label: "Master password"; password: true;
                         text <=> root.password;
-                        accepted(text) => { root.submit-password(text, root.remember); }
+                        accepted(text) => { root.submit-password(text, root.remember-index); }
                     }
                     Text { text: root.password-error; color: Theme.warn-text; font-size: Theme.font-meta; }
                 }
@@ -125,16 +158,17 @@ export component SshPrompt inherits Window {
                     }
                     Btn {
                         tooltip: "Allow signing";
-                        text: root.biometric-required ? "Approve with " + Theme.biometric-label : "Approve";
+                        text: (root.biometric-required ? "Approve with " + Theme.biometric-label : "Approve")
+                            + (root.allow-remember && root.remember-index > 0 && root.remember-index < root.remember-short.length ? " · " + root.remember-short[root.remember-index] : "");
                         hint: "Return";
                         label: "Approve";
                         kind: BtnKind.primary;
                         enabled: !root.busy;
                         clicked => {
                             if root.reprompt {
-                                root.submit-password(root.password, root.remember);
+                                root.submit-password(root.password, root.remember-index);
                             } else {
-                                root.approve(root.remember);
+                                root.approve(root.remember-index);
                             }
                         }
                     }

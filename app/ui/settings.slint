@@ -9,7 +9,7 @@ import { AppearanceTab } from "settings_appearance.slint";
 import { SecurityTab } from "settings_security.slint";
 import { BrowsersTab, DetectedBrowserRow, PairedBrowserRow } from "settings_browsers.slint";
 import { HotkeyView, ShortcutsTab } from "settings_shortcuts.slint";
-import { SshCliTab } from "settings_ssh_cli.slint";
+import { RememberedKeyRow, SshCliTab } from "settings_ssh_cli.slint";
 
 export component SettingsWindow inherits Window {
     title: "Vaultkeeper — settings";
@@ -72,6 +72,9 @@ export component SettingsWindow inherits Window {
     // The ~/.ssh/config lines that point ssh at the agent.
     in property <string> ssh-config;
     in-out property <int> ssh-approval-index;
+    in property <[RememberedKeyRow]> remembered-keys;
+    callback forget-ssh-key(string);
+    callback forget-all-ssh-keys();
     in-out property <bool> ssh-biometric;
     in-out property <bool> biometric-right-away;
     in-out property <bool> show-site-icons: true;
@@ -393,6 +396,9 @@ export component SettingsWindow inherits Window {
                         ssh-config: root.ssh-config;
                         copy-ssh-config() => { return root.copy-ssh-config(); }
                         ssh-approval-index <=> root.ssh-approval-index;
+                        remembered-keys: root.remembered-keys;
+                        forget-ssh-key(id) => { root.forget-ssh-key(id); }
+                        forget-all-ssh-keys() => { root.forget-all-ssh-keys(); }
                         ssh-approval-selected(a) => { root.ssh-approval-selected(a); }
                         biometric-row-visible: root.biometric-row-visible;
                         ssh-biometric <=> root.ssh-biometric;

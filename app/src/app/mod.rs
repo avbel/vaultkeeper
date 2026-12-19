@@ -39,6 +39,7 @@ mod settings_hotkeys;
 mod sidebar_ctl;
 mod site_icons;
 mod ssh;
+mod ssh_remembered;
 mod ticker;
 mod tray;
 mod unlock;
@@ -218,6 +219,8 @@ pub struct App<S: VaultService> {
     pending_notice: RefCell<Option<String>>,
     /// Why the daemon could not start the SSH agent; shown under the toggle until it is used again.
     ssh_notice: RefCell<String>,
+    /// The SSH keys approved without asking again, as the daemon last reported.
+    ssh_remembered: RefCell<Vec<vk_ipc::SshRememberedKey>>,
     /// Shortcuts the OS refused (Quick Panel, Generator), as the daemon last reported.
     hotkey_issues: Cell<settings_hotkeys::Issues>,
     /// Who owns the shortcuts and what the desktop calls them (Linux), as the daemon last reported.
@@ -286,6 +289,7 @@ impl<S: VaultService> App<S> {
             autotyping: Cell::new(false),
             pending_notice: RefCell::new(None),
             ssh_notice: RefCell::new(String::new()),
+            ssh_remembered: RefCell::new(Vec::new()),
             hotkey_issues: Cell::new(settings_hotkeys::Issues::default()),
             hotkey_bindings: RefCell::default(),
             security: RefCell::default(),

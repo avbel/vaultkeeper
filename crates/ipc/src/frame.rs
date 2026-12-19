@@ -77,7 +77,7 @@ mod tests {
     use tokio::io::AsyncWriteExt;
 
     use super::*;
-    use crate::protocol::UiMessage;
+    use crate::protocol::{SshRemember, UiMessage};
 
     #[test]
     fn hello_has_the_documented_byte_layout() {
@@ -95,7 +95,7 @@ mod tests {
         let frame = encode(&UiMessage::SshApprovalReply {
             request_id: 300,
             approved: true,
-            remember: false,
+            remember: SshRemember::Minutes(30),
         })
         .expect("encode");
         client.write_all(&frame).await.expect("write");
@@ -112,7 +112,10 @@ mod tests {
         else {
             panic!("wrong message");
         };
-        assert_eq!((request_id, approved, remember), (300, true, false));
+        assert_eq!(
+            (request_id, approved, remember),
+            (300, true, SshRemember::Minutes(30))
+        );
         assert!(read_frame(&mut server).await.expect("eof").is_none());
     }
 

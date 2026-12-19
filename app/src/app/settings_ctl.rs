@@ -180,8 +180,9 @@ impl<S: VaultService> App<S> {
         window.set_ssh_hint(ssh_hint().into());
         window.set_ssh_config(ssh_config_lines(&socket).into());
         window.set_ssh_socket(socket.into());
+        self.show_remembered_keys(window);
         window.set_ssh_approval_index(i32::from(
-            settings.ssh_approval == SshApproval::RememberUntilLock,
+            settings.ssh_approval == SshApproval::AllowRemember,
         ));
         window.set_ssh_biometric(settings.ssh_touch_id);
         window.set_biometric_right_away(settings.touch_id_right_away);
@@ -239,11 +240,19 @@ impl<S: VaultService> App<S> {
         }));
         window.on_ssh_approval_selected(handler!(self, |app, index| {
             let approval = if index == 1 {
-                SshApproval::RememberUntilLock
+                SshApproval::AllowRemember
             } else {
                 SshApproval::Always
             };
             app.update_settings(|settings| settings.ssh_approval = approval);
+        }));
+        window.on_forget_ssh_key(handler!(self, |app, cipher_id| {
+            app.hooks
+                .ssh_agent
+                .forget_approvals(Some(cipher_id.as_str()));
+        }));
+        window.on_forget_all_ssh_keys(handler!(self, |app| {
+            app.hooks.ssh_agent.forget_approvals(None);
         }));
         window.on_ssh_biometric_toggled(handler!(self, |app, enabled| {
             app.update_settings(|settings| settings.ssh_touch_id = enabled);

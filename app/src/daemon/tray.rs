@@ -58,6 +58,7 @@ pub fn install(daemon: &Arc<Daemon>) -> anyhow::Result<TrayIcon> {
     tray.on_lock_toggle(on(TrayAction::LockToggle));
     tray.on_sync_now(on(TrayAction::SyncNow));
     tray.on_update(on(TrayAction::Update));
+    tray.on_forget_ssh(on(TrayAction::ForgetSshApprovals));
     tray.on_quit(on(TrayAction::Quit));
     let switch = Arc::clone(daemon);
     tray.on_switch_account(move |index| run(&switch, TrayAction::SwitchAccount(index)));
@@ -141,12 +142,25 @@ struct Snapshot {
     backup_label: String,
     update_label: String,
     update_enabled: bool,
+    /// "Forget SSH approvals (2 keys)"; empty while nothing is remembered.
+    ssh_forget_label: String,
     #[cfg(target_os = "linux")]
     restart_to_update: bool,
     #[cfg(target_os = "linux")]
     restart_by_hand: bool,
     #[cfg(target_os = "linux")]
     restart_reconnects: bool,
+}
+
+/// The tray's forget item; empty while no key is remembered. Never shows a time: the menu is
+/// rebuilt on changes, not on a clock.
+#[must_use]
+pub(super) fn ssh_forget_label(keys: usize) -> String {
+    match keys {
+        0 => String::new(),
+        1 => "Forget SSH approval (1 key)".to_owned(),
+        keys => format!("Forget SSH approvals ({keys} keys)"),
+    }
 }
 
 /// Empty hides the item: with automatic updates off the menu does not offer update checks.
@@ -196,6 +210,7 @@ fn snapshot(daemon: &Daemon) -> Snapshot {
         backup_label,
         update_label,
         update_enabled: update.is_none_or(|status| status.tray_enabled()),
+        ssh_forget_label: ssh_forget_label(daemon.ssh_remembered_count()),
         #[cfg(target_os = "linux")]
         restart_to_update: daemon.upgraded().is_some(),
         #[cfg(target_os = "linux")]
@@ -217,6 +232,7 @@ fn refresh(tray: &TrayIcon, daemon: &Daemon) {
     tray.set_backup_label(snapshot.backup_label.into());
     tray.set_update_label(snapshot.update_label.into());
     tray.set_update_enabled(snapshot.update_enabled);
+    tray.set_ssh_forget_label(snapshot.ssh_forget_label.into());
     refresh_scheme(tray, daemon);
 }
 
@@ -359,6 +375,7 @@ fn follow_changes(
     let mut update = daemon.subscribe_update();
     let mut upgraded = daemon.subscribe_upgraded();
     let mut backup_clock = daemon.subscribe_backup_clock();
+    let mut ssh_approvals = daemon.subscribe_ssh_approvals();
     slint::spawn_local(async move {
         loop {
             tokio::select! {
@@ -368,6 +385,7 @@ fn follow_changes(
                 status = sync.changed() => if status.is_err() { break },
                 state = upgraded.changed() => if state.is_err() { break },
                 tick = backup_clock.changed() => if tick.is_err() { break },
+                tick = ssh_approvals.changed() => if tick.is_err() { break },
                 status = async {
                     match update.as_mut() {
                         Some(update) => update.changed().await,

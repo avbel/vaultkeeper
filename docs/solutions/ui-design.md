@@ -73,7 +73,7 @@ The UI has two surfaces that share one vault core:
 
 **SSH sign approval (always on top, 420 px):**
 - It names the requesting process and pid, the key name and the SHA256 fingerprint.
-- "Remember for this key until lock".
+- "Don't ask again for this key": a dropdown, default "Ask every time", then 5, 15, 30 minutes, 1 hour, until lock. The Approve button shows the choice (e.g. "Approve · 30 min"). Up/Down change the choice without wrapping.
 - Buttons: Deny (Esc) and Approve (↵). When "require Touch ID" is on, Approve triggers Touch ID.
 - It auto-denies after 30 s, with a progress bar.
 
@@ -91,7 +91,8 @@ The UI has two surfaces that share one vault core:
 - "Start at login", "Ask to unlock on start", "Require master password on app start".
 - Touch ID: enrol or remove.
 - SSH agent on/off, with the socket path shown and copyable.
-- "SSH requires approval": always, or remember until lock.
+- "SSH requires approval": always, or allow remembering.
+- "REMEMBERED KEYS" (only with allow remembering): key name, absolute end time ("until 14:35", "until lock"), "Forget" per key and "Forget all" from two keys; empty state text. Tray: "Forget SSH approvals (N keys)" after Sync now, only while the SSH agent is on, the vault is unlocked and a key is remembered.
 - "SSH requires Touch ID".
 - Global hotkey.
 

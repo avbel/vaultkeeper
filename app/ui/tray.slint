@@ -25,6 +25,8 @@ export component TrayIcon inherits SystemTrayIcon {
     // hides it in a daemon that does not update itself.
     in property <string> update-label;
     in property <bool> update-enabled: true;
+    // "Forget SSH approvals (2 keys)"; empty hides the item.
+    in property <string> ssh-forget-label;
     icon: root.use-rendered-icon ? root.rendered-icon
         : root.blue-icon ? @image-url("icons/tray-blue.svg")
         : root.menu-bar-scheme == ColorScheme.dark ? @image-url("icons/tray-light.svg")
@@ -41,6 +43,7 @@ export component TrayIcon inherits SystemTrayIcon {
     callback sync-now();
     callback switch-account(int);
     callback update();
+    callback forget-ssh();
     callback quit();
     // Slint's Windows tray fires `clicked` on every left-button release and has no double-click
     // event, so the daemon pairs the clicks itself. AppKit never fires it while the menu is set.
@@ -86,6 +89,10 @@ export component TrayIcon inherits SystemTrayIcon {
             title: root.syncing ? "Syncing…" : "Sync now";
             enabled: !root.locked && !root.syncing;
             activated => { root.sync-now(); }
+        }
+        if root.ssh-forget-label != "" && !root.locked: MenuItem {
+            title: root.ssh-forget-label;
+            activated => { root.forget-ssh(); }
         }
         if root.sync-label != "" && root.logged-in: MenuItem {
             title: root.sync-label;

@@ -19,8 +19,8 @@ use common::{
 use tokio::sync::{mpsc, oneshot};
 use vk_ipc::{
     BrowserPrompt, BrowserReply, DaemonEvent, IpcError, PROTOCOL_VERSION, PeerCredentials,
-    RemoteVault, ServeOptions, SshApprovalKind, SshDecision, SshPrompt, TypingTarget, UiCommand,
-    UiEvent, UiNotice,
+    RemoteVault, ServeOptions, SshApprovalKind, SshDecision, SshPrompt, SshRemember, TypingTarget,
+    UiCommand, UiEvent, UiNotice,
     dto::{SessionStateDto, WireError},
     frame::{HEADER_LEN, MAX_FRAME_LEN, encode},
     ipc_error,
@@ -169,7 +169,7 @@ async fn ssh_approvals_reach_the_ui_and_its_answer_reaches_the_agent() {
     assert_eq!(request.seq, 2);
     request
         .reply
-        .send(SshDecision::approve(true))
+        .send(SshDecision::approve(SshRemember::UntilLock))
         .expect("reply");
     assert_eq!(
         tokio::time::timeout(EVENT_WAIT, approved)
@@ -177,7 +177,7 @@ async fn ssh_approvals_reach_the_ui_and_its_answer_reaches_the_agent() {
             .expect("in time"),
         Ok(SshDecision {
             approved: true,
-            remember: true
+            remember: SshRemember::UntilLock
         }),
         "the answer and the remember choice both reach the daemon"
     );
@@ -278,7 +278,7 @@ fn reply_to(raw: &mut RawClient, request_id: u64, approved: bool) {
     raw.send(&UiMessage::SshApprovalReply {
         request_id,
         approved,
-        remember: false,
+        remember: SshRemember::No,
     });
 }
 
@@ -919,7 +919,7 @@ async fn alive_and_approval_replies_get_through_while_every_call_slot_is_busy() 
         decision.expect("the reply is read"),
         Ok(SshDecision {
             approved: true,
-            remember: false
+            remember: SshRemember::No
         })
     );
 }

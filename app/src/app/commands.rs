@@ -53,6 +53,8 @@ pub enum UiCommand {
     },
     /// The daemon could not start the SSH agent, with the reason to show.
     SshAgentFailed(String),
+    /// The SSH keys approved without asking again; Settings lists them.
+    SshRemembered(Vec<vk_ipc::SshRememberedKey>),
     /// The shortcuts the OS refused to register; Settings shows a notice next to each.
     HotkeyIssues(vk_ipc::PerSlot<bool>),
     /// Who owns the shortcuts and the desktop's name for each; Settings shows it under them.
@@ -148,6 +150,7 @@ impl<S: VaultService> App<S> {
             UiCommand::SyncFinished(error) => self.sync_finished(error.as_deref()),
             UiCommand::Toast { text, error } => self.daemon_toast(text, error),
             UiCommand::SshAgentFailed(message) => self.ssh_agent_failed(message),
+            UiCommand::SshRemembered(keys) => self.ssh_remembered_changed(keys),
             UiCommand::HotkeyIssues(refused) => self.hotkey_issues_changed(refused),
             UiCommand::HotkeyBindings { mode, triggers } => {
                 self.hotkey_bindings_changed(super::settings_hotkeys::Bindings { mode, triggers });
@@ -320,6 +323,7 @@ impl UiCommand {
                 | Self::SyncFinished(_)
                 | Self::Toast { .. }
                 | Self::SshAgentFailed(_)
+                | Self::SshRemembered(_)
                 | Self::HotkeyIssues(_)
                 | Self::HotkeyBindings { .. }
                 | Self::ActivationToken(_)

@@ -45,7 +45,7 @@ impl HotkeyPause {
     }
 
     /// Takes the notices that start or end a pause; others are ignored. Must run inside Tokio.
-    pub fn on_notice(&self, notice: UiNotice) {
+    pub fn on_notice(&self, notice: &UiNotice) {
         match notice {
             UiNotice::ShortcutRecording(true) => self.start(),
             UiNotice::ShortcutRecording(false) | UiNotice::Disconnected => self.stop(),
@@ -53,7 +53,8 @@ impl HotkeyPause {
             | UiNotice::Activity
             | UiNotice::Alive(_)
             | UiNotice::Modal(_)
-            | UiNotice::ConfigureShortcuts => {}
+            | UiNotice::ConfigureShortcuts
+            | UiNotice::ForgetSshApproval(_) => {}
         }
     }
 
@@ -238,7 +239,7 @@ mod tests {
         let pause = HotkeyPause::new(PAUSE_LIMIT);
         let binder = FakeBinder::default();
         let mut changes = pause.subscribe();
-        pause.on_notice(UiNotice::ShortcutRecording(true));
+        pause.on_notice(&UiNotice::ShortcutRecording(true));
         assert!(changes.has_changed().expect("open"));
         changes.mark_unchanged();
         follow(&pause, &binder, &settings());
@@ -247,7 +248,7 @@ mod tests {
             generator_hotkey: "Ctrl+Shift+F5".to_owned(),
             ..settings()
         };
-        pause.on_notice(UiNotice::ShortcutRecording(false));
+        pause.on_notice(&UiNotice::ShortcutRecording(false));
         assert!(changes.has_changed().expect("open"));
         follow(&pause, &binder, &recorded);
         assert_eq!(
@@ -259,9 +260,9 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_disconnect_ends_the_pause() {
         let pause = HotkeyPause::new(PAUSE_LIMIT);
-        pause.on_notice(UiNotice::ShortcutRecording(true));
+        pause.on_notice(&UiNotice::ShortcutRecording(true));
         assert!(pause.is_paused());
-        pause.on_notice(UiNotice::Disconnected);
+        pause.on_notice(&UiNotice::Disconnected);
         assert!(!pause.is_paused());
         let binder = FakeBinder::default();
         follow(&pause, &binder, &settings());
@@ -275,7 +276,7 @@ mod tests {
     async fn the_pause_ends_by_itself_after_the_limit() {
         let pause = HotkeyPause::new(PAUSE_LIMIT);
         let mut changes = pause.subscribe();
-        pause.on_notice(UiNotice::ShortcutRecording(true));
+        pause.on_notice(&UiNotice::ShortcutRecording(true));
         changes.mark_unchanged();
         tokio::time::sleep(Duration::from_secs(29)).await;
         assert!(pause.is_paused());
@@ -289,9 +290,9 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_new_start_renews_the_limit() {
         let pause = HotkeyPause::new(PAUSE_LIMIT);
-        pause.on_notice(UiNotice::ShortcutRecording(true));
+        pause.on_notice(&UiNotice::ShortcutRecording(true));
         tokio::time::sleep(Duration::from_secs(20)).await;
-        pause.on_notice(UiNotice::ShortcutRecording(true));
+        pause.on_notice(&UiNotice::ShortcutRecording(true));
         tokio::time::sleep(Duration::from_secs(20)).await;
         assert!(
             pause.is_paused(),
@@ -313,7 +314,7 @@ mod tests {
             UiNotice::Disconnected,
             UiNotice::ShortcutRecording(false),
         ] {
-            pause.on_notice(notice);
+            pause.on_notice(&notice);
         }
         assert!(!pause.is_paused());
         assert!(!changes.has_changed().expect("open"), "nothing to rebind");

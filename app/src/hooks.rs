@@ -148,6 +148,8 @@ pub trait DockIcon: Send + Sync {
 pub trait SshAgentControl: Send + Sync {
     fn set_enabled(&self, enabled: bool) -> HookResult<()>;
     fn socket_path(&self) -> String;
+    /// Asks the daemon to forget the remembered approval of one key, or of every key.
+    fn forget_approvals(&self, _cipher_id: Option<&str>) {}
 }
 
 /// Browser integration state that lives outside the settings file: which browsers are installed

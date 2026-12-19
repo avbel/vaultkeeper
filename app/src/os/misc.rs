@@ -233,6 +233,7 @@ impl GlobalHotkey for HotkeyBinding {
 /// The daemon starts and stops the agent when it re-reads the saved setting.
 pub struct AgentSocket {
     pub endpoint: Endpoint,
+    pub notify: Notifier,
 }
 
 impl SshAgentControl for AgentSocket {
@@ -242,6 +243,10 @@ impl SshAgentControl for AgentSocket {
 
     fn socket_path(&self) -> String {
         self.endpoint.to_string()
+    }
+
+    fn forget_approvals(&self, cipher_id: Option<&str>) {
+        (self.notify)(UiNotice::ForgetSshApproval(cipher_id.map(str::to_owned)));
     }
 }
 

@@ -357,6 +357,7 @@ fn menu_state(snapshot: Snapshot) -> MenuState {
         sync_label: snapshot.sync_label,
         backup_label: snapshot.backup_label,
         update_label: snapshot.update_label,
+        ssh_forget_label: snapshot.ssh_forget_label,
         update_enabled: snapshot.update_enabled,
         restart_to_update: snapshot.restart_to_update,
         restart_by_hand: snapshot.restart_by_hand,

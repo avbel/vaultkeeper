@@ -1,5 +1,5 @@
 //! The daemon's SSH agent: which keys it serves, the labels its prompts show, and the approvals
-//! remembered until the vault locks.
+//! remembered until the vault locks or their time is up.
 //!
 //! The agent holds keys only while the active account is unlocked. Lock, log out and account
 //! switch clear them and mark the agent's store uninitialized, so the next `ssh-add -l` or
@@ -9,16 +9,34 @@ use std::{
     collections::HashMap,
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
-use tokio::sync::{Notify, mpsc};
-use vk_ipc::transport::Endpoint;
+use tokio::sync::{Notify, mpsc, watch};
+use vk_ipc::{SshRemember, SshRememberedKey, transport::Endpoint};
 use vk_ssh::{AgentError, AgentKey, ApprovalRequest, SshAgent};
 use vk_vault::{
     Vault, VaultService,
     model::{Filter, ItemKind, SessionState},
 };
+
+/// The longest any approval is remembered when the vault never locks by itself, and the longest a
+/// timed one can be asked for: a window the user chose must stay bounded.
+pub const MAX_REMEMBER: Duration = Duration::from_hours(1);
+
+/// How long an approval answered with `remember` lasts: `None` is not remembered at all,
+/// `Some(None)` lasts until the vault locks.
+#[must_use]
+pub fn remember_window(remember: SshRemember, vault_never_locks: bool) -> Option<Option<Duration>> {
+    match remember {
+        SshRemember::No | SshRemember::Minutes(0) => None,
+        SshRemember::UntilLock if vault_never_locks => Some(Some(MAX_REMEMBER)),
+        SshRemember::UntilLock => Some(None),
+        SshRemember::Minutes(minutes) => Some(Some(
+            Duration::from_mins(u64::from(minutes)).min(MAX_REMEMBER),
+        )),
+    }
+}
 
 /// Covers queueing, an unlock (KDF included) and the 30 s prompt; the UI auto-denies its prompt
 /// on its own after 30 s.
@@ -184,6 +202,24 @@ struct AgentSlot {
     backoff: RestartBackoff,
 }
 
+struct Remembered {
+    /// The approval was given to a forwarded request.
+    forwarding: bool,
+    approved_at: SystemTime,
+    /// `None` lasts until the vault locks.
+    until: Option<SystemTime>,
+}
+
+impl Remembered {
+    // Wall clock, because the monotonic one stands still while the machine sleeps. A clock set
+    // back before the approval ends it rather than stretching the window.
+    fn covers(&self, is_forwarding: bool, now: SystemTime) -> bool {
+        (self.forwarding || !is_forwarding)
+            && now >= self.approved_at
+            && self.until.is_none_or(|until| now < until)
+    }
+}
+
 pub struct SshControl {
     endpoint: Endpoint,
     approvals: mpsc::Sender<ApprovalRequest>,
@@ -192,9 +228,12 @@ pub struct SshControl {
     wake: Notify,
     /// Name and fingerprint per served cipher id, for the approval prompt.
     labels: Mutex<HashMap<String, KeyLabel>>,
-    /// Cipher ids approved with "Remember for this key until lock", and whether that approval was
-    /// given to a forwarded request: a local approval never answers for a remote host.
-    remembered: Mutex<HashMap<String, bool>>,
+    /// Cipher ids approved with a "don't ask again" choice. A local approval never answers for a
+    /// remote host.
+    remembered: Mutex<HashMap<String, Remembered>>,
+    /// Counts every change to what is remembered, expiry included, so the tray and Settings
+    /// redraw without polling.
+    remembered_changes: watch::Sender<u64>,
     /// One sign prompt at a time, so a request queued behind a "remember" answer for its key
     /// sees that answer instead of prompting again.
     sign_turn: tokio::sync::Mutex<()>,
@@ -231,6 +270,7 @@ impl SshControl {
             wake: Notify::new(),
             labels: Mutex::new(HashMap::new()),
             remembered: Mutex::new(HashMap::new()),
+            remembered_changes: watch::channel(0).0,
             sign_turn: tokio::sync::Mutex::new(()),
         }
     }
@@ -425,6 +465,7 @@ impl SshControl {
             }
         }
         tracing::debug!(count, "SSH agent keys replaced");
+        self.forget_missing(&labels);
         *guard(&self.labels) = labels;
     }
 
@@ -435,19 +476,139 @@ impl SshControl {
 
     #[must_use]
     pub fn is_remembered(&self, cipher_id: &str, is_forwarding: bool) -> bool {
-        guard(&self.remembered)
-            .get(cipher_id)
-            .is_some_and(|forwarding| *forwarding || !is_forwarding)
+        self.is_remembered_at(cipher_id, is_forwarding, SystemTime::now())
     }
 
-    pub fn remember(&self, cipher_id: String, is_forwarding: bool) {
+    fn is_remembered_at(&self, cipher_id: &str, is_forwarding: bool, now: SystemTime) -> bool {
         let mut remembered = guard(&self.remembered);
-        let forwarding = remembered.entry(cipher_id).or_default();
-        *forwarding |= is_forwarding;
+        let expired = remembered
+            .get(cipher_id)
+            .is_some_and(|entry| entry.until.is_some_and(|until| now >= until));
+        if expired {
+            remembered.remove(cipher_id);
+            self.approvals_changed();
+        }
+        remembered
+            .get(cipher_id)
+            .is_some_and(|entry| entry.covers(is_forwarding, now))
+    }
+
+    /// `window` is from [`remember_window`]; `None` there never gets here.
+    pub fn remember(&self, cipher_id: String, is_forwarding: bool, window: Option<Duration>) {
+        self.remember_at(cipher_id, is_forwarding, window, SystemTime::now());
+    }
+
+    fn remember_at(
+        &self,
+        cipher_id: String,
+        is_forwarding: bool,
+        window: Option<Duration>,
+        now: SystemTime,
+    ) {
+        let mut remembered = guard(&self.remembered);
+        let forwarding = is_forwarding
+            || remembered
+                .get(&cipher_id)
+                .is_some_and(|entry| entry.forwarding);
+        remembered.insert(
+            cipher_id,
+            Remembered {
+                forwarding,
+                approved_at: now,
+                until: window.map(|window| now + window),
+            },
+        );
+        drop(remembered);
+        self.approvals_changed();
+        if let Some(window) = window {
+            self.announce_expiry(window);
+        }
+    }
+
+    fn approvals_changed(&self) {
+        self.remembered_changes.send_modify(|count| *count += 1);
+    }
+
+    #[must_use]
+    pub fn subscribe_approvals(&self) -> watch::Receiver<u64> {
+        self.remembered_changes.subscribe()
+    }
+
+    /// Nothing else runs when an approval lapses, so a timer tells the tray and Settings.
+    fn announce_expiry(&self, window: Duration) {
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let changes = self.remembered_changes.clone();
+        drop(runtime.spawn(async move {
+            tokio::time::sleep(window).await;
+            changes.send_modify(|count| *count += 1);
+        }));
+    }
+
+    /// What is remembered right now, by key name, for Settings.
+    #[must_use]
+    pub fn remembered_keys(&self) -> Vec<SshRememberedKey> {
+        self.remembered_keys_at(SystemTime::now())
+    }
+
+    fn remembered_keys_at(&self, now: SystemTime) -> Vec<SshRememberedKey> {
+        let live: Vec<(String, bool, Option<SystemTime>)> = guard(&self.remembered)
+            .iter()
+            .filter(|(_, entry)| entry.covers(false, now) || entry.covers(true, now))
+            .map(|(id, entry)| (id.clone(), entry.forwarding, entry.until))
+            .collect();
+        let labels = guard(&self.labels);
+        let mut keys: Vec<SshRememberedKey> = live
+            .into_iter()
+            .map(|(cipher_id, forwarding, until)| SshRememberedKey {
+                name: labels
+                    .get(&cipher_id)
+                    .map_or_else(|| "SSH key".to_owned(), |label| label.name.clone()),
+                until_unix: until.and_then(|until| {
+                    until
+                        .duration_since(SystemTime::UNIX_EPOCH)
+                        .ok()
+                        .map(|since| since.as_secs())
+                }),
+                cipher_id,
+                forwarding,
+            })
+            .collect();
+        keys.sort_by(|a, b| {
+            a.name
+                .cmp(&b.name)
+                .then_with(|| a.cipher_id.cmp(&b.cipher_id))
+        });
+        keys
+    }
+
+    pub fn forget_key(&self, cipher_id: &str) {
+        if guard(&self.remembered).remove(cipher_id).is_some() {
+            self.approvals_changed();
+        }
+    }
+
+    /// Drops approvals for keys the vault no longer serves.
+    fn forget_missing(&self, labels: &HashMap<String, KeyLabel>) {
+        let mut remembered = guard(&self.remembered);
+        let before = remembered.len();
+        remembered.retain(|cipher_id, _| labels.contains_key(cipher_id));
+        let changed = remembered.len() != before;
+        drop(remembered);
+        if changed {
+            self.approvals_changed();
+        }
     }
 
     pub fn forget_approvals(&self) {
-        guard(&self.remembered).clear();
+        let mut remembered = guard(&self.remembered);
+        let had_any = !remembered.is_empty();
+        remembered.clear();
+        drop(remembered);
+        if had_any {
+            self.approvals_changed();
+        }
     }
 
     /// Held while one sign request is decided; check [`Self::is_remembered`] after taking it.
@@ -807,25 +968,154 @@ mod tests {
     fn remembered_approvals_are_forgotten_together() {
         let (approvals, _rx) = mpsc::channel(1);
         let control = SshControl::new(layout::ssh_endpoint(Path::new("unused")), approvals);
-        control.remember("c1".to_owned(), false);
+        control.remember("c1".to_owned(), false, None);
         assert!(control.is_remembered("c1", false));
         assert!(!control.is_remembered("c2", false));
         control.forget_approvals();
         assert!(!control.is_remembered("c1", false));
     }
 
+    fn control() -> SshControl {
+        let (approvals, _rx) = mpsc::channel(1);
+        SshControl::new(layout::ssh_endpoint(Path::new("unused")), approvals)
+    }
+
+    #[test]
+    fn a_timed_approval_ends_when_its_time_is_up() {
+        let control = control();
+        let start = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+        control.remember_at("c1".to_owned(), false, Some(Duration::from_mins(5)), start);
+        assert!(control.is_remembered_at("c1", false, start + Duration::from_mins(4)));
+        assert!(!control.is_remembered_at("c1", false, start + Duration::from_mins(5)));
+        assert!(
+            !control.is_remembered_at("c1", false, start + Duration::from_mins(1)),
+            "an expired approval is dropped, not revived by a clock set back"
+        );
+    }
+
+    #[test]
+    fn remembered_keys_are_listed_by_name_without_the_expired() {
+        let control = control();
+        let start = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+        let label = |name: &str| KeyLabel {
+            name: name.to_owned(),
+            fingerprint: String::new(),
+            reprompt: false,
+        };
+        *guard(&control.labels) = HashMap::from([
+            ("a".to_owned(), label("work")),
+            ("b".to_owned(), label("deploy")),
+            ("c".to_owned(), label("gone")),
+        ]);
+        control.remember_at("a".to_owned(), true, None, start);
+        control.remember_at("b".to_owned(), false, Some(Duration::from_mins(10)), start);
+        control.remember_at("c".to_owned(), false, Some(Duration::from_mins(1)), start);
+        let keys = control.remembered_keys_at(start + Duration::from_mins(5));
+        assert_eq!(
+            keys,
+            [
+                SshRememberedKey {
+                    cipher_id: "b".to_owned(),
+                    name: "deploy".to_owned(),
+                    until_unix: Some(1_000_000 + 600),
+                    forwarding: false,
+                },
+                SshRememberedKey {
+                    cipher_id: "a".to_owned(),
+                    name: "work".to_owned(),
+                    until_unix: None,
+                    forwarding: true,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn every_change_to_what_is_remembered_is_announced() {
+        let control = control();
+        let mut seen = control.subscribe_approvals();
+        control.remember("c1".to_owned(), false, None);
+        assert!(seen.has_changed().expect("open"));
+        seen.mark_unchanged();
+        control.forget_key("missing");
+        assert!(!seen.has_changed().expect("open"), "nothing was forgotten");
+        control.forget_key("c1");
+        assert!(seen.has_changed().expect("open"));
+        seen.mark_unchanged();
+        control.forget_approvals();
+        assert!(!seen.has_changed().expect("open"), "already empty");
+    }
+
+    #[test]
+    fn a_clock_set_back_before_the_approval_ends_it() {
+        let control = control();
+        let start = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+        control.remember_at("c1".to_owned(), false, Some(Duration::from_mins(5)), start);
+        assert!(!control.is_remembered_at("c1", false, start - Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn an_approval_without_a_window_lasts_until_forgotten() {
+        let control = control();
+        let start = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+        control.remember_at("c1".to_owned(), false, None, start);
+        assert!(control.is_remembered_at("c1", false, start + Duration::from_hours(24 * 30)));
+    }
+
+    #[test]
+    fn approving_again_starts_the_window_over() {
+        let control = control();
+        let start = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+        control.remember_at("c1".to_owned(), false, Some(Duration::from_mins(5)), start);
+        let later = start + Duration::from_mins(4);
+        control.remember_at("c1".to_owned(), false, Some(Duration::from_mins(5)), later);
+        assert!(control.is_remembered_at("c1", false, later + Duration::from_mins(4)));
+    }
+
+    #[test]
+    fn keys_the_vault_no_longer_serves_lose_their_approval() {
+        let control = control();
+        control.remember("gone".to_owned(), false, None);
+        control.remember("kept".to_owned(), false, None);
+        let labels = HashMap::from([(
+            "kept".to_owned(),
+            KeyLabel {
+                name: "k".to_owned(),
+                fingerprint: String::new(),
+                reprompt: false,
+            },
+        )]);
+        control.forget_missing(&labels);
+        assert!(!control.is_remembered("gone", false));
+        assert!(control.is_remembered("kept", false));
+    }
+
+    #[test]
+    fn remember_windows_are_capped_and_bounded_when_the_vault_never_locks() {
+        let hour = Some(Some(MAX_REMEMBER));
+        assert_eq!(remember_window(SshRemember::No, false), None);
+        assert_eq!(remember_window(SshRemember::Minutes(0), false), None);
+        assert_eq!(remember_window(SshRemember::UntilLock, false), Some(None));
+        assert_eq!(remember_window(SshRemember::UntilLock, true), hour);
+        assert_eq!(
+            remember_window(SshRemember::Minutes(15), true),
+            Some(Some(Duration::from_mins(15)))
+        );
+        assert_eq!(remember_window(SshRemember::Minutes(u16::MAX), false), hour);
+    }
+
     #[test]
     fn a_local_approval_does_not_cover_agent_forwarding() {
         let (approvals, _rx) = mpsc::channel(1);
         let control = SshControl::new(layout::ssh_endpoint(Path::new("unused")), approvals);
-        control.remember("local".to_owned(), false);
+        control.remember("local".to_owned(), false, None);
         assert!(!control.is_remembered("local", true));
 
-        control.remember("forwarded".to_owned(), true);
+        control.remember("forwarded".to_owned(), true, None);
         assert!(control.is_remembered("forwarded", true));
         assert!(control.is_remembered("forwarded", false));
 
-        control.remember("forwarded".to_owned(), false);
+        control.remember("forwarded".to_owned(), false, None);
         assert!(
             control.is_remembered("forwarded", true),
             "a later local approval keeps the forwarding one"

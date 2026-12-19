@@ -70,7 +70,7 @@ spike's window was dropped). See the "Step 0 result" section of
 - TOTP codes with a countdown
 - Password and passphrase generator, from the tray or its own hotkey
 - Auto-type of username and password into the previous app (key presses, no clipboard)
-- SSH agent for the vault's SSH keys, with approval prompts, optional biometric verification, and per-key "Use without approval"
+- SSH agent for the vault's SSH keys, with approval prompts, optional biometric verification, time-limited "don't ask again" approvals per key (5 minutes to until lock), and per-key "Use without approval"
 - [CLI access](#cli-access): read individual logins you choose to share (TOTP codes included), inject `vk://` secrets into commands with `vaultkeeper run`, check, lock and sync the vault, generate passwords, and create Sends
 - Chrome, Edge and Firefox extension that fills logins, passkeys, and bank cards (with explicit confirmation) and saves new logins through native Vaultkeeper windows (see `docs/USAGE.md`)
 - Two-step login: authenticator app, email, Duo (Universal Prompt), YubiKey OTP, recovery codes, and hardware security keys over USB, NFC, and Bluetooth (Linux and macOS)

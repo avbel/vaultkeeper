@@ -1,6 +1,8 @@
 import { Theme } from "theme.slint";
-import { CopyBtn, Divider, SectionLabel, Select, Toggle } from "kit.slint";
+import { Btn, BtnKind, CopyBtn, Divider, SectionLabel, Select, Toggle } from "kit.slint";
 import { SettingRow } from "setting_row.slint";
+
+export struct RememberedKeyRow { cipher-id: string, name: string, until: string }
 
 /// The SSH & CLI tab of Settings.
 export component SshCliTab inherits VerticalLayout {
@@ -14,6 +16,9 @@ export component SshCliTab inherits VerticalLayout {
     callback copy-ssh-config() -> bool;
     in-out property <int> ssh-approval-index;
     callback ssh-approval-selected(int);
+    in property <[RememberedKeyRow]> remembered-keys;
+    callback forget-ssh-key(string);
+    callback forget-all-ssh-keys();
     in property <bool> biometric-row-visible;
     in-out property <bool> ssh-biometric;
     callback ssh-biometric-toggled(bool);
@@ -106,9 +111,69 @@ export component SshCliTab inherits VerticalLayout {
         Select {
             width: 200px;
             label: "SSH requires approval";
-            options: ["Always", "Remember until lock"];
+            options: ["Always", "Allow remembering"];
             index <=> root.ssh-approval-index;
             selected(i) => { root.ssh-approval-selected(i); }
+        }
+    }
+    Text {
+        text: root.ssh-approval-index == 1
+            ? "Each prompt then offers “Don't ask again for this key” for a few minutes or until the vault locks. Remembered approvals end when the vault locks, and last 1 hour at most if it never locks by itself. A key approved for local requests still asks for forwarded ones."
+            : "Every sign request asks for approval.";
+        color: Theme.text-muted;
+        font-size: Theme.font-hint;
+        wrap: word-wrap;
+        accessible-role: AccessibleRole.text;
+        accessible-label: "SSH approval";
+        accessible-value: self.text;
+    }
+    if root.ssh-approval-index == 1: HorizontalLayout {
+        spacing: Theme.gap;
+        SectionLabel { text: "REMEMBERED KEYS"; horizontal-stretch: 1; }
+        if root.remembered-keys.length >= 2: Btn {
+            tooltip: "Ask again for every remembered key";
+            text: "Forget all";
+            label: "Forget all remembered SSH approvals";
+            kind: BtnKind.ghost;
+            clicked => { root.forget-all-ssh-keys(); }
+        }
+    }
+    if root.ssh-approval-index == 1 && root.remembered-keys.length == 0: Text {
+        text: "No keys remembered. Choose a duration in the SSH prompt to skip repeat approvals.";
+        color: Theme.text-muted;
+        font-size: Theme.font-hint;
+        wrap: word-wrap;
+    }
+    if root.ssh-approval-index == 1: VerticalLayout {
+        for key in root.remembered-keys: HorizontalLayout {
+            spacing: Theme.gap;
+            min-height: 32px * Theme.scale;
+            Text {
+                text: key.name;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: key.until;
+                color: Theme.text-muted;
+                font-size: Theme.font-hint;
+                vertical-alignment: center;
+                horizontal-alignment: right;
+                wrap: word-wrap;
+                accessible-role: AccessibleRole.text;
+                accessible-label: key.name + " remembered";
+                accessible-value: self.text;
+            }
+            Btn {
+                tooltip: "Ask again for this key";
+                text: "Forget";
+                label: "Forget approval for " + key.name;
+                kind: BtnKind.ghost;
+                clicked => { root.forget-ssh-key(key.cipher-id); }
+            }
         }
     }
     if root.biometric-row-visible: Toggle { text: "SSH requires " + Theme.biometric-label; checked <=> root.ssh-biometric; toggled(v) => { root.ssh-biometric-toggled(v); } }

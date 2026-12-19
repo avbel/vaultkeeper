@@ -40,7 +40,7 @@ use super::{
     lock::{self, Activity, LockCheck, LockWatch},
     routing::Effect,
     site_icons::{IconHost, SiteIcons},
-    ssh::{SshControl, purpose, start_failure_message},
+    ssh::{SshControl, purpose, remember_window, start_failure_message},
     target::{FrontmostApp, SystemFrontmost, outside},
     tray_sync::{self, TraySync},
     update,
@@ -51,7 +51,7 @@ use crate::{
         layout::{self, SETTINGS_FILE},
         settings_file::SettingsFile,
     },
-    settings::{Settings, SshApproval},
+    settings::{LockTimeout, Settings, SshApproval},
 };
 
 /// Commands and approvals for the UI process; they wait here while none is connected.
@@ -444,6 +444,7 @@ impl Daemon {
             self.runtime
                 .spawn(ssh_watch::ssh_watch_loop(Arc::clone(self))),
             self.runtime.spawn(lock_timer(Arc::clone(self))),
+            self.runtime.spawn(ssh_remembered_loop(Arc::clone(self))),
             self.runtime.spawn(super::backup::run(Arc::clone(self))),
             self.runtime.spawn(super::backup::clock(Arc::clone(self))),
             self.runtime
@@ -477,6 +478,24 @@ impl Daemon {
     pub(super) fn tick_backup_clock(&self) {
         self.backup_clock
             .send_modify(|tick| *tick = tick.wrapping_add(1));
+    }
+
+    /// Wakes the tray when a remembered SSH approval is made, forgotten or lapses.
+    #[must_use]
+    pub fn subscribe_ssh_approvals(&self) -> watch::Receiver<u64> {
+        self.ssh.subscribe_approvals()
+    }
+
+    /// How many keys are approved without asking right now; none while the vault is locked or the
+    /// SSH agent is off.
+    #[must_use]
+    pub fn ssh_remembered_count(&self) -> usize {
+        if self.settings().ssh_agent && matches!(self.vault.state(), SessionState::Unlocked { .. })
+        {
+            self.ssh.remembered_keys().len()
+        } else {
+            0
+        }
     }
 
     #[must_use]
@@ -677,6 +696,7 @@ impl Daemon {
             Effect::RestartUpdated => {
                 self.restart_into_upgrade();
             }
+            Effect::ForgetSshApprovals => self.ssh.forget_approvals(),
             // The shell quits its event loop and then calls `shutdown`.
             Effect::Quit => {}
         }
@@ -886,6 +906,12 @@ impl Daemon {
     fn replay_setup_issues(self: &Arc<Self>) {
         let ssh_agent = guard(&self.setup_issues).ssh_agent.clone();
         self.replay_hotkey_state();
+        self.send(|seq| DaemonEvent::Command {
+            seq,
+            command: UiCommand::SshRemembered {
+                keys: self.ssh.remembered_keys(),
+            },
+        });
         if let Some(message) = ssh_agent {
             self.send(|seq| DaemonEvent::Command {
                 seq,
@@ -1155,8 +1181,14 @@ impl Daemon {
             tracing::warn!("SSH approval arrived while the vault is locked; denied");
             return false;
         }
-        if decision.remember && self.settings().ssh_approval == SshApproval::RememberUntilLock {
-            self.ssh.remember(cipher_id, request.is_forwarding);
+        let settings = self.settings();
+        if settings.ssh_approval == SshApproval::AllowRemember
+            && let Some(window) = remember_window(
+                decision.remember,
+                settings.lock_timeout == LockTimeout::Never,
+            )
+        {
+            self.ssh.remember(cipher_id, request.is_forwarding, window);
         }
         true
     }
@@ -1236,9 +1268,11 @@ async fn notices_loop(daemon: Arc<Daemon>, mut notices: mpsc::Receiver<UiNotice>
             }
             UiNotice::Modal(open) => daemon.hang.modal.store(open, Ordering::SeqCst),
             UiNotice::ShortcutRecording(_) | UiNotice::Disconnected => {
-                daemon.hotkey_pause.on_notice(notice);
+                daemon.hotkey_pause.on_notice(&notice);
             }
             UiNotice::ConfigureShortcuts => super::hotkey::configure_system_shortcuts(),
+            UiNotice::ForgetSshApproval(Some(cipher_id)) => daemon.ssh.forget_key(&cipher_id),
+            UiNotice::ForgetSshApproval(None) => daemon.ssh.forget_approvals(),
         }
     }
 }
@@ -1278,6 +1312,18 @@ fn has_new_request(
     current: &std::collections::HashSet<Arc<str>>,
 ) -> bool {
     current.iter().any(|id| !announced.contains(id))
+}
+
+/// Settings lists the remembered keys, so it hears of every change while a UI is connected.
+async fn ssh_remembered_loop(daemon: Arc<Daemon>) {
+    let mut changes = daemon.ssh.subscribe_approvals();
+    while changes.changed().await.is_ok() {
+        if daemon.ui_connected() {
+            daemon.send_command(UiCommand::SshRemembered {
+                keys: daemon.ssh.remembered_keys(),
+            });
+        }
+    }
 }
 
 async fn ssh_keys_loop(daemon: Arc<Daemon>, mut changes: watch::Receiver<u64>) {

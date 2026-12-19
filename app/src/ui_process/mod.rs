@@ -114,7 +114,7 @@ fn notifier(remote: &Arc<RemoteVault>) -> Notifier {
     let remote = Arc::clone(remote);
     Arc::new(move |notice| {
         if let Err(error) = remote.notify(notice) {
-            tracing::debug!(%error, ?notice, "notice not sent");
+            tracing::debug!(%error, "notice not sent");
         }
     })
 }

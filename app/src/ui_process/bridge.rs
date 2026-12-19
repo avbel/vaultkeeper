@@ -70,6 +70,7 @@ pub fn command_for(command: vk_ipc::UiCommand) -> UiCommand {
         vk_ipc::UiCommand::SyncFinished { error } => UiCommand::SyncFinished(error),
         vk_ipc::UiCommand::Toast { text, error } => UiCommand::Toast { text, error },
         vk_ipc::UiCommand::SshAgentFailed { message } => UiCommand::SshAgentFailed(message),
+        vk_ipc::UiCommand::SshRemembered { keys } => UiCommand::SshRemembered(keys),
         vk_ipc::UiCommand::HotkeyIssues { refused } => UiCommand::HotkeyIssues(refused),
         vk_ipc::UiCommand::HotkeyBindings { mode, triggers } => {
             UiCommand::HotkeyBindings { mode, triggers }
@@ -81,7 +82,7 @@ pub fn command_for(command: vk_ipc::UiCommand) -> UiCommand {
 #[cfg(test)]
 mod tests {
     use tokio::sync::oneshot;
-    use vk_ipc::{SshApproval, SshDecision, SshPrompt};
+    use vk_ipc::{SshApproval, SshDecision, SshPrompt, SshRemember};
 
     use super::*;
 
@@ -211,9 +212,12 @@ mod tests {
         );
         request
             .reply
-            .send(SshDecision::approve(false))
+            .send(SshDecision::approve(SshRemember::No))
             .expect("daemon side waits");
-        assert_eq!(answer.blocking_recv(), Ok(SshDecision::approve(false)));
+        assert_eq!(
+            answer.blocking_recv(),
+            Ok(SshDecision::approve(SshRemember::No))
+        );
     }
 
     #[test]

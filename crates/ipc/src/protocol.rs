@@ -17,7 +17,7 @@ use crate::dto::{
     SendSummaryDto, SessionStateDto, TotpCodeDto, TwoFactorAnswerDto, WireError,
 };
 
-pub const PROTOCOL_VERSION: u32 = 35;
+pub const PROTOCOL_VERSION: u32 = 36;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Login waits on the KDF and the server, sync and attachments on transfers, a Touch ID unlock
@@ -49,8 +49,7 @@ pub enum UiMessage {
     SshApprovalReply {
         request_id: u64,
         approved: bool,
-        /// "Remember for this key until lock" was ticked.
-        remember: bool,
+        remember: SshRemember,
     },
     /// Fire-and-forget news from the UI process; never answered.
     Notice(UiNotice),
@@ -61,7 +60,7 @@ pub enum UiMessage {
 }
 
 /// What the UI process tells the daemon outside of `VaultService` calls.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum UiNotice {
     /// `settings.json` was rewritten; the daemon re-reads it (hotkey, lock timeout, SSH agent).
     SettingsChanged,
@@ -82,6 +81,8 @@ pub enum UiNotice {
     /// Settings' "Change in system settings…": the daemon opens the desktop's shortcut dialog for
     /// the shortcuts it bound through the GlobalShortcuts portal.
     ConfigureShortcuts,
+    /// Settings' "Forget" on a remembered SSH key (its cipher id), or on all of them (`None`).
+    ForgetSshApproval(Option<String>),
 }
 
 /// Daemon -> UI.
@@ -220,6 +221,11 @@ pub enum UiCommand {
     HotkeyIssues {
         refused: PerSlot<bool>,
     },
+    /// The SSH keys approved without asking again; always the full list, so an empty one clears
+    /// the Settings block.
+    SshRemembered {
+        keys: Vec<SshRememberedKey>,
+    },
     /// Who owns the shortcuts: Settings shows the desktop's own description of each (portal) or
     /// the compositor lines to paste (manual) instead of the plain recorders. Linux only.
     HotkeyBindings {
@@ -348,22 +354,40 @@ pub enum SshApprovalKind {
     List,
 }
 
+/// How long an approved SSH key is approved again without asking.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum SshRemember {
+    #[default]
+    No,
+    UntilLock,
+    Minutes(u16),
+}
+
+/// One key the SSH agent signs with again without asking, as Settings lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct SshRememberedKey {
+    pub cipher_id: String,
+    pub name: String,
+    /// Unix seconds when the approval ends; `None` lasts until the vault locks.
+    pub until_unix: Option<u64>,
+    pub forwarding: bool,
+}
+
 /// The user's answer to an SSH approval. Dropping the sender instead counts as deny.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct SshDecision {
     pub approved: bool,
-    /// Approve this key again without asking until the vault locks.
-    pub remember: bool,
+    pub remember: SshRemember,
 }
 
 impl SshDecision {
     pub const DENY: Self = Self {
         approved: false,
-        remember: false,
+        remember: SshRemember::No,
     };
 
     #[must_use]
-    pub const fn approve(remember: bool) -> Self {
+    pub const fn approve(remember: SshRemember) -> Self {
         Self {
             approved: true,
             remember,

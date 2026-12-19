@@ -303,12 +303,12 @@ async fn forward_notice(notices: Option<&mpsc::Sender<UiNotice>>, notice: UiNoti
     };
     if notice == UiNotice::Activity {
         if notices.try_send(notice).is_err() {
-            tracing::debug!(?notice, "UI notice dropped");
+            tracing::debug!("UI activity notice dropped");
         }
         return;
     }
-    if notices.send(notice).await.is_err() {
-        tracing::debug!(?notice, "nobody reads UI notices");
+    if let Err(dropped) = notices.send(notice).await {
+        tracing::debug!(notice = ?dropped.0, "nobody reads UI notices");
     }
 }
 

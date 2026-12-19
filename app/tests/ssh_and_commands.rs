@@ -5,15 +5,15 @@ mod common;
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use common::{Mods, Setup, click, control_exists, elapse, harness, key, pump, special, type_into};
-use slint::{ComponentHandle, platform::Key};
+use slint::{ComponentHandle, Model, platform::Key};
 use tokio::sync::oneshot;
 use vaultkeeper::{
     SshApprovalRequest, UiCommand,
     hooks::TypingTarget,
     mock::MOCK_MASTER_PASSWORD,
-    settings::{Settings, SshApproval},
+    settings::{LockTimeout, Settings, SshApproval},
 };
-use vk_ipc::SshDecision;
+use vk_ipc::{SshDecision, SshRemember};
 use vk_vault::{VaultService, model::SessionState};
 
 fn request(fingerprint: &str) -> (SshApprovalRequest, oneshot::Receiver<SshDecision>) {
@@ -41,7 +41,7 @@ fn answer(mut receiver: oneshot::Receiver<SshDecision>) -> Option<bool> {
 fn remember_mode() -> Setup {
     Setup {
         settings: Settings {
-            ssh_approval: SshApproval::RememberUntilLock,
+            ssh_approval: SshApproval::AllowRemember,
             ..Settings::default()
         },
         ..Setup::default()
@@ -120,12 +120,12 @@ fn remember_is_left_to_the_daemon_so_the_ui_asks_again_for_the_same_fingerprint(
     let (req, mut rx) = request("");
     h.app.request_ssh_approval(req);
     let prompt = h.app.ssh_prompt().expect("prompt");
-    click(&prompt, "Remember for this key until lock");
+    prompt.set_remember_index(3);
     click(&prompt, "Approve");
     assert_eq!(
         rx.try_recv().ok(),
-        Some(SshDecision::approve(true)),
-        "the daemon learns to remember it"
+        Some(SshDecision::approve(SshRemember::Minutes(30))),
+        "the daemon learns to remember it, and for how long"
     );
     let (req, rx) = request("");
     h.app.request_ssh_approval(req);
@@ -135,6 +135,95 @@ fn remember_is_left_to_the_daemon_so_the_ui_asks_again_for_the_same_fingerprint(
         .expect("another item with the same empty fingerprint is not covered by that consent");
     click(&prompt, "Deny");
     assert_eq!(answer(rx), Some(false));
+}
+
+#[test]
+fn the_prompt_asks_every_time_unless_a_choice_is_made() {
+    let h = harness(remember_mode());
+    let (req, mut rx) = request("SHA256:default");
+    h.app.request_ssh_approval(req);
+    let prompt = h.app.ssh_prompt().expect("prompt");
+    assert_eq!(prompt.get_remember_index(), 0);
+    click(&prompt, "Approve");
+    assert_eq!(
+        rx.try_recv().ok(),
+        Some(SshDecision::approve(SshRemember::No))
+    );
+}
+
+#[test]
+fn arrow_keys_pick_the_duration_without_wrapping_and_return_approves_it() {
+    let h = harness(remember_mode());
+    let (req, mut rx) = request("SHA256:keys");
+    h.app.request_ssh_approval(req);
+    let prompt = h.app.ssh_prompt().expect("prompt");
+    key(&prompt, &special(Key::UpArrow), Mods::default());
+    assert_eq!(prompt.get_remember_index(), 0, "Up stops at the default");
+    for _ in 0..2 {
+        key(&prompt, &special(Key::DownArrow), Mods::default());
+    }
+    assert_eq!(prompt.get_remember_index(), 2);
+    for _ in 0..10 {
+        key(&prompt, &special(Key::DownArrow), Mods::default());
+    }
+    assert_eq!(
+        prompt.get_remember_index(),
+        5,
+        "Down stops at the last choice"
+    );
+    key(&prompt, &special(Key::UpArrow), Mods::default());
+    key(&prompt, &special(Key::Return), Mods::default());
+    assert_eq!(
+        rx.try_recv().ok(),
+        Some(SshDecision::approve(SshRemember::Minutes(60)))
+    );
+}
+
+#[test]
+fn arrow_keys_do_nothing_when_nothing_can_be_remembered() {
+    let h = harness(Setup::default());
+    let (req, _rx) = request("SHA256:always-keys");
+    h.app.request_ssh_approval(req);
+    let prompt = h.app.ssh_prompt().expect("prompt");
+    key(&prompt, &special(Key::DownArrow), Mods::default());
+    assert_eq!(prompt.get_remember_index(), 0);
+}
+
+#[test]
+fn until_lock_is_not_offered_when_the_vault_never_locks_by_itself() {
+    let h = harness(Setup {
+        settings: Settings {
+            ssh_approval: SshApproval::AllowRemember,
+            lock_timeout: LockTimeout::Never,
+            ..Settings::default()
+        },
+        ..Setup::default()
+    });
+    let (req, mut rx) = request("SHA256:never");
+    h.app.request_ssh_approval(req);
+    let prompt = h.app.ssh_prompt().expect("prompt");
+    let options: Vec<String> = prompt
+        .get_remember_options()
+        .iter()
+        .map(|option| option.to_string())
+        .collect();
+    assert_eq!(
+        options,
+        [
+            "Ask every time",
+            "For 5 minutes",
+            "For 15 minutes",
+            "For 30 minutes",
+            "For 1 hour"
+        ]
+    );
+    prompt.invoke_approve(5);
+    pump();
+    assert_eq!(
+        rx.try_recv().ok(),
+        Some(SshDecision::approve(SshRemember::No)),
+        "an index past the list is not a choice"
+    );
 }
 
 #[test]
@@ -194,7 +283,7 @@ fn a_late_event_from_a_closed_prompt_never_decides_the_next_request() {
 
     // The first prompt's window handle still fires its callbacks (a late click, Esc, or a
     // result that was in flight), but they belong to the first request.
-    old_prompt.invoke_approve(true);
+    old_prompt.invoke_approve(1);
     old_prompt.invoke_deny();
     pump();
     assert!(
@@ -203,7 +292,7 @@ fn a_late_event_from_a_closed_prompt_never_decides_the_next_request() {
     );
     assert_eq!(h.app.pending_ssh_requests(), 1);
     let (repeat, repeat_rx) = request("SHA256:new");
-    current.invoke_approve(false);
+    current.invoke_approve(0);
     pump();
     assert_eq!(answer(rx2), Some(true));
     h.app.request_ssh_approval(repeat);
@@ -260,12 +349,16 @@ fn with_always_approve_nothing_is_remembered() {
     h.app.request_ssh_approval(req);
     let prompt = h.app.ssh_prompt().expect("prompt");
     assert!(
-        !control_exists(&prompt, "Remember for this key until lock"),
+        !control_exists(&prompt, "Don't ask again for this key"),
         "no remember option when every request needs approval"
     );
-    prompt.invoke_approve(true);
+    prompt.invoke_approve(1);
     pump();
-    assert_eq!(rx.try_recv().ok(), Some(SshDecision::approve(false)));
+    assert_eq!(
+        rx.try_recv().ok(),
+        Some(SshDecision::approve(SshRemember::No)),
+        "a choice the setting does not allow is not passed on"
+    );
     let (req, _rx) = request("SHA256:always");
     h.app.request_ssh_approval(req);
     assert!(h.app.ssh_prompt().is_some(), "asked again");
@@ -345,6 +438,55 @@ fn daemon_commands_open_settings_generator_and_toggle_the_quick_panel() {
         h.app.quick_panel().is_none(),
         "the hotkey closes an open panel"
     );
+}
+
+#[test]
+fn settings_lists_the_keys_the_daemon_reports_as_remembered() {
+    let h = harness(remember_mode());
+    h.app.handle(UiCommand::SshRemembered(vec![
+        vk_ipc::SshRememberedKey {
+            cipher_id: "c1".to_owned(),
+            name: "deploy".to_owned(),
+            until_unix: None,
+            forwarding: false,
+        },
+        vk_ipc::SshRememberedKey {
+            cipher_id: "c2".to_owned(),
+            name: "work".to_owned(),
+            until_unix: None,
+            forwarding: true,
+        },
+    ]));
+    h.app.handle(UiCommand::ShowSettings);
+    let settings = h.app.settings_window().expect("settings");
+    let rows: Vec<(String, String, String)> = settings
+        .get_remembered_keys()
+        .iter()
+        .map(|row| {
+            (
+                row.cipher_id.to_string(),
+                row.name.to_string(),
+                row.until.to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (
+                "c1".to_owned(),
+                "deploy".to_owned(),
+                "until lock".to_owned()
+            ),
+            (
+                "c2".to_owned(),
+                "work".to_owned(),
+                "until lock · forwarding".to_owned()
+            ),
+        ]
+    );
+    h.app.handle(UiCommand::SshRemembered(Vec::new()));
+    assert_eq!(settings.get_remembered_keys().row_count(), 0);
 }
 
 #[test]
@@ -545,7 +687,10 @@ fn a_protected_key_needs_the_master_password_to_be_approved() {
 
     type_into(&prompt, "Master password", MOCK_MASTER_PASSWORD);
     key(&prompt, &special(Key::Return), Mods::default());
-    assert_eq!(rx.try_recv().ok(), Some(SshDecision::approve(false)));
+    assert_eq!(
+        rx.try_recv().ok(),
+        Some(SshDecision::approve(SshRemember::No))
+    );
     assert!(h.app.ssh_prompt().is_none());
 }
 

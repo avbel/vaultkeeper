@@ -20,6 +20,8 @@ pub enum TrayAction {
     Update,
     /// Linux: restart from the install path after a package manager replaced the binary.
     RestartUpdated,
+    /// The "Forget SSH approvals" item: every key asks again.
+    ForgetSshApprovals,
     Quit,
 }
 
@@ -32,6 +34,7 @@ pub enum Effect {
     SwitchAccount(Arc<str>),
     Update,
     RestartUpdated,
+    ForgetSshApprovals,
     Quit,
 }
 
@@ -77,6 +80,7 @@ pub fn tray(
         TrayAction::SwitchAccount(index) => switch_account(index, accounts),
         TrayAction::Update => vec![Effect::Update],
         TrayAction::RestartUpdated => vec![Effect::RestartUpdated],
+        TrayAction::ForgetSshApprovals => vec![Effect::ForgetSshApprovals],
         TrayAction::Quit => vec![Effect::Quit],
     }
 }

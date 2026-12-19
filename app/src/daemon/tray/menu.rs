@@ -30,6 +30,8 @@ pub struct MenuState {
     pub backup_label: String,
     /// Empty hides the update item.
     pub update_label: String,
+    /// Empty hides the "Forget SSH approvals" item.
+    pub ssh_forget_label: String,
     pub update_enabled: bool,
     /// A package manager replaced the binary under this daemon (Linux).
     pub restart_to_update: bool,
@@ -98,6 +100,12 @@ pub fn build(state: &MenuState) -> Vec<Entry> {
             action: TrayAction::SyncNow,
         },
     ];
+    if !state.ssh_forget_label.is_empty() && !state.locked {
+        entries.push(item(
+            &state.ssh_forget_label,
+            TrayAction::ForgetSshApprovals,
+        ));
+    }
     if !state.sync_label.is_empty() && state.logged_in {
         entries.push(Entry::Note(state.sync_label.clone()));
     }
@@ -134,6 +142,7 @@ pub fn build(state: &MenuState) -> Vec<Entry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::daemon::tray::ssh_forget_label;
 
     fn labels(entries: &[Entry]) -> Vec<&str> {
         entries
@@ -171,6 +180,22 @@ mod tests {
                 "-",
                 "Quit"
             ]
+        );
+    }
+
+    #[test]
+    fn the_forget_item_follows_the_sync_item_and_counts_keys() {
+        assert_eq!(ssh_forget_label(0), "");
+        assert_eq!(ssh_forget_label(1), "Forget SSH approval (1 key)");
+        let entries = build(&MenuState {
+            ssh_forget_label: ssh_forget_label(3),
+            ..unlocked()
+        });
+        let labels = labels(&entries);
+        let sync = labels.iter().position(|label| *label == "Sync now");
+        assert_eq!(
+            labels.get(sync.map_or(0, |sync| sync + 1)),
+            Some(&"Forget SSH approvals (3 keys)")
         );
     }
 

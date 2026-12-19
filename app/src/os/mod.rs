@@ -98,6 +98,7 @@ impl Hooks {
             }),
             ssh_agent: Arc::new(AgentSocket {
                 endpoint: layout::ssh_endpoint(data_dir),
+                notify: Arc::clone(notify),
             }),
             ssh_keys: Arc::new(SshKeys),
             placement: {

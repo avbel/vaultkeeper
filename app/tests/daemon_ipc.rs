@@ -32,8 +32,8 @@ use vk_crypto::{EncString, SymmetricKey};
 use vk_ipc::cli_access::{self, CliSessionState, NewSend, Request, Response};
 use vk_ipc::transport::Endpoint;
 use vk_ipc::{
-    ClipboardHost, EventStream, RemoteVault, SshDecision, TypingTarget, UiCommand, UiEvent,
-    UiNotice,
+    ClipboardHost, EventStream, RemoteVault, SshDecision, SshRemember, TypingTarget, UiCommand,
+    UiEvent, UiNotice,
 };
 use vk_ssh::{ApprovalKind, ApprovalRequest};
 use vk_vault::{
@@ -749,7 +749,7 @@ async fn parallel_sign_requests_for_one_key_share_one_remembered_approval() {
     write_settings(
         dir.path(),
         &Settings {
-            ssh_approval: SshApproval::RememberUntilLock,
+            ssh_approval: SshApproval::AllowRemember,
             ..Settings::default()
         },
     );
@@ -777,7 +777,10 @@ async fn parallel_sign_requests_for_one_key_share_one_remembered_approval() {
         .collect();
     let first = next_ssh_prompt(&mut events, WAIT).await.expect("a prompt");
     tokio::time::sleep(Duration::from_millis(200)).await;
-    first.reply.send(SshDecision::approve(true)).unwrap();
+    first
+        .reply
+        .send(SshDecision::approve(SshRemember::UntilLock))
+        .unwrap();
 
     for verdict in verdicts {
         assert!(tokio::time::timeout(WAIT, verdict).await.unwrap().unwrap());
@@ -798,7 +801,7 @@ async fn a_key_remembered_for_a_local_request_still_asks_when_forwarded() {
     write_settings(
         dir.path(),
         &Settings {
-            ssh_approval: SshApproval::RememberUntilLock,
+            ssh_approval: SshApproval::AllowRemember,
             ..Settings::default()
         },
     );
@@ -808,7 +811,10 @@ async fn a_key_remembered_for_a_local_request_still_asks_when_forwarded() {
 
     let local = sign_request(&daemon, "cipher", false);
     let prompt = next_ssh_prompt(&mut events, WAIT).await.expect("a prompt");
-    prompt.reply.send(SshDecision::approve(true)).unwrap();
+    prompt
+        .reply
+        .send(SshDecision::approve(SshRemember::UntilLock))
+        .unwrap();
     assert!(tokio::time::timeout(WAIT, local).await.unwrap().unwrap());
 
     let forwarded = sign_request(&daemon, "cipher", true);
@@ -816,7 +822,10 @@ async fn a_key_remembered_for_a_local_request_still_asks_when_forwarded() {
         .await
         .expect("a forwarded request is asked again");
     assert_eq!(prompt.prompt.purpose.as_deref(), Some("agent forwarding"));
-    prompt.reply.send(SshDecision::approve(true)).unwrap();
+    prompt
+        .reply
+        .send(SshDecision::approve(SshRemember::UntilLock))
+        .unwrap();
     assert!(
         tokio::time::timeout(WAIT, forwarded)
             .await

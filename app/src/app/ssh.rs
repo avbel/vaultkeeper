@@ -1,8 +1,9 @@
 //! SSH sign approvals: one prompt at a time, auto-deny after 30 s. A request that arrives while
 //! the vault is locked shows the lock screen first and its prompt after the unlock.
 //!
-//! "Remember for this key until lock" is kept by the daemon, keyed by cipher id: displayed
-//! fingerprints can be empty or shared between items, so the UI must not decide on them.
+//! "Don't ask again for this key" (a few minutes, or until lock) is kept by the daemon, keyed by
+//! cipher id: displayed fingerprints can be empty or shared between items, so the UI must not
+//! decide on them.
 //!
 //! "SSH requires Touch ID" is enforced by the daemon after it gets the approval, so a decision
 //! here is final the moment it is made. Every queued request gets its own id, and each prompt's
@@ -11,9 +12,9 @@
 
 use std::{collections::VecDeque, sync::Arc, time::Duration};
 
-use slint::{ComponentHandle, SharedString, Timer};
+use slint::{ComponentHandle, ModelRc, SharedString, Timer, VecModel};
 use tokio::sync::oneshot;
-use vk_ipc::SshDecision;
+use vk_ipc::{SshDecision, SshRemember};
 use vk_vault::{
     VaultService,
     model::{ItemId, SessionState},
@@ -21,7 +22,12 @@ use vk_vault::{
 use zeroize::Zeroizing;
 
 use super::{App, handler, hide, retire, show};
-use crate::{hooks::TypingTarget, settings::SshApproval, ui::SshPrompt, viewmodel};
+use crate::{
+    hooks::TypingTarget,
+    settings::{LockTimeout, SshApproval},
+    ui::SshPrompt,
+    viewmodel,
+};
 
 pub const SSH_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -44,6 +50,55 @@ pub struct SshApprovalRequest {
     pub reply: oneshot::Sender<SshDecision>,
 }
 
+/// What the prompt's "Don't ask again for this key" list offers; the first entry is the default.
+struct RememberChoice {
+    label: &'static str,
+    short: &'static str,
+    remember: SshRemember,
+}
+
+const REMEMBER_CHOICES: [RememberChoice; 6] = [
+    RememberChoice {
+        label: "Ask every time",
+        short: "",
+        remember: SshRemember::No,
+    },
+    RememberChoice {
+        label: "For 5 minutes",
+        short: "5 min",
+        remember: SshRemember::Minutes(5),
+    },
+    RememberChoice {
+        label: "For 15 minutes",
+        short: "15 min",
+        remember: SshRemember::Minutes(15),
+    },
+    RememberChoice {
+        label: "For 30 minutes",
+        short: "30 min",
+        remember: SshRemember::Minutes(30),
+    },
+    RememberChoice {
+        label: "For 1 hour",
+        short: "1 hour",
+        remember: SshRemember::Minutes(60),
+    },
+    RememberChoice {
+        label: "Until lock",
+        short: "until lock",
+        remember: SshRemember::UntilLock,
+    },
+];
+
+/// A vault that never locks by itself has no "until lock" that ends: the daemon would cap it at an
+/// hour anyway, so the list does not promise it.
+fn remember_choices(vault_never_locks: bool) -> Vec<&'static RememberChoice> {
+    REMEMBER_CHOICES
+        .iter()
+        .filter(|choice| !(vault_never_locks && choice.remember == SshRemember::UntilLock))
+        .collect()
+}
+
 struct Queued {
     id: u64,
     request: SshApprovalRequest,
@@ -55,6 +110,8 @@ pub(super) struct SshQueue {
     pending: VecDeque<Queued>,
     current: Option<Queued>,
     timeout: Option<Timer>,
+    /// The choices the open prompt lists, so its index means the same when the answer comes back.
+    choices: Vec<SshRemember>,
 }
 
 /// The timer may be the one whose callback is running, so it is dropped later.
@@ -136,25 +193,47 @@ impl<S: VaultService> App<S> {
         window.set_fingerprint(request.fingerprint.as_str().into());
         window.set_purpose(request.purpose.clone().unwrap_or_default().into());
         window.set_biometric_required(self.settings.borrow().ssh_touch_id);
-        window.set_allow_remember(
-            self.settings.borrow().ssh_approval == SshApproval::RememberUntilLock,
-        );
+        let settings = self.settings.borrow().clone();
+        window.set_allow_remember(settings.ssh_approval == SshApproval::AllowRemember);
+        let choices = remember_choices(settings.lock_timeout == LockTimeout::Never);
+        window.set_remember_options(ModelRc::new(VecModel::from(
+            choices
+                .iter()
+                .map(|choice| SharedString::from(choice.label))
+                .collect::<Vec<_>>(),
+        )));
+        window.set_remember_short(ModelRc::new(VecModel::from(
+            choices
+                .iter()
+                .map(|choice| SharedString::from(choice.short))
+                .collect::<Vec<_>>(),
+        )));
         let seconds = i32::try_from(SSH_TIMEOUT.as_secs()).unwrap_or(30);
         window.set_timeout(seconds);
         window.set_seconds_left(seconds);
         window.set_reprompt(self.ssh_password_required(&request));
-        window.on_approve(handler!(self, |app, remember| app.approve_ssh(id, remember)));
-        window.on_submit_password(handler!(self, |app, password, remember| {
-            app.verify_ssh_password(id, Zeroizing::new(password.to_string()), remember);
+        window.on_approve(handler!(self, |app, index| {
+            app.approve_ssh(id, app.remember_choice(index));
         }));
-        window.on_deny(handler!(self, |app| app.finish_ssh(id, false, false)));
+        window.on_submit_password(handler!(self, |app, password, index| {
+            app.verify_ssh_password(
+                id,
+                Zeroizing::new(password.to_string()),
+                app.remember_choice(index),
+            );
+        }));
+        window.on_deny(handler!(self, |app| app.finish_ssh(
+            id,
+            false,
+            SshRemember::No
+        )));
         // A compositor can close the prompt itself (Sway's `kill`); the client must not wait for
         // the timeout behind a window that is gone.
         window.window().on_close_requested(handler!(
             self,
             slint::CloseRequestResponse::HideWindow,
             |app| {
-                app.finish_ssh(id, false, false);
+                app.finish_ssh(id, false, SshRemember::No);
                 slint::CloseRequestResponse::HideWindow
             }
         ));
@@ -164,16 +243,25 @@ impl<S: VaultService> App<S> {
             SSH_TIMEOUT,
             handler!(self, |app| {
                 tracing::info!("SSH approval timed out");
-                app.finish_ssh(id, false, false);
+                app.finish_ssh(id, false, SshRemember::No);
             }),
         );
         {
             let mut queue = self.ssh.borrow_mut();
             queue.current = Some(Queued { id, request });
             queue.timeout = Some(timeout);
+            queue.choices = choices.iter().map(|choice| choice.remember).collect();
         }
         show(&window, "SSH prompt");
         *self.ssh_prompt.borrow_mut() = Some(window);
+    }
+
+    /// The choice behind a prompt's list index; anything out of range asks again next time.
+    fn remember_choice(&self, index: i32) -> SshRemember {
+        usize::try_from(index)
+            .ok()
+            .and_then(|index| self.ssh.borrow().choices.get(index).copied())
+            .unwrap_or_default()
     }
 
     fn ssh_password_required(&self, request: &SshApprovalRequest) -> bool {
@@ -186,7 +274,7 @@ impl<S: VaultService> App<S> {
 
     /// The Approve button and Return come here: a protected key is approved only through
     /// `verify_ssh_password`, whatever the window sends.
-    fn approve_ssh(&self, id: u64, remember: bool) {
+    fn approve_ssh(&self, id: u64, remember: SshRemember) {
         let protected = self.ssh.borrow().current.as_ref().is_some_and(|current| {
             current.id == id && self.ssh_password_required(&current.request)
         });
@@ -196,7 +284,7 @@ impl<S: VaultService> App<S> {
         self.finish_ssh(id, true, remember);
     }
 
-    fn verify_ssh_password(&self, id: u64, password: Zeroizing<String>, remember: bool) {
+    fn verify_ssh_password(&self, id: u64, password: Zeroizing<String>, remember: SshRemember) {
         if password.is_empty() {
             return;
         }
@@ -230,7 +318,7 @@ impl<S: VaultService> App<S> {
     }
 
     /// A result for a prompt that is already gone (answered, timed out, locked) is dropped.
-    fn ssh_password_checked(&self, id: u64, remember: bool, result: vk_vault::Result<bool>) {
+    fn ssh_password_checked(&self, id: u64, remember: SshRemember, result: vk_vault::Result<bool>) {
         let cipher_id = {
             let queue = self.ssh.borrow();
             match queue.current.as_ref() {
@@ -268,10 +356,13 @@ impl<S: VaultService> App<S> {
 
     /// Answers request `id` if it is still the one on screen; anything else is a late event from
     /// a prompt that is already gone and is dropped.
-    fn finish_ssh(&self, id: u64, approved: bool, remember: bool) {
-        let remember = approved
-            && remember
-            && self.settings.borrow().ssh_approval == SshApproval::RememberUntilLock;
+    fn finish_ssh(&self, id: u64, approved: bool, remember: SshRemember) {
+        let remember =
+            if approved && self.settings.borrow().ssh_approval == SshApproval::AllowRemember {
+                remember
+            } else {
+                SshRemember::No
+            };
         let request = {
             let mut queue = self.ssh.borrow_mut();
             if queue

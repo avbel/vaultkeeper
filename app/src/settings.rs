@@ -78,7 +78,9 @@ pub enum ClipboardClear {
 pub enum SshApproval {
     #[default]
     Always,
-    RememberUntilLock,
+    /// Older versions wrote `remember_until_lock`, the only way to remember then.
+    #[serde(alias = "remember_until_lock")]
+    AllowRemember,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -932,7 +934,7 @@ mod tests {
             cli_access: true,
             cli_sends: true,
             auto_update: false,
-            ssh_approval: SshApproval::RememberUntilLock,
+            ssh_approval: SshApproval::AllowRemember,
             ssh_touch_id: true,
             browser_integration: true,
             browser_chrome: false,
@@ -995,7 +997,7 @@ mod tests {
         assert_eq!(settings.theme, ThemeChoice::Light);
         assert_eq!(settings.lock_timeout, LockTimeout::Minutes(5));
         assert_eq!(settings.clipboard_clear, ClipboardClear::Seconds(10));
-        assert_eq!(settings.ssh_approval, SshApproval::RememberUntilLock);
+        assert_eq!(settings.ssh_approval, SshApproval::AllowRemember);
         assert_eq!(settings.text_scale, TextScale::Large);
         assert_eq!(
             settings.hotkey, DEFAULT_HOTKEY,
