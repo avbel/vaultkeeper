@@ -134,6 +134,9 @@ pub fn write_settings(dir: &DataDir, settings: &Settings) {
 pub fn integration_on() -> Settings {
     Settings {
         browser_integration: true,
+        // The per-browser switches default to off; the extensions the tests play need theirs on.
+        browser_chrome: true,
+        browser_firefox: true,
         browser_fill_single: false,
         ..Settings::default()
     }
