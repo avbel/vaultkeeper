@@ -291,21 +291,80 @@ fn plan(
     match save_target::select(&candidate.username, &candidate.kind, &matches) {
         SaveTarget::Ignore => Err(Skipped::NothingToSave),
         SaveTarget::Create => Ok(Plan::Create),
+        SaveTarget::Choose(items) if !candidate.username.is_empty() => {
+            let items = match candidate
+                .filled
+                .as_ref()
+                .and_then(|filled| items.iter().copied().find(|item| item.id == *filled))
+            {
+                Some(filled) => vec![filled],
+                None => prefer_page_host(vault, page, items)?,
+            };
+            if let [item] = items.as_slice() {
+                return compare_or_update(vault, page, snapshot, settings, item, candidate);
+            }
+            // A sign-in with the password of one of several same-name logins is not a change.
+            for item in &items {
+                if stored_password_equals(
+                    vault,
+                    page,
+                    snapshot,
+                    settings,
+                    &item.id,
+                    &candidate.password,
+                )? {
+                    return Err(Skipped::NothingToSave);
+                }
+            }
+            Ok(Plan::Choose(items.into_iter().cloned().collect()))
+        }
         SaveTarget::Choose(items) => Ok(Plan::Choose(items.into_iter().cloned().collect())),
         SaveTarget::Compare(item) => {
-            if stored_password_equals(
-                vault,
-                page,
-                snapshot,
-                settings,
-                &item.id,
-                &candidate.password,
-            )? {
-                Err(Skipped::NothingToSave)
-            } else {
-                Ok(Plan::Update(item.clone()))
-            }
+            compare_or_update(vault, page, snapshot, settings, item, candidate)
         }
+    }
+}
+
+/// Logins that match the page's own host, when some of `items` do: the user just changed the
+/// password of the site they are on, not of a sibling subdomain that shares the account name.
+fn prefer_page_host<'a>(
+    vault: &Vault,
+    page: &PageUrl,
+    items: Vec<&'a ItemSummary>,
+) -> Result<Vec<&'a ItemSummary>, Skipped> {
+    let on_host: Vec<_> = vault
+        .logins_for(page, DefaultMatch::Host)
+        .map_err(|_| Skipped::Stale)?
+        .into_iter()
+        .map(|found| found.summary.id)
+        .collect();
+    let narrowed: Vec<_> = items
+        .iter()
+        .copied()
+        .filter(|item| on_host.contains(&item.id))
+        .collect();
+    Ok(if narrowed.is_empty() { items } else { narrowed })
+}
+
+fn compare_or_update(
+    vault: &Vault,
+    page: &PageUrl,
+    snapshot: BrowserSnapshot,
+    settings: &SaveSettings,
+    item: &ItemSummary,
+    candidate: &Candidate,
+) -> Result<Plan, Skipped> {
+    if stored_password_equals(
+        vault,
+        page,
+        snapshot,
+        settings,
+        &item.id,
+        &candidate.password,
+    )? {
+        Err(Skipped::NothingToSave)
+    } else {
+        Ok(Plan::Update(item.clone()))
     }
 }
 

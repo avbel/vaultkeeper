@@ -295,6 +295,7 @@ fn candidate(origin: &str, username: &str, password: &str) -> Candidate {
         password: Zeroizing::new(password.into()),
         kind: SaveKind::Login,
         has_current: false,
+        filled: None,
     }
 }
 
@@ -723,6 +724,111 @@ async fn a_password_change_without_username_offers_the_choices() {
     assert_eq!(env.password_of("a"), "old");
 }
 
+const SIBLINGS: [Item; 2] = [
+    Item {
+        id: "a",
+        uri: "https://app-a.example.com",
+        ..ALICE
+    },
+    Item {
+        id: "b",
+        uri: "https://app-b.example.com",
+        password: "other",
+        ..ALICE
+    },
+];
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_on_one_subdomain_updates_that_login_not_a_sibling_with_the_same_username() {
+    let env = Env::start(&SIBLINGS).await;
+    env.mount_writes(Echo).await;
+    let log = Log::default();
+    let outcome = run(
+        &env,
+        candidate("https://app-b.example.com", "alice", "new"),
+        &mut SaveDedupe::default(),
+        &MemoryNeverSave::default(),
+        answer(&log, save_reply(Some("b"))),
+    )
+    .await
+    .unwrap();
+    assert_eq!(outcome, Outcome::Updated(ItemId("b".into())));
+    assert!(matches!(
+        log.lock().unwrap().as_slice(),
+        [BrowserPrompt::Save { update_of: Some(item), choices, .. }]
+            if &*item.id == "b" && choices.is_empty()
+    ));
+    assert_eq!(env.password_of("b"), "new");
+    assert_eq!(env.password_of("a"), "old");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_login_matching_only_by_domain_among_same_username_logins_asks_which_to_update() {
+    let env = Env::start(&SIBLINGS).await;
+    env.mount_writes(Echo).await;
+    let log = Log::default();
+    let outcome = run(
+        &env,
+        candidate("https://app-c.example.com", "alice", "new"),
+        &mut SaveDedupe::default(),
+        &MemoryNeverSave::default(),
+        answer(&log, save_reply(Some("b"))),
+    )
+    .await
+    .unwrap();
+    assert_eq!(outcome, Outcome::Updated(ItemId("b".into())));
+    assert!(matches!(
+        log.lock().unwrap().as_slice(),
+        [BrowserPrompt::Save { update_of: None, choices, .. }] if choices.len() == 2
+    ));
+    assert_eq!(env.password_of("a"), "old");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_login_filled_on_the_origin_is_the_update_target_among_same_username_logins() {
+    let env = Env::start(&SIBLINGS).await;
+    env.mount_writes(Echo).await;
+    let log = Log::default();
+    let mut change = candidate("https://app-c.example.com", "alice", "new");
+    change.filled = Some(ItemId("b".into()));
+    let outcome = run(
+        &env,
+        change,
+        &mut SaveDedupe::default(),
+        &MemoryNeverSave::default(),
+        answer(&log, save_reply(Some("b"))),
+    )
+    .await
+    .unwrap();
+    assert_eq!(outcome, Outcome::Updated(ItemId("b".into())));
+    assert!(matches!(
+        log.lock().unwrap().as_slice(),
+        [BrowserPrompt::Save { update_of: Some(item), choices, .. }]
+            if &*item.id == "b" && choices.is_empty()
+    ));
+    assert_eq!(env.password_of("a"), "old");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sign_in_with_any_same_username_logins_password_is_not_offered() {
+    let env = Env::start(&SIBLINGS).await;
+    for known in ["old", "other"] {
+        let log = Log::default();
+        let outcome = run(
+            &env,
+            candidate("https://app-c.example.com", "alice", known),
+            &mut SaveDedupe::default(),
+            &MemoryNeverSave::default(),
+            answer(&log, BrowserReply::Dismissed),
+        )
+        .await
+        .unwrap();
+        assert_eq!(outcome, Outcome::Skipped(Skipped::NothingToSave));
+        assert!(log.lock().unwrap().is_empty());
+    }
+    assert_eq!(env.writes().await, 0);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_rejected_write_is_reported_once_and_never_retried() {
     let env = Env::start(&[ALICE]).await;
@@ -806,6 +912,7 @@ async fn a_generated_password_on_a_change_form_updates_the_login_and_a_dismissal
     generated_for(&env, &store, "https://example.com", "Gen3rated!");
     let change = || Candidate {
         has_current: true,
+        filled: None,
         ..sign_up("https://example.com", "", "Gen3rated!")
     };
     let dismissed = save::handle(

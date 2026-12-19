@@ -226,6 +226,8 @@ pub struct Candidate {
     pub password: Zeroizing<String>,
     pub kind: SaveKind,
     pub has_current: bool,
+    /// The login filled on this origin in this browser, when the user picked or approved one.
+    pub filled: Option<ItemId>,
 }
 
 enum Answer {
@@ -705,6 +707,7 @@ impl<H: BrowserHost + 'static, F: FillFlow + 'static> Dispatcher<H, F> {
             password: password.clone(),
             kind: kind.clone(),
             has_current: *has_current,
+            filled: self.remembered.persisted(&canonical_origin(origin)),
         });
         Ok(())
     }

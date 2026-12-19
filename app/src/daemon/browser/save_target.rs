@@ -25,18 +25,19 @@ pub fn select<'a>(username: &str, kind: &SaveKind, matches: &'a [ItemSummary]) -
         };
     }
     let folded = username.to_lowercase();
-    let mut matching = matches
+    let same_user = |item: &&ItemSummary| item.subtitle.to_lowercase() == folded;
+    let editable: Vec<_> = matches
         .iter()
-        .filter(|item| item.subtitle.to_lowercase() == folded);
-    match matching.find(|item| item.editable) {
-        Some(item) => SaveTarget::Compare(item),
-        None if matches
-            .iter()
-            .any(|item| item.subtitle.to_lowercase() == folded) =>
-        {
-            SaveTarget::Ignore
-        }
-        None => SaveTarget::Create,
+        .filter(same_user)
+        .filter(|item| item.editable)
+        .collect();
+    // Domain matching can return several logins of one account name (one per subdomain); the
+    // order they come back in says nothing about which one the user just changed.
+    match editable.as_slice() {
+        [item] => SaveTarget::Compare(item),
+        [] if matches.iter().any(|item| same_user(&item)) => SaveTarget::Ignore,
+        [] => SaveTarget::Create,
+        _ => SaveTarget::Choose(editable),
     }
 }
 
@@ -97,6 +98,24 @@ mod tests {
         assert!(matches!(
             select("", &SaveKind::Change, &matches[1..2]),
             SaveTarget::Compare(_)
+        ));
+    }
+
+    #[test]
+    fn asks_when_several_editable_logins_share_the_username() {
+        let matches = [
+            item("app-a", "user", true),
+            item("app-b", "User", true),
+            item("ro", "user", false),
+            item("other", "other", true),
+        ];
+        assert!(
+            matches!(select("user", &SaveKind::Login, &matches), SaveTarget::Choose(items)
+                if items.iter().map(|item| item.id.0.as_ref()).eq(["app-a", "app-b"]))
+        );
+        assert!(matches!(
+            select("other", &SaveKind::Login, &matches),
+            SaveTarget::Compare(item) if item.id.0.as_ref() == "other"
         ));
     }
 }
