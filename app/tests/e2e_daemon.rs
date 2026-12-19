@@ -28,7 +28,8 @@ use vaultkeeper::{
 };
 use vk_crypto::{EncString, Kdf, MasterKey, SymmetricKey};
 use vk_ipc::{
-    EventStream, RemoteVault, SshDecision, TouchIdBackend, TouchIdFailure, UiCommand, UiEvent,
+    EventStream, RemoteVault, SshDecision, SshRemember, TouchIdBackend, TouchIdFailure, UiCommand,
+    UiEvent,
 };
 use vk_vault::{
     VaultService,
@@ -210,7 +211,11 @@ fn auto_approver(mut events: EventStream, approve: Arc<AtomicBool>, remember: bo
                 UiEvent::SshApproval(approval) => {
                     counters.approvals.fetch_add(1, Ordering::SeqCst);
                     let decision = if approve.load(Ordering::SeqCst) {
-                        SshDecision::approve(remember)
+                        SshDecision::approve(if remember {
+                            SshRemember::UntilLock
+                        } else {
+                            SshRemember::No
+                        })
                     } else {
                         SshDecision::DENY
                     };
@@ -495,7 +500,7 @@ async fn remember_until_lock_is_kept_by_the_daemon_and_forgotten_on_lock() {
     SettingsFile::write(
         &sandbox.dir.join("settings.json"),
         &with_agent(Settings {
-            ssh_approval: SshApproval::RememberUntilLock,
+            ssh_approval: SshApproval::AllowRemember,
             ..Settings::default()
         }),
     )
@@ -800,7 +805,7 @@ async fn touch_id_unlock_and_ssh_presence_are_checked_by_the_daemon() {
         &sandbox.dir.join("settings.json"),
         &with_agent(Settings {
             ssh_touch_id: true,
-            ssh_approval: SshApproval::RememberUntilLock,
+            ssh_approval: SshApproval::AllowRemember,
             ..Settings::default()
         }),
     )
