@@ -68,9 +68,9 @@ function main(): void {
 
   const filler = createFiller({
     send,
-    onFilled: (el) => {
+    onFilled: (el, value) => {
       filledValues.set(el, el.value);
-      capture.markFilled(el);
+      capture.markFilled(el, value);
     },
   });
 

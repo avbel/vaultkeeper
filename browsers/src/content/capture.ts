@@ -1,6 +1,6 @@
 import type { LoginForm } from "./detect.ts";
 import { composedContains, eventTarget, isInput } from "./dom.ts";
-import { applyInput } from "./typed-text.ts";
+import { applyInput, type TextRange } from "./typed-text.ts";
 
 export interface SaveCandidate {
   username: string;
@@ -20,7 +20,11 @@ export interface CaptureDeps {
 }
 
 export interface Capture {
-  markFilled: (el: HTMLInputElement) => void;
+  /**
+   * Vaultkeeper wrote `value` into `el`. Edits are followed from there only if the field still
+   * holds it: a page that rewrote it in a change listener has made it text the user never saw.
+   */
+  markFilled: (el: HTMLInputElement, value: string) => void;
   /** Vaultkeeper put `value` in `fields`: it counts as typed, so the submit offers to save it. */
   markGenerated: (form: LoginForm, fields: HTMLInputElement[], value: string) => void;
   refresh: (forms: LoginForm[]) => void;
@@ -55,6 +59,10 @@ export function createCapture(deps: CaptureDeps, doc: Document = document): Capt
   const path = deps.path ?? (() => location.pathname);
   const now = deps.now ?? (() => Date.now());
   const model = new Map<HTMLInputElement, string | null>();
+  // What Vaultkeeper put in a field: the model starts there so an edit of it can be followed, but
+  // a field still holding it is not something the user typed.
+  const filled = new WeakMap<HTMLInputElement, string>();
+  const selections = new WeakMap<HTMLInputElement, TextRange>();
   const submitIntent = new WeakMap<Element, number>();
   const interaction = new WeakMap<Element, number>();
   const emitted = new WeakSet<Element>();
@@ -66,7 +74,7 @@ export function createCapture(deps: CaptureDeps, doc: Document = document): Capt
 
   const typedBy = (el: HTMLInputElement): string | undefined => {
     const text = model.get(el);
-    return text && el.value === text ? text : undefined;
+    return text && el.value === text && text !== filled.get(el) ? text : undefined;
   };
 
   const recent = (map: WeakMap<Element, number>, form: LoginForm, limit: number): boolean => {
@@ -171,6 +179,19 @@ export function createCapture(deps: CaptureDeps, doc: Document = document): Capt
     });
   };
 
+  const onBeforeInput = (event: Event): void => {
+    const el = eventTarget(event);
+    if (!trusted(event) || !isInput(el)) {
+      return;
+    }
+    const { selectionStart: start, selectionEnd: end } = el;
+    if (start === null || end === null) {
+      selections.delete(el);
+    } else {
+      selections.set(el, { start, end });
+    }
+  };
+
   const onInput = (event: Event): void => {
     const el = eventTarget(event);
     if (!trusted(event) || !isInput(el)) {
@@ -182,7 +203,12 @@ export function createCapture(deps: CaptureDeps, doc: Document = document): Capt
     }
     touch(interaction, form);
     if (passwordFields(form).includes(el)) {
-      model.set(el, applyInput(model.get(el), event, el.value));
+      const next = applyInput(model.get(el), event, el.value, selections.get(el));
+      model.set(el, next);
+      if (next === "") {
+        filled.delete(el);
+      }
+      selections.delete(el);
       emitted.delete(form.container);
     } else if (form.username === el) {
       lastUsername = el.value;
@@ -234,6 +260,7 @@ export function createCapture(deps: CaptureDeps, doc: Document = document): Capt
     }
   };
 
+  doc.addEventListener("beforeinput", onBeforeInput, true);
   doc.addEventListener("input", onInput, true);
   doc.addEventListener("keydown", onKeydown, true);
   doc.addEventListener("click", onClick, true);
@@ -251,6 +278,7 @@ export function createCapture(deps: CaptureDeps, doc: Document = document): Capt
     for (const [el, text] of model) {
       if (!el.isConnected || (text !== null && el.value !== text)) {
         model.delete(el);
+        filled.delete(el);
       }
     }
     for (const form of forms) {
@@ -266,14 +294,22 @@ export function createCapture(deps: CaptureDeps, doc: Document = document): Capt
   refresh(deps.forms());
 
   return {
-    markFilled(el) {
-      model.set(el, null);
+    markFilled(el, value) {
+      selections.delete(el);
+      if (el.value !== value) {
+        model.set(el, null);
+        filled.delete(el);
+        return;
+      }
+      model.set(el, value);
+      filled.set(el, value);
     },
     // The menu click happened outside the form, so it is counted as interaction here: a page
     // that moves on without a submit still offers the save on pagehide.
     markGenerated(form, fields, value) {
       for (const el of fields) {
         model.set(el, value);
+        filled.delete(el);
       }
       generated.set(form.container, { value, fields });
       touch(interaction, form);
@@ -281,6 +317,7 @@ export function createCapture(deps: CaptureDeps, doc: Document = document): Capt
     },
     refresh,
     dispose() {
+      doc.removeEventListener("beforeinput", onBeforeInput, true);
       doc.removeEventListener("input", onInput, true);
       doc.removeEventListener("keydown", onKeydown, true);
       doc.removeEventListener("click", onClick, true);

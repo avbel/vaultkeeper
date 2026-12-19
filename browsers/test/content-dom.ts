@@ -43,6 +43,35 @@ export function keystroke(el: HTMLInputElement, char: string): void {
   fire(el, "insertText", char);
 }
 
+// An edit with the selection the field had before it: `inserted` is the typed or pasted text, null for a delete.
+export function edit(
+  el: HTMLInputElement,
+  start: number,
+  end: number,
+  inputType: string,
+  inserted: string | null,
+): void {
+  el.setSelectionRange(start, end);
+  el.dispatchEvent(
+    new InputEvent("beforeinput", {
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+      inputType,
+      data: inserted,
+    }),
+  );
+  const backspace = inserted === null && start === end && inputType === "deleteContentBackward";
+  const forward = inserted === null && start === end && inputType === "deleteContentForward";
+  const unit = (at: number): number => ((el.value.codePointAt(at) ?? 0) > 0xffff ? 2 : 1);
+  const from = backspace
+    ? Math.max(0, start - (/[\uDC00-\uDFFF]/.test(el.value[start - 1] ?? "") ? 2 : 1))
+    : start;
+  const to = forward ? end + unit(end) : end;
+  el.value = el.value.slice(0, from) + (inserted ?? "") + el.value.slice(to);
+  fire(el, inputType, inserted);
+}
+
 // Replaces the field content the way a user would: empty it, then type character by character.
 export function type(el: HTMLInputElement, text: string): void {
   if (el.value !== "") {

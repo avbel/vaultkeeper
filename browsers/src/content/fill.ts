@@ -11,7 +11,7 @@ type FillErrorMessage = Extract<ToContent, { kind: "fill_error" }>;
 
 export interface FillDeps {
   send: (message: ToBackground) => void;
-  onFilled?: (el: HTMLInputElement) => void;
+  onFilled?: (el: HTMLInputElement, value: string) => void;
   isVisible?: (el: HTMLInputElement) => boolean;
   now?: () => number;
   origin?: () => string;
@@ -98,7 +98,7 @@ export function createFiller(deps: FillDeps): Filler {
       return 0;
     }
     setNativeValue(el, value);
-    deps.onFilled?.(el);
+    deps.onFilled?.(el, value);
     return 1;
   };
 
