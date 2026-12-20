@@ -12,7 +12,7 @@ use zeroize::Zeroizing;
 
 use super::{
     App, duo, handler, hide, retire,
-    security_key::{KEY_LABEL, KeyLogin},
+    security_key::{KeyLogin, key_label},
     show,
 };
 use crate::{
@@ -54,29 +54,24 @@ impl LoginState {
     }
 }
 
-const fn provider_label(provider: TwoFactorProvider) -> Option<&'static str> {
+fn provider_label(provider: TwoFactorProvider) -> Option<String> {
     match provider {
-        TwoFactorProvider::Authenticator => Some("Authenticator"),
-        TwoFactorProvider::Email => Some("Email"),
-        TwoFactorProvider::RecoveryCode => Some("Recovery code"),
-        TwoFactorProvider::WebAuthn => Some(KEY_LABEL),
-        TwoFactorProvider::YubiKey => Some("YubiKey OTP"),
-        TwoFactorProvider::Duo => Some("Duo"),
-        TwoFactorProvider::OrganizationDuo => Some("Duo (organization)"),
+        TwoFactorProvider::Authenticator => Some(vk_i18n::t("auth-provider-authenticator")),
+        TwoFactorProvider::Email => Some(vk_i18n::t("auth-provider-email")),
+        TwoFactorProvider::RecoveryCode => Some(vk_i18n::t("auth-provider-recovery-code")),
+        TwoFactorProvider::WebAuthn => Some(key_label()),
+        TwoFactorProvider::YubiKey => Some(vk_i18n::t("auth-provider-yubikey")),
+        TwoFactorProvider::Duo => Some(vk_i18n::t("auth-provider-duo")),
+        TwoFactorProvider::OrganizationDuo => Some(vk_i18n::t("auth-provider-duo-org")),
         TwoFactorProvider::Remember => None,
     }
 }
 
-const fn provider_hint(provider: TwoFactorProvider) -> &'static str {
+fn provider_hint(provider: TwoFactorProvider) -> String {
     match provider {
-        TwoFactorProvider::YubiKey => {
-            "Click the field, then plug in your YubiKey and touch it: it types the code."
-        }
-        TwoFactorProvider::Duo | TwoFactorProvider::OrganizationDuo => {
-            "Approve the login in Duo, then copy the address of the page your browser ends on and \
-             paste it here. If your browser offers to open Bitwarden, decline."
-        }
-        _ => "",
+        TwoFactorProvider::YubiKey => vk_i18n::t("auth-hint-yubikey"),
+        TwoFactorProvider::Duo | TwoFactorProvider::OrganizationDuo => vk_i18n::t("auth-hint-duo"),
+        _ => String::new(),
     }
 }
 
@@ -270,10 +265,9 @@ impl<S: VaultService> App<S> {
         let attempts = self.failed_unlocks.get() + 1;
         self.failed_unlocks.set(attempts);
         let text = match &error {
-            vk_vault::Error::InvalidPin { attempts_left } => format!(
-                "Wrong PIN · {attempts_left} more {} before PIN unlock turns off",
-                if *attempts_left == 1 { "try" } else { "tries" }
-            ),
+            vk_vault::Error::InvalidPin { attempts_left } => {
+                vk_i18n::tn("auth-wrong-pin", "count", i64::from(*attempts_left))
+            }
             other => viewmodel::error_text(other),
         };
         if matches!(error, vk_vault::Error::PinUnavailable) {
@@ -312,11 +306,11 @@ impl<S: VaultService> App<S> {
             let attempts = self.failed_unlocks.get() + 1;
             self.failed_unlocks.set(attempts);
             let text = match error {
-                vk_vault::Error::InvalidPassword => {
-                    format!(
-                        "Wrong master password (attempt {attempts}) · check Caps Lock and try again"
-                    )
-                }
+                vk_vault::Error::InvalidPassword => vk_i18n::t1(
+                    "auth-wrong-password-attempt",
+                    "attempts",
+                    i64::from(attempts),
+                ),
                 other => viewmodel::error_text(&other),
             };
             self.show_unlock_error(&text, attempts);
@@ -373,9 +367,12 @@ impl<S: VaultService> App<S> {
     pub(super) fn show_touch_id_error(&self, error: &crate::hooks::HookError) {
         let attempts = self.failed_unlocks.get();
         self.show_unlock_error(
-            &format!(
-                "{} failed: {error} · use your master password",
-                crate::os::BIOMETRIC_LABEL
+            &vk_i18n::t2(
+                "auth-biometric-failed",
+                "biometric",
+                crate::os::BIOMETRIC_LABEL,
+                "error",
+                error.to_string(),
             ),
             attempts,
         );
@@ -615,14 +612,14 @@ impl<S: VaultService> App<S> {
         let server = match server_url::normalize(&window.get_server()) {
             Ok(server) => server.url,
             Err(error) => {
-                window.set_server_error(error.to_string().into());
+                window.set_server_error(error.message().into());
                 return;
             }
         };
         let email = window.get_email().trim().to_owned();
         let password = Zeroizing::new(window.get_password().to_string());
         if email.is_empty() || password.is_empty() {
-            window.set_error_text("Enter your email and master password".into());
+            window.set_error_text(vk_i18n::t("auth-enter-credentials").into());
             return;
         }
         window.set_password(SharedString::new());
@@ -639,7 +636,7 @@ impl<S: VaultService> App<S> {
         };
         let code = window.get_code().trim().to_owned();
         if code.is_empty() {
-            window.set_error_text("Enter the code".into());
+            window.set_error_text(vk_i18n::t("auth-enter-code").into());
             return;
         }
         if two_factor {
@@ -653,9 +650,7 @@ impl<S: VaultService> App<S> {
             };
             let code = if duo::is_duo(provider) {
                 let Some(token) = duo::answer_token(&code) else {
-                    window.set_error_text(
-                        "Paste the whole address of the page Duo sent your browser to".into(),
-                    );
+                    window.set_error_text(vk_i18n::t("auth-paste-duo-url").into());
                     return;
                 };
                 token
@@ -801,9 +796,7 @@ impl<S: VaultService> App<S> {
             .collect();
         supported.sort_by_key(|provider| *provider != TwoFactorProvider::WebAuthn);
         if supported.is_empty() {
-            window.set_error_text(
-                "This account needs a two-step method Vaultkeeper does not support yet".into(),
-            );
+            window.set_error_text(vk_i18n::t("auth-unsupported-2fa").into());
             window.set_step(0);
             return;
         }
@@ -853,7 +846,7 @@ impl<S: VaultService> App<S> {
             .set_duo_selected(selected.is_some_and(duo::is_duo));
         login
             .window
-            .set_provider_hint(selected.map_or("", provider_hint).into());
+            .set_provider_hint(selected.map_or_else(String::new, provider_hint).into());
         drop(guard);
         self.key_provider_changed();
     }
@@ -900,7 +893,7 @@ fn validate_server(window: &LoginWindow, text: &str) -> Option<Url> {
     match server_url::normalize(text) {
         Ok(server) => {
             window.set_server_error(SharedString::new());
-            window.set_server_warning(server.warning.unwrap_or_default().into());
+            window.set_server_warning(server.warning_text().unwrap_or_default().into());
             Some(server.url)
         }
         Err(server_url::ServerUrlError::Empty) => {
@@ -909,7 +902,7 @@ fn validate_server(window: &LoginWindow, text: &str) -> Option<Url> {
             None
         }
         Err(error) => {
-            window.set_server_error(error.to_string().into());
+            window.set_server_error(error.message().into());
             None
         }
     }

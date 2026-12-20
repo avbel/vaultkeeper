@@ -76,30 +76,31 @@ pub fn refused_items(text: &str) -> String {
         .join("\n")
 }
 
-const SUMMARY: &str = "Vaultkeeper did not start";
-
 /// Straight to `org.freedesktop.Notifications`, then `notify-send` if that call fails; a session
 /// with neither still has the window and the file.
 pub(crate) fn notify(text: &str) {
+    let summary = vk_i18n::t("refusal-summary");
     let body = refused_items(text);
     #[cfg(target_os = "linux")]
-    match dbus_notify(&body) {
+    match dbus_notify(&summary, &body) {
         Ok(()) => return,
         Err(error) => tracing::debug!(%error, "no D-Bus notification, trying notify-send"),
     }
-    notify_send(&body);
+    notify_send(&summary, &body);
 }
 
 /// Runs on its own thread because `zbus::block_on` must not start inside another runtime, and
 /// the wait is bounded so a stalled bus cannot hold the refusal path.
 #[cfg(target_os = "linux")]
-fn dbus_notify(body: &str) -> Result<(), String> {
+fn dbus_notify(summary: &str, body: &str) -> Result<(), String> {
+    let summary = summary.to_owned();
     let body = body.to_owned();
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::Builder::new()
         .name("refusal-notify".to_owned())
         .spawn(move || {
-            let _ = tx.send(zbus::block_on(post(&body)).map_err(|error| error.to_string()));
+            let _ =
+                tx.send(zbus::block_on(post(&summary, &body)).map_err(|error| error.to_string()));
         })
         .map_err(|error| error.to_string())?;
     rx.recv_timeout(NOTIFY_TIMEOUT * 2)
@@ -110,7 +111,7 @@ fn dbus_notify(body: &str) -> Result<(), String> {
 const NOTIFY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 
 #[cfg(target_os = "linux")]
-async fn post(body: &str) -> zbus::Result<()> {
+async fn post(summary: &str, body: &str) -> zbus::Result<()> {
     use std::collections::HashMap;
     use zbus::Variant;
 
@@ -136,7 +137,7 @@ async fn post(body: &str) -> zbus::Result<()> {
                 "Vaultkeeper",
                 0_u32,
                 vk_platform::desktop_file::APP_ID,
-                SUMMARY,
+                summary,
                 body,
                 Vec::<&str>::new(),
                 hints,
@@ -147,7 +148,7 @@ async fn post(body: &str) -> zbus::Result<()> {
     Ok(())
 }
 
-fn notify_send(body: &str) {
+fn notify_send(summary: &str, body: &str) {
     let posted = std::process::Command::new("notify-send")
         .args(["--app-name=Vaultkeeper", "--urgency=critical"])
         .arg(format!("--icon={}", vk_platform::desktop_file::APP_ID))
@@ -155,7 +156,7 @@ fn notify_send(body: &str) {
             "--hint=string:desktop-entry:{}",
             vk_platform::desktop_file::APP_ID
         ))
-        .arg(SUMMARY)
+        .arg(summary)
         .arg(body)
         .stdin(std::process::Stdio::null())
         .status();
@@ -176,6 +177,7 @@ pub fn run(path: &Path) -> anyhow::Result<()> {
         .with_context(|| format!("read {}", path.display()))?;
     crate::run::select_backend(crate::run::Backend::Standalone)?;
     let window = crate::ui::RefusalWindow::new().context("create the refusal window")?;
+    crate::i18n::bind(&window.global::<crate::ui::I18n>());
     // The heading repeats the window title.
     let body = report
         .split_once("\n\n")

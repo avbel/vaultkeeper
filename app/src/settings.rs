@@ -625,9 +625,8 @@ impl LockTimeout {
     #[must_use]
     pub fn label(self) -> String {
         match self {
-            Self::Minutes(1) => "1 minute".to_owned(),
-            Self::Minutes(minutes) => format!("{minutes} minutes"),
-            Self::Never => "Never".to_owned(),
+            Self::Minutes(minutes) => vk_i18n::tn("settings-minutes", "count", i64::from(minutes)),
+            Self::Never => vk_i18n::t("settings-never"),
         }
     }
 }
@@ -636,8 +635,10 @@ impl ClipboardClear {
     #[must_use]
     pub fn label(self) -> String {
         match self {
-            Self::Seconds(seconds) => format!("After {seconds} s"),
-            Self::Never => "Never".to_owned(),
+            Self::Seconds(seconds) => {
+                vk_i18n::t1("settings-after-seconds", "seconds", i64::from(seconds))
+            }
+            Self::Never => vk_i18n::t("settings-never"),
         }
     }
 

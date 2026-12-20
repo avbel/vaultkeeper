@@ -21,8 +21,8 @@ use super::{App, handler};
 use crate::{
     hooks::{HookError, HookResult},
     hotkey_recorder::{
-        ALTGR_WARNING, Mods, UNAVAILABLE_NOTICE, accelerator, is_modifier_text, key_from_text,
-        physical_accelerator,
+        Mods, accelerator, altgr_warning, is_modifier_text, key_from_text, physical_accelerator,
+        unavailable_notice,
     },
     settings::{DEFAULT_HOTKEY, Settings, ctrl_alt_only, hotkey_display, hotkey_symbols},
     shortcut_syntax::{Compositor, compositor_lines, global_lines},
@@ -40,12 +40,12 @@ fn slot_at(index: i32) -> Option<HotkeySlot> {
     HotkeySlot::ALL.get(usize::try_from(index).ok()?).copied()
 }
 
-const fn slot_label(slot: HotkeySlot) -> &'static str {
-    match slot {
-        HotkeySlot::QuickPanel => "Quick Panel",
-        HotkeySlot::Generator => "Generator",
-        HotkeySlot::NewSend => "New Send",
-    }
+fn slot_label(slot: HotkeySlot) -> String {
+    vk_i18n::t(match slot {
+        HotkeySlot::QuickPanel => "settings-hotkey-slot-quick",
+        HotkeySlot::Generator => "settings-hotkey-slot-generator",
+        HotkeySlot::NewSend => "settings-hotkey-slot-send",
+    })
 }
 
 /// Shortcuts the OS refused to register, as the daemon reported.
@@ -94,14 +94,14 @@ fn system_view(bindings: &Bindings, settings: &Settings, compositor: Compositor)
             bindings,
         ),
         HotkeyMode::PortalPending => SystemView {
-            notes: notes_for(&|_| PENDING_NOTE.to_owned()),
+            notes: notes_for(&|_| vk_i18n::t("settings-hotkey-pending")),
             configurable: true,
             ..SystemView::default()
         },
         HotkeyMode::Manual => {
             let lines = compositor_lines(compositor, &launcher(), &settings.hotkeys());
             SystemView {
-                lines_hint: manual_hint(compositor, lines.is_some()).to_owned(),
+                lines_hint: manual_hint(compositor, lines.is_some()),
                 lines: lines.unwrap_or_default(),
                 ..SystemView::default()
             }
@@ -128,7 +128,7 @@ fn with_global_binds(
     let notes = PerSlot::from_fn(|slot| {
         let note = &view.notes[slot];
         if !note.is_empty() && bindings.triggers[slot].is_empty() {
-            "Not bound yet. Add the line below to your Hyprland config.".to_owned()
+            vk_i18n::t("settings-hotkey-hyprland-not-bound")
         } else {
             note.clone()
         }
@@ -136,23 +136,17 @@ fn with_global_binds(
     SystemView {
         notes,
         configurable: false,
-        lines_hint: global_hint(compositor).to_owned(),
+        lines_hint: global_hint(compositor),
         lines,
     }
 }
 
-const fn global_hint(compositor: Compositor) -> &'static str {
-    match compositor {
-        Compositor::Omarchy => {
-            "Add to ~/.config/hypr/bindings.lua, then run hyprctl reload (Hyprland has no shortcut dialog for apps):"
-        }
-        _ => {
-            "Add to your Hyprland config, then run hyprctl reload (Hyprland has no shortcut dialog for apps):"
-        }
-    }
+fn global_hint(compositor: Compositor) -> String {
+    vk_i18n::t(match compositor {
+        Compositor::Omarchy => "settings-hotkey-hyprland-lua-hint",
+        _ => "settings-hotkey-hyprland-global-hint",
+    })
 }
-
-const PENDING_NOTE: &str = "Waiting for you to confirm the shortcut in your desktop's dialog (it may be behind other windows).";
 
 /// GNOME describes a trigger as "Press <Shift><Control>space"; show it like the recorders do.
 fn friendly_trigger(description: &str) -> String {
@@ -185,27 +179,23 @@ fn friendly_trigger(description: &str) -> String {
 
 fn assigned_note(trigger: &str) -> String {
     if trigger.is_empty() {
-        "Not assigned by your desktop yet. Use \"Change in system settings…\".".to_owned()
+        vk_i18n::t("settings-hotkey-unassigned")
     } else {
-        format!("Your desktop uses: {}", friendly_trigger(trigger))
+        vk_i18n::t1(
+            "settings-hotkey-assigned",
+            "trigger",
+            friendly_trigger(trigger),
+        )
     }
 }
 
-const fn manual_hint(compositor: Compositor, has_lines: bool) -> &'static str {
-    match (compositor, has_lines) {
-        (Compositor::Sway, true) => {
-            "This desktop cannot register global shortcuts for apps. Add to your Sway config:"
-        }
-        (Compositor::Hyprland, true) => {
-            "This desktop cannot register global shortcuts for apps. Add to your Hyprland config:"
-        }
-        (Compositor::Omarchy, true) => {
-            "This desktop cannot register global shortcuts for apps. Add to ~/.config/hypr/bindings.lua:"
-        }
-        _ => {
-            "This desktop cannot register global shortcuts for apps. Bind `vaultkeeper search` (and `vaultkeeper generator` or `vaultkeeper send`) to keys in your desktop's keyboard settings."
-        }
-    }
+fn manual_hint(compositor: Compositor, has_lines: bool) -> String {
+    vk_i18n::t(match (compositor, has_lines) {
+        (Compositor::Sway, true) => "settings-hotkey-manual-sway",
+        (Compositor::Hyprland, true) => "settings-hotkey-manual-hyprland",
+        (Compositor::Omarchy, true) => "settings-hotkey-manual-omarchy",
+        _ => "settings-hotkey-manual-other",
+    })
 }
 
 /// What a compositor binding runs: `vaultkeeper` when the shell finds it on `PATH`, else the
@@ -269,13 +259,13 @@ pub(super) fn manual_lines(bindings: &Bindings, settings: &Settings) -> String {
 }
 
 /// What to show under a shortcut: the refusal wins over the AltGr hint, which macOS never needs.
-pub(super) fn hotkey_note(accelerator: &str, refused: bool) -> (&'static str, bool) {
+pub(super) fn hotkey_note(accelerator: &str, refused: bool) -> (String, bool) {
     if refused {
-        (UNAVAILABLE_NOTICE, true)
+        (unavailable_notice(), true)
     } else if cfg!(not(target_os = "macos")) && ctrl_alt_only(accelerator) {
-        (ALTGR_WARNING, false)
+        (altgr_warning(), false)
     } else {
-        ("", false)
+        (String::new(), false)
     }
 }
 
@@ -296,7 +286,7 @@ pub(super) fn show_hotkeys(
                 accelerator: accelerator.into(),
                 shown: hotkey_display(accelerator).into(),
                 note: if system_note.is_empty() {
-                    note
+                    note.as_str()
                 } else {
                     system_note.as_str()
                 }
@@ -355,7 +345,7 @@ impl<S: VaultService> App<S> {
                 &app.hotkey_bindings.borrow(),
                 &app.settings.borrow(),
             ));
-            app.copy_text("shortcut lines", &lines)
+            app.copy_text(&vk_i18n::t("settings-hotkey-copy-lines"), &lines)
         }));
         window.on_recording_changed(handler!(self, |app, recording| {
             app.hooks.hotkey.pause(recording);
@@ -464,7 +454,7 @@ impl<S: VaultService> App<S> {
         match accelerator(mods, key_from_text(text)) {
             Ok(text) => self.accept_hotkey(slot, &text),
             Err(reject) => {
-                self.report(Err(HookError::Failed(reject.to_string())));
+                self.report(Err(HookError::Failed(reject.message())));
                 false
             }
         }
@@ -508,9 +498,9 @@ impl<S: VaultService> App<S> {
     fn check_hotkey(&self, slot: HotkeySlot, accelerator: &str) -> HookResult<()> {
         if accelerator.is_empty() {
             return if slot == HotkeySlot::QuickPanel {
-                Err(HookError::Failed(
-                    "The Quick Panel needs a hotkey".to_owned(),
-                ))
+                Err(HookError::Failed(vk_i18n::t(
+                    "settings-hotkey-quick-required",
+                )))
             } else {
                 Ok(())
             };
@@ -521,7 +511,7 @@ impl<S: VaultService> App<S> {
                 .into_iter()
                 .filter(|other| *other != slot)
                 .find(|other| same_shortcut(accelerator, settings.hotkey_for(*other)))
-                .map(|other| format!("Already the {} hotkey", slot_label(other)))
+                .map(|other| vk_i18n::t1("settings-hotkey-already-used", "slot", slot_label(other)))
         };
         if let Some(message) = taken {
             return Err(HookError::Failed(message));
@@ -543,17 +533,20 @@ mod tests {
     #[test]
     fn a_refused_shortcut_shows_the_platform_notice_as_an_error() {
         let (text, is_error) = hotkey_note("Ctrl+Shift+Space", true);
-        assert_eq!(text, UNAVAILABLE_NOTICE);
+        assert_eq!(text, unavailable_notice());
         assert!(is_error);
-        assert_eq!(hotkey_note("Ctrl+Shift+Space", false), ("", false));
+        assert_eq!(
+            hotkey_note("Ctrl+Shift+Space", false),
+            (String::new(), false)
+        );
     }
 
     #[test]
     fn the_altgr_hint_is_a_non_error_note_off_macos() {
         let expected = if cfg!(not(target_os = "macos")) {
-            (ALTGR_WARNING, false)
+            (altgr_warning(), false)
         } else {
-            ("", false)
+            (String::new(), false)
         };
         assert_eq!(hotkey_note("Ctrl+Alt+G", false), expected);
     }

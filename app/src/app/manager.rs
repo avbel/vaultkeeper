@@ -9,7 +9,7 @@ use vk_vault::{
 };
 
 use super::{
-    App, OFFLINE_TOAST, handler, hide, manager_detail::Detail, manager_edit::Edit,
+    App, handler, hide, manager_detail::Detail, manager_edit::Edit,
     manager_emergency::EmergencyPane, manager_send::SendPane, retire, show,
 };
 use crate::{
@@ -105,17 +105,17 @@ impl Manager {
             .map_or_else(|| Arc::from([]), |report| report.narrow(kind, &items))
     }
 
-    fn empty_text(&self, query: &str, filter: &Filter) -> &'static str {
+    fn empty_text(&self, query: &str, filter: &Filter) -> String {
         match self.sidebar_key {
-            SidebarKey::Report(_) if !query.is_empty() => "No matches",
-            SidebarKey::Report(_) if self.report_loading => "Checking passwords…",
+            SidebarKey::Report(_) if !query.is_empty() => vk_i18n::t("browser-picker-no-matches"),
+            SidebarKey::Report(_) if self.report_loading => vk_i18n::t("manager-empty-checking"),
             SidebarKey::Report(ReportKind::Exposed)
                 if self
                     .report
                     .as_ref()
                     .is_some_and(|report| !report.checked(ReportKind::Exposed)) =>
             {
-                "Not checked against known breaches"
+                vk_i18n::t("manager-empty-exposed-unchecked")
             }
             SidebarKey::Report(ReportKind::Breached)
                 if self
@@ -123,9 +123,9 @@ impl Manager {
                     .as_ref()
                     .is_some_and(|report| !report.checked(ReportKind::Breached)) =>
             {
-                "The list of breached sites is not available"
+                vk_i18n::t("manager-empty-breached-unavailable")
             }
-            SidebarKey::Report(_) => "Nothing found",
+            SidebarKey::Report(_) => vk_i18n::t("manager-empty-nothing-found"),
             _ => empty_text(query, filter),
         }
     }
@@ -205,7 +205,7 @@ impl<S: VaultService> App<S> {
         show(&window, "manager");
         self.hooks.dock.set_visible(true);
         if self.vault.is_offline() {
-            self.toast(OFFLINE_TOAST, false);
+            self.toast(&vk_i18n::t("toast-offline"), false);
         }
     }
 
@@ -735,7 +735,7 @@ pub(super) fn folder_options(folders: &[FolderView]) -> (Vec<SharedString>, Vec<
         .into_iter()
         .map(|nested| nested.folder)
         .collect();
-    let labels = std::iter::once(SharedString::from("No folder"))
+    let labels = std::iter::once(SharedString::from(vk_i18n::t("sidebar-no-folder")))
         .chain(sorted.iter().map(|folder| folder.name.as_ref().into()))
         .collect();
     let choices = std::iter::once(None)
@@ -765,16 +765,16 @@ fn pixels(value: f32) -> i32 {
     value
 }
 
-fn empty_text(query: &str, filter: &Filter) -> &'static str {
-    if !query.is_empty() {
-        "No matches"
+fn empty_text(query: &str, filter: &Filter) -> String {
+    vk_i18n::t(if !query.is_empty() {
+        "browser-picker-no-matches"
     } else if filter.trash {
-        "Trash is empty"
+        "manager-empty-trash"
     } else if filter.archive {
-        "Archive is empty"
+        "manager-empty-archive"
     } else if filter.kind == Some(ItemKind::SshKey) {
-        "No SSH keys"
+        "manager-empty-ssh"
     } else {
-        "No items"
-    }
+        "manager-no-items"
+    })
 }

@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Keys } from "keys.slint";
 import { Avatar, Btn, BtnKind, Divider, Icon, MenuRow, PopupPanel } from "kit.slint";
 
@@ -37,7 +38,7 @@ export component AccountSwitcher inherits Rectangle {
     background: ta.has-hover ? Theme.hover : transparent;
     animate background { duration: 100ms; easing: ease-out; }
     accessible-role: button;
-    accessible-label: "Accounts";
+    accessible-label: I18n.t(I18n.rev, "common-accounts");
     accessible-value: root.email;
     accessible-action-default => { popup.show(); }
 
@@ -84,7 +85,7 @@ export component AccountSwitcher inherits Rectangle {
     popup := PopupWindow {
         x: 0;
         y: root.height + Theme.s1;
-        width: 260px;
+        width: 280px * Theme.scale;
         close-policy: PopupClosePolicy.close-on-click-outside;
         PopupPanel {
             VerticalLayout {
@@ -96,7 +97,7 @@ export component AccountSwitcher inherits Rectangle {
                     background: ata.has-hover ? Theme.hover : transparent;
                     animate background { duration: 100ms; easing: ease-out; }
                     accessible-role: button;
-                    accessible-label: account.email + " @ " + account.host;
+                    accessible-label: I18n.t2(I18n.rev, "accounts-email-at-host", "email", account.email, "host", account.host);
                     accessible-description: account.badge;
                     accessible-checked: account.active;
                     accessible-action-default => {
@@ -129,7 +130,7 @@ export component AccountSwitcher inherits Rectangle {
                             tint: account.color;
                         }
                         Text {
-                            text: account.email + " @ " + account.host;
+                            text: I18n.t2(I18n.rev, "accounts-email-at-host", "email", account.email, "host", account.host);
                             color: Theme.text;
                             font-size: Theme.font-hint;
                             vertical-alignment: center;
@@ -137,10 +138,10 @@ export component AccountSwitcher inherits Rectangle {
                             horizontal-stretch: 1;
                         }
                         if account.badge != "": Rectangle {
-                            y: (parent.height - 18px) / 2;
-                            height: 18px;
+                            y: (parent.height - self.height) / 2;
+                            height: 18px * Theme.scale;
                             width: badge.preferred-width + 12px;
-                            border-radius: 9px;
+                            border-radius: self.height / 2;
                             background: Theme.surface-raised;
                             badge := Text {
                                 text: account.badge;
@@ -152,14 +153,14 @@ export component AccountSwitcher inherits Rectangle {
                 }
                 Divider { }
                 MenuRow {
-                    text: "Add account";
+                    text: I18n.t(I18n.rev, "accounts-add");
                     clicked => {
                         root.add-account();
                         popup.close();
                     }
                 }
                 if root.show-lock: MenuRow {
-                    text: "Lock";
+                    text: I18n.t(I18n.rev, "common-lock");
                     hint: Keys.cmd-shift + "L";
                     clicked => {
                         root.lock();
@@ -167,7 +168,7 @@ export component AccountSwitcher inherits Rectangle {
                     }
                 }
                 if !root.confirm-logout: MenuRow {
-                    text: "Log out";
+                    text: I18n.t(I18n.rev, "common-log-out");
                     danger: true;
                     clicked => { root.confirm-logout = true; }
                 }
@@ -175,7 +176,7 @@ export component AccountSwitcher inherits Rectangle {
                     padding: Theme.s2;
                     spacing: Theme.s2;
                     Text {
-                        text: "Log out of " + root.email + "? Local data for this account is removed.";
+                        text: I18n.t1(I18n.rev, "accounts-logout-question", "email", root.email);
                         color: Theme.text;
                         font-size: Theme.font-hint;
                         wrap: word-wrap;
@@ -184,9 +185,9 @@ export component AccountSwitcher inherits Rectangle {
                         spacing: Theme.s2;
                         alignment: start;
                         Btn {
-                            tooltip: "Sign out of this account";
-                            text: "Log out";
-                            label: "Confirm log out";
+                            tooltip: I18n.t(I18n.rev, "accounts-logout-tooltip");
+                            text: I18n.t(I18n.rev, "common-log-out");
+                            label: I18n.t(I18n.rev, "accounts-logout-confirm");
                             kind: BtnKind.danger-filled;
                             clicked => {
                                 root.confirm-logout = false;
@@ -195,9 +196,9 @@ export component AccountSwitcher inherits Rectangle {
                             }
                         }
                         Btn {
-                            tooltip: "Keep signed in";
-                            text: "Cancel";
-                            label: "Cancel log out";
+                            tooltip: I18n.t(I18n.rev, "accounts-logout-cancel-tooltip");
+                            text: I18n.t(I18n.rev, "common-cancel");
+                            label: I18n.t(I18n.rev, "accounts-logout-cancel");
                             clicked => { root.confirm-logout = false; }
                         }
                     }

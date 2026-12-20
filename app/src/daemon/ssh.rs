@@ -62,15 +62,19 @@ pub const fn key_action(state: &SessionState) -> KeyAction {
 #[must_use]
 pub fn purpose(namespace: Option<&str>, is_forwarding: bool) -> Option<String> {
     let signing = match namespace {
-        Some("git") => Some("git commit signing"),
-        Some("file") => Some("file signing"),
-        Some(_) => Some("signing"),
+        Some("git") => Some(vk_i18n::t("daemon-ssh-purpose-git")),
+        Some("file") => Some(vk_i18n::t("daemon-ssh-purpose-file")),
+        Some(_) => Some(vk_i18n::t("daemon-ssh-purpose-generic")),
         None => None,
     };
     match (signing, is_forwarding) {
-        (Some(signing), true) => Some(format!("{signing} through agent forwarding")),
-        (Some(signing), false) => Some(signing.to_owned()),
-        (None, true) => Some("agent forwarding".to_owned()),
+        (Some(signing), true) => Some(vk_i18n::t1(
+            "daemon-ssh-purpose-forwarded",
+            "signing",
+            signing,
+        )),
+        (Some(signing), false) => Some(signing),
+        (None, true) => Some(vk_i18n::t("daemon-ssh-purpose-agent-forwarding")),
         (None, false) => None,
     }
 }
@@ -86,7 +90,7 @@ pub struct KeyLabel {
 #[must_use]
 pub fn start_failure_message(error: &anyhow::Error) -> String {
     error.downcast_ref::<AgentError>().map_or_else(
-        || format!("The SSH agent could not start: {error:#}"),
+        || vk_i18n::t1("daemon-ssh-start-failed", "error", format!("{error:#}")),
         ToString::to_string,
     )
 }

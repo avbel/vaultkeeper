@@ -7,6 +7,7 @@
     "build": "node scripts/build.mjs",
     "package": "RELEASE=1 node scripts/build.mjs && web-ext build --source-dir dist/chrome --artifacts-dir release --filename \"vaultkeeper-chrome-{version}.zip\" --overwrite-dest && web-ext build --source-dir dist/firefox --artifacts-dir release --filename \"vaultkeeper-firefox-{version}.zip\" --overwrite-dest",
     "gen-theme": "node scripts/gen-theme.mjs",
+    "gen-locales": "node scripts/gen-locales.mjs",
     "check": "vp check",
     "test": "vp test",
     "typecheck": "tsc --noEmit",
@@ -14,6 +15,7 @@
     "sign:firefox": "web-ext sign --source-dir dist/firefox --channel unlisted"
   },
   "devDependencies": {
+    "@fluent/syntax": "^0.19.0",
     "@types/chrome": "^0.3.9",
     "@types/node": "^26.6.11",
     "jsdom": "^31.0.1",

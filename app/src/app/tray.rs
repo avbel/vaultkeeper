@@ -5,7 +5,7 @@ use vk_vault::{VaultService, model::SessionState};
 
 use super::{App, handler};
 use crate::{
-    ui::TrayIcon,
+    ui::{I18n, TrayIcon},
     viewmodel::{self, host, local_time, tray_sync_label},
 };
 
@@ -19,6 +19,7 @@ impl<S: VaultService> App<S> {
                 return;
             }
         };
+        crate::i18n::bind(&tray.global::<I18n>());
         tray.on_quick_search(handler!(self, |app| app.toggle_quick_panel()));
         tray.on_open_vault(handler!(self, |app| app.open_vault()));
         tray.on_generator(handler!(self, |app| app.open_generator_window()));

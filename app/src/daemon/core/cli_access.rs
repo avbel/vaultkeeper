@@ -128,7 +128,7 @@ impl Daemon {
     fn create_cli_send(self: &Arc<Self>, send: NewSend) -> Pending {
         let draft = match send_view::build_draft(form(send, unix_now()), None) {
             Ok(draft) => draft,
-            Err(message) => return Box::pin(ready(Response::SendFailed(message.to_owned()))),
+            Err(message) => return Box::pin(ready(Response::SendFailed(message))),
         };
         if let Some(error) = self.session_error() {
             return Box::pin(ready(self.cli_response(Err(error))));

@@ -7,31 +7,30 @@ use super::security_gate::Distro;
 /// A phrase without a capital or full stop; callers put it after a clause or capitalise it.
 /// `current_desktop` is `XDG_CURRENT_DESKTOP`, a colon-separated list.
 #[must_use]
-pub fn tray_way(distro: Distro, current_desktop: &str) -> &'static str {
+pub fn tray_way(distro: Distro, current_desktop: &str) -> String {
     let has = |name: &str| {
         current_desktop
             .split(':')
             .any(|entry| entry.eq_ignore_ascii_case(name))
     };
-    if distro == Distro::Omarchy {
-        "restart the Omarchy shell, which hosts the tray"
+    let key = if distro == Distro::Omarchy {
+        "os-tray-way-omarchy"
     } else if has("gnome") || has("ubuntu") {
         match distro {
-            Distro::Ubuntu => "enable the Ubuntu AppIndicator extension in Extensions",
-            Distro::Fedora => {
-                "install gnome-shell-extension-appindicator and enable it in Extensions"
-            }
-            _ => "install and enable the AppIndicator extension",
+            Distro::Ubuntu => "os-tray-way-ubuntu",
+            Distro::Fedora => "os-tray-way-fedora",
+            _ => "os-tray-way-gnome",
         }
     } else if has("kde") {
-        "add the System Tray widget to the Plasma panel; the tray is built in"
+        "os-tray-way-kde"
     } else if has("sway") {
-        "add a tray module to your bar (Waybar `tray` or swaybar `tray_output`)"
+        "os-tray-way-sway"
     } else if has("hyprland") {
-        "add a tray module to your bar (Waybar `tray`, or your shell's own tray)"
+        "os-tray-way-hyprland"
     } else {
-        "run a StatusNotifierItem host (a panel tray module, or the AppIndicator extension on GNOME)"
-    }
+        "os-tray-way-other"
+    };
+    vk_i18n::t(key)
 }
 
 /// The wlroots bars (swaybar, Waybar's default style) are dark whatever the colour scheme says,

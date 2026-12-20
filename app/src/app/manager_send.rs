@@ -193,7 +193,7 @@ impl<S: VaultService> App<S> {
             };
             if manager.send.edit.is_some() {
                 drop(guard);
-                self.toast("Save or cancel the Send first", true);
+                self.toast(&vk_i18n::t("send-save-or-cancel-first"), true);
                 return;
             }
             let Some(send) = usize::try_from(row)
@@ -302,7 +302,7 @@ impl<S: VaultService> App<S> {
 
     pub(super) fn copy_send_link(&self, id: &str) -> bool {
         match self.vault.send_link(id) {
-            Ok(link) => self.copy_text("Send link", &link),
+            Ok(link) => self.copy_text(&vk_i18n::t("send-copy-label-link"), &link),
             Err(error) => {
                 self.toast(&viewmodel::error_text(&error), true);
                 false
@@ -337,7 +337,7 @@ impl<S: VaultService> App<S> {
             .as_ref()
             .filter(|manager| manager.window.get_send_detail().is_text)
             .and_then(|manager| manager.send.draft.as_ref().map(|draft| draft.text.clone()));
-        text.is_some_and(|text| self.copy_text("Send text", &text))
+        text.is_some_and(|text| self.copy_text(&vk_i18n::t("send-copy-label-text"), &text))
     }
 
     /// Re-renders from the draft already held, so revealing costs no second decrypt.
@@ -364,7 +364,7 @@ impl<S: VaultService> App<S> {
 
     fn sends_online(&self) -> bool {
         if self.vault.is_offline() {
-            self.toast("Sends can't be changed while offline", true);
+            self.toast(&vk_i18n::t("send-offline-write"), true);
             return false;
         }
         true
@@ -378,7 +378,7 @@ impl<S: VaultService> App<S> {
             return;
         };
         if selected.kind != SendKind::Text {
-            self.toast("Only text Sends can be edited here", true);
+            self.toast(&vk_i18n::t("send-only-text-editable"), true);
             return;
         }
         let (id, draft) = {
@@ -437,7 +437,7 @@ impl<S: VaultService> App<S> {
             return;
         }
         if self.editing() {
-            self.toast("Save or cancel the edit first", true);
+            self.toast(&vk_i18n::t("send-save-or-cancel-edit-first"), true);
             return;
         }
         if !self.sends_online() {
@@ -450,10 +450,7 @@ impl<S: VaultService> App<S> {
             // The hotkey just shows the open form; text from `vaultkeeper send` must not
             // vanish without a word.
             if prefill.is_some() {
-                self.toast(
-                    "A Send form is already open. Save or cancel it, then run vaultkeeper send again",
-                    true,
-                );
+                self.toast(&vk_i18n::t("send-form-already-open"), true);
             }
             return;
         }
@@ -477,11 +474,11 @@ impl<S: VaultService> App<S> {
             (base.name.as_str(), &base.text, &base.notes)
         });
         window.set_send_edit_title(
-            if id.is_some() {
-                "Edit Send"
+            vk_i18n::t(if id.is_some() {
+                "send-edit-title"
             } else {
-                "New Send"
-            }
+                "send-new-title"
+            })
             .into(),
         );
         window.set_send_name(name.into());
@@ -510,7 +507,7 @@ impl<S: VaultService> App<S> {
             .iter()
             .find(|send| id.as_ref() == Some(&send.id))
             .map_or_else(String::new, |send| {
-                format!("Opened {} so far", send_view::views(send))
+                vk_i18n::t1("send-views-hint", "views", send_view::views(send))
             });
         window.set_send_views_hint(views_hint.into());
         window.set_send_deletion_options(ModelRc::new(VecModel::from(labels)));
@@ -579,12 +576,12 @@ impl<S: VaultService> App<S> {
             return;
         }
         let error = match fs::metadata(&source) {
-            Ok(metadata) if !metadata.is_file() => Some("Choose a regular file to share"),
+            Ok(metadata) if !metadata.is_file() => Some(vk_i18n::t("send-choose-regular-file")),
             Ok(metadata) if metadata.len() > MAX_SEND_FILE_BYTES => {
-                Some("File Sends are limited to 100 MB")
+                Some(vk_i18n::t("send-file-too-large"))
             }
             Ok(_) => None,
-            Err(_) => Some("Could not read the selected file"),
+            Err(_) => Some(vk_i18n::t("send-file-unreadable")),
         };
         if let Some(message) = error {
             edit.source = None;
@@ -636,7 +633,11 @@ impl<S: VaultService> App<S> {
             };
             send_view::build_draft(form, edit.base.as_ref()).and_then(|draft| {
                 let source = if is_file {
-                    Some(edit.source.clone().ok_or("Choose a file to share")?)
+                    Some(
+                        edit.source
+                            .clone()
+                            .ok_or_else(|| vk_i18n::t("send-choose-file-error"))?,
+                    )
                 } else {
                     None
                 };
@@ -716,7 +717,7 @@ impl<S: VaultService> App<S> {
         self.on_vault_changed();
         // A new Send exists to be shared: its link goes straight to the clipboard.
         if created && self.copy_send_link(&saved.id) {
-            self.toast("Send created · link copied", false);
+            self.toast(&vk_i18n::t("send-created-copied"), false);
         }
     }
 

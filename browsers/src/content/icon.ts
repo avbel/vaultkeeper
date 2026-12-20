@@ -25,11 +25,13 @@ button:focus-visible { outline: 2px solid var(--accent); }
 .menu {
   position: fixed; display: flex; flex-direction: column; pointer-events: auto; padding: 4px; background: var(--surface-popup);
   border: 1px solid var(--border); border-radius: var(--radius-popup); box-shadow: 0 4px 16px var(--shadow);
+  max-width: min(320px, calc(100vw - 16px));
 }
 .menu[hidden] { display: none; }
 .menu button.choice {
   position: static; display: flex; width: auto; height: auto; padding: var(--gap) var(--padding);
-  font-size: var(--font-body); color: var(--text); background: transparent; border: none; white-space: nowrap;
+  font-size: var(--font-body); color: var(--text); background: transparent; border: none;
+  white-space: normal; text-align: left; justify-content: flex-start;
 }
 .menu button.choice:hover { background: var(--hover); }
 .toast {

@@ -32,10 +32,14 @@ impl<S: VaultService> App<S> {
 }
 
 fn emptied_text(deleted: usize) -> String {
-    match deleted {
-        0 => "Nothing deleted: the items left in the trash are read-only".to_owned(),
-        1 => "Deleted 1 item permanently".to_owned(),
-        n => format!("Deleted {n} items permanently"),
+    if deleted == 0 {
+        vk_i18n::t("trash-empty-none")
+    } else {
+        vk_i18n::tn(
+            "trash-empty-done",
+            "count",
+            i64::try_from(deleted).unwrap_or(i64::MAX),
+        )
     }
 }
 

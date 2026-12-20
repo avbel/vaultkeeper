@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Keys } from "keys.slint";
 import { Btn, BtnKind, Divider, EmptyState, Field, Icon, KeyCap, Toast } from "kit.slint";
 import { ItemRow, RowData } from "row.slint";
@@ -18,15 +19,16 @@ component Hint inherits HorizontalLayout {
         color: Theme.text-muted;
         font-size: Theme.font-meta;
         vertical-alignment: center;
+        overflow: elide;
     }
 }
 
 export component QuickPanel inherits Window {
-    title: "Vaultkeeper quick search";
+    title: I18n.t(I18n.rev, "quick-window-title");
     no-frame: true;
     always-on-top: true;
     width: 560px;
-    height: 44px + 1px + 8 * Theme.row-height-compact + 1px + 28px;
+    height: 44px + 1px + 8 * Theme.row-height-compact + 1px + footer.preferred-height;
     // The window's own size reads 0×0 until it is shown, too late for placing it.
     out property <length> panel-width: self.width;
     out property <length> panel-height: self.height;
@@ -38,7 +40,7 @@ export component QuickPanel inherits Window {
     in property <[RowData]> rows;
     in-out property <int> selected: 0;
     in-out property <bool> keyboard-nav: true;
-    in property <string> empty-text: "No matches";
+    in property <string> empty-text: I18n.t(I18n.rev, "browser-picker-no-matches");
     // Locked: an inline master password field replaces the results.
     in property <bool> locked: false;
     in-out property <string> password;
@@ -138,9 +140,9 @@ export component QuickPanel inherits Window {
                             ring: false;
                             border-width: 0px;
                             background: transparent;
-                            placeholder: "Search vault";
-                            label: "Quick search";
-                            cap: "Esc";
+                            placeholder: I18n.t(I18n.rev, "browser-picker-search-vault");
+                            label: I18n.t(I18n.rev, "quick-search-label");
+                            cap: I18n.t(I18n.rev, "common-esc");
                             text <=> root.query;
                             font-size: 15px * Theme.scale;
                             edited(text) => { root.search-edited(text); }
@@ -158,8 +160,8 @@ export component QuickPanel inherits Window {
                             ring: false;
                             border-width: 0px;
                             background: transparent;
-                            placeholder: root.pin-mode ? "PIN" : "Master password";
-                            label: root.pin-mode ? "PIN" : "Master password";
+                            placeholder: root.pin-mode ? I18n.t(I18n.rev, "common-pin") : I18n.t(I18n.rev, "common-master-password");
+                            label: root.pin-mode ? I18n.t(I18n.rev, "common-pin") : I18n.t(I18n.rev, "common-master-password");
                             password: true;
                             invalid: root.unlock-error != "";
                             font-size: 15px * Theme.scale;
@@ -179,10 +181,10 @@ export component QuickPanel inherits Window {
                         }
                     }
                     if root.locked && root.pin-available: Btn {
-                        tooltip: root.pin-mode ? "Use master password" : "Use PIN";
+                        tooltip: root.pin-mode ? I18n.t(I18n.rev, "quick-use-master-password") : I18n.t(I18n.rev, "quick-use-pin");
                         y: (parent.height - self.height) / 2;
-                        text: root.pin-mode ? "Password" : "PIN";
-                        label: root.pin-mode ? "Use master password" : "Use PIN";
+                        text: root.pin-mode ? I18n.t(I18n.rev, "common-password") : I18n.t(I18n.rev, "common-pin");
+                        label: root.pin-mode ? I18n.t(I18n.rev, "quick-use-master-password") : I18n.t(I18n.rev, "quick-use-pin");
                         enabled: !root.unlock-busy;
                         clicked => {
                             root.pin-mode = !root.pin-mode;
@@ -191,7 +193,7 @@ export component QuickPanel inherits Window {
                         }
                     }
                     if root.locked && root.biometric-available: Btn {
-                        tooltip: "Unlock with " + Theme.biometric-label;
+                        tooltip: I18n.t1(I18n.rev, "auth-unlock-with-biometric", "biometric", Theme.biometric-label);
                         y: (parent.height - self.height) / 2;
                         text: Theme.biometric-label;
                         has-icon: true;
@@ -226,25 +228,36 @@ export component QuickPanel inherits Window {
                     }
                     if root.locked: EmptyState {
                         icon: @image-url("icons/lock.svg");
-                        title: "Vault locked";
-                        body: root.unlock-error != "" ? root.unlock-error : root.pin-mode ? "Enter your PIN to search" : "Enter your master password to search";
+                        title: I18n.t(I18n.rev, "auth-vault-locked");
+                        body: root.unlock-error != "" ? root.unlock-error
+                            : root.pin-mode ? I18n.t(I18n.rev, "quick-enter-pin-to-search")
+                            : I18n.t(I18n.rev, "quick-enter-master-to-search");
                     }
                 }
                 Divider { }
-                Rectangle {
-                    height: 28px;
+                footer := Rectangle {
+                    height: footer-rows.preferred-height;
                     background: Theme.bg;
-                    HorizontalLayout {
-                        alignment: center;
-                        // Ctrl+Shift caps are wider than ⌘⇧, so these platforms get tighter gaps and
-                        // shorter words to fit the 560px panel.
-                        spacing: Keys.ctrl-keys ? Theme.s2 : Theme.s3;
-                        Hint { key: Keys.shift-cap; enter: true; text: Keys.ctrl-keys ? "user" : "username"; }
-                        Hint { enter: true; text: "password"; }
-                        Hint { key: Keys.cmd-cap; enter: true; text: "TOTP"; }
-                        Hint { key: Keys.cmd-shift-cap; enter: true; text: Keys.ctrl-keys ? "type" : "auto-type"; }
-                        Hint { key: Keys.cmd + "O"; text: "open"; }
-                        Hint { key: Keys.cmd + "E"; text: "edit"; }
+                    footer-rows := VerticalLayout {
+                        padding-top: 5px;
+                        padding-bottom: 5px;
+                        padding-left: Theme.s2;
+                        padding-right: Theme.s2;
+                        spacing: 4px;
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: Theme.s3;
+                            Hint { key: Keys.shift-cap; enter: true; text: Keys.ctrl-keys ? I18n.t(I18n.rev, "quick-hint-user") : I18n.t(I18n.rev, "quick-hint-username"); }
+                            Hint { enter: true; text: I18n.t(I18n.rev, "quick-hint-password"); }
+                            Hint { key: Keys.cmd-cap; enter: true; text: I18n.t(I18n.rev, "quick-hint-totp"); }
+                        }
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: Theme.s3;
+                            Hint { key: Keys.cmd-shift-cap; enter: true; text: Keys.ctrl-keys ? I18n.t(I18n.rev, "quick-hint-type") : I18n.t(I18n.rev, "quick-hint-auto-type"); }
+                            Hint { key: Keys.cmd + "O"; text: I18n.t(I18n.rev, "quick-hint-open"); }
+                            Hint { key: Keys.cmd + "E"; text: I18n.t(I18n.rev, "quick-hint-edit"); }
+                        }
                     }
                 }
             }
@@ -254,7 +267,7 @@ export component QuickPanel inherits Window {
     Toast {
         limit-width: root.width - 24px;
         x: (parent.width - self.width) / 2;
-        y: parent.height - self.height - 36px;
+        y: parent.height - self.height - footer.height - Theme.s2;
         text: root.toast-text;
         error: root.toast-error;
         shown: root.toast-shown;

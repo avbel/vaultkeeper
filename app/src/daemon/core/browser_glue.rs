@@ -243,7 +243,7 @@ impl Daemon {
             return;
         }
         self.send_command(UiCommand::Toast {
-            text: format!("Browser integration could not start: {error:#}"),
+            text: vk_i18n::t1("daemon-browser-start-failed", "error", format!("{error:#}")),
             error: true,
         });
     }

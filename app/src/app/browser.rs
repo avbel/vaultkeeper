@@ -424,15 +424,20 @@ impl<S: VaultService> App<S> {
                 .as_deref()
                 .and_then(|uri| url::Url::parse(uri).ok())
                 .and_then(|url| url.host_str().map(str::to_owned))
-                .unwrap_or_else(|| "another site".into());
-            Some(format!(
-                "{} is saved for {}, not {}. Fill it here anyway?",
-                item.name,
-                host,
-                self.browser_picker
-                    .borrow()
-                    .as_ref()
-                    .map_or_else(String::new, |window| window.get_host().to_string())
+                .unwrap_or_else(|| vk_i18n::t("browser-another-site"));
+            let page_host = self
+                .browser_picker
+                .borrow()
+                .as_ref()
+                .map_or_else(String::new, |window| window.get_host().to_string());
+            Some(vk_i18n::t3(
+                "browser-confirm-other-site",
+                "item",
+                item.name.as_ref(),
+                "savedHost",
+                host.as_str(),
+                "pageHost",
+                page_host.as_str(),
             ))
         } else {
             None
@@ -553,7 +558,7 @@ impl<S: VaultService> App<S> {
                     app.finish_browser(id, reply);
                 } else if let Some(window) = app.browser_picker.borrow().as_ref() {
                     window.set_password("".into());
-                    window.set_password_error("Wrong master password · try again".into());
+                    window.set_password_error(vk_i18n::t("browser-wrong-password").into());
                 }
             }),
         );
@@ -813,11 +818,13 @@ impl<S: VaultService> App<S> {
                 match result {
                     Ok(true) => app.finish_browser(id, BrowserReply::Save { target }),
                     Ok(false) => {
-                        app.set_passkey_password_error("Wrong master password · try again");
+                        app.set_passkey_password_error(&vk_i18n::t("browser-wrong-password"));
                     }
                     Err(error) => {
                         tracing::warn!(%error, "master password check for a passkey failed");
-                        app.set_passkey_password_error("Could not check the password · try again");
+                        app.set_passkey_password_error(&vk_i18n::t(
+                            "browser-password-check-failed",
+                        ));
                     }
                 }
             }),
@@ -1071,7 +1078,7 @@ fn save_choices(choices: &[vk_ipc::dto::ItemSummaryDto], allow_new: bool) -> Vec
         .map(|item| item.name.as_ref().into())
         .collect();
     if allow_new {
-        labels.push("New login".into());
+        labels.push(vk_i18n::t("browser-new-login-choice").into());
     }
     labels
 }
@@ -1088,7 +1095,7 @@ fn passkey_choices(choices: &[vk_ipc::dto::ItemSummaryDto], save: bool) -> Vec<S
         })
         .collect();
     if save {
-        labels.push("New login".into());
+        labels.push(vk_i18n::t("browser-new-login-choice").into());
     }
     labels
 }

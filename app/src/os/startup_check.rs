@@ -111,12 +111,11 @@ fn account_dirs(data_dir: &Path) -> Vec<PathBuf> {
 fn show_refusal(refusal: &Refusal) {
     rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Error)
-        .set_title("Vaultkeeper cannot start")
-        .set_description(format!(
-            "The Vaultkeeper data directory is not safe to use, so Vaultkeeper will not start.\n\n\
-             {refusal}\n\n\
-             Remove the entry from its permissions or restore the folder from a trusted backup, \
-             then start Vaultkeeper again."
+        .set_title(vk_i18n::t("os-startup-cannot-start"))
+        .set_description(vk_i18n::t1(
+            "os-startup-refusal-windows",
+            "refusal",
+            refusal.to_string(),
         ))
         .show();
 }
@@ -126,12 +125,7 @@ fn show_refusal(refusal: &Refusal) {
 /// next to a directory that was just judged unsafe.
 #[cfg(target_os = "linux")]
 fn show_refusal(refusal: &Refusal) {
-    let text = format!(
-        "The Vaultkeeper data directory is not safe to use, so Vaultkeeper will not start.\n\n\
-         {refusal}\n\
-         Remove the link or fix the owner of the folder, or restore it from a trusted backup, \
-         then start Vaultkeeper again.\n"
-    );
+    let text = vk_i18n::t1("os-startup-refusal-linux", "refusal", refusal.to_string());
     crate::refusal::notify(&text);
 }
 

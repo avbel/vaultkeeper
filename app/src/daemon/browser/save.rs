@@ -16,7 +16,7 @@ use subtle::ConstantTimeEq as _;
 use tokio::sync::Mutex;
 use vk_ipc::{BrowserPrompt, BrowserReply, TypingTarget, dto::ItemSummaryDto};
 use vk_vault::{
-    BrowserFields, BrowserSnapshot, CONFLICT_MESSAGE, Error, OFFLINE_MESSAGE, Vault, VaultService,
+    BrowserFields, BrowserSnapshot, Error, Vault, VaultService,
     model::{ItemData, ItemDraft, ItemId, ItemSummary, SessionState},
     uri_match::{DefaultMatch, PageUrl},
 };
@@ -513,17 +513,17 @@ pub(super) fn new_login(host: &str, origin: &str, username: &str, password: &str
 
 pub(super) fn write_error(error: &Error) -> SaveError {
     let reason = match error {
-        Error::Conflict => CONFLICT_MESSAGE,
-        Error::Locked => "the vault is locked",
-        Error::LoggedOut => "you are logged out",
-        Error::ReadOnly => "the item is read-only",
-        _ if error.is_offline() => OFFLINE_MESSAGE,
+        Error::Conflict => vk_i18n::t("error-conflict"),
+        Error::Locked => vk_i18n::t("daemon-browser-save-locked"),
+        Error::LoggedOut => vk_i18n::t("daemon-browser-save-logged-out"),
+        Error::ReadOnly => vk_i18n::t("daemon-browser-save-read-only"),
+        _ if error.is_offline() => vk_i18n::t("error-offline"),
         _ => {
             tracing::warn!(%error, "browser save failed");
-            "the server did not accept the change"
+            vk_i18n::t("daemon-browser-save-rejected")
         }
     };
-    SaveError::Write(reason.to_owned())
+    SaveError::Write(reason)
 }
 
 /// Locked-vault glue: holds up to three candidates for ten minutes, bound to one account.

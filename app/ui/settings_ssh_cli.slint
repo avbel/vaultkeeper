@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Btn, BtnKind, CopyBtn, Divider, SectionLabel, Select, Toggle } from "kit.slint";
 import { SettingRow } from "setting_row.slint";
 
@@ -32,19 +33,19 @@ export component SshCliTab inherits VerticalLayout {
 
     vertical-stretch: 0;
     spacing: Theme.s2;
-    SectionLabel { text: "SSH AGENT"; }
-    Toggle { text: "SSH agent"; checked <=> root.ssh-agent; toggled(v) => { root.ssh-agent-toggled(v); } }
+    SectionLabel { text: I18n.t(I18n.rev, "settings-ssh-header"); }
+    Toggle { text: I18n.t(I18n.rev, "settings-ssh-agent"); checked <=> root.ssh-agent; toggled(v) => { root.ssh-agent-toggled(v); } }
     if root.ssh-notice != "": Text {
         text: root.ssh-notice;
         color: Theme.danger-small;
         font-size: Theme.font-hint;
         wrap: word-wrap;
         accessible-role: AccessibleRole.text;
-        accessible-label: "SSH agent error";
+        accessible-label: I18n.t(I18n.rev, "settings-ssh-error-label");
         accessible-value: self.text;
     }
     SettingRow {
-        text: root.ssh-hint != "" ? "Pipe" : "Socket";
+        text: root.ssh-hint != "" ? I18n.t(I18n.rev, "settings-ssh-pipe") : I18n.t(I18n.rev, "settings-ssh-socket");
         Text {
             text: root.ssh-socket;
             font-family: Theme.mono;
@@ -55,10 +56,10 @@ export component SshCliTab inherits VerticalLayout {
             max-width: 260px;
         }
         CopyBtn {
-            tooltip: "Copy socket path";
+            tooltip: I18n.t(I18n.rev, "settings-ssh-copy-socket");
             y: 4px;
             code: 3;
-            label: "Copy socket path";
+            label: I18n.t(I18n.rev, "settings-ssh-copy-socket");
             emphasized: true;
             copy => { return root.copy-socket(); }
         }
@@ -72,7 +73,7 @@ export component SshCliTab inherits VerticalLayout {
     if root.ssh-hint == "": VerticalLayout {
         spacing: Theme.s1;
         Text {
-            text: "To use it, add to ~/.ssh/config:";
+            text: I18n.t(I18n.rev, "settings-ssh-config-hint");
             color: Theme.text-muted;
             font-size: Theme.font-hint;
         }
@@ -92,14 +93,14 @@ export component SshCliTab inherits VerticalLayout {
                     horizontal-stretch: 1;
                     wrap: word-wrap;
                     accessible-role: AccessibleRole.text;
-                    accessible-label: "SSH config lines";
+                    accessible-label: I18n.t(I18n.rev, "settings-ssh-config-lines-label");
                     accessible-value: self.text;
                 }
                 CopyBtn {
-                    tooltip: "Copy SSH config";
+                    tooltip: I18n.t(I18n.rev, "settings-ssh-copy-config-tooltip");
                     y: 0px;
                     code: 3;
-                    label: "Copy SSH config lines";
+                    label: I18n.t(I18n.rev, "settings-ssh-copy-config-label");
                     emphasized: true;
                     copy => { return root.copy-ssh-config(); }
                 }
@@ -107,39 +108,41 @@ export component SshCliTab inherits VerticalLayout {
         }
     }
     SettingRow {
-        text: "SSH requires approval";
+        text: I18n.t(I18n.rev, "settings-ssh-approval");
         Select {
-            width: 200px;
-            label: "SSH requires approval";
-            options: ["Always", "Allow remembering"];
+            horizontal-stretch: 0;
+            min-width: 200px * Theme.scale;
+            max-width: 300px * Theme.scale;
+            label: I18n.t(I18n.rev, "settings-ssh-approval");
+            options: [I18n.t(I18n.rev, "settings-ssh-approval-always"), I18n.t(I18n.rev, "settings-ssh-approval-remember")];
             index <=> root.ssh-approval-index;
             selected(i) => { root.ssh-approval-selected(i); }
         }
     }
     Text {
         text: root.ssh-approval-index == 1
-            ? "Each prompt then offers “Don't ask again for this key” for a few minutes or until the vault locks. Remembered approvals end when the vault locks, and last 1 hour at most if it never locks by itself. A key approved for local requests still asks for forwarded ones."
-            : "Every sign request asks for approval.";
+            ? I18n.t(I18n.rev, "settings-ssh-approval-remember-desc")
+            : I18n.t(I18n.rev, "settings-ssh-approval-always-desc");
         color: Theme.text-muted;
         font-size: Theme.font-hint;
         wrap: word-wrap;
         accessible-role: AccessibleRole.text;
-        accessible-label: "SSH approval";
+        accessible-label: I18n.t(I18n.rev, "settings-ssh-approval-label");
         accessible-value: self.text;
     }
     if root.ssh-approval-index == 1: HorizontalLayout {
         spacing: Theme.gap;
-        SectionLabel { text: "REMEMBERED KEYS"; horizontal-stretch: 1; }
+        SectionLabel { text: I18n.t(I18n.rev, "settings-ssh-remembered-header"); horizontal-stretch: 1; }
         if root.remembered-keys.length >= 2: Btn {
-            tooltip: "Ask again for every remembered key";
-            text: "Forget all";
-            label: "Forget all remembered SSH approvals";
+            tooltip: I18n.t(I18n.rev, "settings-ssh-forget-all-tooltip");
+            text: I18n.t(I18n.rev, "settings-ssh-forget-all");
+            label: I18n.t(I18n.rev, "settings-ssh-forget-all-label");
             kind: BtnKind.ghost;
             clicked => { root.forget-all-ssh-keys(); }
         }
     }
     if root.ssh-approval-index == 1 && root.remembered-keys.length == 0: Text {
-        text: "No keys remembered. Choose a duration in the SSH prompt to skip repeat approvals.";
+        text: I18n.t(I18n.rev, "settings-ssh-none-remembered");
         color: Theme.text-muted;
         font-size: Theme.font-hint;
         wrap: word-wrap;
@@ -164,47 +167,47 @@ export component SshCliTab inherits VerticalLayout {
                 horizontal-alignment: right;
                 wrap: word-wrap;
                 accessible-role: AccessibleRole.text;
-                accessible-label: key.name + " remembered";
+                accessible-label: I18n.t1(I18n.rev, "settings-ssh-remembered-label", "name", key.name);
                 accessible-value: self.text;
             }
             Btn {
-                tooltip: "Ask again for this key";
-                text: "Forget";
-                label: "Forget approval for " + key.name;
+                tooltip: I18n.t(I18n.rev, "settings-ssh-forget-key-tooltip");
+                text: I18n.t(I18n.rev, "security-forget");
+                label: I18n.t1(I18n.rev, "settings-ssh-forget-key-label", "name", key.name);
                 kind: BtnKind.ghost;
                 clicked => { root.forget-ssh-key(key.cipher-id); }
             }
         }
     }
-    if root.biometric-row-visible: Toggle { text: "SSH requires " + Theme.biometric-label; checked <=> root.ssh-biometric; toggled(v) => { root.ssh-biometric-toggled(v); } }
+    if root.biometric-row-visible: Toggle { text: I18n.t1(I18n.rev, "settings-ssh-require-biometric", "biometric", Theme.biometric-label); checked <=> root.ssh-biometric; toggled(v) => { root.ssh-biometric-toggled(v); } }
     Text {
         text: root.biometric-row-visible
-            ? "SSH keys marked “Use without approval” in their edit form sign without asking, and without " + Theme.biometric-label + "."
-            : "SSH keys marked “Use without approval” in their edit form sign without asking.";
+            ? I18n.t1(I18n.rev, "settings-ssh-exceptions-biometric", "biometric", Theme.biometric-label)
+            : I18n.t(I18n.rev, "settings-ssh-exceptions-plain");
         color: Theme.text-muted;
         font-size: Theme.font-hint;
         wrap: word-wrap;
         accessible-role: AccessibleRole.text;
-        accessible-label: "SSH approval exceptions";
+        accessible-label: I18n.t(I18n.rev, "settings-ssh-exceptions-label");
         accessible-value: self.text;
     }
     Divider { }
-    SectionLabel { text: "CLI ACCESS"; }
+    SectionLabel { text: I18n.t(I18n.rev, "settings-cli-header"); }
     Toggle {
-        text: "Enable CLI access";
+        text: I18n.t(I18n.rev, "settings-cli-enable");
         checked <=> root.cli-access;
-        description: "When enabled, CLI commands can read logins marked “Allow CLI access.” Vaultkeeper prompts you to unlock the vault when needed.";
+        description: I18n.t(I18n.rev, "settings-cli-enable-desc");
         toggled(v) => { root.cli-access-toggled(v); }
     }
     Toggle {
-        text: "Let the CLI create Sends";
+        text: I18n.t(I18n.rev, "settings-cli-sends");
         enabled: root.cli-access;
         checked <=> root.cli-sends;
-        description: "vaultkeeper send --send-immediately creates a Send and copies its link with no window. Any program running as you can then publish text through your account.";
+        description: I18n.t(I18n.rev, "settings-cli-sends-desc");
         toggled(v) => { root.cli-sends-toggled(v); }
     }
     Text {
-        text: "Apart from creating Sends, CLI access is read-only. Programs can retain credentials they read. Manage access in Vaultkeeper.";
+        text: I18n.t(I18n.rev, "settings-cli-note");
         color: Theme.text-muted;
         font-size: Theme.font-hint;
         wrap: word-wrap;
@@ -225,14 +228,14 @@ export component SshCliTab inherits VerticalLayout {
             horizontal-stretch: 1;
             wrap: char-wrap;
             accessible-role: AccessibleRole.text;
-            accessible-label: "CLI setup command";
+            accessible-label: I18n.t(I18n.rev, "settings-cli-setup-label");
             accessible-value: self.text;
         }
         CopyBtn {
-            tooltip: "Copy setup command";
+            tooltip: I18n.t(I18n.rev, "settings-cli-copy-setup-tooltip");
             y: 0px;
             code: 3;
-            label: "Copy CLI setup command";
+            label: I18n.t(I18n.rev, "settings-cli-copy-setup-label");
             emphasized: true;
             copy => { return root.copy-cli-path-setup(); }
         }

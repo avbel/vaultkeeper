@@ -17,6 +17,18 @@ pub enum EditError {
     Unsupported,
 }
 
+impl EditError {
+    #[must_use]
+    pub fn message(&self) -> String {
+        vk_i18n::t(match self {
+            Self::NameRequired => "edit-err-name-required",
+            Self::CustomNameRequired => "edit-err-custom-name-required",
+            Self::ReservedCustomName => "edit-err-reserved-custom-name",
+            Self::Unsupported => "edit-err-unsupported",
+        })
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Spec {
     secret: bool,
@@ -61,24 +73,24 @@ fn field(key: &str, label: &str, value: &str, spec: Spec) -> EditField {
 const RECORD_PREFIX: &str = "record:";
 
 const IDENTITY_KEYS: [(&str, &str); 18] = [
-    ("title", "Title"),
-    ("first_name", "First name"),
-    ("middle_name", "Middle name"),
-    ("last_name", "Last name"),
-    ("company", "Company"),
-    ("email", "Email"),
-    ("phone", "Phone"),
-    ("address1", "Address 1"),
-    ("address2", "Address 2"),
-    ("address3", "Address 3"),
-    ("city", "City"),
-    ("state", "State"),
-    ("postal_code", "Postal code"),
-    ("country", "Country"),
-    ("username", "Username"),
-    ("ssn", "SSN"),
-    ("passport_number", "Passport number"),
-    ("license_number", "License number"),
+    ("title", "field-title"),
+    ("first_name", "field-first-name"),
+    ("middle_name", "field-middle-name"),
+    ("last_name", "field-last-name"),
+    ("company", "field-company"),
+    ("email", "field-email"),
+    ("phone", "field-phone"),
+    ("address1", "field-address-1"),
+    ("address2", "field-address-2"),
+    ("address3", "field-address-3"),
+    ("city", "field-city"),
+    ("state", "field-state"),
+    ("postal_code", "field-postal-code"),
+    ("country", "field-country"),
+    ("username", "field-username"),
+    ("ssn", "field-ssn"),
+    ("passport_number", "field-passport-number"),
+    ("license_number", "field-license-number"),
 ];
 
 fn identity_value<'a>(identity: &'a IdentityData, key: &str) -> &'a str {
@@ -139,6 +151,10 @@ fn set_identity(identity: &mut IdentityData, key: &str, value: &str) {
     value.clone_into(target);
 }
 
+fn t_field(key: &str, label_key: &str, value: &str, spec: Spec) -> EditField {
+    field(key, &vk_i18n::t(label_key), value, spec)
+}
+
 fn data_fields(data: &ItemData, out: &mut Vec<EditField>) {
     match data {
         ItemData::Login {
@@ -147,25 +163,22 @@ fn data_fields(data: &ItemData, out: &mut Vec<EditField>) {
             totp,
             uris,
         } => {
-            out.push(field("username", "Username", username, TEXT));
+            out.push(t_field("username", "field-username", username, TEXT));
             let generate = Spec {
                 generate: true,
                 ..SECRET
             };
-            out.push(field("password", "Password", password, generate));
-            out.push(field("totp", "Authenticator key (TOTP)", totp, SECRET));
+            out.push(t_field("password", "field-password", password, generate));
+            out.push(t_field("totp", "field-totp-key", totp, SECRET));
             let uris = if uris.is_empty() {
                 &[String::new()][..]
             } else {
                 uris
             };
             for (index, uri) in uris.iter().enumerate() {
-                out.push(field(
-                    &format!("uri:{index}"),
-                    &format!("URI {}", index + 1),
-                    uri,
-                    TEXT,
-                ));
+                let num = i64::try_from(index + 1).unwrap_or(i64::MAX);
+                let label = vk_i18n::t1("field-uri-numbered", "number", num);
+                out.push(field(&format!("uri:{index}"), &label, uri, TEXT));
             }
         }
         ItemData::Card {
@@ -176,26 +189,26 @@ fn data_fields(data: &ItemData, out: &mut Vec<EditField>) {
             exp_year,
             code,
         } => {
-            out.push(field(
+            out.push(t_field(
                 "cardholder",
-                "Cardholder name",
+                "field-cardholder-name",
                 cardholder_name,
                 TEXT,
             ));
-            out.push(field("brand", "Brand", brand, TEXT));
-            out.push(field("number", "Number", number, SECRET));
-            out.push(field("exp_month", "Expiration month", exp_month, TEXT));
-            out.push(field("exp_year", "Expiration year", exp_year, TEXT));
-            out.push(field("code", "Security code", code, SECRET));
+            out.push(t_field("brand", "field-brand", brand, TEXT));
+            out.push(t_field("number", "field-number", number, SECRET));
+            out.push(t_field("exp_month", "field-exp-month", exp_month, TEXT));
+            out.push(t_field("exp_year", "field-exp-year", exp_year, TEXT));
+            out.push(t_field("code", "field-security-code", code, SECRET));
         }
         ItemData::Identity(identity) => {
-            for (key, label) in IDENTITY_KEYS {
+            for (key, label_key) in IDENTITY_KEYS {
                 let spec = if matches!(key, "ssn" | "passport_number" | "license_number") {
                     SECRET
                 } else {
                     TEXT
                 };
-                out.push(field(key, label, identity_value(identity, key), spec));
+                out.push(t_field(key, label_key, identity_value(identity, key), spec));
             }
         }
         ItemData::SshKey {
@@ -207,19 +220,35 @@ fn data_fields(data: &ItemData, out: &mut Vec<EditField>) {
                 multiline: true,
                 ..SECRET
             };
-            out.push(field("private_key", "Private key", private_key, private));
+            out.push(t_field(
+                "private_key",
+                "field-private-key",
+                private_key,
+                private,
+            ));
             let wrapped = Spec {
                 multiline: true,
                 ..MONO
             };
-            out.push(field("public_key", "Public key", public_key, wrapped));
-            out.push(field("fingerprint", "Fingerprint", fingerprint, MONO));
+            out.push(t_field(
+                "public_key",
+                "field-public-key",
+                public_key,
+                wrapped,
+            ));
+            out.push(t_field(
+                "fingerprint",
+                "field-fingerprint",
+                fingerprint,
+                MONO,
+            ));
         }
         ItemData::Record(record) => {
             for (record_field, value) in record.entries() {
                 let spec = if record_field.secret { SECRET } else { TEXT };
                 let key = format!("{RECORD_PREFIX}{}", record_field.key);
-                out.push(field(&key, record_field.label, value, spec));
+                let label = crate::viewmodel::record_field_label(record_field);
+                out.push(field(&key, &label, value, spec));
             }
         }
         ItemData::SecureNote => {}
@@ -228,7 +257,7 @@ fn data_fields(data: &ItemData, out: &mut Vec<EditField>) {
 
 #[must_use]
 pub fn edit_fields(draft: &ItemDraft) -> Vec<EditField> {
-    let mut out = vec![field("name", "Name", &draft.name, TEXT)];
+    let mut out = vec![field("name", &vk_i18n::t("field-name"), &draft.name, TEXT)];
     data_fields(&draft.data, &mut out);
     for (index, custom) in draft.fields.iter().enumerate() {
         if draft.is_reserved_field(&custom.name) {
@@ -251,7 +280,12 @@ pub fn edit_fields(draft: &ItemDraft) -> Vec<EditField> {
         row.custom_name = custom.name.as_str().into();
         out.push(row);
     }
-    out.push(field("notes", "Notes", &draft.notes, MULTILINE));
+    out.push(field(
+        "notes",
+        &vk_i18n::t("field-notes"),
+        &draft.notes,
+        MULTILINE,
+    ));
     out
 }
 
@@ -260,7 +294,11 @@ pub fn edit_fields(draft: &ItemDraft) -> Vec<EditField> {
 pub fn uri_field(index: usize) -> EditField {
     field(
         &format!("uri:{index}"),
-        &format!("URI {}", index + 1),
+        &vk_i18n::t1(
+            "field-uri-numbered",
+            "number",
+            i64::try_from(index + 1).unwrap_or(i64::MAX),
+        ),
         "",
         TEXT,
     )
@@ -270,7 +308,7 @@ pub fn uri_field(index: usize) -> EditField {
 pub fn custom_field(kind: i32) -> EditField {
     let mut row = field(
         "custom:new",
-        "Custom field",
+        &vk_i18n::t("field-custom-field"),
         if kind == 2 { "false" } else { "" },
         Spec {
             multiline: true,

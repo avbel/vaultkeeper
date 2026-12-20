@@ -13,8 +13,33 @@ use crate::{
     edit_form,
     sidebar::SidebarKey,
     ui::{EditField, ManagerWindow},
-    viewmodel::{NEW_KINDS, kind_label},
+    viewmodel::NEW_KINDS,
 };
+
+fn edit_title(kind: ItemKind, creating: bool) -> String {
+    use vk_vault::model::RecordKind;
+    let key = match (creating, kind) {
+        (true, ItemKind::Login) => "edit-title-new-login",
+        (false, ItemKind::Login) => "edit-title-edit-login",
+        (true, ItemKind::SecureNote) => "edit-title-new-note",
+        (false, ItemKind::SecureNote) => "edit-title-edit-note",
+        (true, ItemKind::Card) => "edit-title-new-card",
+        (false, ItemKind::Card) => "edit-title-edit-card",
+        (true, ItemKind::Identity) => "edit-title-new-identity",
+        (false, ItemKind::Identity) => "edit-title-edit-identity",
+        (true, ItemKind::SshKey) => "edit-title-new-ssh-key",
+        (false, ItemKind::SshKey) => "edit-title-edit-ssh-key",
+        (true, ItemKind::Record(RecordKind::BankAccount)) => "edit-title-new-bank-account",
+        (false, ItemKind::Record(RecordKind::BankAccount)) => "edit-title-edit-bank-account",
+        (true, ItemKind::Record(RecordKind::DriversLicense)) => "edit-title-new-drivers-license",
+        (false, ItemKind::Record(RecordKind::DriversLicense)) => "edit-title-edit-drivers-license",
+        (true, ItemKind::Record(RecordKind::Passport)) => "edit-title-new-passport",
+        (false, ItemKind::Record(RecordKind::Passport)) => "edit-title-edit-passport",
+        (true, ItemKind::Unsupported(_)) => "edit-title-new-unsupported",
+        (false, ItemKind::Unsupported(_)) => "edit-title-edit-unsupported",
+    };
+    vk_i18n::t(key)
+}
 
 pub(super) struct Edit {
     pub(super) id: Option<ItemId>,
@@ -84,7 +109,7 @@ impl<S: VaultService> App<S> {
             .as_ref()
             .and_then(|manager| manager.detail.as_ref().map(|detail| detail.draft.clone()));
         if let Some(draft) = draft {
-            let title = format!("Edit {}", kind_label(summary.kind).to_lowercase());
+            let title = edit_title(summary.kind, false);
             self.open_edit(Some(summary.id), draft, &title);
         }
     }
@@ -121,7 +146,7 @@ impl<S: VaultService> App<S> {
         let mut draft = match edit_form::new_draft(kind, folder) {
             Ok(draft) => draft,
             Err(error) => {
-                self.toast(&error.to_string(), true);
+                self.toast(&error.message(), true);
                 return;
             }
         };
@@ -137,11 +162,7 @@ impl<S: VaultService> App<S> {
                 Err(error) => self.toast(&error.to_string(), true),
             }
         }
-        self.open_edit(
-            None,
-            draft,
-            &format!("New {}", kind_label(kind).to_lowercase()),
-        );
+        self.open_edit(None, draft, &edit_title(kind, true));
     }
 
     fn open_edit(&self, id: Option<ItemId>, draft: ItemDraft, title: &str) {
@@ -374,7 +395,7 @@ impl<S: VaultService> App<S> {
             return;
         };
         let draft = match draft
-            .map_err(|error| error.to_string())
+            .map_err(|error| error.message())
             .and_then(|draft| self.normalize_ssh_key(draft))
         {
             Ok(draft) => draft,
@@ -389,7 +410,7 @@ impl<S: VaultService> App<S> {
             if let Some(manager) = self.manager.borrow().as_ref() {
                 manager
                     .window
-                    .set_edit_error("You're offline: saving needs the server".into());
+                    .set_edit_error(vk_i18n::t("edit-offline-save").into());
             }
             return;
         }
@@ -420,9 +441,10 @@ impl<S: VaultService> App<S> {
             Err(vk_vault::Error::Conflict) => {
                 manager.switch_to = None;
                 manager.window.set_edit_error(
-                    format!(
-                        "{} · Cancel to load the latest version",
-                        vk_vault::CONFLICT_MESSAGE
+                    vk_i18n::t1(
+                        "edit-conflict-hint",
+                        "message",
+                        vk_i18n::t("error-conflict"),
                     )
                     .into(),
                 );

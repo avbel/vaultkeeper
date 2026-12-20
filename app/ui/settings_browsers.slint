@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Btn, BtnKind, Segmented, SectionLabel, Toggle } from "kit.slint";
 import { SettingRow } from "setting_row.slint";
 
@@ -39,38 +40,38 @@ export component BrowsersTab inherits VerticalLayout {
     vertical-stretch: 0;
     spacing: Theme.s2;
     Toggle {
-        text: "Browser integration";
+        text: I18n.t(I18n.rev, "settings-browsers-integration");
         description: root.browser-state;
         checked <=> root.browser-integration;
         toggled(v) => { root.browser-integration-toggled(v); }
     }
-    SectionLabel { text: "DETECTED BROWSERS"; }
+    SectionLabel { text: I18n.t(I18n.rev, "settings-browsers-detected-header"); }
     // Enabling a browser only connects it to the app; the extension is installed in the browser.
     Text {
-        text: "Each browser also needs the Vaultkeeper extension: from the Chrome Web Store (Chrome, Edge and other Chromium browsers), from Firefox Add-ons (Firefox and Firefox-based browsers such as LibreWolf, Waterfox, Zen, Floorp and IceCat), or from the GitHub release page (github.com/avbel/vaultkeeper/releases).";
+        text: I18n.t(I18n.rev, "settings-browsers-extension-notice");
         color: Theme.text-muted;
         font-size: Theme.font-hint;
         wrap: word-wrap;
         accessible-role: AccessibleRole.text;
-        accessible-label: "Extension notice";
+        accessible-label: I18n.t(I18n.rev, "settings-browsers-extension-notice-label");
         accessible-value: self.text;
     }
     if root.detected-browsers.length == 0: Text {
-        text: "No supported browser found on this computer";
+        text: I18n.t(I18n.rev, "settings-browsers-none-found");
         color: Theme.text-muted;
         font-size: Theme.font-hint;
         wrap: word-wrap;
     }
     for detected in root.detected-browsers: Toggle {
-        text: "Use with " + detected.name;
+        text: I18n.t1(I18n.rev, "settings-browsers-use-with", "name", detected.name);
         description: detected.note;
         enabled: root.browser-integration;
         checked: detected.on;
         toggled(v) => { root.browser-install-toggled(detected.index, v); }
     }
     Toggle {
-        text: "Allow unverified browsers";
-        description: "For Chromium-based browsers whose app Vaultkeeper cannot verify, such as portable or self-built ones. Keep this off unless you need such a browser.";
+        text: I18n.t(I18n.rev, "settings-browsers-allow-unverified");
+        description: I18n.t(I18n.rev, "settings-browsers-allow-unverified-desc");
         enabled: root.browser-integration;
         checked <=> root.browser-unverified;
         toggled(v) => { root.browser-unverified-toggled(v); }
@@ -83,55 +84,56 @@ export component BrowsersTab inherits VerticalLayout {
             x: Theme.s3;
             y: Theme.s2;
             width: parent.width - 2 * Theme.s3;
-            text: "Weak security: any program running under your account can pose as a browser and ask to connect. Approve only a browser you just set up yourself. Unverified browsers always show the picker and never fill on their own.";
+            text: I18n.t(I18n.rev, "settings-browsers-unverified-warning");
             color: Theme.danger-small;
             font-size: Theme.font-body;
             font-weight: 500;
             wrap: word-wrap;
             accessible-role: AccessibleRole.text;
-            accessible-label: "Warning";
+            accessible-label: I18n.t(I18n.rev, "settings-browsers-warning-label");
             accessible-value: self.text;
         }
     }
-    SectionLabel { text: "FILLING"; }
+    SectionLabel { text: I18n.t(I18n.rev, "settings-browsers-filling-header"); }
     if root.biometric-available: Toggle {
-        text: "Require " + Theme.biometric-label + " to fill";
+        text: I18n.t1(I18n.rev, "settings-browsers-require-biometric", "biometric", Theme.biometric-label);
         checked <=> root.browser-biometric;
         toggled(v) => { root.browser-biometric-toggled(v); }
     }
-    Toggle { text: "Offer to save logins"; checked <=> root.browser-save-prompts; toggled(v) => { root.browser-save-prompts-toggled(v); } }
-    Toggle { text: "Copy TOTP code after filling"; checked <=> root.browser-copy-totp; toggled(v) => { root.browser-copy-totp-toggled(v); } }
+    Toggle { text: I18n.t(I18n.rev, "settings-browsers-save-prompts"); checked <=> root.browser-save-prompts; toggled(v) => { root.browser-save-prompts-toggled(v); } }
+    Toggle { text: I18n.t(I18n.rev, "settings-browsers-copy-totp"); checked <=> root.browser-copy-totp; toggled(v) => { root.browser-copy-totp-toggled(v); } }
     Toggle {
-        text: "Fill at once when only one login matches";
-        description: "Skips the picker when a single saved login matches a site where you already picked a login in this browser. " + Theme.biometric-label + " still applies.";
+        text: I18n.t(I18n.rev, "settings-browsers-fill-single");
+        description: I18n.t1(I18n.rev, "settings-browsers-fill-single-desc", "biometric", Theme.biometric-label);
         checked <=> root.browser-fill-single;
         toggled(v) => { root.browser-fill-single-toggled(v); }
     }
     Toggle {
-        text: "Fill remembered logins when a page opens";
-        description: "Fills a login you picked before as the page loads, only while unlocked and with " + Theme.biometric-label + " off. Scripts on the page can read it.";
+        text: I18n.t(I18n.rev, "settings-browsers-autofill");
+        description: I18n.t1(I18n.rev, "settings-browsers-autofill-desc", "biometric", Theme.biometric-label);
         checked <=> root.browser-autofill;
         toggled(v) => { root.browser-autofill-toggled(v); }
     }
     Toggle {
-        text: "Save and use passkeys";
-        description: "Sites create and sign in with passkeys kept in the vault, after " + Theme.biometric-label + " or, without one, your master password. Off: the browser's own passkeys answer.";
+        text: I18n.t(I18n.rev, "settings-browsers-passkeys");
+        description: I18n.t1(I18n.rev, "settings-browsers-passkeys-desc", "biometric", Theme.biometric-label);
         checked <=> root.browser-passkeys;
         toggled(v) => { root.browser-passkeys-toggled(v); }
     }
     SettingRow {
-        text: "Match sites by";
+        text: I18n.t(I18n.rev, "settings-browsers-match-by");
         Segmented {
-            width: 220px;
-            label: "Match sites by";
-            options: ["Domain", "Exact host"];
+            horizontal-stretch: 0;
+            min-width: 220px * Theme.scale;
+            label: I18n.t(I18n.rev, "settings-browsers-match-by");
+            options: [I18n.t(I18n.rev, "settings-browsers-match-domain"), I18n.t(I18n.rev, "settings-browsers-match-exact")];
             index <=> root.browser-match-index;
             selected(i) => { root.browser-match-selected(i); }
         }
     }
-    SectionLabel { text: "PAIRED BROWSERS"; }
+    SectionLabel { text: I18n.t(I18n.rev, "settings-browsers-paired-header"); }
     if root.paired-browsers.length == 0: Text {
-        text: "No browser is connected yet";
+        text: I18n.t(I18n.rev, "settings-browsers-none-paired");
         color: Theme.text-muted;
         font-size: Theme.font-hint;
     }
@@ -156,7 +158,7 @@ export component BrowsersTab inherits VerticalLayout {
                 font-size: Theme.font-hint;
                 wrap: word-wrap;
                 accessible-role: AccessibleRole.text;
-                accessible-label: paired.name + " last use";
+                accessible-label: I18n.t1(I18n.rev, "settings-browsers-last-use-label", "name", paired.name);
                 accessible-value: self.text;
             }
         }
@@ -167,13 +169,13 @@ export component BrowsersTab inherits VerticalLayout {
             color: Theme.text-muted;
             vertical-alignment: center;
             accessible-role: AccessibleRole.text;
-            accessible-label: paired.name + " fingerprint";
+            accessible-label: I18n.t1(I18n.rev, "settings-browsers-fingerprint-label", "name", paired.name);
             accessible-value: self.text;
         }
         Btn {
-            tooltip: "Unpair this browser";
-            text: "Remove";
-            label: "Remove " + paired.name;
+            tooltip: I18n.t(I18n.rev, "settings-browsers-unpair-tooltip");
+            text: I18n.t(I18n.rev, "common-remove");
+            label: I18n.t1(I18n.rev, "settings-browsers-remove-label", "name", paired.name);
             kind: BtnKind.danger;
             clicked => { root.paired-browser-removed(paired.key); }
         }

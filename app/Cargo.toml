@@ -41,6 +41,7 @@ subtle.workspace = true
 vk-api.workspace = true
 vk-crypto.workspace = true
 vk-gen.workspace = true
+vk-i18n.workspace = true
 vk-ipc.workspace = true
 vk-platform.workspace = true
 vk-ssh.workspace = true
@@ -203,6 +204,7 @@ objc2-core-bluetooth = { version = "0.3.2", default-features = false, features =
 rfd = { version = "0.18.0", default-features = false }
 
 [dev-dependencies]
+fluent-syntax.workspace = true
 # Registers e2e accounts with the client's own crypto, as the vk-vault scenarios do.
 vk-crypto.workspace = true
 # Internal Slint crate without semver guarantees; must match the slint version exactly.
@@ -214,6 +216,7 @@ wiremock.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 
 [build-dependencies]
+fluent-syntax.workspace = true
 slint-build = "1.19.1"
 embed-resource = "3"
 

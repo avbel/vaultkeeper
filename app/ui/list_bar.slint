@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Btn, BtnKind, Divider, InlineConfirm, MenuRow, PopupPanel } from "kit.slint";
 import { FolderNameCheck, FolderNamer } from "folder_namer.slint";
 
@@ -17,20 +18,20 @@ component MoveMenu inherits Rectangle {
     width: btn.preferred-width;
     height: Theme.control-height;
     btn := Btn {
-        tooltip: "Move to folder";
+        tooltip: I18n.t(I18n.rev, "list-bar-move-tooltip");
         width: 100%;
         height: root.height;
-        text: "Move";
+        text: I18n.t(I18n.rev, "list-bar-move");
         has-chevron: true;
-        label: "Move selected items to a folder";
+        label: I18n.t(I18n.rev, "list-bar-move-selected-label");
         enabled: root.enabled;
         clicked => { popup.show(); }
     }
     popup := PopupWindow {
         y: root.height + Theme.s1;
-        width: 200px;
+        width: max(200px * Theme.scale, min(340px * Theme.scale, menu-list.preferred-width + 2px));
         PopupPanel {
-            VerticalLayout {
+            menu-list := VerticalLayout {
                 padding: Theme.s1;
                 for folder[i] in root.folders: MenuRow {
                     text: folder;
@@ -42,7 +43,7 @@ component MoveMenu inherits Rectangle {
                 }
                 Divider { }
                 MenuRow {
-                    text: "New folder…";
+                    text: I18n.t(I18n.rev, "list-bar-new-folder");
                     clicked => {
                         root.new-folder();
                         popup.close();
@@ -85,9 +86,11 @@ export component ListBar inherits VerticalLayout {
     callback move-to-new(string);
 
     property <bool> act: root.online && root.checked > 0 && !root.busy;
-    property <string> trash-items: root.trash-count == 1 ? "1 item" : root.trash-count + " items";
-    property <string> checked-items: (root.checked == 1 ? "1 item" : root.checked + " items")
-        + (root.hidden > 0 ? " (" + root.hidden + " not shown)" : "");
+    property <string> checked-items: root.hidden > 0
+        ? (root.checked == 1
+            ? I18n.tn(I18n.rev, "list-bar-one-item-hidden", "hidden", root.hidden)
+            : I18n.t2(I18n.rev, "list-bar-many-items-hidden", "count", root.checked, "hidden", root.hidden))
+        : I18n.tn(I18n.rev, "list-bar-item-count", "count", root.checked);
 
     if !root.selecting && !root.confirming-empty: HorizontalLayout {
         padding-left: Theme.s3;
@@ -96,8 +99,9 @@ export component ListBar inherits VerticalLayout {
         padding-bottom: Theme.s2;
         spacing: Theme.s2;
         Text {
-            text: root.view == ListPane.trash ? root.trash-items + " in the trash"
-                : root.item-count == 1 ? "1 item" : root.item-count + " items";
+            text: root.view == ListPane.trash
+                ? I18n.tn(I18n.rev, "list-bar-trash-count", "count", root.trash-count)
+                : I18n.tn(I18n.rev, "list-bar-item-count", "count", root.item-count);
             color: Theme.text-muted;
             font-size: Theme.font-meta;
             vertical-alignment: center;
@@ -105,16 +109,16 @@ export component ListBar inherits VerticalLayout {
             horizontal-stretch: 1;
         }
         Btn {
-            tooltip: "Select multiple items";
-            text: "Select";
-            label: "Select items";
+            tooltip: I18n.t(I18n.rev, "list-bar-select-tooltip");
+            text: I18n.t(I18n.rev, "list-bar-select");
+            label: I18n.t(I18n.rev, "list-bar-select-label");
             kind: BtnKind.ghost;
             enabled: root.can-select;
             clicked => { root.start-selecting(); }
         }
         if root.view == ListPane.trash && root.trash-count > 0: Btn {
-            tooltip: "Delete all trash forever";
-            text: "Empty trash";
+            tooltip: I18n.t(I18n.rev, "list-bar-empty-trash-tooltip");
+            text: I18n.t(I18n.rev, "list-bar-empty-trash");
             kind: BtnKind.danger;
             enabled: root.online;
             clicked => { root.confirming-empty = true; }
@@ -123,9 +127,10 @@ export component ListBar inherits VerticalLayout {
     if !root.selecting && root.confirming-empty: HorizontalLayout {
         padding: Theme.s1;
         InlineConfirm {
-            question: "Permanently delete " + root.trash-items + "? This can't be undone";
-            subject: "empty trash";
-            yes: "Delete";
+            question: I18n.tn(I18n.rev, "list-bar-confirm-empty-trash", "count", root.trash-count);
+            confirm-label: I18n.t(I18n.rev, "list-bar-confirm-empty-trash-label");
+            cancel-label: I18n.t(I18n.rev, "list-bar-cancel-empty-trash-label");
+            yes: I18n.t(I18n.rev, "common-delete");
             confirmed => {
                 root.confirming-empty = false;
                 root.empty();
@@ -142,8 +147,8 @@ export component ListBar inherits VerticalLayout {
         HorizontalLayout {
             spacing: Theme.s2;
             Btn {
-                tooltip: root.all-checked ? "Deselect all" : "Select all";
-                text: root.all-checked ? "Deselect all" : "Select all";
+                tooltip: root.all-checked ? I18n.t(I18n.rev, "list-bar-deselect-all") : I18n.t(I18n.rev, "list-bar-select-all");
+                text: root.all-checked ? I18n.t(I18n.rev, "list-bar-deselect-all") : I18n.t(I18n.rev, "list-bar-select-all");
                 kind: BtnKind.ghost;
                 enabled: root.all-checked || root.can-select;
                 clicked => {
@@ -155,20 +160,22 @@ export component ListBar inherits VerticalLayout {
                 }
             }
             Text {
-                text: root.checked + " selected" + (root.hidden > 0 ? " (" + root.hidden + " hidden)" : "");
+                text: root.hidden > 0
+                    ? I18n.t2(I18n.rev, "list-bar-selected-hidden", "count", root.checked, "hidden", root.hidden)
+                    : I18n.t1(I18n.rev, "list-bar-selected", "count", root.checked);
                 color: Theme.text-muted;
                 font-size: Theme.font-meta;
                 vertical-alignment: center;
                 overflow: elide;
                 horizontal-stretch: 1;
                 accessible-role: text;
-                accessible-label: "Selection";
+                accessible-label: I18n.t(I18n.rev, "list-bar-selection-label");
                 accessible-value: self.text;
             }
             Btn {
-                tooltip: "Leave select mode";
-                text: "Cancel";
-                label: "Leave select mode";
+                tooltip: I18n.t(I18n.rev, "list-bar-leave-select-mode");
+                text: I18n.t(I18n.rev, "common-cancel");
+                label: I18n.t(I18n.rev, "list-bar-leave-select-mode");
                 kind: BtnKind.ghost;
                 clicked => { root.stop-selecting(); }
             }
@@ -178,7 +185,7 @@ export component ListBar inherits VerticalLayout {
             busy: root.busy;
             online: root.online;
             error <=> root.naming-error;
-            purpose: "Create folder and move " + root.checked-items;
+            purpose: I18n.t1(I18n.rev, "list-bar-purpose-move", "items", root.checked-items);
             check(text) => { return root.check-name(text); }
             submitted(text) => { root.move-to-new(text); }
             cancelled => {
@@ -199,42 +206,42 @@ export component ListBar inherits VerticalLayout {
                 }
             }
             if root.view == ListPane.items: Btn {
-                tooltip: "Archive selected";
-                text: "Archive";
-                label: "Archive selected items";
+                tooltip: I18n.t(I18n.rev, "list-bar-archive-tooltip");
+                text: I18n.t(I18n.rev, "list-bar-archive");
+                label: I18n.t(I18n.rev, "list-bar-archive-label");
                 has-icon: true;
                 icon: @image-url("icons/archive.svg");
                 enabled: root.act;
                 clicked => { root.run(BatchCode.archive); }
             }
             if root.view == ListPane.archive: Btn {
-                tooltip: "Unarchive selected";
-                text: "Unarchive";
-                label: "Unarchive selected items";
+                tooltip: I18n.t(I18n.rev, "list-bar-unarchive-tooltip");
+                text: I18n.t(I18n.rev, "list-bar-unarchive");
+                label: I18n.t(I18n.rev, "list-bar-unarchive-label");
                 has-icon: true;
                 icon: @image-url("icons/archive.svg");
                 enabled: root.act;
                 clicked => { root.run(BatchCode.unarchive); }
             }
             if root.view != ListPane.trash: Btn {
-                tooltip: "Move selected to trash";
-                text: "Delete";
-                label: "Move selected items to the trash";
+                tooltip: I18n.t(I18n.rev, "list-bar-trash-tooltip");
+                text: I18n.t(I18n.rev, "common-delete");
+                label: I18n.t(I18n.rev, "list-bar-trash-label");
                 kind: BtnKind.danger;
                 enabled: root.act;
                 clicked => { root.confirming = 0; }
             }
             if root.view == ListPane.trash: Btn {
-                tooltip: "Restore selected";
-                text: "Restore";
-                label: "Restore selected items";
+                tooltip: I18n.t(I18n.rev, "list-bar-restore-tooltip");
+                text: I18n.t(I18n.rev, "common-restore");
+                label: I18n.t(I18n.rev, "list-bar-restore-label");
                 enabled: root.act;
                 clicked => { root.run(BatchCode.restore); }
             }
             if root.view == ListPane.trash: Btn {
-                tooltip: "Delete selected forever";
-                text: "Delete permanently";
-                label: "Delete selected items permanently";
+                tooltip: I18n.t(I18n.rev, "list-bar-delete-perm-tooltip");
+                text: I18n.t(I18n.rev, "list-bar-delete-perm");
+                label: I18n.t(I18n.rev, "list-bar-delete-perm-label");
                 kind: BtnKind.danger;
                 enabled: root.act;
                 clicked => { root.confirming = 4; }
@@ -245,10 +252,15 @@ export component ListBar inherits VerticalLayout {
         padding: Theme.s1;
         InlineConfirm {
             question: root.confirming == 4
-                ? "Permanently delete " + root.checked-items + "? This can't be undone"
-                : "Move " + root.checked-items + " to the trash?";
-            subject: root.confirming == 4 ? "permanent delete" : "move to trash";
-            yes: "Delete";
+                ? I18n.t1(I18n.rev, "list-bar-confirm-delete-perm", "items", root.checked-items)
+                : I18n.t1(I18n.rev, "list-bar-confirm-move-trash", "items", root.checked-items);
+            confirm-label: root.confirming == 4
+                ? I18n.t(I18n.rev, "list-bar-confirm-delete-perm-label")
+                : I18n.t(I18n.rev, "list-bar-confirm-move-trash-label");
+            cancel-label: root.confirming == 4
+                ? I18n.t(I18n.rev, "list-bar-cancel-delete-perm-label")
+                : I18n.t(I18n.rev, "list-bar-cancel-move-trash-label");
+            yes: I18n.t(I18n.rev, "common-delete");
             confirmed => {
                 root.run(root.confirming == 4 ? BatchCode.delete : BatchCode.trash);
                 root.confirming = -1;

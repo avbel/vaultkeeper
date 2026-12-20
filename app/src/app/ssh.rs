@@ -59,33 +59,33 @@ struct RememberChoice {
 
 const REMEMBER_CHOICES: [RememberChoice; 6] = [
     RememberChoice {
-        label: "Ask every time",
+        label: "ssh-remember-ask",
         short: "",
         remember: SshRemember::No,
     },
     RememberChoice {
-        label: "For 5 minutes",
-        short: "5 min",
+        label: "ssh-remember-5m",
+        short: "ssh-remember-5m-short",
         remember: SshRemember::Minutes(5),
     },
     RememberChoice {
-        label: "For 15 minutes",
-        short: "15 min",
+        label: "ssh-remember-15m",
+        short: "ssh-remember-15m-short",
         remember: SshRemember::Minutes(15),
     },
     RememberChoice {
-        label: "For 30 minutes",
-        short: "30 min",
+        label: "ssh-remember-30m",
+        short: "ssh-remember-30m-short",
         remember: SshRemember::Minutes(30),
     },
     RememberChoice {
-        label: "For 1 hour",
-        short: "1 hour",
+        label: "ssh-remember-1h",
+        short: "ssh-remember-1h-short",
         remember: SshRemember::Minutes(60),
     },
     RememberChoice {
-        label: "Until lock",
-        short: "until lock",
+        label: "ssh-remember-until-lock",
+        short: "ssh-remember-until-lock-short",
         remember: SshRemember::UntilLock,
     },
 ];
@@ -186,7 +186,15 @@ impl<S: VaultService> App<S> {
         self.apply_theme(&window);
         let process = request.pid.map_or_else(
             || request.process.clone(),
-            |pid| format!("{} (pid {pid})", request.process),
+            |pid| {
+                vk_i18n::t2(
+                    "ssh-process-pid",
+                    "process",
+                    request.process.as_str(),
+                    "pid",
+                    i64::from(pid),
+                )
+            },
         );
         window.set_process(process.into());
         window.set_key_name(request.key_name.as_str().into());
@@ -199,13 +207,19 @@ impl<S: VaultService> App<S> {
         window.set_remember_options(ModelRc::new(VecModel::from(
             choices
                 .iter()
-                .map(|choice| SharedString::from(choice.label))
+                .map(|choice| SharedString::from(vk_i18n::t(choice.label)))
                 .collect::<Vec<_>>(),
         )));
         window.set_remember_short(ModelRc::new(VecModel::from(
             choices
                 .iter()
-                .map(|choice| SharedString::from(choice.short))
+                .map(|choice| {
+                    SharedString::from(if choice.short.is_empty() {
+                        String::new()
+                    } else {
+                        vk_i18n::t(choice.short)
+                    })
+                })
                 .collect::<Vec<_>>(),
         )));
         let seconds = i32::try_from(SSH_TIMEOUT.as_secs()).unwrap_or(30);
@@ -343,7 +357,7 @@ impl<S: VaultService> App<S> {
             }
             Ok(false) => {
                 if let Some(window) = &window {
-                    window.set_password_error("Wrong master password · try again".into());
+                    window.set_password_error(vk_i18n::t("browser-wrong-password").into());
                 }
             }
             Err(error) => {

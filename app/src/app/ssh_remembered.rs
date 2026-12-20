@@ -12,19 +12,25 @@ use crate::ui::{RememberedKeyRow, SettingsWindow};
 /// Absolute times, so nothing on screen has to tick while Settings is open.
 fn until_text(until: Option<NaiveDateTime>, forwarding: bool, now: NaiveDateTime) -> String {
     let when = until.map_or_else(
-        || "until lock".to_owned(),
+        || vk_i18n::t("ssh-remember-until-lock-short"),
         |until| {
-            let time = until.format("%H:%M");
+            let time = until.format("%H:%M").to_string();
             let days = until.date().signed_duration_since(now.date()).num_days();
             match days {
-                ..=0 => format!("until {time}"),
-                1 => format!("until tomorrow {time}"),
-                _ => format!("until {} {time}", until.format("%b %-d")),
+                ..=0 => vk_i18n::t1("ssh-until-today", "time", time),
+                1 => vk_i18n::t1("ssh-until-tomorrow", "time", time),
+                _ => vk_i18n::t2(
+                    "ssh-until-date",
+                    "date",
+                    until.format("%b %-d").to_string(),
+                    "time",
+                    time,
+                ),
             }
         },
     );
     if forwarding {
-        format!("{when} · forwarding")
+        vk_i18n::t1("ssh-until-forwarding", "when", when)
     } else {
         when
     }

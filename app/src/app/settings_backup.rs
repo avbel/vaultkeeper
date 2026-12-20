@@ -26,53 +26,79 @@ type Outcome = vk_vault::Result<BackupOutcome>;
 /// What "Back up now" or an export reports under the buttons.
 fn outcome_text(outcome: &BackupOutcome) -> String {
     if outcome.unchanged {
-        return "Nothing changed since the last backup".to_owned();
+        return vk_i18n::t("settings-backup-unchanged");
     }
+    let file = outcome.file.display().to_string();
     let saved = match &outcome.attachments_file {
-        Some(zip) => format!("Saved {} and {}", outcome.file.display(), zip.display()),
-        None => format!("Saved {}", outcome.file.display()),
+        Some(zip) => vk_i18n::t2(
+            "settings-backup-saved-both",
+            "file",
+            file.as_str(),
+            "attachments",
+            zip.display().to_string(),
+        ),
+        None => vk_i18n::t1("settings-backup-saved-one", "file", file.as_str()),
     };
     if outcome.skipped_items + outcome.skipped_attachments == 0 {
         return saved;
     }
-    format!(
-        "{saved}. Left out: {} items and {} attachments that could not be read",
-        outcome.skipped_items, outcome.skipped_attachments
+    vk_i18n::t3(
+        "settings-backup-left-out",
+        "saved",
+        saved.as_str(),
+        "items",
+        i64::try_from(outcome.skipped_items).unwrap_or(i64::MAX),
+        "attachments",
+        i64::try_from(outcome.skipped_attachments).unwrap_or(i64::MAX),
     )
 }
 
 /// What a restore reports under the buttons.
 fn restore_text(outcome: &RestoreOutcome) -> String {
-    let mut parts = vec![format!(
-        "Restored {} items, {} folders and {} attachments",
-        outcome.restored, outcome.folders_created, outcome.attachments
+    let mut parts = vec![vk_i18n::t3(
+        "settings-backup-restored",
+        "items",
+        i64::try_from(outcome.restored).unwrap_or(i64::MAX),
+        "folders",
+        i64::try_from(outcome.folders_created).unwrap_or(i64::MAX),
+        "attachments",
+        i64::try_from(outcome.attachments).unwrap_or(i64::MAX),
     )];
     if outcome.already_present > 0 {
-        parts.push(format!("Already in the vault: {}", outcome.already_present));
+        parts.push(vk_i18n::t1(
+            "settings-backup-already-present",
+            "count",
+            i64::try_from(outcome.already_present).unwrap_or(i64::MAX),
+        ));
     }
     if outcome.in_trash > 0 {
-        parts.push(format!(
-            "In the trash: {} (restore them from there)",
-            outcome.in_trash
+        parts.push(vk_i18n::t1(
+            "settings-backup-in-trash",
+            "count",
+            i64::try_from(outcome.in_trash).unwrap_or(i64::MAX),
         ));
     }
     if outcome.skipped_items + outcome.skipped_attachments > 0 {
-        parts.push(format!(
-            "Left out: {} items and {} attachments that could not be read or matched",
-            outcome.skipped_items, outcome.skipped_attachments
+        parts.push(vk_i18n::t2(
+            "settings-backup-restore-left-out",
+            "items",
+            i64::try_from(outcome.skipped_items).unwrap_or(i64::MAX),
+            "attachments",
+            i64::try_from(outcome.skipped_attachments).unwrap_or(i64::MAX),
         ));
     }
     if outcome.attachments_missing {
-        parts.push(
-            "The attachments zip was not found next to the backup under its original name"
-                .to_owned(),
-        );
+        parts.push(vk_i18n::t("settings-backup-attachments-missing"));
     }
     let summary = parts.join(". ");
     match &outcome.stopped {
-        Some(reason) => {
-            format!("Restore stopped because {reason}; run it again to continue. {summary}")
-        }
+        Some(reason) => vk_i18n::t2(
+            "settings-backup-restore-stopped",
+            "reason",
+            reason.as_str(),
+            "summary",
+            summary.as_str(),
+        ),
         None => summary,
     }
 }
@@ -182,7 +208,7 @@ impl<S: VaultService> App<S> {
     fn change_backup_password(&self, master: &str, password: Option<Zeroizing<String>>) {
         if master.is_empty() {
             self.with_backup_state(|state| {
-                state.set_password_error("Enter your master password".into());
+                state.set_password_error(vk_i18n::t("settings-backup-enter-master").into());
             });
             return;
         }
@@ -229,7 +255,7 @@ impl<S: VaultService> App<S> {
 
     fn export_vault(&self, master: &str, password: &str, repeat: &str) {
         let problem = if master.is_empty() {
-            Some("Enter your master password")
+            Some(vk_i18n::t("settings-backup-enter-master"))
         } else {
             password_problem(password, repeat)
         };
@@ -281,7 +307,9 @@ impl<S: VaultService> App<S> {
                 (Ok(outcome), false) => state.set_export_result(outcome_text(outcome).into()),
                 (Err(error), true) => state.set_export_error(error_text(error).into()),
                 (Err(error), false) => {
-                    state.set_export_result(format!("Backup failed: {}", error_text(error)).into());
+                    state.set_export_result(
+                        vk_i18n::t1("settings-backup-failed", "error", error_text(error)).into(),
+                    );
                 }
             }
             self.show_backup_status(state);
@@ -309,7 +337,7 @@ impl<S: VaultService> App<S> {
         };
         if password.is_empty() {
             self.with_backup_state(|state| {
-                state.set_restore_error("Enter the backup's password".into());
+                state.set_restore_error(vk_i18n::t("settings-backup-enter-password").into());
             });
             return;
         }
@@ -357,19 +385,21 @@ impl<S: VaultService> App<S> {
                     state.set_restore_asking(true);
                     state.set_restore_file(file_name.into());
                     state.set_restore_error(
-                        if typed {
-                            "Wrong password for this backup"
+                        vk_i18n::t(if typed {
+                            "settings-backup-wrong-password"
                         } else {
-                            "Enter the password this backup was saved with"
-                        }
+                            "settings-backup-password-required"
+                        })
                         .into(),
                     );
                 }
                 Err(error) => {
                     state.set_restore_asking(false);
                     state.set_restore_password(SharedString::new());
-                    state
-                        .set_export_result(format!("Restore failed: {}", error_text(error)).into());
+                    state.set_export_result(
+                        vk_i18n::t1("settings-backup-restore-failed", "error", error_text(error))
+                            .into(),
+                    );
                 }
             }
         });

@@ -564,7 +564,7 @@ impl<S: VaultService> App<S> {
 
     pub(super) fn require_online(&self) -> bool {
         if self.vault.is_offline() {
-            self.toast("You're offline: changes need the server", true);
+            self.toast(&vk_i18n::t("detail-offline-changes"), true);
             return false;
         }
         true
@@ -714,7 +714,7 @@ impl<S: VaultService> App<S> {
 
     fn attachments_online(&self) -> bool {
         if self.vault.is_offline() {
-            self.toast("Attachments need a server connection", true);
+            self.toast(&vk_i18n::t("detail-attachments-need-server"), true);
             return false;
         }
         true
@@ -740,7 +740,11 @@ impl<S: VaultService> App<S> {
                 if !still_open {
                     return;
                 }
-                app.set_attach_busy(Some(format!("Saving {}…", attachment.file_name)));
+                app.set_attach_busy(Some(vk_i18n::t1(
+                    "detail-saving-file",
+                    "name",
+                    attachment.file_name.as_ref(),
+                )));
                 let vault = Arc::clone(&app.vault);
                 app.exec.spawn(
                     async move { vault.download_attachment(&id, &attachment.id, dest).await },
@@ -757,7 +761,11 @@ impl<S: VaultService> App<S> {
         if !self.attachments_online() {
             return;
         }
-        self.set_attach_busy(Some(format!("Deleting {}…", attachment.file_name)));
+        self.set_attach_busy(Some(vk_i18n::t1(
+            "detail-deleting-file",
+            "name",
+            attachment.file_name.as_ref(),
+        )));
         let vault = Arc::clone(&self.vault);
         self.exec.spawn(
             async move { vault.delete_attachment(&id, &attachment.id).await },
@@ -781,7 +789,11 @@ impl<S: VaultService> App<S> {
                 let name = source
                     .file_name()
                     .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-                app.set_attach_busy(Some(format!("Uploading {name}…")));
+                app.set_attach_busy(Some(vk_i18n::t1(
+                    "detail-uploading-file",
+                    "name",
+                    name.as_str(),
+                )));
                 let vault = Arc::clone(&app.vault);
                 app.exec.spawn(
                     async move { vault.upload_attachment(&id, source).await.map(drop) },

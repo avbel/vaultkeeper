@@ -1,13 +1,14 @@
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Btn, BtnKind, PromptHeader, SectionLabel } from "kit.slint";
 
 export component BrowserPairPrompt inherits Window {
-    title: "Connect browser";
+    title: I18n.t(I18n.rev, "browser-pair-window-title");
     icon: @image-url("icons/tray-blue.svg");
     no-frame: true;
     always-on-top: true;
-    width: 420px;
-    height: 260px;
+    width: 440px * Theme.scale;
+    height: max(260px * Theme.scale, body.preferred-height + 2px);
     background: Theme.surface;
     default-font-size: Theme.font-body;
 
@@ -40,29 +41,44 @@ export component BrowserPairPrompt inherits Window {
                 return reject;
             }
             init => { self.focus(); }
-            VerticalLayout {
+            body := VerticalLayout {
                 padding: 18px;
                 spacing: 8px;
-                PromptHeader { glyph: @image-url("icons/shield.svg"); title: "Connect " + root.browser + "?"; }
+                PromptHeader {
+                    glyph: @image-url("icons/shield.svg");
+                    title: I18n.t1(I18n.rev, "browser-pair-title", "browser", root.browser);
+                }
                 Text {
-                    text: "The Vaultkeeper extension in " + root.browser + " wants to connect. Check that this code matches the one in the extension:";
+                    text: I18n.t1(I18n.rev, "browser-pair-body", "browser", root.browser);
                     color: Theme.text;
                     font-size: Theme.font-body;
                     wrap: word-wrap;
                 }
-                SectionLabel { text: "FINGERPRINT"; }
+                SectionLabel { text: I18n.t(I18n.rev, "common-fingerprint"); }
                 Text {
                     text: root.fingerprint;
                     font-family: Theme.mono;
                     font-size: Theme.font-totp;
                     color: Theme.text;
                 }
-                Rectangle { vertical-stretch: 1; }
+                Rectangle { min-height: 4px; vertical-stretch: 1; }
                 HorizontalLayout {
                     spacing: Theme.gap;
                     alignment: end;
-                    Btn { tooltip: "Refuse connection"; text: "Deny"; hint: "Esc"; label: "Deny"; clicked => { root.deny(); } }
-                    Btn { tooltip: "Allow this browser"; text: "Connect"; label: "Connect"; kind: BtnKind.primary; clicked => { root.approve(); } }
+                    Btn {
+                        tooltip: I18n.t(I18n.rev, "browser-pair-deny-tooltip");
+                        text: I18n.t(I18n.rev, "common-deny");
+                        hint: I18n.t(I18n.rev, "common-esc");
+                        label: I18n.t(I18n.rev, "common-deny");
+                        clicked => { root.deny(); }
+                    }
+                    Btn {
+                        tooltip: I18n.t(I18n.rev, "browser-pair-approve-tooltip");
+                        text: I18n.t(I18n.rev, "browser-pair-approve");
+                        label: I18n.t(I18n.rev, "browser-pair-approve");
+                        kind: BtnKind.primary;
+                        clicked => { root.approve(); }
+                    }
                 }
                 Rectangle {
                     height: 3px;
@@ -80,4 +96,3 @@ export component BrowserPairPrompt inherits Window {
         }
     }
 }
-

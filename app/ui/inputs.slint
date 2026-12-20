@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Icon, IconBtn, KeyCap } from "widgets.slint";
 
 // Single-line input: 1 px border, a 2 px outer focus ring that does not change its size, a danger
@@ -109,10 +110,12 @@ export component Field inherits Rectangle {
             text: root.cap;
         }
         if root.password: IconBtn {
-            tooltip: root.revealed ? "Hide" : "Show";
+            tooltip: root.revealed ? I18n.t(I18n.rev, "common-hide") : I18n.t(I18n.rev, "common-show");
             y: (parent.height - self.height) / 2;
             icon: root.revealed ? @image-url("icons/eye-off.svg") : @image-url("icons/eye.svg");
-            label: root.revealed ? "Hide " + root.label : "Show " + root.label;
+            label: root.revealed
+                ? I18n.t1(I18n.rev, "common-hide-field", "label", root.label)
+                : I18n.t1(I18n.rev, "common-show-field", "label", root.label);
             clicked => { root.revealed = !root.revealed; }
         }
     }
@@ -204,13 +207,15 @@ export component MultiField inherits Rectangle {
         font-family: Theme.mono;
     }
     if root.password: IconBtn {
-        tooltip: root.revealed ? "Hide" : "Show";
+        tooltip: root.revealed ? I18n.t(I18n.rev, "common-hide") : I18n.t(I18n.rev, "common-show");
         width: self.preferred-width;
         height: self.preferred-height;
         x: 4px;
         y: 4px;
         icon: root.revealed ? @image-url("icons/eye-off.svg") : @image-url("icons/eye.svg");
-        label: root.revealed ? "Hide " + root.label : "Show " + root.label;
+        label: root.revealed
+            ? I18n.t1(I18n.rev, "common-hide-field", "label", root.label)
+            : I18n.t1(I18n.rev, "common-show-field", "label", root.label);
         clicked => { root.revealed = !root.revealed; }
     }
 }
@@ -361,6 +366,9 @@ export component Segmented inherits Rectangle {
         padding: 2px;
         spacing: 2px;
         for option[i] in root.options: Rectangle {
+            clip: true;
+            min-width: 0px;
+            horizontal-stretch: 1;
             border-radius: Theme.radius-control - 2px;
             background: i == root.index ? Theme.surface : transparent;
             border-width: i == root.index ? 1px : 0px;
@@ -384,13 +392,20 @@ export component Segmented inherits Rectangle {
                     root.selected(i);
                 }
             }
-            Text {
-                text: option;
-                color: i == root.index ? Theme.text : Theme.text-muted;
-                font-size: Theme.font-body;
-                font-weight: i == root.index ? 500 : 400;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+            HorizontalLayout {
+                padding-left: Theme.s2;
+                padding-right: Theme.s2;
+                Text {
+                    text: option;
+                    color: i == root.index ? Theme.text : Theme.text-muted;
+                    font-size: Theme.font-body;
+                    font-weight: i == root.index ? 500 : 400;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    min-width: 0px;
+                    horizontal-stretch: 1;
+                }
             }
         }
     }
@@ -453,7 +468,7 @@ export component Select inherits Rectangle {
     callback action-picked();
 
     height: Theme.control-height;
-    min-width: 120px;
+    min-width: 120px * Theme.scale;
     border-radius: Theme.radius-control;
     background: Theme.surface;
     border-width: 1px;
@@ -494,9 +509,9 @@ export component Select inherits Rectangle {
     popup := PopupWindow {
         x: 0;
         y: root.height + Theme.s1;
-        width: max(root.width, 180px);
+        width: max(max(root.width, 180px * Theme.scale), min(380px * Theme.scale, popup-list.preferred-width + 2px));
         PopupPanel {
-            VerticalLayout {
+            popup-list := VerticalLayout {
                 padding: Theme.s1;
                 for option[i] in root.options: MenuRow {
                     text: option;
@@ -649,7 +664,7 @@ export component ShortcutRecorder inherits Rectangle {
     in property <string> label;
     // The saved shortcut in symbols, e.g. "⌥⌘G"; empty shows the placeholder.
     in property <string> shown;
-    in property <string> placeholder: "None";
+    in property <string> placeholder: I18n.t(I18n.rev, "common-none");
     in property <bool> clearable: false;
     out property <bool> recording: scope.has-focus;
     // Key text and modifiers as Slint reports them: `control` is ⌘ and `meta` is ⌃ on macOS.
@@ -669,8 +684,8 @@ export component ShortcutRecorder inherits Rectangle {
     border-color: root.recording ? Theme.accent : Theme.border;
     accessible-role: button;
     accessible-label: root.label;
-    accessible-value: root.recording ? "Press a shortcut…" : root.shown == "" ? root.placeholder : root.shown;
-    accessible-description: root.clearable ? "Click and press a shortcut; Delete removes it" : "Click and press a shortcut";
+    accessible-value: root.recording ? I18n.t(I18n.rev, "shortcut-press-prompt") : root.shown == "" ? root.placeholder : root.shown;
+    accessible-description: root.clearable ? I18n.t(I18n.rev, "shortcut-hint-clearable") : I18n.t(I18n.rev, "shortcut-hint");
     accessible-action-default => { root.start(); }
     accessible-action-set-value(value) => { root.entered(value); }
 
@@ -716,7 +731,7 @@ export component ShortcutRecorder inherits Rectangle {
         x: 10px;
         width: root.width - 20px;
         height: root.height;
-        text: root.recording ? "Press a shortcut…" : root.shown == "" ? root.placeholder : root.shown;
+        text: root.recording ? I18n.t(I18n.rev, "shortcut-press-prompt") : root.shown == "" ? root.placeholder : root.shown;
         color: root.recording || root.shown == "" ? Theme.text-muted : Theme.text;
         font-size: Theme.font-body;
         vertical-alignment: center;

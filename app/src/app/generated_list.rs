@@ -9,8 +9,6 @@ use crate::{
     ui::{GeneratorState, UnsavedRow},
 };
 
-const SAVED: &str = "Saved as a login. Add its username in the vault.";
-
 impl<S: VaultService> App<S> {
     pub(super) fn bind_unsaved(&self, state: &GeneratorState<'_>) {
         state.on_copy_unsaved(handler!(self, |app, id| app.copy_unsaved(id)));
@@ -58,11 +56,17 @@ impl<S: VaultService> App<S> {
             self.hooks.generated.reveal(id),
             handler!(self, |app, result| match result {
                 Ok(password) => {
-                    if app.copy_text("generated password", &password) {
-                        app.unsaved_status("Password copied");
+                    if app.copy_text(&vk_i18n::t("copy-label-generated-password"), &password) {
+                        app.unsaved_status(&vk_i18n::t("generated-password-copied"));
                     }
                 }
-                Err(error) => app.unsaved_status(&format!("Could not copy: {error}")),
+                Err(error) => {
+                    app.unsaved_status(&vk_i18n::t1(
+                        "generated-copy-failed",
+                        "error",
+                        error.to_string(),
+                    ));
+                }
             }),
         );
     }
@@ -75,8 +79,14 @@ impl<S: VaultService> App<S> {
             self.hooks.generated.save(id),
             handler!(self, |app, result| {
                 match result {
-                    Ok(()) => app.unsaved_status(SAVED),
-                    Err(error) => app.unsaved_status(&format!("Could not save: {error}")),
+                    Ok(()) => app.unsaved_status(&vk_i18n::t("generated-saved-login")),
+                    Err(error) => {
+                        app.unsaved_status(&vk_i18n::t1(
+                            "generated-save-failed",
+                            "error",
+                            error.to_string(),
+                        ));
+                    }
                 }
                 app.refresh_unsaved();
             }),
@@ -91,7 +101,11 @@ impl<S: VaultService> App<S> {
             self.hooks.generated.forget(id),
             handler!(self, |app, result| {
                 if let Err(error) = result {
-                    app.unsaved_status(&format!("Could not remove: {error}"));
+                    app.unsaved_status(&vk_i18n::t1(
+                        "generated-remove-failed",
+                        "error",
+                        error.to_string(),
+                    ));
                 }
                 app.refresh_unsaved();
             }),
@@ -102,9 +116,17 @@ impl<S: VaultService> App<S> {
 fn age(now: u64, created: u64) -> String {
     let minutes = now.saturating_sub(created) / 60;
     match minutes {
-        0 => "Just now".to_owned(),
-        1..60 => format!("{minutes} min ago"),
-        _ => format!("{} h ago", minutes / 60),
+        0 => vk_i18n::t("generated-age-just-now"),
+        1..60 => vk_i18n::t1(
+            "generated-age-minutes",
+            "count",
+            i64::try_from(minutes).unwrap_or(i64::MAX),
+        ),
+        _ => vk_i18n::t1(
+            "generated-age-hours",
+            "count",
+            i64::try_from(minutes / 60).unwrap_or(i64::MAX),
+        ),
     }
 }
 

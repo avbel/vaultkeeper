@@ -42,11 +42,13 @@ fn runtime_hardened() -> bool {
 }
 
 #[must_use]
-pub fn state_line(enabled: bool, blocker: Option<&'static str>) -> &'static str {
+pub fn state_line(enabled: bool, blocker: Option<&'static str>) -> String {
     match (enabled, blocker) {
-        (false, _) => "Off",
-        (true, Some(reason)) => reason,
-        (true, None) => "On",
+        (false, _) => vk_i18n::t("browser-status-off"),
+        (true, Some(SIGNED_BUILD_REASON)) => vk_i18n::t("browser-status-signed-build"),
+        (true, Some(UNHARDENED_REASON)) => vk_i18n::t("browser-status-unhardened"),
+        (true, Some(reason)) => reason.to_owned(),
+        (true, None) => vk_i18n::t("browser-status-on"),
     }
 }
 

@@ -39,17 +39,22 @@ pub fn summarize(rows: &[ProtectionRow]) -> Option<Summary> {
     let limited = count(&counted, Level::Limited);
     let off = count(&counted, Level::Off);
     let missing = count(&counted, Level::Missing);
-    let noun = if total == 1 {
-        "protection"
-    } else {
-        "protections"
-    };
     let first = if active == total && total == 1 {
-        format!("1 {noun} active")
+        vk_i18n::t("security-summary-all-one")
     } else if active == total {
-        format!("All {total} {noun} active")
+        vk_i18n::t1(
+            "security-summary-all",
+            "total",
+            i64::try_from(total).unwrap_or(i64::MAX),
+        )
     } else {
-        format!("{active} of {total} {noun} active")
+        vk_i18n::t2(
+            "security-summary-some",
+            "total",
+            i64::try_from(total).unwrap_or(i64::MAX),
+            "active",
+            i64::try_from(active).unwrap_or(i64::MAX),
+        )
     };
     let mut segments = vec![Segment {
         text: first,
@@ -63,14 +68,15 @@ pub fn summarize(rows: &[ProtectionRow]) -> Option<Summary> {
     } else {
         Tone::Yellow
     };
-    for (n, word, tone) in [
-        (limited, "limited", Tone::Yellow),
-        (off, "off", off_tone),
-        (missing, "missing", Tone::Red),
+    for (n, key, tone) in [
+        (limited, "security-summary-limited", Tone::Yellow),
+        (off, "security-summary-off", off_tone),
+        (missing, "security-summary-missing", Tone::Red),
     ] {
         if n > 0 {
+            let part = vk_i18n::t1(key, "count", i64::try_from(n).unwrap_or(i64::MAX));
             segments.push(Segment {
-                text: format!(" · {n} {word}"),
+                text: format!(" {part}"),
                 tone,
             });
         }
@@ -93,8 +99,6 @@ pub fn summarize(rows: &[ProtectionRow]) -> Option<Summary> {
     })
 }
 
-const ATTENTION: &str = "NEEDS ATTENTION";
-
 /// NEEDS ATTENTION first (Missing, then Limited, then Off, counted rows only), then each group
 /// without the rows already shown there. Empty sections are dropped.
 #[must_use]
@@ -112,7 +116,7 @@ pub fn sections(rows: &[ProtectionRow]) -> Vec<Section> {
     let mut out = Vec::new();
     if !attention.is_empty() {
         out.push(Section {
-            label: ATTENTION.to_owned(),
+            label: vk_i18n::t("security-section-attention"),
             rows: attention,
         });
     }
@@ -124,7 +128,7 @@ pub fn sections(rows: &[ProtectionRow]) -> Vec<Section> {
             .collect();
         if !members.is_empty() {
             out.push(Section {
-                label: group.label().to_owned(),
+                label: group.label(),
                 rows: members,
             });
         }

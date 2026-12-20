@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 
 export component EmergencyBadge inherits Rectangle {
     in property <string> text;
@@ -40,7 +41,7 @@ export component EmError inherits Text {
     font-size: Theme.font-hint;
     wrap: word-wrap;
     accessible-role: AccessibleRole.text;
-    accessible-label: "Emergency access error";
+    accessible-label: I18n.t(I18n.rev, "emergency-error-label");
     accessible-value: self.text;
 }
 
@@ -51,12 +52,13 @@ export component EmInfoRow inherits Rectangle {
     HorizontalLayout {
         spacing: Theme.s2;
         Text {
-            width: 96px;
+            width: Theme.label-col-width;
             text: root.label;
             color: Theme.text-muted;
             font-size: Theme.font-hint;
             font-weight: 500;
             vertical-alignment: center;
+            wrap: word-wrap;
         }
         Text {
             text: root.value;

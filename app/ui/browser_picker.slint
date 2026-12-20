@@ -1,16 +1,17 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Btn, BtnKind, EmptyState, Field, Icon, KindChip, PromptHeader } from "kit.slint";
 
 // `icon` is the site's icon once it has loaded; empty (width 0) until then.
 export struct BrowserPickerRow { name: string, username: string, other-site: bool, icon: image }
 
 export component BrowserPicker inherits Window {
-    title: root.card-mode ? "Fill card" : "Fill login";
+    title: root.card-mode ? I18n.t(I18n.rev, "browser-picker-fill-card") : I18n.t(I18n.rev, "browser-picker-fill-login");
     no-frame: true;
     always-on-top: true;
-    width: 480px;
-    height: 360px;
+    width: 480px * Theme.scale;
+    height: max(360px * Theme.scale, body.preferred-height + 2px);
     out property <length> panel-width: self.width;
     out property <length> panel-height: self.height;
     background: Theme.surface;
@@ -29,7 +30,7 @@ export component BrowserPicker inherits Window {
     in-out property <string> password;
     in property <string> password-error;
     in-out property <int> seconds-left: 60;
-    property <length> list-height: 155px;
+    property <length> list-height: 155px * Theme.scale;
     property <length> scroll-y;
     out property <int> first-visible: max(0, floor(-root.scroll-y / Theme.row-height));
     out property <int> visible-count: ceil(root.list-height / Theme.row-height) + 1;
@@ -53,14 +54,17 @@ export component BrowserPicker inherits Window {
                 if !root.confirm-other && !root.reprompt && event.text == Key.UpArrow { root.selected = max(0, root.selected - 1); return accept; }
                 return reject;
             }
-            VerticalLayout {
+            body := VerticalLayout {
                 padding: 18px; spacing: 8px;
-                PromptHeader { glyph: @image-url("icons/shield.svg"); title: root.card-mode ? "Fill card" : "Fill login"; }
+                PromptHeader {
+                    glyph: @image-url("icons/shield.svg");
+                    title: root.card-mode ? I18n.t(I18n.rev, "browser-picker-fill-card") : I18n.t(I18n.rev, "browser-picker-fill-login");
+                }
                 Text { text: root.browser + " · " + root.host; color: Theme.text-muted; }
                 if root.insecure: HorizontalLayout {
                     spacing: 6px;
                     Icon { width: 14px; height: 14px; y: 2px; source: @image-url("icons/warning.svg"); tint: Theme.warn-text; }
-                    Text { text: "Not encrypted (http)"; color: Theme.warn-text; }
+                    Text { text: I18n.t(I18n.rev, "browser-picker-insecure-http"); color: Theme.warn-text; wrap: word-wrap; }
                 }
                 if root.confirm-other: FocusScope {
                     init => { self.focus(); }
@@ -69,8 +73,19 @@ export component BrowserPicker inherits Window {
                         Text { text: root.confirm-text; color: Theme.text; wrap: word-wrap; }
                         HorizontalLayout {
                             alignment: end; spacing: Theme.gap;
-                            Btn { tooltip: "Don't fill"; text: "Cancel"; label: "Cancel"; clicked => { root.cancel-confirm(); } }
-                            Btn { tooltip: "Fill despite the warning"; text: "Fill anyway"; label: "Fill anyway"; kind: BtnKind.primary; clicked => { root.confirm(); } }
+                            Btn {
+                                tooltip: I18n.t(I18n.rev, "browser-picker-cancel-tooltip");
+                                text: I18n.t(I18n.rev, "common-cancel");
+                                label: I18n.t(I18n.rev, "common-cancel");
+                                clicked => { root.cancel-confirm(); }
+                            }
+                            Btn {
+                                tooltip: I18n.t(I18n.rev, "browser-picker-fill-anyway-tooltip");
+                                text: I18n.t(I18n.rev, "browser-picker-fill-anyway");
+                                label: I18n.t(I18n.rev, "browser-picker-fill-anyway");
+                                kind: BtnKind.primary;
+                                clicked => { root.confirm(); }
+                            }
                         }
                     }
                 }
@@ -78,17 +93,42 @@ export component BrowserPicker inherits Window {
                     spacing: 8px;
                     Field {
                         init => { self.focus-input(); }
-                        placeholder: "Master password"; label: "Master password"; password: true;
+                        placeholder: I18n.t(I18n.rev, "common-master-password");
+                        label: I18n.t(I18n.rev, "common-master-password");
+                        password: true;
                         text <=> root.password;
                         accepted(text) => { root.submit-password(text); }
                     }
-                    Text { text: root.password-error; color: Theme.warn-text; }
-                    Btn { tooltip: "Confirm master password"; text: "Confirm"; label: "Confirm password"; kind: BtnKind.primary; clicked => { root.submit-password(root.password); } }
+                    Text { text: root.password-error; color: Theme.warn-text; wrap: word-wrap; }
+                    Btn {
+                        tooltip: I18n.t(I18n.rev, "browser-picker-confirm-password-tooltip");
+                        text: I18n.t(I18n.rev, "common-confirm");
+                        label: I18n.t(I18n.rev, "common-confirm-password");
+                        kind: BtnKind.primary;
+                        clicked => { root.submit-password(root.password); }
+                    }
                 }
                 if !root.confirm-other && !root.reprompt: VerticalLayout {
                     spacing: 8px;
-                    Field { init => { self.focus-input(); } placeholder: root.card-mode ? "Search cards" : "Search vault"; label: root.card-mode ? "Search cards" : "Search vault"; text <=> root.query; edited(text) => { root.search-edited(text); } }
-                    if root.rows.length == 0: EmptyState { title: root.query != "" ? "No matches" : root.card-mode ? "No cards saved" : "No login saved for " + root.host; body: root.query != "" ? "" : root.card-mode ? "Add a card in Vaultkeeper" : "Type to search the vault"; }
+                    Field {
+                        init => { self.focus-input(); }
+                        placeholder: root.card-mode ? I18n.t(I18n.rev, "browser-picker-search-cards") : I18n.t(I18n.rev, "browser-picker-search-vault");
+                        label: root.card-mode ? I18n.t(I18n.rev, "browser-picker-search-cards") : I18n.t(I18n.rev, "browser-picker-search-vault");
+                        text <=> root.query;
+                        edited(text) => { root.search-edited(text); }
+                    }
+                    if root.rows.length == 0: EmptyState {
+                        title: root.query != ""
+                            ? I18n.t(I18n.rev, "browser-picker-no-matches")
+                            : root.card-mode
+                                ? I18n.t(I18n.rev, "browser-picker-no-cards")
+                                : I18n.t1(I18n.rev, "browser-picker-no-login-for-host", "host", root.host);
+                        body: root.query != ""
+                            ? ""
+                            : root.card-mode
+                                ? I18n.t(I18n.rev, "browser-picker-add-card-hint")
+                                : I18n.t(I18n.rev, "browser-picker-type-to-search");
+                    }
                     if root.rows.length > 0: ScrollView {
                         height: root.list-height;
                         content-width: self.visible-width;
@@ -119,16 +159,23 @@ export component BrowserPicker inherits Window {
                                             accessible-role: none;
                                         }
                                     }
-                                    Text { text: row.name; color: Theme.text; vertical-alignment: center; }
-                                    Text { text: row.username; color: Theme.text-muted; vertical-alignment: center; horizontal-stretch: 1; }
-                                    if row.other-site: Text { text: "other site"; color: Theme.text-muted; vertical-alignment: center; }
+                                    Text { text: row.name; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                                    Text { text: row.username; color: Theme.text-muted; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                                    if row.other-site: Text { text: I18n.t(I18n.rev, "browser-picker-other-site"); color: Theme.text-muted; vertical-alignment: center; }
                                 }
                             }
                         }
                     }
                 }
-                Rectangle { vertical-stretch: 1; }
-                Text { text: root.biometric ? "Return · then " + Theme.biometric-label : "Return · fill"; color: Theme.text-muted; font-size: Theme.font-meta; }
+                Rectangle { min-height: 4px; vertical-stretch: 1; }
+                Text {
+                    text: root.biometric
+                        ? I18n.t1(I18n.rev, "browser-picker-return-biometric", "biometric", Theme.biometric-label)
+                        : I18n.t(I18n.rev, "browser-picker-return-fill");
+                    color: Theme.text-muted;
+                    font-size: Theme.font-meta;
+                    wrap: word-wrap;
+                }
                 Rectangle {
                     height: 3px; border-radius: 1.5px; background: Theme.surface-raised;
                     Rectangle { width: parent.width * max(0, root.seconds-left) / 60; height: 100%; border-radius: 1.5px; background: root.seconds-left < 6 ? Theme.warn : Theme.accent; animate width { duration: 1s; easing: linear; } }
@@ -137,4 +184,3 @@ export component BrowserPicker inherits Window {
         }
     }
 }
-

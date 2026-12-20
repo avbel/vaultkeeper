@@ -48,7 +48,6 @@ const REFUSALS_BEFORE_GIVING_UP: u8 = 3;
 /// A burst of binds (one per slot) is folded into one portal call.
 const COALESCE: Duration = Duration::from_millis(50);
 const ACTIVATION_TOKEN_KEY: &str = "activation_token";
-const WAITING_FOR_DIALOG: &str = "waiting for you to confirm the shortcuts in the desktop's dialog";
 const PORTAL_BUS_NAME: &str = "org.freedesktop.portal.Desktop";
 /// No portal service file exists to activate. `NameHasNoOwner` is left out on purpose: dbus-broker
 /// answers a failed (possibly transient) activation with it, which the backoff retries.
@@ -57,12 +56,12 @@ const NO_PORTAL_SERVICE: &str = "org.freedesktop.DBus.Error.ServiceUnknown";
 type Wanted = Vec<(HotkeySlot, String)>;
 
 /// Shown by the desktop in its own shortcut settings.
-const fn description(slot: HotkeySlot) -> &'static str {
-    match slot {
-        HotkeySlot::QuickPanel => "Open the Vaultkeeper Quick Panel",
-        HotkeySlot::Generator => "Open the Vaultkeeper password generator",
-        HotkeySlot::NewSend => "Create a Vaultkeeper Send",
-    }
+fn description(slot: HotkeySlot) -> String {
+    vk_i18n::t(match slot {
+        HotkeySlot::QuickPanel => "daemon-hotkey-quick-panel",
+        HotkeySlot::Generator => "daemon-hotkey-generator",
+        HotkeySlot::NewSend => "daemon-hotkey-new-send",
+    })
 }
 
 enum Control {
@@ -427,7 +426,7 @@ impl Task {
         } = &mut **live;
         if bound.is_empty() {
             daemon.report_hotkey_bindings(bindings(HotkeyMode::PortalPending, PerSlot::default()));
-            hotkey_status::set(Err(WAITING_FOR_DIALOG.to_owned()));
+            hotkey_status::set(Err(vk_i18n::t("daemon-hotkey-waiting")));
         }
         let call = bind(link, desired);
         tokio::pin!(call);

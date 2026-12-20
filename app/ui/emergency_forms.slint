@@ -1,5 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Btn, BtnKind, Field, MultiField, Segmented, Select, Spinner } from "kit.slint";
 import { EmergencyState } from "emergency_state.slint";
 import { EmHint, EmLabel, EmError } from "emergency_parts.slint";
@@ -19,55 +20,56 @@ export component InviteForm inherits Rectangle {
         VerticalLayout {
             padding: Theme.s4;
             spacing: Theme.s2;
-            FormTitle { text: "Invite emergency contact"; }
-            EmLabel { text: "Email"; }
+            FormTitle { text: I18n.t(I18n.rev, "emergency-invite-title"); }
+            EmLabel { text: I18n.t(I18n.rev, "common-email"); }
             Field {
-                label: "Contact email";
-                placeholder: "name@example.com";
+                label: I18n.t(I18n.rev, "emergency-contact-email-label");
+                placeholder: I18n.t(I18n.rev, "emergency-contact-email-placeholder");
                 text <=> EmergencyState.invite-email;
                 enabled: !EmergencyState.busy;
                 accepted(text) => { EmergencyState.invite-submit(); }
                 init => { self.focus-input(); }
             }
-            EmLabel { text: "Access"; }
+            EmLabel { text: I18n.t(I18n.rev, "emergency-access"); }
             HorizontalLayout {
                 alignment: start;
                 Segmented {
-                    width: 200px * Theme.scale;
-                    label: "Access type";
-                    options: ["View", "Takeover"];
+                    min-width: 200px * Theme.scale;
+                    label: I18n.t(I18n.rev, "emergency-access-type-label");
+                    options: [I18n.t(I18n.rev, "emergency-access-view"), I18n.t(I18n.rev, "emergency-access-takeover")];
                     index <=> EmergencyState.invite-access;
                     enabled: !EmergencyState.busy;
                 }
             }
-            EmHint { text: "View: can read your vault items once access opens, and cannot change anything."; }
-            EmHint { text: "Takeover: can set a new master password and take over your account."; }
-            EmLabel { text: "Wait time"; }
+            EmHint { text: I18n.t(I18n.rev, "emergency-access-view-hint"); }
+            EmHint { text: I18n.t(I18n.rev, "emergency-access-takeover-hint"); }
+            EmLabel { text: I18n.t(I18n.rev, "emergency-wait-time"); }
             HorizontalLayout {
                 alignment: start;
                 Select {
-                    width: 200px;
-                    label: "Wait time";
+                    min-width: 200px * Theme.scale;
+                    max-width: 320px * Theme.scale;
+                    label: I18n.t(I18n.rev, "emergency-wait-time");
                     options: EmergencyState.wait-options;
                     index <=> EmergencyState.invite-wait-index;
                     enabled: !EmergencyState.busy;
                 }
             }
-            EmHint { text: "How long you have to reject a request before access opens on its own."; }
+            EmHint { text: I18n.t(I18n.rev, "emergency-wait-time-hint"); }
             if EmergencyState.error != "": EmError { text: EmergencyState.error; }
             HorizontalLayout {
                 spacing: Theme.s2;
                 alignment: start;
                 Btn {
-                    tooltip: "Send invitation";
-                    text: "Send invite";
+                    tooltip: I18n.t(I18n.rev, "emergency-send-invite-tooltip");
+                    text: I18n.t(I18n.rev, "emergency-send-invite");
                     kind: BtnKind.primary;
                     enabled: root.online && !EmergencyState.busy;
                     clicked => { EmergencyState.invite-submit(); }
                 }
                 Btn {
-                    tooltip: "Cancel";
-                    text: "Cancel";
+                    tooltip: I18n.t(I18n.rev, "common-cancel");
+                    text: I18n.t(I18n.rev, "common-cancel");
                     enabled: !EmergencyState.busy;
                     clicked => { EmergencyState.back(); }
                 }
@@ -75,7 +77,7 @@ export component InviteForm inherits Rectangle {
                     y: (parent.height - self.height) / 2;
                 }
             }
-            if !root.online: EmHint { text: "Offline · changes need the server; they are disabled until it is reachable"; }
+            if !root.online: EmHint { text: I18n.t(I18n.rev, "common-offline-changes-hint"); }
             Rectangle { vertical-stretch: 1; }
         }
     }
@@ -89,12 +91,12 @@ export component AcceptForm inherits Rectangle {
         VerticalLayout {
             padding: Theme.s4;
             spacing: Theme.s2;
-            FormTitle { text: "Accept invitation"; }
-            EmHint { text: "Someone invited you as their emergency contact. Open the email and paste the link of its button here."; }
-            EmLabel { text: "Paste the invitation link from the email"; }
+            FormTitle { text: I18n.t(I18n.rev, "emergency-accept-title"); }
+            EmHint { text: I18n.t(I18n.rev, "emergency-accept-intro"); }
+            EmLabel { text: I18n.t(I18n.rev, "emergency-accept-link-prompt"); }
             Field {
-                label: "Invitation link";
-                placeholder: "https://…/#/accept-emergency?id=…&token=…";
+                label: I18n.t(I18n.rev, "emergency-accept-link-label");
+                placeholder: I18n.t(I18n.rev, "emergency-accept-link-placeholder");
                 text <=> EmergencyState.accept-link;
                 enabled: !EmergencyState.busy;
                 accepted(text) => { EmergencyState.accept-submit(); }
@@ -105,15 +107,15 @@ export component AcceptForm inherits Rectangle {
                 spacing: Theme.s2;
                 alignment: start;
                 Btn {
-                    tooltip: "Accept invitation";
-                    text: "Accept";
+                    tooltip: I18n.t(I18n.rev, "emergency-accept-title");
+                    text: I18n.t(I18n.rev, "emergency-accept");
                     kind: BtnKind.primary;
                     enabled: root.online && !EmergencyState.busy;
                     clicked => { EmergencyState.accept-submit(); }
                 }
                 Btn {
-                    tooltip: "Cancel";
-                    text: "Cancel";
+                    tooltip: I18n.t(I18n.rev, "common-cancel");
+                    text: I18n.t(I18n.rev, "common-cancel");
                     enabled: !EmergencyState.busy;
                     clicked => { EmergencyState.back(); }
                 }
@@ -121,7 +123,7 @@ export component AcceptForm inherits Rectangle {
                     y: (parent.height - self.height) / 2;
                 }
             }
-            if !root.online: EmHint { text: "Offline · changes need the server; they are disabled until it is reachable"; }
+            if !root.online: EmHint { text: I18n.t(I18n.rev, "common-offline-changes-hint"); }
             Rectangle { vertical-stretch: 1; }
         }
     }
@@ -135,7 +137,7 @@ export component TakeoverForm inherits Rectangle {
         VerticalLayout {
             padding: Theme.s4;
             spacing: Theme.s2;
-            FormTitle { text: "Take over " + EmergencyState.grant.email; }
+            FormTitle { text: I18n.t1(I18n.rev, "emergency-takeover-title", "email", EmergencyState.grant.email); }
             Rectangle {
                 border-radius: Theme.radius-control;
                 background: Theme.danger.with-alpha(0.10);
@@ -143,28 +145,28 @@ export component TakeoverForm inherits Rectangle {
                     x: Theme.s3;
                     y: Theme.s2;
                     width: parent.width - 2 * Theme.s3;
-                    text: "This cannot be undone. This changes " + EmergencyState.grant.email + "'s master password. They will be locked out until they use the new one.";
+                    text: I18n.t1(I18n.rev, "emergency-takeover-warning", "email", EmergencyState.grant.email);
                     color: Theme.danger-small;
                     font-size: Theme.font-body;
                     font-weight: 500;
                     wrap: word-wrap;
                     accessible-role: AccessibleRole.text;
-                    accessible-label: "Warning";
+                    accessible-label: I18n.t(I18n.rev, "common-warning");
                     accessible-value: self.text;
                 }
                 min-height: 64px * Theme.scale;
             }
-            EmLabel { text: "New master password"; }
+            EmLabel { text: I18n.t(I18n.rev, "emergency-new-master"); }
             Field {
-                label: "New master password";
+                label: I18n.t(I18n.rev, "emergency-new-master");
                 password: true;
                 text <=> EmergencyState.takeover-password;
                 enabled: !EmergencyState.busy;
                 init => { self.focus-input(); }
             }
-            EmLabel { text: "Repeat new master password"; }
+            EmLabel { text: I18n.t(I18n.rev, "emergency-repeat-new-master"); }
             Field {
-                label: "Repeat new master password";
+                label: I18n.t(I18n.rev, "emergency-repeat-new-master");
                 password: true;
                 text <=> EmergencyState.takeover-repeat;
                 enabled: !EmergencyState.busy;
@@ -175,15 +177,15 @@ export component TakeoverForm inherits Rectangle {
                 spacing: Theme.s2;
                 alignment: start;
                 Btn {
-                    tooltip: "Set new master password";
-                    text: "Change master password";
+                    tooltip: I18n.t(I18n.rev, "emergency-set-master-tooltip");
+                    text: I18n.t(I18n.rev, "emergency-change-master");
                     kind: BtnKind.danger-filled;
                     enabled: root.online && !EmergencyState.busy;
                     clicked => { EmergencyState.takeover-submit(); }
                 }
                 Btn {
-                    tooltip: "Cancel takeover";
-                    text: "Cancel";
+                    tooltip: I18n.t(I18n.rev, "emergency-cancel-takeover-tooltip");
+                    text: I18n.t(I18n.rev, "common-cancel");
                     enabled: !EmergencyState.busy;
                     clicked => { EmergencyState.back(); }
                 }
@@ -191,7 +193,7 @@ export component TakeoverForm inherits Rectangle {
                     y: (parent.height - self.height) / 2;
                 }
             }
-            if !root.online: EmHint { text: "Offline · changes need the server; they are disabled until it is reachable"; }
+            if !root.online: EmHint { text: I18n.t(I18n.rev, "common-offline-changes-hint"); }
             Rectangle { vertical-stretch: 1; }
         }
     }

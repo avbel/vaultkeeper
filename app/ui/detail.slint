@@ -1,6 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { FolderNameCheck, FolderNamer } from "folder_namer.slint";
 import { Theme, Clock } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Keys } from "keys.slint";
 import { Btn, BtnKind, Check, CopyBtn, Divider, Field, Icon, IconBtn, InlineConfirm, KindChip, MultiField, SectionLabel, Select, Spinner, TotpRing } from "kit.slint";
 
@@ -82,13 +83,13 @@ component DetailFieldRow inherits Rectangle {
         spacing: Theme.s2;
         padding-top: root.stacked ? max(0px, (Theme.control-height - Theme.font-body * 1.25) / 2) : 0px;
         Text {
-            width: 96px;
+            width: Theme.label-col-width;
             text: root.field.label;
             color: Theme.text-muted;
             font-size: Theme.font-hint;
             font-weight: 500;
             vertical-alignment: root.field.kind == 3 ? top : center;
-            overflow: elide;
+            wrap: word-wrap;
         }
         // Non-secret values are selectable so part of a note can be copied. Secrets stay plain Text:
         // Ctrl+C on a selection would bypass CopyBtn, which marks the clipboard entry as secret and
@@ -136,7 +137,7 @@ component DetailFieldRow inherits Rectangle {
                 animate color { duration: 300ms; }
                 vertical-alignment: center;
                 accessible-role: AccessibleRole.text;
-                accessible-label: "TOTP code";
+                accessible-label: I18n.t(I18n.rev, "detail-totp-code-label");
                 accessible-value: self.text;
             }
             TotpRing {
@@ -153,25 +154,27 @@ component DetailFieldRow inherits Rectangle {
             Rectangle { horizontal-stretch: 1; }
         }
         if root.field.secret: IconBtn {
-            tooltip: root.field.revealed ? "Hide" : "Reveal";
+            tooltip: root.field.revealed ? I18n.t(I18n.rev, "common-hide") : I18n.t(I18n.rev, "common-reveal");
             y: root.stacked ? 0px : (parent.height - self.height) / 2;
             icon: root.field.revealed ? @image-url("icons/eye-off.svg") : @image-url("icons/eye.svg");
-            label: (root.field.revealed ? "Hide " : "Reveal ") + root.field.label;
+            label: root.field.revealed
+                ? I18n.t1(I18n.rev, "common-hide-field", "label", root.field.label)
+                : I18n.t1(I18n.rev, "common-reveal-field", "label", root.field.label);
             clicked => { root.reveal(); }
         }
         if root.field.kind == 1: IconBtn {
-            tooltip: "Open in browser";
+            tooltip: I18n.t(I18n.rev, "detail-open-in-browser");
             y: root.stacked ? 0px : (parent.height - self.height) / 2;
             icon: @image-url("icons/external.svg");
-            label: "Open " + root.field.label;
+            label: I18n.t1(I18n.rev, "detail-open-field", "label", root.field.label);
             hint: Keys.cmd-shift + "Return";
             clicked => { root.open(); }
         }
         if root.field.copy >= 0: CopyBtn {
-            tooltip: "Copy";
+            tooltip: I18n.t(I18n.rev, "common-copy");
             y: root.stacked ? 0px : (parent.height - self.height) / 2;
             code: root.field.copy;
-            label: "Copy " + root.field.label;
+            label: I18n.t1(I18n.rev, "detail-copy-field", "label", root.field.label);
             emphasized: true;
             copy => { return root.copy(); }
         }
@@ -192,7 +195,7 @@ component RepromptRow inherits Rectangle {
         padding: Theme.s3;
         spacing: Theme.s2;
         Text {
-            text: "This item asks for your master password before showing or copying secrets.";
+            text: I18n.t(I18n.rev, "detail-reprompt-hint");
             color: Theme.text;
             font-size: Theme.font-hint;
             wrap: word-wrap;
@@ -200,8 +203,8 @@ component RepromptRow inherits Rectangle {
         HorizontalLayout {
             spacing: Theme.s2;
             password := Field {
-                placeholder: "Master password";
-                label: "Reprompt master password";
+                placeholder: I18n.t(I18n.rev, "common-master-password");
+                label: I18n.t(I18n.rev, "detail-reprompt-master-label");
                 password: true;
                 text <=> root.typed;
                 invalid: root.error != "";
@@ -209,18 +212,18 @@ component RepromptRow inherits Rectangle {
                 init => { self.focus-input(); }
             }
             Btn {
-                tooltip: "Confirm master password";
+                tooltip: I18n.t(I18n.rev, "browser-picker-confirm-password-tooltip");
                 y: (parent.height - self.height) / 2;
-                text: "Confirm";
-                label: "Confirm master password";
+                text: I18n.t(I18n.rev, "common-confirm");
+                label: I18n.t(I18n.rev, "browser-picker-confirm-password-tooltip");
                 kind: BtnKind.primary;
                 clicked => { root.submit(password.text); }
             }
             Btn {
-                tooltip: "Cancel";
+                tooltip: I18n.t(I18n.rev, "common-cancel");
                 y: (parent.height - self.height) / 2;
-                text: "Cancel";
-                label: "Cancel reprompt";
+                text: I18n.t(I18n.rev, "common-cancel");
+                label: I18n.t(I18n.rev, "detail-cancel-reprompt");
                 kind: BtnKind.ghost;
                 clicked => { root.cancel(); }
             }
@@ -230,7 +233,7 @@ component RepromptRow inherits Rectangle {
             color: Theme.danger;
             font-size: Theme.font-hint;
             accessible-role: AccessibleRole.text;
-            accessible-label: "Reprompt error";
+            accessible-label: I18n.t(I18n.rev, "detail-reprompt-error-label");
             accessible-value: self.text;
         }
     }
@@ -259,15 +262,16 @@ component AssignPanel inherits Rectangle {
         if !root.org-fixed: HorizontalLayout {
             spacing: Theme.s2;
             Text {
-                text: "Organization";
-                width: 96px;
+                text: I18n.t(I18n.rev, "detail-organization");
+                width: Theme.label-col-width;
                 color: Theme.text-muted;
                 font-size: Theme.font-hint;
                 font-weight: 500;
                 vertical-alignment: center;
+                wrap: word-wrap;
             }
             Select {
-                label: "Organization";
+                label: I18n.t(I18n.rev, "detail-organization");
                 options: root.org-options;
                 index <=> root.org-index;
                 enabled: !root.busy;
@@ -282,7 +286,7 @@ component AssignPanel inherits Rectangle {
             toggled(on) => { root.toggled(i, on); }
         }
         if root.choices.length == 0: Text {
-            text: "No collections you can add items to";
+            text: I18n.t(I18n.rev, "detail-no-collections");
             color: Theme.text-muted;
             font-size: Theme.font-hint;
         }
@@ -296,17 +300,17 @@ component AssignPanel inherits Rectangle {
             spacing: Theme.s2;
             alignment: start;
             Btn {
-                tooltip: root.org-fixed ? "Save collections" : "Move to organization";
-                text: root.org-fixed ? "Save" : "Move";
-                label: root.org-fixed ? "Save collections" : "Move to organization";
+                tooltip: root.org-fixed ? I18n.t(I18n.rev, "detail-save-collections") : I18n.t(I18n.rev, "detail-move-to-org");
+                text: root.org-fixed ? I18n.t(I18n.rev, "common-save") : I18n.t(I18n.rev, "folder-namer-move");
+                label: root.org-fixed ? I18n.t(I18n.rev, "detail-save-collections") : I18n.t(I18n.rev, "detail-move-to-org");
                 kind: BtnKind.primary;
                 enabled: root.can-submit && !root.busy;
                 clicked => { root.submit(); }
             }
             Btn {
-                tooltip: "Discard changes";
-                text: "Cancel";
-                label: "Cancel collections";
+                tooltip: I18n.t(I18n.rev, "common-discard-changes");
+                text: I18n.t(I18n.rev, "common-cancel");
+                label: I18n.t(I18n.rev, "detail-cancel-collections");
                 kind: BtnKind.ghost;
                 enabled: !root.busy;
                 clicked => { root.cancel(); }
@@ -335,15 +339,15 @@ component PasswordHistoryPanel inherits Rectangle {
         HorizontalLayout {
             spacing: Theme.s2;
             SectionLabel {
-                text: "PASSWORD HISTORY";
+                text: I18n.t(I18n.rev, "detail-password-history-header");
                 vertical-alignment: center;
                 horizontal-stretch: 1;
             }
             IconBtn {
-                tooltip: "Close history";
+                tooltip: I18n.t(I18n.rev, "detail-close-history-tooltip");
                 y: (parent.height - self.height) / 2;
                 icon: @image-url("icons/close.svg");
-                label: "Close password history";
+                label: I18n.t(I18n.rev, "detail-close-history-label");
                 clicked => { root.close(); }
             }
         }
@@ -352,7 +356,7 @@ component PasswordHistoryPanel inherits Rectangle {
                 spacing: Theme.s2;
                 min-height: 32px * Theme.scale;
                 Text {
-                    width: 96px;
+                    width: Theme.label-col-width;
                     text: row.date;
                     color: Theme.text-muted;
                     font-size: Theme.font-hint;
@@ -369,36 +373,39 @@ component PasswordHistoryPanel inherits Rectangle {
                     overflow: elide;
                     horizontal-stretch: 1;
                     accessible-role: AccessibleRole.text;
-                    accessible-label: "Password used until " + row.date;
-                    accessible-value: row.revealed ? self.text : "hidden";
+                    accessible-label: I18n.t1(I18n.rev, "detail-history-password-label", "date", row.date);
+                    accessible-value: row.revealed ? self.text : I18n.t(I18n.rev, "common-hidden");
                 }
                 IconBtn {
-                    tooltip: row.revealed ? "Hide" : "Reveal";
+                    tooltip: row.revealed ? I18n.t(I18n.rev, "common-hide") : I18n.t(I18n.rev, "common-reveal");
                     y: (parent.height - self.height) / 2;
                     icon: row.revealed ? @image-url("icons/eye-off.svg") : @image-url("icons/eye.svg");
-                    label: (row.revealed ? "Hide" : "Reveal") + " password used until " + row.date;
+                    label: row.revealed
+                        ? I18n.t1(I18n.rev, "detail-history-hide-password", "date", row.date)
+                        : I18n.t1(I18n.rev, "detail-history-reveal-password", "date", row.date);
                     clicked => { root.reveal(i); }
                 }
                 CopyBtn {
-                    tooltip: "Copy old password";
+                    tooltip: I18n.t(I18n.rev, "detail-history-copy-tooltip");
                     y: (parent.height - self.height) / 2;
                     code: 99;
-                    label: "Copy password used until " + row.date;
+                    label: I18n.t1(I18n.rev, "detail-history-copy-label", "date", row.date);
                     copy => { return root.copy(i); }
                 }
                 if root.can-restore: Btn {
-                    tooltip: "Make this the current password";
+                    tooltip: I18n.t(I18n.rev, "detail-history-make-current-tooltip");
                     y: (parent.height - self.height) / 2;
-                    text: "Restore";
-                    label: "Restore password used until " + row.date;
+                    text: I18n.t(I18n.rev, "common-restore");
+                    label: I18n.t1(I18n.rev, "detail-history-restore-label", "date", row.date);
                     kind: BtnKind.ghost;
                     clicked => { root.confirm-index = i; }
                 }
             }
             if root.confirm-index == i: InlineConfirm {
-                question: "Make this the current password?";
-                subject: "restore the password used until " + row.date;
-                yes: "Restore";
+                question: I18n.t(I18n.rev, "detail-history-make-current-question");
+                confirm-label: I18n.t1(I18n.rev, "confirm-restore-history-label", "date", row.date);
+                cancel-label: I18n.t1(I18n.rev, "cancel-restore-history-label", "date", row.date);
+                yes: I18n.t(I18n.rev, "common-restore");
                 confirmed => {
                     root.confirm-index = -1;
                     root.restore(i);
@@ -423,7 +430,7 @@ component AttachmentsSection inherits VerticalLayout {
     HorizontalLayout {
         spacing: Theme.s2;
         SectionLabel {
-            text: "ATTACHMENTS";
+            text: I18n.t(I18n.rev, "detail-attachments-header");
             vertical-alignment: center;
             horizontal-stretch: 1;
         }
@@ -437,21 +444,21 @@ component AttachmentsSection inherits VerticalLayout {
             vertical-alignment: center;
         }
         IconBtn {
-            tooltip: "Attach a file";
+            tooltip: I18n.t(I18n.rev, "detail-attach-file-tooltip");
             y: (parent.height - self.height) / 2;
             icon: @image-url("icons/plus.svg");
-            label: "Attach file";
+            label: I18n.t(I18n.rev, "detail-attach-file-label");
             enabled: root.online && !root.busy;
             clicked => { root.attach(); }
         }
     }
     if !root.online: Text {
-        text: "Offline · attachments need a server connection";
+        text: I18n.t(I18n.rev, "detail-attachments-offline");
         color: Theme.text-muted;
         font-size: Theme.font-hint;
     }
     if root.attachments.length == 0 && root.online: Text {
-        text: "No attachments";
+        text: I18n.t(I18n.rev, "detail-no-attachments");
         color: Theme.text-muted;
         font-size: Theme.font-hint;
     }
@@ -479,25 +486,26 @@ component AttachmentsSection inherits VerticalLayout {
                 vertical-alignment: center;
             }
             IconBtn {
-                tooltip: "Save file";
+                tooltip: I18n.t(I18n.rev, "detail-save-file-tooltip");
                 y: (parent.height - self.height) / 2;
                 icon: @image-url("icons/download.svg");
-                label: "Save " + attachment.name;
+                label: I18n.t1(I18n.rev, "detail-save-attachment-label", "name", attachment.name);
                 enabled: root.online && !root.busy;
                 clicked => { root.save(i); }
             }
             IconBtn {
-                tooltip: "Delete file";
+                tooltip: I18n.t(I18n.rev, "detail-delete-file-tooltip");
                 y: (parent.height - self.height) / 2;
                 icon: @image-url("icons/trash.svg");
-                label: "Delete " + attachment.name;
+                label: I18n.t1(I18n.rev, "detail-delete-attachment-label", "name", attachment.name);
                 enabled: root.online && !root.busy;
                 clicked => { root.confirm-index = i; }
             }
         }
         if root.confirm-index == i: InlineConfirm {
-            question: "Delete " + attachment.name + "?";
-            subject: "delete " + attachment.name;
+            question: I18n.t1(I18n.rev, "detail-delete-attachment-question", "name", attachment.name);
+            confirm-label: I18n.t1(I18n.rev, "confirm-delete-attachment-label", "name", attachment.name);
+            cancel-label: I18n.t1(I18n.rev, "cancel-delete-attachment-label", "name", attachment.name);
             confirmed => {
                 root.confirm-index = -1;
                 root.delete(i);
@@ -596,7 +604,7 @@ export component DetailView inherits Rectangle {
                         letter-spacing: -0.2px;
                         overflow: elide;
                         accessible-role: AccessibleRole.text;
-                        accessible-label: "Item name";
+                        accessible-label: I18n.t(I18n.rev, "detail-item-name-label");
                         accessible-value: self.text;
                     }
                     Text {
@@ -607,11 +615,11 @@ export component DetailView inherits Rectangle {
                     }
                 }
                 if !root.header.deleted: IconBtn {
-                    tooltip: root.header.favorite ? "Unfavorite" : "Favorite";
+                    tooltip: root.header.favorite ? I18n.t(I18n.rev, "detail-unfavorite") : I18n.t(I18n.rev, "detail-favorite");
                     y: (parent.height - self.height) / 2;
                     icon: root.header.favorite ? @image-url("icons/star-fill.svg") : @image-url("icons/star.svg");
                     tint: root.header.favorite ? Theme.warn : Theme.text-muted;
-                    label: root.header.favorite ? "Remove from favorites" : "Add to favorites";
+                    label: root.header.favorite ? I18n.t(I18n.rev, "detail-remove-favorite-label") : I18n.t(I18n.rev, "detail-add-favorite-label");
                     hint: Keys.cmd-shift + "F";
                     enabled: root.header.editable && root.online;
                     clicked => { root.toggle-favorite(); }
@@ -623,25 +631,26 @@ export component DetailView inherits Rectangle {
                 font-size: Theme.font-body;
                 wrap: word-wrap;
                 accessible-role: AccessibleRole.text;
-                accessible-label: "Breach warning";
+                accessible-label: I18n.t(I18n.rev, "detail-breach-warning-label");
                 accessible-value: self.text;
             }
             if !root.header.deleted && root.header.editable: HorizontalLayout {
                 spacing: Theme.s2;
                 Text {
-                    text: "Folder";
-                    width: 96px;
+                    text: I18n.t(I18n.rev, "settings-backup-folder");
+                    width: Theme.label-col-width;
                     color: Theme.text-muted;
                     font-size: Theme.font-hint;
                     font-weight: 500;
                     vertical-alignment: center;
+                    wrap: word-wrap;
                 }
                 Select {
-                    label: "Move to folder";
+                    label: I18n.t(I18n.rev, "folder-namer-move-tooltip");
                     options: root.folder-options;
                     index <=> root.folder-index;
                     enabled: root.online && !root.folder-busy;
-                    action: "New folder…";
+                    action: I18n.t(I18n.rev, "list-bar-new-folder");
                     selected(i) => { root.move-to-folder(i); }
                     action-picked => {
                         root.folder-error = "";
@@ -651,12 +660,12 @@ export component DetailView inherits Rectangle {
                 Rectangle { horizontal-stretch: 1; }
             }
             if !root.header.deleted && root.header.editable && root.naming-folder: HorizontalLayout {
-                padding-left: 96px + Theme.s2;
+                padding-left: Theme.label-col-width + Theme.s2;
                 FolderNamer {
                     busy: root.folder-busy;
                     online: root.online;
                     error <=> root.folder-error;
-                    purpose: "Create folder and move item";
+                    purpose: I18n.t(I18n.rev, "detail-purpose-move-item");
                     check(text) => { return root.check-folder-name(text); }
                     submitted(text) => { root.move-to-new-folder(text); }
                     cancelled => {
@@ -668,29 +677,30 @@ export component DetailView inherits Rectangle {
             if !root.header.deleted && (root.header.collections != "" || (root.header.editable && root.header.can-assign)): HorizontalLayout {
                 spacing: Theme.s2;
                 Text {
-                    text: "Collections";
-                    width: 96px;
+                    text: I18n.t(I18n.rev, "detail-collections");
+                    width: Theme.label-col-width;
                     color: Theme.text-muted;
                     font-size: Theme.font-hint;
                     font-weight: 500;
                     vertical-alignment: center;
+                    wrap: word-wrap;
                 }
                 Text {
-                    text: root.header.collections != "" ? root.header.collections : "None";
+                    text: root.header.collections != "" ? root.header.collections : I18n.t(I18n.rev, "common-none");
                     color: root.header.collections != "" ? Theme.text : Theme.text-muted;
                     font-size: Theme.font-body;
                     vertical-alignment: center;
                     overflow: elide;
                     horizontal-stretch: 1;
                     accessible-role: AccessibleRole.text;
-                    accessible-label: "Collections";
+                    accessible-label: I18n.t(I18n.rev, "detail-collections");
                     accessible-value: self.text;
                 }
                 if root.header.editable && root.header.can-assign && !root.assign-visible: Btn {
-                    tooltip: root.header.collections != "" ? "Change collections" : "Move to organization";
+                    tooltip: root.header.collections != "" ? I18n.t(I18n.rev, "detail-change-collections") : I18n.t(I18n.rev, "detail-move-to-org");
                     y: (parent.height - self.height) / 2;
-                    text: root.header.collections != "" ? "Change…" : "Move to organization…";
-                    label: root.header.collections != "" ? "Change collections" : "Move to organization";
+                    text: root.header.collections != "" ? I18n.t(I18n.rev, "detail-change-ellipsis") : I18n.t(I18n.rev, "detail-move-to-org-ellipsis");
+                    label: root.header.collections != "" ? I18n.t(I18n.rev, "detail-change-collections") : I18n.t(I18n.rev, "detail-move-to-org");
                     kind: BtnKind.ghost;
                     enabled: root.online;
                     clicked => { root.assign-open(); }
@@ -750,8 +760,8 @@ export component DetailView inherits Rectangle {
                 spacing: Theme.s2;
                 alignment: start;
                 if !root.header.deleted && root.header.editable: Btn {
-                    tooltip: "Edit item";
-                    text: "Edit";
+                    tooltip: I18n.t(I18n.rev, "detail-edit-item");
+                    text: I18n.t(I18n.rev, "common-edit");
                     hint: Keys.cmd + "E";
                     has-icon: true;
                     icon: @image-url("icons/edit.svg");
@@ -759,32 +769,32 @@ export component DetailView inherits Rectangle {
                     clicked => { root.edit(); }
                 }
                 if !root.header.deleted && root.header.shareable: Btn {
-                    tooltip: "Share via Send link";
-                    text: "Share";
-                    label: "Share as a one-time Send link";
+                    tooltip: I18n.t(I18n.rev, "detail-share-tooltip");
+                    text: I18n.t(I18n.rev, "detail-share");
+                    label: I18n.t(I18n.rev, "detail-share-label");
                     has-icon: true;
                     icon: @image-url("icons/send.svg");
                     enabled: root.online && !root.share-busy;
                     clicked => { root.share(); }
                 }
                 if root.history-count > 0: Btn {
-                    tooltip: root.history-visible ? "Hide password history" : "Show password history";
-                    text: "History (" + root.history-count + ")";
-                    label: root.history-visible ? "Hide password history" : "Show password history";
+                    tooltip: root.history-visible ? I18n.t(I18n.rev, "detail-history-hide-tooltip") : I18n.t(I18n.rev, "detail-history-show-tooltip");
+                    text: I18n.t1(I18n.rev, "detail-history-button", "count", "" + root.history-count);
+                    label: root.history-visible ? I18n.t(I18n.rev, "detail-history-hide-tooltip") : I18n.t(I18n.rev, "detail-history-show-tooltip");
                     has-icon: true;
                     icon: @image-url("icons/clock.svg");
                     clicked => { root.history-toggle(); }
                 }
                 if root.header.deleted: Btn {
-                    tooltip: "Restore from trash";
-                    text: "Restore";
+                    tooltip: I18n.t(I18n.rev, "detail-restore-from-trash");
+                    text: I18n.t(I18n.rev, "common-restore");
                     enabled: root.online;
                     clicked => { root.restore(); }
                 }
                 if !root.header.deleted && root.header.editable: Btn {
-                    tooltip: root.header.archived ? "Unarchive item" : "Archive item";
-                    text: root.header.archived ? "Unarchive" : "Archive";
-                    label: root.header.archived ? "Unarchive item" : "Archive item";
+                    tooltip: root.header.archived ? I18n.t(I18n.rev, "detail-unarchive-item") : I18n.t(I18n.rev, "detail-archive-item");
+                    text: root.header.archived ? I18n.t(I18n.rev, "list-bar-unarchive") : I18n.t(I18n.rev, "list-bar-archive");
+                    label: root.header.archived ? I18n.t(I18n.rev, "detail-unarchive-item") : I18n.t(I18n.rev, "detail-archive-item");
                     has-icon: true;
                     icon: @image-url("icons/archive.svg");
                     enabled: root.online;
@@ -797,16 +807,17 @@ export component DetailView inherits Rectangle {
                     }
                 }
                 if root.header.editable: Btn {
-                    tooltip: root.header.deleted ? "Delete forever" : "Move to trash";
-                    text: root.header.deleted ? "Delete permanently" : "Delete";
+                    tooltip: root.header.deleted ? I18n.t(I18n.rev, "detail-delete-forever-tooltip") : I18n.t(I18n.rev, "detail-move-to-trash-tooltip");
+                    text: root.header.deleted ? I18n.t(I18n.rev, "list-bar-delete-perm") : I18n.t(I18n.rev, "common-delete");
                     kind: BtnKind.danger;
                     enabled: root.online;
                     clicked => { root.confirm-delete = true; }
                 }
             }
             if root.confirm-delete: InlineConfirm {
-                question: root.header.deleted ? "Delete forever?" : "Delete?";
-                subject: "delete";
+                question: root.header.deleted ? I18n.t(I18n.rev, "detail-delete-forever-question") : I18n.t(I18n.rev, "common-delete-question");
+                confirm-label: I18n.t(I18n.rev, "confirm-delete-label");
+                cancel-label: I18n.t(I18n.rev, "cancel-delete-label");
                 confirmed => {
                     root.confirm-delete = false;
                     root.delete-confirmed();
@@ -814,7 +825,7 @@ export component DetailView inherits Rectangle {
                 cancelled => { root.confirm-delete = false; }
             }
             if !root.online: Text {
-                text: "Offline · changes need the server; they are disabled until it is reachable";
+                text: I18n.t(I18n.rev, "common-offline-changes-hint");
                 color: Theme.text-muted;
                 font-size: Theme.font-hint;
                 wrap: word-wrap;
@@ -882,7 +893,7 @@ export component EditForm inherits Rectangle {
                     padding-left: Theme.s2;
                     spacing: Theme.s2;
                     Text {
-                        text: "Unsaved changes";
+                        text: I18n.t(I18n.rev, "detail-unsaved-changes");
                         color: Theme.danger;
                         font-size: Theme.font-body;
                         font-weight: 500;
@@ -890,26 +901,26 @@ export component EditForm inherits Rectangle {
                         horizontal-stretch: 1;
                     }
                     Btn {
-                        tooltip: "Save, then switch";
+                        tooltip: I18n.t(I18n.rev, "detail-leave-save-tooltip");
                         y: (parent.height - self.height) / 2;
-                        text: "Save";
-                        label: "Save changes and switch";
+                        text: I18n.t(I18n.rev, "common-save");
+                        label: I18n.t(I18n.rev, "detail-leave-save-label");
                         kind: BtnKind.primary;
                         clicked => { root.leave-save(); }
                     }
                     Btn {
-                        tooltip: "Discard, then switch";
+                        tooltip: I18n.t(I18n.rev, "detail-leave-discard-tooltip");
                         y: (parent.height - self.height) / 2;
-                        text: "Discard";
-                        label: "Discard changes and switch";
+                        text: I18n.t(I18n.rev, "detail-leave-discard");
+                        label: I18n.t(I18n.rev, "detail-leave-discard-label");
                         kind: BtnKind.danger-filled;
                         clicked => { root.leave-discard(); }
                     }
                     Btn {
-                        tooltip: "Keep editing";
+                        tooltip: I18n.t(I18n.rev, "detail-leave-cancel-tooltip");
                         y: (parent.height - self.height) / 2;
-                        text: "Cancel";
-                        label: "Keep editing";
+                        text: I18n.t(I18n.rev, "common-cancel");
+                        label: I18n.t(I18n.rev, "detail-leave-cancel-tooltip");
                         clicked => { root.leave-cancel(); }
                     }
                 }
@@ -925,7 +936,7 @@ export component EditForm inherits Rectangle {
                 if field.custom: HorizontalLayout {
                     spacing: Theme.s1;
                     Field {
-                        label: "Custom field name";
+                        label: I18n.t(I18n.rev, "detail-custom-field-name");
                         text <=> field.custom-name;
                         horizontal-stretch: 1;
                         enabled: !field.withheld;
@@ -936,10 +947,10 @@ export component EditForm inherits Rectangle {
                             }
                         }
                     }
-                    Btn { tooltip: "Remove field"; text: "Remove"; enabled: !field.withheld; clicked => { root.remove-custom(i); } }
+                    Btn { tooltip: I18n.t(I18n.rev, "detail-remove-field-tooltip"); text: I18n.t(I18n.rev, "common-remove"); enabled: !field.withheld; clicked => { root.remove-custom(i); } }
                 }
                 if field.custom && field.custom-type == 2: Check {
-                    text: "Checked";
+                    text: I18n.t(I18n.rev, "detail-checked");
                     checked: field.value == "true";
                     toggled => { field.value = self.checked ? "true" : "false"; }
                 }
@@ -953,10 +964,10 @@ export component EditForm inherits Rectangle {
                         horizontal-stretch: 1;
                     }
                     if field.generate: IconBtn {
-                        tooltip: "Generate new value";
+                        tooltip: I18n.t(I18n.rev, "detail-generate-tooltip");
                         y: (parent.height - self.height) / 2;
                         icon: @image-url("icons/refresh.svg");
-                        label: "Generate " + field.label;
+                        label: I18n.t1(I18n.rev, "detail-generate-field", "label", field.label);
                         clicked => { root.generate(i); }
                     }
                 }
@@ -979,8 +990,8 @@ export component EditForm inherits Rectangle {
             if root.can-add-uri: HorizontalLayout {
                 alignment: start;
                 Btn {
-                    tooltip: "Add a website";
-                    text: "+ Add URI";
+                    tooltip: I18n.t(I18n.rev, "detail-add-uri-tooltip");
+                    text: I18n.t(I18n.rev, "detail-add-uri");
                     kind: BtnKind.ghost;
                     clicked => { root.add-uri(); }
                 }
@@ -989,16 +1000,16 @@ export component EditForm inherits Rectangle {
                 alignment: start;
                 spacing: Theme.s1;
                 Btn {
-                    tooltip: "Add text field";
-                    text: "+ Text field";
+                    tooltip: I18n.t(I18n.rev, "detail-add-text-tooltip");
+                    text: I18n.t(I18n.rev, "detail-add-text");
                     clicked => {
                         root.focus-new-custom = true;
                         root.add-custom(0);
                     }
                 }
                 Btn {
-                    tooltip: "Add hidden field";
-                    text: "+ Hidden field";
+                    tooltip: I18n.t(I18n.rev, "detail-add-hidden-tooltip");
+                    text: I18n.t(I18n.rev, "detail-add-hidden");
                     clicked => {
                         root.focus-new-custom = true;
                         root.reveal-new-custom = true;
@@ -1006,8 +1017,8 @@ export component EditForm inherits Rectangle {
                     }
                 }
                 Btn {
-                    tooltip: "Add checkbox field";
-                    text: "+ Checkbox";
+                    tooltip: I18n.t(I18n.rev, "detail-add-checkbox-tooltip");
+                    text: I18n.t(I18n.rev, "detail-add-checkbox");
                     clicked => {
                         root.focus-new-custom = true;
                         root.add-custom(2);
@@ -1015,7 +1026,7 @@ export component EditForm inherits Rectangle {
                 }
             }
             Text {
-                text: "Folder";
+                text: I18n.t(I18n.rev, "settings-backup-folder");
                 color: Theme.text-muted;
                 font-size: Theme.font-hint;
                 font-weight: 500;
@@ -1023,17 +1034,18 @@ export component EditForm inherits Rectangle {
             HorizontalLayout {
                 alignment: start;
                 Select {
-                    width: 220px;
-                    label: "Folder";
+                    min-width: 220px * Theme.scale;
+                    max-width: 340px * Theme.scale;
+                    label: I18n.t(I18n.rev, "settings-backup-folder");
                     options: root.folder-options;
                     index <=> root.folder-index;
                     selected(i) => { root.folder-selected(i); }
                 }
             }
-            Check { text: "Favorite"; checked <=> root.favorite; }
+            Check { text: I18n.t(I18n.rev, "detail-favorite"); checked <=> root.favorite; }
             // The CLI and the SSH agent never skip asking for re-prompt items, so the options exclude it.
             Check {
-                text: "Ask for master password";
+                text: I18n.t(I18n.rev, "detail-ask-master-password");
                 checked <=> root.reprompt;
                 toggled(on) => {
                     if on {
@@ -1043,9 +1055,9 @@ export component EditForm inherits Rectangle {
                     }
                 }
             }
-            if root.can-add-uri && !root.reprompt: Check { text: "Allow CLI access"; checked <=> root.allow-cli-access; }
+            if root.can-add-uri && !root.reprompt: Check { text: I18n.t(I18n.rev, "detail-allow-cli-access"); checked <=> root.allow-cli-access; }
             if root.can-skip-ssh-approval && !root.reprompt: Check {
-                text: "Use without approval";
+                text: I18n.t(I18n.rev, "detail-skip-ssh-approval");
                 checked <=> root.skip-ssh-approval;
                 toggled(on) => {
                     if !on {
@@ -1054,7 +1066,7 @@ export component EditForm inherits Rectangle {
                 }
             }
             if root.can-skip-ssh-approval && !root.reprompt && root.skip-ssh-approval: Check {
-                text: "Also for agent forwarding";
+                text: I18n.t(I18n.rev, "detail-skip-ssh-forwarding");
                 checked <=> root.skip-ssh-approval-forwarding;
             }
             if root.can-skip-ssh-approval && !root.reprompt && root.skip-ssh-approval && root.ssh-biometric: Rectangle {
@@ -1065,12 +1077,12 @@ export component EditForm inherits Rectangle {
                     spacing: Theme.s2;
                     Icon { width: 14px; height: 14px; y: 2px; source: @image-url("icons/warning.svg"); tint: Theme.warn-text; }
                     Text {
-                        text: "SSH requires " + Theme.biometric-label + " is on, but " + Theme.biometric-label + " will be skipped for this key.";
+                        text: I18n.t1(I18n.rev, "detail-ssh-skip-biometric-warning", "biometric", Theme.biometric-label);
                         color: Theme.warn-text;
                         font-size: Theme.font-hint;
                         wrap: word-wrap;
                         accessible-role: AccessibleRole.text;
-                        accessible-label: "SSH approval warning";
+                        accessible-label: I18n.t(I18n.rev, "detail-ssh-warning-label");
                         accessible-value: self.text;
                     }
                 }
@@ -1081,23 +1093,23 @@ export component EditForm inherits Rectangle {
                 font-size: Theme.font-hint;
                 wrap: word-wrap;
                 accessible-role: AccessibleRole.text;
-                accessible-label: "Edit error";
+                accessible-label: I18n.t(I18n.rev, "common-edit-error-label");
                 accessible-value: self.text;
             }
             HorizontalLayout {
                 spacing: Theme.s2;
                 alignment: start;
                 Btn {
-                    tooltip: "Save changes";
-                    text: root.saving ? "Saving…" : "Save";
+                    tooltip: I18n.t(I18n.rev, "detail-save-changes-tooltip");
+                    text: root.saving ? I18n.t(I18n.rev, "common-saving") : I18n.t(I18n.rev, "common-save");
                     kind: BtnKind.primary;
                     enabled: !root.saving;
                     clicked => { root.save(); }
                 }
                 Btn {
-                    tooltip: "Discard changes";
-                    text: "Cancel";
-                    hint: "Esc";
+                    tooltip: I18n.t(I18n.rev, "common-discard-changes");
+                    text: I18n.t(I18n.rev, "common-cancel");
+                    hint: I18n.t(I18n.rev, "common-esc");
                     enabled: !root.saving;
                     clicked => { root.cancel(); }
                 }

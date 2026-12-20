@@ -22,6 +22,7 @@ pub mod emergency_view;
 pub mod exec;
 pub mod hooks;
 pub mod hotkey_recorder;
+pub mod i18n;
 pub mod keymap;
 pub mod last_login;
 pub mod mock;

@@ -12,16 +12,22 @@ use zeroize::Zeroizing;
 use super::{App, handler};
 use crate::hooks::{HookError, KeyCeremony, KeyEvent};
 
-pub(super) const KEY_LABEL: &str = "Security key";
+pub(super) fn key_label() -> String {
+    vk_i18n::t("security-key-label")
+}
 
 /// Windows draws the PIN and touch prompts itself.
-const KEY_PROMPT: &str = if cfg!(windows) {
-    "Follow the Windows prompt"
-} else {
-    "Plug in your security key and touch it, or hold it to the NFC reader"
-};
-const BLUETOOTH_PROMPT: &str = "Turn on your Bluetooth key and press its button. Pair it in the \
-                                system's Bluetooth settings first.";
+fn key_prompt() -> String {
+    vk_i18n::t(if cfg!(windows) {
+        "security-key-prompt-windows"
+    } else {
+        "security-key-prompt-other"
+    })
+}
+
+fn bluetooth_prompt() -> String {
+    vk_i18n::t("security-key-prompt-bluetooth")
+}
 
 /// The security-key part of the login state.
 #[derive(Default)]
@@ -123,12 +129,12 @@ impl<S: VaultService> App<S> {
         let pin = Zeroizing::new(window.get_key_pin().to_string());
         window.set_key_pin(SharedString::new());
         if pin.is_empty() {
-            window.set_error_text("Enter the security key's PIN".into());
+            window.set_error_text(vk_i18n::t("security-key-enter-pin").into());
             return;
         }
         window.set_error_text(SharedString::new());
         window.set_key_pin_needed(false);
-        window.set_key_status("Checking the PIN…".into());
+        window.set_key_status(vk_i18n::t("security-key-checking-pin").into());
         if let Some(running) = self
             .login
             .borrow()
@@ -149,7 +155,7 @@ impl<S: VaultService> App<S> {
             Some((options, vk_webauthn::origin_of(server)))
         });
         let Some((options, origin)) = request else {
-            window.set_error_text("The server sent no usable security key challenge".into());
+            window.set_error_text(vk_i18n::t("security-key-no-challenge").into());
             return;
         };
         let (events, receiver) = tokio::sync::mpsc::unbounded_channel();
@@ -165,9 +171,9 @@ impl<S: VaultService> App<S> {
         window.set_key_waiting(true);
         window.set_key_status(
             if bluetooth {
-                BLUETOOTH_PROMPT
+                bluetooth_prompt()
             } else {
-                KEY_PROMPT
+                key_prompt()
             }
             .into(),
         );
@@ -207,19 +213,21 @@ impl<S: VaultService> App<S> {
         match event {
             KeyEvent::Touch => {
                 window.set_key_pin_needed(false);
-                window.set_key_status("Touch your security key".into());
+                window.set_key_status(vk_i18n::t("security-key-touch").into());
             }
             KeyEvent::ChooseKey => {
-                window.set_key_status("Several keys are plugged in: touch the one to use".into());
+                window.set_key_status(vk_i18n::t("security-key-choose-key").into());
             }
             KeyEvent::Pin {
                 wrong,
                 attempts_left,
             } => {
                 let status = match (wrong, attempts_left) {
-                    (false, _) => "Enter your security key's PIN".to_owned(),
-                    (true, Some(left)) => format!("Wrong PIN, {left} attempts left"),
-                    (true, None) => "Wrong PIN, try again".to_owned(),
+                    (false, _) => vk_i18n::t("security-key-enter-your-pin"),
+                    (true, Some(left)) => {
+                        vk_i18n::t1("security-key-wrong-pin-left", "left", i64::from(left))
+                    }
+                    (true, None) => vk_i18n::t("security-key-wrong-pin-retry"),
                 };
                 window.set_key_status(status.into());
                 window.set_key_pin_needed(true);
@@ -258,16 +266,13 @@ impl<S: VaultService> App<S> {
 
 fn key_error_text(error: &HookError) -> String {
     match error {
-        HookError::Unavailable(_) => format!(
-            "Security keys cannot be used on this {}",
-            if cfg!(target_os = "macos") {
-                "Mac"
-            } else if cfg!(windows) {
-                "PC"
-            } else {
-                "computer"
-            }
-        ),
+        HookError::Unavailable(_) => vk_i18n::t(if cfg!(target_os = "macos") {
+            "security-key-unavailable-mac"
+        } else if cfg!(windows) {
+            "security-key-unavailable-pc"
+        } else {
+            "security-key-unavailable-computer"
+        }),
         HookError::Cancelled => String::new(),
         HookError::Failed(text) => text.clone(),
     }

@@ -22,13 +22,13 @@ const DAY: i64 = 86_400;
 
 /// The official clients' choices; the server allows at most 31 days.
 pub const DELETION_PRESETS: [(&str, i64); 7] = [
-    ("1 hour", HOUR),
-    ("1 day", DAY),
-    ("2 days", 2 * DAY),
-    ("3 days", 3 * DAY),
-    ("7 days", 7 * DAY),
-    ("14 days", 14 * DAY),
-    ("30 days", 30 * DAY),
+    ("send-preset-1h", HOUR),
+    ("send-preset-1d", DAY),
+    ("send-preset-2d", 2 * DAY),
+    ("send-preset-3d", 3 * DAY),
+    ("send-preset-7d", 7 * DAY),
+    ("send-preset-14d", 14 * DAY),
+    ("send-preset-30d", 30 * DAY),
 ];
 /// 7 days, the official default.
 pub const DEFAULT_PRESET: usize = 4;
@@ -37,11 +37,10 @@ pub const DEFAULT_PRESET: usize = 4;
 #[must_use]
 pub fn span(seconds: i64) -> String {
     match seconds {
-        ..60 => "under a minute".to_owned(),
-        60..HOUR => format!("{} min", seconds / 60),
-        HOUR..DAY => format!("{} h", seconds / HOUR),
-        _ if seconds / DAY == 1 => "1 day".to_owned(),
-        _ => format!("{} days", seconds / DAY),
+        ..60 => vk_i18n::t("send-span-under-minute"),
+        60..HOUR => vk_i18n::t1("send-span-minutes", "count", seconds / 60),
+        HOUR..DAY => vk_i18n::t1("send-span-hours", "count", seconds / HOUR),
+        _ => vk_i18n::tn("send-span-days", "count", seconds / DAY),
     }
 }
 
@@ -56,18 +55,18 @@ pub fn local_date(unix: i64) -> String {
 
 /// Why the link no longer opens, or `None` while it does (same rules as the server).
 #[must_use]
-pub fn unavailable_reason(send: &SendSummary, now: i64) -> Option<&'static str> {
+pub fn unavailable_reason(send: &SendSummary, now: i64) -> Option<String> {
     if send.disabled {
-        Some("Disabled")
+        Some(vk_i18n::t("send-unavailable-disabled"))
     } else if now >= send.deletion_date {
-        Some("Pending deletion")
+        Some(vk_i18n::t("send-unavailable-pending-deletion"))
     } else if send.expiration_date.is_some_and(|expires| now >= expires) {
-        Some("Expired")
+        Some(vk_i18n::t("send-unavailable-expired"))
     } else if send
         .max_access_count
         .is_some_and(|max| send.access_count >= max)
     {
-        Some("View limit reached")
+        Some(vk_i18n::t("send-unavailable-view-limit"))
     } else {
         None
     }
@@ -76,9 +75,14 @@ pub fn unavailable_reason(send: &SendSummary, now: i64) -> Option<&'static str> 
 #[must_use]
 pub fn views(send: &SendSummary) -> String {
     match send.max_access_count {
-        Some(max) => format!("{} of {max}", send.access_count),
-        None if send.access_count == 1 => "1 view".to_owned(),
-        None => format!("{} views", send.access_count),
+        Some(max) => vk_i18n::t2(
+            "send-views-of",
+            "count",
+            i64::from(send.access_count),
+            "max",
+            i64::from(max),
+        ),
+        None => vk_i18n::tn("send-views-count", "count", i64::from(send.access_count)),
     }
 }
 
@@ -86,14 +90,25 @@ pub fn views(send: &SendSummary) -> String {
 #[must_use]
 pub fn subtitle(send: &SendSummary, now: i64) -> String {
     if let Some(reason) = unavailable_reason(send, now) {
-        return reason.to_owned();
+        return reason;
     }
-    let mut text = format!("Deletes in {}", span(send.deletion_date - now));
+    let mut text = vk_i18n::t1(
+        "send-subtitle-deletes-in",
+        "span",
+        span(send.deletion_date - now),
+    );
     if let Some(max) = send.max_access_count {
-        let _ = write!(text, " · {}/{max} views", send.access_count);
+        let views_part = vk_i18n::t2(
+            "send-subtitle-views",
+            "count",
+            i64::from(send.access_count),
+            "max",
+            i64::from(max),
+        );
+        let _ = write!(text, " · {views_part}");
     }
     if send.has_password {
-        text.push_str(" · password");
+        let _ = write!(text, " · {}", vk_i18n::t("send-subtitle-password"));
     }
     text
 }
@@ -106,17 +121,17 @@ pub fn to_row(send: &SendSummary, now: i64) -> RowData {
         subtitle: subtitle(send, now).into(),
         b1: LINK_CODE,
         b2: -1,
-        b1_label: "Copy link".into(),
+        b1_label: vk_i18n::t("send-copy-link").into(),
         ..RowData::default()
     }
 }
 
-const fn kind_label(kind: SendKind) -> &'static str {
-    match kind {
-        SendKind::Text => "Text Send",
-        SendKind::File => "File Send",
-        SendKind::Unsupported(_) => "Send",
-    }
+fn kind_label(kind: SendKind) -> String {
+    vk_i18n::t(match kind {
+        SendKind::Text => "send-kind-text",
+        SendKind::File => "send-kind-file",
+        SendKind::Unsupported(_) => "send-kind-other",
+    })
 }
 
 const MASK: &str = "••••••••";
@@ -137,10 +152,12 @@ pub fn detail(
         None => SharedString::new(),
     };
     let deletion = if now < send.deletion_date {
-        format!(
-            "{} (in {})",
+        vk_i18n::t2(
+            "send-deletion-in",
+            "date",
             local_date(send.deletion_date),
-            span(send.deletion_date - now)
+            "span",
+            span(send.deletion_date - now),
         )
     } else {
         local_date(send.deletion_date)
@@ -155,8 +172,10 @@ pub fn detail(
         file_name: send.file_name.as_deref().unwrap_or_default().into(),
         file_size: send.file_size.as_deref().unwrap_or_default().into(),
         notes: draft.map_or_else(SharedString::new, |draft| draft.notes.as_str().into()),
-        status: reason.unwrap_or("Link works").into(),
         available: reason.is_none(),
+        status: reason
+            .unwrap_or_else(|| vk_i18n::t("send-status-link-works"))
+            .into(),
         deletion: deletion.into(),
         expiration: send
             .expiration_date
@@ -184,7 +203,10 @@ pub fn deletion_choices(
             .position(|&(_, after)| (now + after - date).abs() <= MINUTE)
     });
     let first = match date {
-        Some(date) if editing => Some((format!("Keep · {}", local_date(date)), date)),
+        Some(date) if editing => Some((
+            vk_i18n::t1("send-deletion-keep", "date", local_date(date)),
+            date,
+        )),
         Some(date) if preset.is_none() => Some((local_date(date), date)),
         _ => None,
     };
@@ -198,7 +220,7 @@ pub fn deletion_choices(
         .chain(
             DELETION_PRESETS
                 .iter()
-                .map(|&(label, after)| (label.to_owned(), now + after)),
+                .map(|&(key, after)| (vk_i18n::t(key), now + after)),
         )
         .map(|(label, date)| (SharedString::from(label), date))
         .unzip();
@@ -228,12 +250,12 @@ pub struct SendForm {
 
 /// Checks the form and builds the draft to save. `base` is the draft being edited; what the form
 /// does not show (expiration, disabled) is carried over from it.
-pub fn build_draft(form: SendForm, base: Option<&SendDraft>) -> Result<SendDraft, &'static str> {
+pub fn build_draft(form: SendForm, base: Option<&SendDraft>) -> Result<SendDraft, String> {
     if form.name.trim().is_empty() {
-        return Err("Give the Send a name");
+        return Err(vk_i18n::t("send-err-name-required"));
     }
     if !form.is_file && form.text.is_empty() {
-        return Err("Enter the text to share");
+        return Err(vk_i18n::t("send-err-text-required"));
     }
     let max_access_count = parse_max_views(&form.max_views)?;
     let password = Some(form.password).filter(|password| !password.is_empty());
@@ -253,13 +275,13 @@ pub fn build_draft(form: SendForm, base: Option<&SendDraft>) -> Result<SendDraft
 }
 
 /// Empty means no limit.
-pub fn parse_max_views(text: &str) -> Result<Option<u32>, &'static str> {
+pub fn parse_max_views(text: &str) -> Result<Option<u32>, String> {
     let text = text.trim();
     if text.is_empty() {
         return Ok(None);
     }
     match text.parse::<u32>() {
-        Ok(0) | Err(_) => Err("Maximum views must be a whole number of at least 1"),
+        Ok(0) | Err(_) => Err(vk_i18n::t("send-err-max-views")),
         Ok(count) => Ok(Some(count)),
     }
 }
@@ -345,11 +367,17 @@ mod tests {
     fn an_unusable_link_says_why_in_the_server_s_order() {
         let mut send = summary();
         send.max_access_count = Some(1);
-        assert_eq!(unavailable_reason(&send, NOW), Some("View limit reached"));
+        assert_eq!(
+            unavailable_reason(&send, NOW).as_deref(),
+            Some("View limit reached")
+        );
         send.expiration_date = Some(NOW);
-        assert_eq!(unavailable_reason(&send, NOW), Some("Expired"));
+        assert_eq!(unavailable_reason(&send, NOW).as_deref(), Some("Expired"));
         send.deletion_date = NOW;
-        assert_eq!(unavailable_reason(&send, NOW), Some("Pending deletion"));
+        assert_eq!(
+            unavailable_reason(&send, NOW).as_deref(),
+            Some("Pending deletion")
+        );
         send.disabled = true;
         assert_eq!(subtitle(&send, NOW), "Disabled");
     }

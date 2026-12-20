@@ -129,28 +129,17 @@ pub fn text(chain: &ChainDto, level: Level) -> RowText {
 
 fn key_memory(id: &str, level: Level, why: &str) -> RowText {
     let (detail, technical) = match (level, id) {
-        (Level::Missing | Level::Off, _) => (
-            with_why("No protected memory could be obtained.", why),
-            "",
-        ),
-        (_, "memfd-secret") => (
-            "Keys live in memory that even the kernel's own tools can't read.".to_owned(),
-            "memfd_secret",
-        ),
-        (_, "keyctl") => (
-            "Keys are held by the kernel keyring: safe from swap, but not as isolated as secret memory."
-                .to_owned(),
-            "keyctl",
-        ),
-        _ => (
-            "Keys are locked in normal memory: kept out of swap only.".to_owned(),
-            "mlock",
-        ),
+        (Level::Missing | Level::Off, _) => {
+            (with_why(&vk_i18n::t("prot-key-memory-none"), why), "")
+        }
+        (_, "memfd-secret") => (vk_i18n::t("prot-key-memory-memfd"), "memfd_secret"),
+        (_, "keyctl") => (vk_i18n::t("prot-key-memory-keyctl"), "keyctl"),
+        _ => (vk_i18n::t("prot-key-memory-mlock"), "mlock"),
     };
     row(
         Group::Memory,
-        "Encryption keys in memory",
-        "Keeps your vault keys out of reach of other programs, swap and crash dumps while the vault is unlocked.",
+        &vk_i18n::t("prot-key-memory-title"),
+        &vk_i18n::t("prot-key-memory-protects"),
         detail,
         technical,
     )
@@ -159,16 +148,19 @@ fn key_memory(id: &str, level: Level, why: &str) -> RowText {
 fn memory_read(level: Level, why: &str) -> RowText {
     let (detail, technical) = if level == Level::Active {
         (
-            "Vaultkeeper is closed to debuggers and memory dumps.".to_owned(),
+            vk_i18n::t("prot-memory-read-active"),
             "non-dumpable, no tracer",
         )
     } else {
-        (stopped("Not in effect:", why), "non-dumpable, no tracer")
+        (
+            stopped(&vk_i18n::t("prot-not-in-effect"), why),
+            "non-dumpable, no tracer",
+        )
     };
     row(
         Group::Memory,
-        "Memory reading by other programs",
-        "Stops other programs running as you from reading Vaultkeeper's memory or attaching a debugger.",
+        &vk_i18n::t("prot-memory-read-title"),
+        &vk_i18n::t("prot-memory-read-protects"),
         detail,
         technical,
     )
@@ -208,28 +200,17 @@ pub fn bpf_kind(level: Level, why: &str) -> BpfKind {
 
 fn bpf(level: Level, why: &str) -> RowText {
     let detail = match bpf_kind(level, why) {
-        BpfKind::Active => {
-            "On. Only this Vaultkeeper build can open its folder, use its sockets or attach to it."
-                .to_owned()
-        }
-        BpfKind::NotInstalled => {
-            "Off. It is optional and needs a one-time install as administrator.".to_owned()
-        }
-        BpfKind::NotEnrolled => {
-            "Installed, but this Vaultkeeper build is not enrolled yet, as after an update."
-                .to_owned()
-        }
-        BpfKind::NotRegistered => {
-            "Installed, but your folders are not protected yet: Vaultkeeper registers them when it starts."
-                .to_owned()
-        }
-        BpfKind::NoLsm => stopped("Not available:", why),
-        BpfKind::Other => stopped("Not in effect:", why),
+        BpfKind::Active => vk_i18n::t("prot-bpf-active"),
+        BpfKind::NotInstalled => vk_i18n::t("prot-bpf-not-installed"),
+        BpfKind::NotEnrolled => vk_i18n::t("prot-bpf-not-enrolled"),
+        BpfKind::NotRegistered => vk_i18n::t("prot-bpf-not-registered"),
+        BpfKind::NoLsm => stopped(&vk_i18n::t("prot-not-available"), why),
+        BpfKind::Other => stopped(&vk_i18n::t("prot-not-in-effect"), why),
     };
     row(
         Group::Isolation,
-        "Protection from other programs",
-        "Keeps programs you run, even ones running as you, from reading Vaultkeeper's files, talking to its sockets or reading its memory.",
+        &vk_i18n::t("prot-bpf-title"),
+        &vk_i18n::t("prot-bpf-protects"),
         detail,
         "BPF LSM + fs-verity",
     )
@@ -255,39 +236,27 @@ fn secret_files(chain: &ChainDto, why: &str) -> RowText {
             if mechanism == Backend::TpmAndHost.mechanism()
                 || mechanism == Backend::Tpm.mechanism() =>
         {
-            "Encrypted, and the key is locked to this computer's security chip (TPM).".to_owned()
+            vk_i18n::t("prot-secret-files-tpm")
         }
         Some(mechanism) if mechanism == Backend::Host.mechanism() => {
-            "Encrypted, with the key tied to this system installation, not to a security chip. A copy of the whole disk still contains the key."
-                .to_owned()
+            vk_i18n::t("prot-secret-files-host")
         }
-        Some(_) => with_why(
-            "Encrypted and tied to this computer, but the key type could not be read.",
-            why,
-        ),
-        None if creds_why(chain) == UNREACHABLE_WHY => {
-            "The system credential service (systemd-creds) restarted; Vaultkeeper can reach it again once Vaultkeeper restarts."
-                .to_owned()
-        }
+        Some(_) => with_why(&vk_i18n::t("prot-secret-files-unknown"), why),
+        None if creds_why(chain) == UNREACHABLE_WHY => vk_i18n::t("prot-secret-files-unreachable"),
         None if creds_why(chain) == UNREACHABLE_BY_HAND_WHY => {
-            "The system credential service (systemd-creds) restarted; Vaultkeeper can reach it again once you restart Vaultkeeper."
-                .to_owned()
+            vk_i18n::t("prot-secret-files-unreachable-manual")
         }
-        None if creds_why(chain).starts_with(FAILING_WHY_PREFIX) => with_why(
-            "Sign-in tokens cannot be read or saved right now.",
-            &creds_why(chain),
-        ),
-        None => with_why(
-            "Encrypted, but not tied to this computer: systemd-creds is not usable.",
-            &creds_why(chain),
-        ),
+        None if creds_why(chain).starts_with(FAILING_WHY_PREFIX) => {
+            with_why(&vk_i18n::t("prot-secret-files-failing"), &creds_why(chain))
+        }
+        None => with_why(&vk_i18n::t("prot-secret-files-no-creds"), &creds_why(chain)),
     };
     RowText {
         technical,
         ..row(
             Group::StoredSecrets,
-            "Sign-in data on disk",
-            "Keeps the saved sign-in tokens unreadable if someone copies your files or your disk.",
+            &vk_i18n::t("prot-secret-files-title"),
+            &vk_i18n::t("prot-secret-files-protects"),
             detail,
             "",
         )
@@ -302,30 +271,24 @@ pub fn creds_why(chain: &ChainDto) -> String {
 
 fn sandbox(chain: &ChainDto, why: &str) -> RowText {
     let (detail, technical) = match sandbox_kind(chain) {
-        SandboxKind::Full => (
-            "On. Vaultkeeper can only reach its own files and the system.".to_owned(),
-            "Landlock".to_owned(),
-        ),
+        SandboxKind::Full => (vk_i18n::t("prot-sandbox-full"), "Landlock".to_owned()),
         SandboxKind::Partial => {
             let abi = landlock_abi_label(chain);
             (
-                format!(
-                    "On, but this kernel enforces only part of the rules (Landlock ABI {abi})."
-                ),
+                vk_i18n::t1("prot-sandbox-partial", "abi", abi.as_str()),
                 format!("Landlock (ABI {abi})"),
             )
         }
         SandboxKind::NotRequested => (
-            "Off. It is optional for now because it also blocks opening files outside Vaultkeeper's folders."
-                .to_owned(),
+            vk_i18n::t("prot-sandbox-not-requested"),
             "Landlock, not requested".to_owned(),
         ),
         SandboxKind::NoLandlock => (
-            "You asked for it, but this kernel has no Landlock.".to_owned(),
+            vk_i18n::t("prot-sandbox-no-landlock"),
             "Landlock unavailable".to_owned(),
         ),
         SandboxKind::Failed => (
-            stopped("You asked for it, but it could not be applied:", why),
+            stopped(&vk_i18n::t("prot-sandbox-failed-prefix"), why),
             "Landlock".to_owned(),
         ),
     };
@@ -333,8 +296,8 @@ fn sandbox(chain: &ChainDto, why: &str) -> RowText {
         technical,
         ..row(
             Group::Isolation,
-            "App sandbox",
-            "Limits which files and programs Vaultkeeper itself can touch, so a bug in it can't be used to reach your SSH keys or browser profile.",
+            &vk_i18n::t("prot-sandbox-title"),
+            &vk_i18n::t("prot-sandbox-protects"),
             detail,
             "",
         )
@@ -343,24 +306,14 @@ fn sandbox(chain: &ChainDto, why: &str) -> RowText {
 
 fn kernel(id: &str, level: Level, why: &str) -> RowText {
     let (detail, technical) = match (level, id) {
-        (Level::Missing | Level::Off, _) => (
-            with_why("This kernel can't identify connecting programs.", why),
-            "",
-        ),
-        (_, "peer-pidfd") => (
-            "Programs are identified with an older kernel check (kernel older than 6.13)."
-                .to_owned(),
-            "SO_PEERPIDFD",
-        ),
-        _ => (
-            "Each connecting program is identified directly by the kernel.".to_owned(),
-            "PIDFD_GET_INFO",
-        ),
+        (Level::Missing | Level::Off, _) => (with_why(&vk_i18n::t("prot-kernel-none"), why), ""),
+        (_, "peer-pidfd") => (vk_i18n::t("prot-kernel-peer-pidfd"), "SO_PEERPIDFD"),
+        _ => (vk_i18n::t("prot-kernel-pidfd-get-info"), "PIDFD_GET_INFO"),
     };
     row(
         Group::Isolation,
-        "Who is connecting",
-        "Checks which program is on the other end of every connection (browser, command line, SSH), so nothing can pose as Vaultkeeper's own parts.",
+        &vk_i18n::t("prot-kernel-title"),
+        &vk_i18n::t("prot-kernel-protects"),
         detail,
         technical,
     )
@@ -368,17 +321,14 @@ fn kernel(id: &str, level: Level, why: &str) -> RowText {
 
 fn runtime_dir(level: Level, why: &str) -> RowText {
     let (detail, technical) = if level == Level::Active {
-        (
-            "Using your session's private runtime folder.".to_owned(),
-            "XDG_RUNTIME_DIR",
-        )
+        (vk_i18n::t("prot-runtime-dir-active"), "XDG_RUNTIME_DIR")
     } else {
-        (with_why("No private runtime folder.", why), "")
+        (with_why(&vk_i18n::t("prot-runtime-dir-off"), why), "")
     };
     row(
         Group::Isolation,
-        "Private folder for connections",
-        "Keeps Vaultkeeper's internal connections in a folder only your account can open, erased at logout.",
+        &vk_i18n::t("prot-runtime-dir-title"),
+        &vk_i18n::t("prot-runtime-dir-protects"),
         detail,
         technical,
     )
@@ -386,14 +336,14 @@ fn runtime_dir(level: Level, why: &str) -> RowText {
 
 fn wayland(level: Level, why: &str) -> RowText {
     let (detail, technical) = if level == Level::Active {
-        ("Running in a Wayland session.".to_owned(), "Wayland")
+        (vk_i18n::t("prot-wayland-active"), "Wayland")
     } else {
-        (with_why("Not a Wayland session.", why), "")
+        (with_why(&vk_i18n::t("prot-wayland-off"), why), "")
     };
     row(
         Group::Isolation,
-        "Screen and keyboard isolation",
-        "Other apps can't record your keystrokes or read Vaultkeeper's windows, which the old X11 display system allowed.",
+        &vk_i18n::t("prot-wayland-title"),
+        &vk_i18n::t("prot-wayland-protects"),
         detail,
         technical,
     )
@@ -401,25 +351,21 @@ fn wayland(level: Level, why: &str) -> RowText {
 
 fn clipboard(id: &str, level: Level, why: &str) -> RowText {
     let (detail, technical) = match (level, id) {
-        (Level::Off | Level::Missing, _) => (with_why("Copying is unavailable.", why), ""),
+        (Level::Off | Level::Missing, _) => (with_why(&vk_i18n::t("prot-clipboard-off"), why), ""),
         (_, "ext-data-control") => (
-            "Copies are marked as secret, so clipboard managers skip them.".to_owned(),
+            vk_i18n::t("prot-clipboard-secret"),
             "Wayland data-control, secret hint",
         ),
         (_, "portal-clipboard") => (
-            "Copies go through the desktop's clipboard permission.".to_owned(),
+            vk_i18n::t("prot-clipboard-portal"),
             "RemoteDesktop + Clipboard portal",
         ),
-        _ => (
-            "Copies use the normal clipboard: a clipboard history app may record them. They are still cleared on time."
-                .to_owned(),
-            "plain clipboard",
-        ),
+        _ => (vk_i18n::t("prot-clipboard-plain"), "plain clipboard"),
     };
     row(
         Group::Isolation,
-        "Copied passwords",
-        "Keeps copied passwords out of clipboard history and clears them after the time you set.",
+        &vk_i18n::t("prot-clipboard-title"),
+        &vk_i18n::t("prot-clipboard-protects"),
         detail,
         technical,
     )
@@ -427,24 +373,17 @@ fn clipboard(id: &str, level: Level, why: &str) -> RowText {
 
 fn lock_sleep(id: &str, level: Level) -> RowText {
     let (detail, technical) = match (level, id) {
-        (Level::Off | Level::Missing, _) => (
-            "No lock or sleep signal reaches Vaultkeeper. The \"Lock after\" timer still works."
-                .to_owned(),
-            "",
-        ),
+        (Level::Off | Level::Missing, _) => (vk_i18n::t("prot-lock-sleep-off"), ""),
         (_, "screensaver") => (
-            "Vaultkeeper hears the screen lock only, not sleep or shutdown.".to_owned(),
+            vk_i18n::t("prot-lock-sleep-screensaver"),
             "ScreenSaver service",
         ),
-        _ => (
-            "Vaultkeeper hears sleep, shutdown and screen lock.".to_owned(),
-            "systemd-logind",
-        ),
+        _ => (vk_i18n::t("prot-lock-sleep-logind"), "systemd-logind"),
     };
     row(
         Group::Session,
-        "Locking with your computer",
-        "Locks the vault when the computer sleeps, shuts down or the screen locks, so it is never left open.",
+        &vk_i18n::t("prot-lock-sleep-title"),
+        &vk_i18n::t("prot-lock-sleep-protects"),
         detail,
         technical,
     )
@@ -452,72 +391,60 @@ fn lock_sleep(id: &str, level: Level) -> RowText {
 
 fn tray(level: Level) -> RowText {
     let (detail, technical) = if level == Level::Active {
-        ("Shown in your panel's tray.", "StatusNotifierItem")
+        ("prot-tray-active", "StatusNotifierItem")
     } else {
-        (
-            "This desktop has no tray. Use the shortcut or the app launcher.",
-            "",
-        )
+        ("prot-tray-off", "")
     };
     row(
         Group::Desktop,
-        "Tray icon",
-        "Quick access from the panel.",
-        detail.to_owned(),
+        &vk_i18n::t("prot-tray-title"),
+        &vk_i18n::t("prot-tray-protects"),
+        vk_i18n::t(detail),
         technical,
     )
 }
 
 fn portal(level: Level) -> RowText {
     let (detail, technical) = if level == Level::Active {
-        ("Connected.", "xdg-desktop-portal")
+        ("prot-portal-active", "xdg-desktop-portal")
     } else {
-        (
-            "Not running: links, shortcuts and file dialogs may not work.",
-            "",
-        )
+        ("prot-portal-off", "")
     };
     row(
         Group::Desktop,
-        "Desktop portal",
-        "Opens links and file dialogs and registers shortcuts through the desktop.",
-        detail.to_owned(),
+        &vk_i18n::t("prot-portal-title"),
+        &vk_i18n::t("prot-portal-protects"),
+        vk_i18n::t(detail),
         technical,
     )
 }
 
 fn notifications(level: Level) -> RowText {
     let (detail, technical) = if level == Level::Active {
-        ("Shown as desktop notifications.", "Notification daemon")
+        ("prot-notifications-active", "Notification daemon")
     } else {
-        (
-            "No notification service: refusals show only in the window and the log.",
-            "",
-        )
+        ("prot-notifications-off", "")
     };
     row(
         Group::Desktop,
-        "Notifications",
-        "Tells you when Vaultkeeper refused a request.",
-        detail.to_owned(),
+        &vk_i18n::t("prot-notifications-title"),
+        &vk_i18n::t("prot-notifications-protects"),
+        vk_i18n::t(detail),
         technical,
     )
 }
 
 fn hotkey(id: &str) -> RowText {
     let (detail, technical) = if id == "compositor-binding" {
-        (
-            "Set by you in the compositor config (see Shortcuts above).",
-            "compositor binding",
-        )
+        ("prot-hotkey-compositor", "compositor binding")
     } else {
-        ("Registered with the desktop.", "GlobalShortcuts portal")
+        ("prot-hotkey-portal", "GlobalShortcuts portal")
     };
     row(
         Group::Desktop,
-        "Global shortcuts",
-        "Opens Vaultkeeper from any app.",
-        detail.to_owned(),
+        &vk_i18n::t("prot-hotkey-title"),
+        &vk_i18n::t("prot-hotkey-protects"),
+        vk_i18n::t(detail),
         technical,
     )
 }
@@ -525,7 +452,7 @@ fn hotkey(id: &str) -> RowText {
 fn unknown(chain: &ChainDto, level: Level) -> RowText {
     let detail = match (&chain.note, level) {
         (Some(note), _) => note.clone(),
-        (None, Level::Active) => "In use.".to_owned(),
+        (None, Level::Active) => vk_i18n::t("prot-unknown-active"),
         (None, _) => why(chain),
     };
     RowText {

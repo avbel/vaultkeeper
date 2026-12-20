@@ -25,11 +25,13 @@ pub(super) enum Pending {
     Edit,
 }
 
-pub const CONFIRM_IN_MANAGER: &str = if cfg!(not(target_os = "macos")) {
-    "Open in Manager (Ctrl+O) to confirm your master password"
-} else {
-    "Open in Manager (⌘O) to confirm your master password"
-};
+pub(super) fn confirm_in_manager() -> String {
+    vk_i18n::t(if cfg!(not(target_os = "macos")) {
+        "reprompt-confirm-in-manager-other"
+    } else {
+        "reprompt-confirm-in-manager-mac"
+    })
+}
 
 #[must_use]
 pub const fn is_secret(field: CopyField) -> bool {
@@ -73,7 +75,7 @@ impl<S: VaultService> App<S> {
             .as_ref()
             .map(|manager| manager.window.clone_strong())
         else {
-            self.toast(CONFIRM_IN_MANAGER, true);
+            self.toast(&confirm_in_manager(), true);
             return;
         };
         let shown = self
@@ -133,7 +135,7 @@ impl<S: VaultService> App<S> {
             }
             Ok(false) => {
                 if let Some(window) = &window {
-                    window.set_reprompt_error("Wrong master password · try again".into());
+                    window.set_reprompt_error(vk_i18n::t("browser-wrong-password").into());
                 }
             }
             Err(error) => {

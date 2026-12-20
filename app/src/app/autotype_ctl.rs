@@ -17,16 +17,10 @@ use crate::{
     viewmodel,
 };
 
-pub const ACCESSIBILITY_NEEDED: &str =
-    "Allow Vaultkeeper in System Settings → Privacy & Security → Accessibility, then try again";
-pub const NO_TARGET: &str = "No app to type into: open the Quick Panel from that app";
-pub const KEYS_HELD: &str = "Release the shortcut keys and try again";
 /// How long a held modifier may delay typing. Not measured: a held shortcut is let go within a
 /// beat, and a key that stays down this long is stuck or held on purpose.
 const KEYS_RELEASE_TIMEOUT: Duration = Duration::from_secs(2);
 const KEYS_POLL: Duration = Duration::from_millis(20);
-pub const NO_PASSWORD: &str = "This login has no password to type";
-pub const LOCKED_WHILE_TYPING: &str = "Auto-type stopped: the vault locked";
 
 impl<S: VaultService> App<S> {
     /// Returns whether the key was handled.
@@ -38,7 +32,7 @@ impl<S: VaultService> App<S> {
             return false;
         };
         if !self.reprompt_cleared(&item) {
-            self.panel_toast(super::reprompt::CONFIRM_IN_MANAGER);
+            self.panel_toast(&super::reprompt::confirm_in_manager());
             return true;
         }
         let Some(target) = self
@@ -47,16 +41,15 @@ impl<S: VaultService> App<S> {
             .as_ref()
             .and_then(|quick| quick.typing_target.clone())
         else {
-            self.panel_toast(NO_TARGET);
+            self.panel_toast(&vk_i18n::t("autotype-no-target"));
             return true;
         };
         if !self.hooks.autotype.is_trusted(true) {
-            self.show_notice(
-                self.hooks
-                    .autotype
-                    .not_trusted_text()
-                    .unwrap_or(ACCESSIBILITY_NEEDED),
+            let notice = self.hooks.autotype.not_trusted_text().map_or_else(
+                || vk_i18n::t("autotype-accessibility-needed"),
+                str::to_owned,
             );
+            self.show_notice(&notice);
             return true;
         }
         let Some((username, password)) = self.login_secrets(&item) else {
@@ -86,7 +79,7 @@ impl<S: VaultService> App<S> {
             match keys_wait(held, started.elapsed()) {
                 KeysWait::Abandon => return,
                 KeysWait::GiveUp => {
-                    self.panel_toast(KEYS_HELD);
+                    self.panel_toast(&vk_i18n::t("autotype-keys-held"));
                     return;
                 }
                 KeysWait::Wait => {
@@ -131,7 +124,7 @@ impl<S: VaultService> App<S> {
         };
         let password = reveal(CopyField::Password)?;
         if password.is_empty() {
-            self.panel_toast(NO_PASSWORD);
+            self.panel_toast(&vk_i18n::t("autotype-no-password"));
             return None;
         }
         let username = reveal(CopyField::Username)?;
@@ -143,7 +136,7 @@ impl<S: VaultService> App<S> {
         if let Err(error) = result {
             tracing::warn!(%error, "auto-type did not finish");
             let text = match error {
-                HookError::Cancelled => LOCKED_WHILE_TYPING.to_owned(),
+                HookError::Cancelled => vk_i18n::t("autotype-locked-while-typing"),
                 other => other.to_string(),
             };
             self.pending_notice.replace(Some(text));

@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Vaultkeeper",
-  "short_name": "Vaultkeeper",
-  "description": "Fill logins and passkeys from the Vaultkeeper app and offer to save new passwords.",
+  "default_locale": "en",
+  "name": "__MSG_ext_name__",
+  "short_name": "__MSG_ext_short_name__",
+  "description": "__MSG_ext_description__",
   "permissions": ["nativeMessaging", "contextMenus", "scripting"],
   "host_permissions": ["https://*/*", "http://*/*"],
   "content_scripts": [
@@ -40,7 +41,7 @@
   "commands": {
     "fill": {
       "suggested_key": { "default": "Ctrl+Shift+L", "mac": "Command+Shift+L" },
-      "description": "Fill this page with Vaultkeeper"
+      "description": "__MSG_command_fill_description__"
     }
   }
 }

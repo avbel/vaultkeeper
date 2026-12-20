@@ -1,3 +1,5 @@
+import { I18n } from "i18n.slint";
+
 // Self-contained: the daemon hosts this component in a window-less process, so it shares no
 // state with the window components. Slint 1.18's SystemTrayIcon has no template-image flag, so
 // monochrome variants are switched by the menu bar appearance (it follows the wallpaper, not the
@@ -32,7 +34,7 @@ export component TrayIcon inherits SystemTrayIcon {
         : root.menu-bar-scheme == ColorScheme.dark ? @image-url("icons/tray-light.svg")
         : root.menu-bar-scheme == ColorScheme.light ? @image-url("icons/tray-dark.svg")
         : @image-url("icons/tray-neutral.svg");
-    tooltip: "Vaultkeeper";
+    tooltip: I18n.t(I18n.rev, "tray-tooltip");
 
     callback quick-search();
     callback open-vault();
@@ -53,27 +55,27 @@ export component TrayIcon inherits SystemTrayIcon {
     Menu {
         // First, as the action a double-click on the icon runs.
         MenuItem {
-            title: "Open vault";
+            title: I18n.t(I18n.rev, "tray-open-vault");
             activated => { root.open-vault(); }
         }
         MenuItem {
-            title: "Quick search";
+            title: I18n.t(I18n.rev, "tray-quick-search");
             activated => { root.quick-search(); }
         }
         MenuItem {
-            title: "Generator";
+            title: I18n.t(I18n.rev, "tray-generator");
             activated => { root.generator(); }
         }
         MenuItem {
-            title: "New Send";
+            title: I18n.t(I18n.rev, "tray-new-send");
             activated => { root.new-send(); }
         }
         MenuItem {
-            title: "Settings";
+            title: I18n.t(I18n.rev, "tray-settings");
             activated => { root.settings(); }
         }
         Menu {
-            title: "Accounts";
+            title: I18n.t(I18n.rev, "tray-accounts");
             for account[i] in root.accounts: MenuItem {
                 title: account;
                 activated => { root.switch-account(i); }
@@ -81,12 +83,12 @@ export component TrayIcon inherits SystemTrayIcon {
         }
         MenuSeparator { }
         MenuItem {
-            title: root.locked ? "Unlock" : "Lock";
+            title: root.locked ? I18n.t(I18n.rev, "tray-unlock") : I18n.t(I18n.rev, "tray-lock");
             enabled: root.logged-in;
             activated => { root.lock-toggle(); }
         }
         MenuItem {
-            title: root.syncing ? "Syncing…" : "Sync now";
+            title: root.syncing ? I18n.t(I18n.rev, "tray-syncing") : I18n.t(I18n.rev, "tray-sync-now");
             enabled: !root.locked && !root.syncing;
             activated => { root.sync-now(); }
         }
@@ -109,7 +111,7 @@ export component TrayIcon inherits SystemTrayIcon {
             activated => { root.update(); }
         }
         MenuItem {
-            title: "Quit";
+            title: I18n.t(I18n.rev, "tray-quit");
             activated => { root.quit(); }
         }
     }

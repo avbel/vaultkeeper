@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Btn, BtnKind, Divider, Field, SectionLabel, Select, Toggle } from "kit.slint";
 import { SettingRow } from "setting_row.slint";
 import { SystemProtection, ProtectionRow, SummarySegment, AcceptedIssueRow } from "security.slint";
@@ -60,72 +61,82 @@ export component SecurityTab inherits VerticalLayout {
 
     vertical-stretch: 0;
     spacing: Theme.s2;
-    SectionLabel { text: "LOCKING"; }
+    SectionLabel { text: I18n.t(I18n.rev, "settings-security-locking"); }
     SettingRow {
-        text: "Lock after";
+        text: I18n.t(I18n.rev, "settings-security-lock-after");
         Select {
-            width: 200px;
-            label: "Lock after";
+            horizontal-stretch: 0;
+            min-width: 200px * Theme.scale;
+            max-width: 300px * Theme.scale;
+            label: I18n.t(I18n.rev, "settings-security-lock-after");
             options: root.lock-options;
             index <=> root.lock-index;
             selected(i) => { root.lock-selected(i); }
         }
     }
-    Toggle { text: "Lock on sleep or screen lock"; checked <=> root.lock-on-sleep; toggled(v) => { root.lock-on-sleep-toggled(v); } }
+    Toggle { text: I18n.t(I18n.rev, "settings-security-lock-on-sleep"); checked <=> root.lock-on-sleep; toggled(v) => { root.lock-on-sleep-toggled(v); } }
     SettingRow {
-        text: "Clear clipboard";
+        text: I18n.t(I18n.rev, "settings-security-clear-clipboard");
         Select {
-            width: 200px;
-            label: "Clear clipboard";
+            horizontal-stretch: 0;
+            min-width: 200px * Theme.scale;
+            max-width: 300px * Theme.scale;
+            label: I18n.t(I18n.rev, "settings-security-clear-clipboard");
             options: root.clipboard-options;
             index <=> root.clipboard-index;
             selected(i) => { root.clipboard-selected(i); }
         }
     }
     if root.capture-exclusion-available: Toggle {
-        text: "Hide Vaultkeeper from screenshots and screen sharing";
-        description: "Windows shows the windows as black in captures and keeps them out of Recall";
+        text: I18n.t(I18n.rev, "settings-security-hide-capture");
+        description: I18n.t(I18n.rev, "settings-security-hide-capture-desc");
         checked <=> root.hide-from-capture;
         toggled(v) => { root.hide-from-capture-toggled(v); }
     }
     Divider { }
-    SectionLabel { text: "UNLOCK"; }
+    SectionLabel { text: I18n.t(I18n.rev, "settings-security-unlock"); }
     if !root.no-biometric-platform || root.pin-enabled: Toggle {
-        text: "Require master password on app start";
-        description: "Off: " + root.quick-unlock + " alone unlocks after a restart";
+        text: I18n.t(I18n.rev, "settings-security-require-master");
+        description: I18n.t1(I18n.rev, "settings-security-require-master-desc", "method", root.quick-unlock);
         checked <=> root.require-master-password;
         toggled(v) => { root.require-master-password-toggled(v); }
     }
     if root.biometric-row-visible: SettingRow {
-        text: root.biometric-enrolled ? Theme.biometric-label + " is enrolled" : root.biometric-available ? Theme.biometric-label : Theme.biometric-label + " is not available";
+        text: root.biometric-enrolled
+            ? I18n.t1(I18n.rev, "settings-security-biometric-enrolled", "biometric", Theme.biometric-label)
+            : root.biometric-available
+                ? Theme.biometric-label
+                : I18n.t1(I18n.rev, "settings-security-biometric-unavailable", "biometric", Theme.biometric-label);
         if root.biometric-available && !root.biometric-enrolled: Btn {
-            tooltip: "Set up " + Theme.biometric-label;
-            text: "Enrol";
-            label: "Enrol " + Theme.biometric-label;
+            tooltip: I18n.t1(I18n.rev, "settings-security-enrol-tooltip", "biometric", Theme.biometric-label);
+            text: I18n.t(I18n.rev, "settings-security-enrol");
+            label: I18n.t1(I18n.rev, "settings-security-enrol-label", "biometric", Theme.biometric-label);
             enabled: root.unlocked;
             clicked => { root.biometric-enroll(); }
         }
         if root.biometric-enrolled: Btn {
-            tooltip: "Turn off " + Theme.biometric-label;
-            text: "Remove";
-            label: "Remove " + Theme.biometric-label;
+            tooltip: I18n.t1(I18n.rev, "settings-security-remove-biometric-tooltip", "biometric", Theme.biometric-label);
+            text: I18n.t(I18n.rev, "common-remove");
+            label: I18n.t1(I18n.rev, "settings-security-remove-biometric-label", "biometric", Theme.biometric-label);
             kind: BtnKind.danger;
             clicked => { root.biometric-remove(); }
         }
     }
     if root.biometric-row-visible: Toggle {
-        text: "Unlock with " + Theme.biometric-label + " right away";
-        description: root.biometric-enrolled ? "Skips the lock screen; it opens if " + Theme.biometric-label + " is cancelled" : "Enrol " + Theme.biometric-label + " to use this";
+        text: I18n.t1(I18n.rev, "settings-security-biometric-right-away", "biometric", Theme.biometric-label);
+        description: root.biometric-enrolled
+            ? I18n.t1(I18n.rev, "settings-security-biometric-right-away-desc", "biometric", Theme.biometric-label)
+            : I18n.t1(I18n.rev, "settings-security-biometric-enrol-hint", "biometric", Theme.biometric-label);
         enabled: root.biometric-enrolled;
         checked <=> root.biometric-right-away;
         toggled(v) => { root.biometric-right-away-toggled(v); }
     }
     SettingRow {
-        text: root.pin-enabled ? "PIN unlock is on" : "Unlock with PIN";
+        text: root.pin-enabled ? I18n.t(I18n.rev, "settings-security-pin-on") : I18n.t(I18n.rev, "auth-unlock-with-pin");
         if !root.pin-editing: Btn {
-            tooltip: root.pin-enabled ? "Change PIN" : "Unlock with a PIN";
-            text: root.pin-enabled ? "Change PIN" : "Set PIN";
-            label: root.pin-enabled ? "Change PIN" : "Set PIN";
+            tooltip: root.pin-enabled ? I18n.t(I18n.rev, "settings-security-pin-change-tooltip") : I18n.t(I18n.rev, "settings-security-pin-set-tooltip");
+            text: root.pin-enabled ? I18n.t(I18n.rev, "settings-security-pin-change") : I18n.t(I18n.rev, "settings-security-pin-set");
+            label: root.pin-enabled ? I18n.t(I18n.rev, "settings-security-pin-change") : I18n.t(I18n.rev, "settings-security-pin-set");
             enabled: root.unlocked;
             clicked => {
                 root.new-pin = "";
@@ -135,9 +146,9 @@ export component SecurityTab inherits VerticalLayout {
             }
         }
         if root.pin-enabled && !root.pin-editing: Btn {
-            tooltip: "Turn off PIN unlock";
-            text: "Remove";
-            label: "Remove PIN";
+            tooltip: I18n.t(I18n.rev, "settings-security-pin-remove-tooltip");
+            text: I18n.t(I18n.rev, "common-remove");
+            label: I18n.t(I18n.rev, "settings-security-pin-remove-label");
             kind: BtnKind.danger;
             enabled: !root.pin-busy;
             clicked => { root.pin-remove(); }
@@ -146,15 +157,15 @@ export component SecurityTab inherits VerticalLayout {
     if root.pin-editing: VerticalLayout {
         spacing: Theme.s1;
         Field {
-            placeholder: "New PIN (4 or more characters)";
-            label: "New PIN";
+            placeholder: I18n.t(I18n.rev, "settings-security-new-pin-placeholder");
+            label: I18n.t(I18n.rev, "settings-security-new-pin-label");
             password: true;
             text <=> root.new-pin;
             init => { self.focus-input(); }
         }
         Field {
-            placeholder: "Repeat the PIN";
-            label: "Repeat PIN";
+            placeholder: I18n.t(I18n.rev, "settings-security-repeat-pin-placeholder");
+            label: I18n.t(I18n.rev, "settings-security-repeat-pin-label");
             password: true;
             text <=> root.repeat-pin;
             accepted => { root.pin-set(root.new-pin, root.repeat-pin); }
@@ -165,15 +176,15 @@ export component SecurityTab inherits VerticalLayout {
             font-size: Theme.font-hint;
             wrap: word-wrap;
             accessible-role: AccessibleRole.text;
-            accessible-label: "PIN error";
+            accessible-label: I18n.t(I18n.rev, "settings-security-pin-error-label");
             accessible-value: self.text;
         }
         HorizontalLayout {
             spacing: Theme.gap;
             alignment: end;
             Btn {
-                tooltip: "Cancel";
-                text: "Cancel";
+                tooltip: I18n.t(I18n.rev, "common-cancel");
+                text: I18n.t(I18n.rev, "common-cancel");
                 kind: BtnKind.ghost;
                 clicked => {
                     root.pin-editing = false;
@@ -183,8 +194,8 @@ export component SecurityTab inherits VerticalLayout {
                 }
             }
             Btn {
-                tooltip: "Save PIN";
-                text: "Save PIN";
+                tooltip: I18n.t(I18n.rev, "settings-security-save-pin");
+                text: I18n.t(I18n.rev, "settings-security-save-pin");
                 kind: BtnKind.primary;
                 enabled: !root.pin-busy;
                 clicked => { root.pin-set(root.new-pin, root.repeat-pin); }
@@ -192,27 +203,27 @@ export component SecurityTab inherits VerticalLayout {
         }
     }
     Text {
-        text: "The PIN unlocks this computer only. Five wrong PINs turn it off until you set it again. With \"Require master password on app start\" on, the first unlock after a start still needs the master password.";
+        text: I18n.t(I18n.rev, "settings-security-pin-note");
         color: Theme.text-muted;
         font-size: Theme.font-hint;
         wrap: word-wrap;
     }
     Divider { }
-    SectionLabel { text: "BREACH CHECKS"; }
+    SectionLabel { text: I18n.t(I18n.rev, "settings-security-breach-checks"); }
     Toggle {
-        text: "Check passwords against known breaches";
-        description: "The Exposed report then sends the first 5 characters of each password's SHA-1 hash to api.pwnedpasswords.com; never the password itself";
+        text: I18n.t(I18n.rev, "settings-security-check-exposed");
+        description: I18n.t(I18n.rev, "settings-security-check-exposed-desc");
         checked <=> root.check-exposed-passwords;
         toggled(v) => { root.check-exposed-passwords-toggled(v); }
     }
     Toggle {
-        text: "Check my sites against known breaches";
-        description: "The Breached report downloads the public list of breached sites from haveibeenpwned.com and compares it on this computer; nothing from the vault is sent";
+        text: I18n.t(I18n.rev, "settings-security-check-sites");
+        description: I18n.t(I18n.rev, "settings-security-check-sites-desc");
         checked <=> root.check-site-breaches;
         toggled(v) => { root.check-site-breaches-toggled(v); }
     }
     if root.security-summary != "": Divider { }
-    if root.security-summary != "": SectionLabel { text: "SYSTEM PROTECTION"; }
+    if root.security-summary != "": SectionLabel { text: I18n.t(I18n.rev, "settings-security-system-protection"); }
     if root.security-summary != "": protection := SystemProtection {
         summary: root.security-summary;
         segments: root.security-segments;

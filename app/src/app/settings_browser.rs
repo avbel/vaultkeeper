@@ -17,7 +17,6 @@ use crate::{
 
 /// A pairing idle this long is pointed out as one that may be left over.
 const IDLE_HINT_SECS: u64 = 90 * 86_400;
-const IDLE_HINT: &str = "Not used for 3 months";
 
 /// What the row says about a paired browser's use, and the hint when it has sat idle for 3
 /// months. Without a record, a browser paired before recording began was perhaps used then.
@@ -29,24 +28,34 @@ fn usage_line(
 ) -> (String, String) {
     let last = usage.and_then(|usage| usage.used.get(&entry.public_key).copied());
     let (text, idle_since) = match (last, usage) {
-        (Some(last), _) => (format!("Last used {}", format(last)), Some(last)),
+        (Some(last), _) => (
+            vk_i18n::t1("settings-browser-last-used", "time", format(last)),
+            Some(last),
+        ),
         (None, Some(usage)) if entry.added >= usage.since => {
-            ("Never used".to_owned(), Some(entry.added))
+            (vk_i18n::t("settings-browser-never-used"), Some(entry.added))
         }
-        (None, Some(usage)) => ("Not used since update".to_owned(), Some(usage.since)),
-        (None, None) => ("Not used since update".to_owned(), None),
+        (None, Some(usage)) => (
+            vk_i18n::t("settings-browser-not-used-since-update"),
+            Some(usage.since),
+        ),
+        (None, None) => (vk_i18n::t("settings-browser-not-used-since-update"), None),
     };
     let idle = idle_since.is_some_and(|since| now.saturating_sub(since) >= IDLE_HINT_SECS);
-    (text, if idle { IDLE_HINT } else { "" }.to_owned())
+    (
+        text,
+        if idle {
+            vk_i18n::t("settings-browser-idle-hint")
+        } else {
+            String::new()
+        },
+    )
 }
 
 fn unix_secs(time: SystemTime) -> u64 {
     time.duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs())
 }
-
-const UNVERIFIABLE_NOTE: &str =
-    "Cannot be verified on this system: connects only while unverified browsers are allowed";
 
 fn detected_rows(installed: &[ManifestBrowser], settings: &Settings) -> Vec<DetectedBrowserRow> {
     ManifestBrowser::ALL
@@ -57,9 +66,9 @@ fn detected_rows(installed: &[ManifestBrowser], settings: &Settings) -> Vec<Dete
             index,
             name: browser.identity().display_name().into(),
             note: if browser.verifiable() {
-                ""
+                String::new()
             } else {
-                UNVERIFIABLE_NOTE
+                vk_i18n::t("settings-browser-unverifiable")
             }
             .into(),
             on: browser.switch(settings),
@@ -194,6 +203,8 @@ impl<S: VaultService> App<S> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const IDLE_HINT: &str = "Not used for 3 months";
 
     fn entry(key: &str, added: u64) -> PairingEntry {
         PairingEntry {

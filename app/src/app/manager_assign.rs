@@ -146,12 +146,12 @@ impl<S: VaultService> App<S> {
                 match result {
                     Ok(()) => {
                         app.close_assign();
-                        let done = if fixed {
-                            "Collections saved"
+                        let done = vk_i18n::t(if fixed {
+                            "manager-collections-saved"
                         } else {
-                            "Moved to the organization"
-                        };
-                        app.toast(done, false);
+                            "manager-moved-to-org"
+                        });
+                        app.toast(&done, false);
                     }
                     Err(error) => {
                         if let Some(manager) = app.manager.borrow().as_ref() {

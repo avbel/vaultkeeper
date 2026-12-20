@@ -82,18 +82,18 @@ const fn kind_icon(kind: ItemKind) -> i32 {
     }
 }
 
-const fn kind_plural(kind: ItemKind) -> &'static str {
-    match kind {
-        ItemKind::Login => "Logins",
-        ItemKind::Card => "Cards",
-        ItemKind::Identity => "Identities",
-        ItemKind::SecureNote => "Secure notes",
-        ItemKind::SshKey => "SSH keys",
-        ItemKind::Record(RecordKind::BankAccount) => "Bank accounts",
-        ItemKind::Record(RecordKind::DriversLicense) => "Driver's licenses",
-        ItemKind::Record(RecordKind::Passport) => "Passports",
-        ItemKind::Unsupported(_) => "Other",
-    }
+fn kind_plural(kind: ItemKind) -> String {
+    vk_i18n::t(match kind {
+        ItemKind::Login => "sidebar-kind-logins",
+        ItemKind::Card => "sidebar-kind-cards",
+        ItemKind::Identity => "sidebar-kind-identities",
+        ItemKind::SecureNote => "sidebar-kind-notes",
+        ItemKind::SshKey => "sidebar-kind-ssh-keys",
+        ItemKind::Record(RecordKind::BankAccount) => "sidebar-kind-bank-accounts",
+        ItemKind::Record(RecordKind::DriversLicense) => "sidebar-kind-drivers-licenses",
+        ItemKind::Record(RecordKind::Passport) => "sidebar-kind-passports",
+        ItemKind::Unsupported(_) => "sidebar-kind-other",
+    })
 }
 
 #[derive(Default)]
@@ -130,11 +130,19 @@ impl SidebarData {
                 .into(),
             icon,
             busy: false,
+            can_add_folder: false,
         });
     }
 
     fn header(&mut self, label: &str) {
         self.push(SidebarKey::Header, 0, label, None, 0);
+    }
+
+    fn folders_header(&mut self, label: &str) {
+        self.header(label);
+        if let Some(last) = self.entries.last_mut() {
+            last.can_add_folder = true;
+        }
     }
 
     #[must_use]
@@ -223,7 +231,7 @@ fn push_organizations(
     counts: &ItemCounts,
 ) {
     if !organizations.is_empty() {
-        data.header("Collections");
+        data.header(&vk_i18n::t("sidebar-collections-header"));
     }
     for organization in sorted_by_name(organizations, |organization| &organization.name) {
         let count = counts
@@ -257,15 +265,21 @@ pub fn build(
     reports: ReportsPane<'_>,
 ) -> SidebarData {
     let mut data = SidebarData::default();
-    data.push(SidebarKey::All, 1, "All items", Some(counts.all), ICON_ALL);
+    data.push(
+        SidebarKey::All,
+        1,
+        &vk_i18n::t("sidebar-all-items"),
+        Some(counts.all),
+        ICON_ALL,
+    );
     data.push(
         SidebarKey::Favorites,
         1,
-        "Favorites",
+        &vk_i18n::t("sidebar-favorites"),
         Some(counts.favorites),
         ICON_FAVORITES,
     );
-    data.header("Types");
+    data.header(&vk_i18n::t("sidebar-types-header"));
     // The kinds without a ⌘ shortcut follow the ones that have one.
     let record_kinds = RecordKind::ALL.map(ItemKind::Record);
     for kind in SHORTCUT_KINDS.into_iter().chain(record_kinds) {
@@ -273,16 +287,16 @@ pub fn build(
         data.push(
             SidebarKey::Kind(kind),
             1,
-            kind_plural(kind),
+            &kind_plural(kind),
             Some(count),
             kind_icon(kind),
         );
     }
-    data.header("Folders");
+    data.folders_header(&vk_i18n::t("sidebar-folders-header"));
     data.push(
         SidebarKey::NoFolder,
         1,
-        "No folder",
+        &vk_i18n::t("sidebar-no-folder"),
         Some(counts.no_folder),
         ICON_FOLDER,
     );
@@ -304,7 +318,7 @@ pub fn build(
         );
     }
     push_organizations(&mut data, organizations, collections, counts);
-    data.header("Reports");
+    data.header(&vk_i18n::t("sidebar-reports-header"));
     for (kind, icon) in REPORT_KINDS {
         let enabled = match kind {
             ReportKind::Exposed => reports.exposed_enabled,
@@ -318,28 +332,34 @@ pub fn build(
             .view
             .filter(|view| view.covers(kind) && view.checked(kind))
             .map(|view| view.count(kind));
-        data.push(SidebarKey::Report(kind), 1, kind.label(), count, icon);
+        data.push(SidebarKey::Report(kind), 1, &kind.label(), count, icon);
     }
     data.header("");
-    data.push(SidebarKey::Send, 1, "Send", Some(counts.sends), ICON_SEND);
+    data.push(
+        SidebarKey::Send,
+        1,
+        &vk_i18n::t("sidebar-send"),
+        Some(counts.sends),
+        ICON_SEND,
+    );
     data.push(
         SidebarKey::Emergency,
         1,
-        "Emergency access",
+        &vk_i18n::t("sidebar-emergency-access"),
         None,
         ICON_EMERGENCY,
     );
     data.push(
         SidebarKey::Archive,
         1,
-        "Archive",
+        &vk_i18n::t("sidebar-archive"),
         Some(counts.archive),
         ICON_ARCHIVE,
     );
     data.push(
         SidebarKey::Trash,
         1,
-        "Trash",
+        &vk_i18n::t("sidebar-trash"),
         Some(counts.trash),
         ICON_TRASH,
     );

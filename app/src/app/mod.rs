@@ -65,7 +65,7 @@ use crate::{
     hooks::Hooks,
     settings::{Settings, ThemeChoice},
     ui::{
-        BrowserPairPrompt, BrowserPicker, BrowserSavePrompt, GeneratorWindow, LockWindow,
+        BrowserPairPrompt, BrowserPicker, BrowserSavePrompt, GeneratorWindow, I18n, LockWindow,
         ManagerWindow, QuickPanel, SecurityNotice, SettingsWindow, SshPrompt, Theme, ThemeMode,
         TrayIcon,
     },
@@ -164,7 +164,7 @@ pub struct App<S: VaultService> {
     /// `(label, clears at unix time, total seconds)` of the last copy.
     clip: RefCell<Option<(SharedString, u64, i32)>>,
     /// The toast of a copy that is still waiting on the desktop; no other copy starts meanwhile.
-    copy_waiting: Cell<Option<&'static str>>,
+    copy_waiting: RefCell<Option<String>>,
     /// A Share is creating its Send; outlives a Manager window closed meanwhile.
     share_in_flight: Cell<bool>,
     manager: RefCell<Option<Manager>>,
@@ -252,7 +252,7 @@ impl<S: VaultService> App<S> {
             new_send_prefill: RefCell::new(None),
             last_sync: Cell::new(None),
             clip: RefCell::new(None),
-            copy_waiting: Cell::new(None),
+            copy_waiting: RefCell::new(None),
             share_in_flight: Cell::new(false),
             manager: RefCell::new(None),
             quick: RefCell::new(None),
@@ -497,11 +497,11 @@ impl<S: VaultService> App<S> {
             Err(error) => {
                 tracing::warn!(%error, "sync failed");
                 if self.vault.is_offline() {
-                    self.toast(OFFLINE_TOAST, false);
+                    self.toast(&vk_i18n::t("toast-offline"), false);
                 } else if !matches!(error, vk_vault::Error::Locked | vk_vault::Error::LoggedOut) {
                     // A lock or logout that raced the sync is not a failure worth showing.
                     self.toast(
-                        &format!("Sync failed: {}", crate::viewmodel::error_text(&error)),
+                        &vk_i18n::t1("sync-failed", "error", crate::viewmodel::error_text(&error)),
                         true,
                     );
                 }
@@ -544,7 +544,7 @@ impl<S: VaultService> App<S> {
     pub fn show_pending_notices(&self) {
         let has_window = self.manager.borrow().is_some() || self.quick.borrow().is_some();
         if has_window && self.hooks.settings.take_reset_notice() {
-            self.toast(SETTINGS_RESET_NOTICE, true);
+            self.toast(&vk_i18n::t("toast-settings-reset"), true);
         }
         let notice = has_window.then(|| self.pending_notice.take()).flatten();
         if let Some(notice) = notice {
@@ -557,9 +557,11 @@ impl<S: VaultService> App<S> {
     fn apply_theme<C>(&self, component: &C)
     where
         C: ComponentHandle,
+        for<'a> I18n<'a>: Global<'a, C>,
         for<'a> Theme<'a>: Global<'a, C>,
         for<'a> SecurityNotice<'a>: Global<'a, C>,
     {
+        crate::i18n::bind(&component.global::<I18n>());
         let settings = self.settings.borrow();
         let theme = component.global::<Theme>();
         theme.set_mode(theme_mode(settings.theme));
@@ -603,6 +605,9 @@ impl<S: VaultService> App<S> {
         }
         if let Some(window) = self.browser_picker.borrow().as_ref() {
             self.apply_theme(window);
+        }
+        if let Some(window) = self.login_requests.borrow().window() {
+            self.apply_theme(&window);
         }
     }
 

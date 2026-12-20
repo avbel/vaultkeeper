@@ -1,3 +1,5 @@
+import { t } from "../shared/i18n.ts";
+
 /** What the popup says when the host refused the connection, by the host's reason. */
 export interface Unavailable {
   text: string;
@@ -6,24 +8,24 @@ export interface Unavailable {
 
 const MESSAGES: Record<string, Unavailable> = {
   not_running: {
-    text: "Vaultkeeper is not running.",
-    hint: "Start the Vaultkeeper app, then try again.",
+    text: t("unavailable_not_running_text"),
+    hint: t("unavailable_not_running_hint"),
   },
   disabled: {
-    text: "Browser integration is turned off.",
-    hint: "Turn it on in Vaultkeeper under Settings, Browsers.",
+    text: t("unavailable_disabled_text"),
+    hint: t("unavailable_disabled_hint"),
   },
   version: {
-    text: "Vaultkeeper and this extension do not match.",
-    hint: "Update both to the latest version.",
+    text: t("unavailable_version_text"),
+    hint: t("unavailable_version_hint"),
   },
   busy: {
-    text: "Vaultkeeper has too many browser connections.",
-    hint: "Close other browser windows and try again.",
+    text: t("unavailable_busy_text"),
+    hint: t("unavailable_busy_hint"),
   },
   unverified_parent: {
-    text: "Vaultkeeper could not verify this browser.",
-    hint: "Settings → Browsers → Allow unverified browsers lets it connect, with weaker security.",
+    text: t("unavailable_unverified_parent_text"),
+    hint: t("unavailable_unverified_parent_hint"),
   },
 };
 

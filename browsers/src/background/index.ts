@@ -1,4 +1,5 @@
 import { api } from "../shared/api.ts";
+import { t } from "../shared/i18n.ts";
 import {
   POPUP_KINDS,
   type PopupPush,
@@ -137,17 +138,17 @@ api.runtime.onInstalled.addListener(() => {
   api.contextMenus.removeAll(() => {
     api.contextMenus.create({
       id: MENU_FILL,
-      title: "Fill with Vaultkeeper",
+      title: t("context_menu_fill"),
       contexts: ["editable"],
     });
     api.contextMenus.create({
       id: MENU_CHOOSE,
-      title: "Choose another login…",
+      title: t("context_menu_choose"),
       contexts: ["editable"],
     });
     api.contextMenus.create({
       id: MENU_FILL_CARD,
-      title: "Fill card…",
+      title: t("context_menu_fill_card"),
       contexts: ["editable"],
     });
   });

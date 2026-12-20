@@ -119,24 +119,36 @@ pub fn tray_warning(
     }
     let status = status?;
     if settings.folder.is_none() || !status.password_set {
-        return Some("Backups are not set up — open Settings".to_owned());
+        return Some(vk_i18n::t("backup-tray-not-set-up"));
     }
     if let Some(failure) = open_failure(status) {
-        return Some(format!("Backup failed: {}", failure.message));
+        return Some(vk_i18n::t1(
+            "backup-tray-failed",
+            "error",
+            failure.message.as_str(),
+        ));
     }
     let Some(success) = status.last_success else {
-        return Some("No backup yet — unlock to back up".to_owned());
+        return Some(vk_i18n::t("backup-tray-no-backup-yet"));
     };
     let age = now.duration_since(success).unwrap_or_default();
     if age > settings.schedule.interval() * 2 {
         let days = age.as_secs() / DAY.as_secs();
-        return Some(format!("Last backup {days} days ago"));
+        return Some(vk_i18n::tn(
+            "backup-tray-days-ago",
+            "days",
+            i64::try_from(days).unwrap_or(i64::MAX),
+        ));
     }
     (status.skipped > 0).then(|| left_out(status.skipped))
 }
 
 fn left_out(skipped: usize) -> String {
-    format!("Last backup left out {skipped} unreadable items or files")
+    vk_i18n::tn(
+        "backup-tray-skipped",
+        "count",
+        i64::try_from(skipped).unwrap_or(i64::MAX),
+    )
 }
 
 /// Shorter passwords are refused; the file may sit in a cloud folder for years.
@@ -144,11 +156,11 @@ pub const MIN_PASSWORD_CHARS: usize = 8;
 
 /// Why a new backup or export password can't be used, if it can't.
 #[must_use]
-pub fn password_problem(password: &str, repeat: &str) -> Option<&'static str> {
+pub fn password_problem(password: &str, repeat: &str) -> Option<String> {
     if password != repeat {
-        Some("The two passwords differ")
+        Some(vk_i18n::t("backup-password-mismatch"))
     } else if password.chars().count() < MIN_PASSWORD_CHARS {
-        Some("Use at least 8 characters")
+        Some(vk_i18n::t("backup-password-too-short"))
     } else {
         None
     }
@@ -158,19 +170,30 @@ pub fn password_problem(password: &str, repeat: &str) -> Option<&'static str> {
 #[must_use]
 pub fn status_text(status: &BackupStatus, now: chrono::NaiveDateTime) -> (String, bool) {
     if let Some(failure) = open_failure(status) {
-        return (format!("Last backup failed: {}", failure.message), true);
+        return (
+            vk_i18n::t1("backup-status-failed", "error", failure.message.as_str()),
+            true,
+        );
     }
     if !status.password_set {
-        return ("Set a backup password to start".to_owned(), false);
+        return (vk_i18n::t("backup-status-set-password"), false);
     }
     match status.last_success.map(crate::viewmodel::local_time) {
-        None => ("No backup yet".to_owned(), false),
+        None => (vk_i18n::t("backup-status-none-yet"), false),
         Some(last) if last.date() == now.date() => (
-            format!("Last backup today, {}", last.format("%H:%M")),
+            vk_i18n::t1(
+                "backup-status-today",
+                "time",
+                last.format("%H:%M").to_string(),
+            ),
             false,
         ),
         Some(last) => (
-            format!("Last backup {}", last.format("%-d %b %Y, %H:%M")),
+            vk_i18n::t1(
+                "backup-status-at",
+                "time",
+                last.format("%-d %b %Y, %H:%M").to_string(),
+            ),
             false,
         ),
     }
@@ -291,11 +314,11 @@ mod tests {
     fn passwords_must_match_and_be_long_enough() {
         assert_eq!(password_problem("abcdefgh", "abcdefgh"), None);
         assert_eq!(
-            password_problem("abcdefgh", "abcdefgx"),
+            password_problem("abcdefgh", "abcdefgx").as_deref(),
             Some("The two passwords differ")
         );
         assert_eq!(
-            password_problem("short", "short"),
+            password_problem("short", "short").as_deref(),
             Some("Use at least 8 characters")
         );
         assert_eq!(

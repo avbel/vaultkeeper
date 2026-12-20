@@ -42,12 +42,12 @@ impl<S: VaultService> App<S> {
             return;
         };
         let Some(auth_url) = auth_url else {
-            window.set_error_text("The server sent no usable Duo prompt".into());
+            window.set_error_text(vk_i18n::t("auth-duo-no-prompt").into());
             return;
         };
         if let Err(error) = self.hooks.opener.open(auth_url.as_str()) {
             tracing::warn!(%error, "cannot open the Duo prompt");
-            window.set_error_text("The browser could not be opened".into());
+            window.set_error_text(vk_i18n::t("auth-duo-no-browser").into());
         }
     }
 }

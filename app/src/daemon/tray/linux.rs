@@ -179,7 +179,7 @@ impl Tray for Item {
     }
 
     fn title(&self) -> String {
-        "Vaultkeeper".to_owned()
+        vk_i18n::t("tray-tooltip")
     }
 
     fn icon_name(&self) -> String {

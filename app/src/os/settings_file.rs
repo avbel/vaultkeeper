@@ -109,8 +109,13 @@ impl SettingsStore for SettingsFile {
     }
 
     fn try_load(&self) -> HookResult<Settings> {
-        Self::try_read(&self.path)
-            .map_err(|error| HookError::Failed(format!("Settings not read: {error}")))
+        Self::try_read(&self.path).map_err(|error| {
+            HookError::Failed(vk_i18n::t1(
+                "os-settings-not-read",
+                "error",
+                error.to_string(),
+            ))
+        })
     }
 
     fn take_reset_notice(&self) -> bool {
@@ -125,8 +130,13 @@ impl SettingsStore for SettingsFile {
     }
 
     fn save(&self, settings: &Settings) -> HookResult<()> {
-        Self::write(&self.path, settings)
-            .map_err(|error| HookError::Failed(format!("Settings not saved: {error}")))?;
+        Self::write(&self.path, settings).map_err(|error| {
+            HookError::Failed(vk_i18n::t1(
+                "os-settings-not-saved",
+                "error",
+                error.to_string(),
+            ))
+        })?;
         if let Some(after_save) = &self.after_save {
             after_save();
         }

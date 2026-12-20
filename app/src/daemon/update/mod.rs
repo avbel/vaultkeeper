@@ -79,13 +79,19 @@ impl Status {
     #[must_use]
     pub fn tray_label(&self) -> String {
         match self {
-            Self::Idle => "Check for Updates…".to_owned(),
-            Self::Checking => "Checking for Updates…".to_owned(),
-            Self::UpToDate => "Vaultkeeper Is Up to Date".to_owned(),
-            Self::Downloading(version) => format!("Downloading Vaultkeeper {version}…"),
-            Self::Ready(version) => format!("Install Vaultkeeper {version} and Restart"),
-            Self::Manual { version, .. } => format!("Download Vaultkeeper {version}…"),
-            Self::Failed => "Update Failed – Try Again".to_owned(),
+            Self::Idle => vk_i18n::t("tray-update-check"),
+            Self::Checking => vk_i18n::t("tray-update-checking"),
+            Self::UpToDate => vk_i18n::t("tray-update-up-to-date"),
+            Self::Downloading(version) => {
+                vk_i18n::t1("tray-update-downloading", "version", version.to_string())
+            }
+            Self::Ready(version) => {
+                vk_i18n::t1("tray-update-ready", "version", version.to_string())
+            }
+            Self::Manual { version, .. } => {
+                vk_i18n::t1("tray-update-manual", "version", version.to_string())
+            }
+            Self::Failed => vk_i18n::t("tray-update-failed"),
         }
     }
 

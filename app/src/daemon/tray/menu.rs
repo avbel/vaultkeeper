@@ -48,9 +48,6 @@ pub fn escape_label(label: &str) -> String {
     label.replace('_', "__")
 }
 
-const RESTART_BY_HAND: &str = "Quit and start Vaultkeeper again to finish the update";
-const RECONNECT_BY_HAND: &str = "Quit and start Vaultkeeper again to reconnect";
-
 fn item(label: &str, action: TrayAction) -> Entry {
     Entry::Item {
         label: label.to_owned(),
@@ -74,28 +71,31 @@ pub fn build(state: &MenuState) -> Vec<Entry> {
         .collect();
     // "Open vault" comes first because it is what a double-click on the icon runs elsewhere.
     let mut entries = vec![
-        item("Open vault", TrayAction::OpenVault),
-        item("Quick search", TrayAction::QuickSearch),
-        item("Generator", TrayAction::Generator),
-        item("New Send", TrayAction::NewSend),
-        item("Settings", TrayAction::Settings),
+        item(&vk_i18n::t("tray-open-vault"), TrayAction::OpenVault),
+        item(&vk_i18n::t("tray-quick-search"), TrayAction::QuickSearch),
+        item(&vk_i18n::t("tray-generator"), TrayAction::Generator),
+        item(&vk_i18n::t("tray-new-send"), TrayAction::NewSend),
+        item(&vk_i18n::t("tray-settings"), TrayAction::Settings),
         Entry::Submenu {
-            label: "Accounts".to_owned(),
+            label: vk_i18n::t("tray-accounts"),
             items: accounts,
         },
         Entry::Separator,
         Entry::Item {
-            label: if state.locked { "Unlock" } else { "Lock" }.to_owned(),
+            label: vk_i18n::t(if state.locked {
+                "tray-unlock"
+            } else {
+                "tray-lock"
+            }),
             enabled: state.logged_in,
             action: TrayAction::LockToggle,
         },
         Entry::Item {
-            label: if state.syncing {
-                "Syncing…"
+            label: vk_i18n::t(if state.syncing {
+                "tray-syncing"
             } else {
-                "Sync now"
-            }
-            .to_owned(),
+                "tray-sync-now"
+            }),
             enabled: !state.locked && !state.syncing,
             action: TrayAction::SyncNow,
         },
@@ -121,21 +121,21 @@ pub fn build(state: &MenuState) -> Vec<Entry> {
         });
     }
     if state.restart_to_update && state.restart_by_hand {
-        let note = if state.restart_reconnects {
-            RECONNECT_BY_HAND
+        let note = vk_i18n::t(if state.restart_reconnects {
+            "tray-reconnect-by-hand"
         } else {
-            RESTART_BY_HAND
-        };
-        entries.push(Entry::Note(note.to_owned()));
+            "tray-restart-by-hand"
+        });
+        entries.push(Entry::Note(note));
     } else if state.restart_to_update {
-        let label = if state.restart_reconnects {
-            "Restart Vaultkeeper to reconnect"
+        let label = vk_i18n::t(if state.restart_reconnects {
+            "tray-restart-to-reconnect"
         } else {
-            "Restart to finish the update"
-        };
-        entries.push(item(label, TrayAction::RestartUpdated));
+            "tray-restart-to-finish-update"
+        });
+        entries.push(item(&label, TrayAction::RestartUpdated));
     }
-    entries.push(item("Quit", TrayAction::Quit));
+    entries.push(item(&vk_i18n::t("tray-quit"), TrayAction::Quit));
     entries
 }
 
@@ -206,7 +206,9 @@ mod tests {
             restart_by_hand: true,
             ..unlocked()
         });
-        assert!(entries.contains(&Entry::Note(RESTART_BY_HAND.to_owned())));
+        assert!(entries.contains(&Entry::Note(
+            "Quit and start Vaultkeeper again to finish the update".to_owned()
+        )));
         assert!(!entries.iter().any(|entry| matches!(
             entry,
             Entry::Item {
@@ -218,7 +220,9 @@ mod tests {
             restart_by_hand: true,
             ..unlocked()
         });
-        assert!(!hidden.contains(&Entry::Note(RESTART_BY_HAND.to_owned())));
+        assert!(!hidden.contains(&Entry::Note(
+            "Quit and start Vaultkeeper again to finish the update".to_owned()
+        )));
     }
 
     #[test]

@@ -1,3 +1,4 @@
+import { I18n } from "i18n.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Keys } from "keys.slint";
@@ -16,6 +17,7 @@ export struct SidebarEntry {
     count: string,
     icon: int,
     busy: bool,
+    can-add-folder: bool,
 }
 
 component EntryIcon inherits Rectangle {
@@ -68,20 +70,20 @@ component FolderMenu inherits PopupWindow {
     callback add-subfolder();
     callback rename();
     callback delete();
-    width: 160px;
+    width: max(160px * Theme.scale, min(280px * Theme.scale, menu-list.preferred-width + 2px));
     PopupPanel {
-        VerticalLayout {
+        menu-list := VerticalLayout {
             padding: Theme.s1;
             MenuRow {
-                text: "New subfolder";
+                text: I18n.t(I18n.rev, "sidebar-new-subfolder");
                 clicked => { root.add-subfolder(); }
             }
             MenuRow {
-                text: "Rename";
+                text: I18n.t(I18n.rev, "sidebar-rename");
                 clicked => { root.rename(); }
             }
             MenuRow {
-                text: "Delete";
+                text: I18n.t(I18n.rev, "common-delete");
                 danger: true;
                 clicked => { root.delete(); }
             }
@@ -148,12 +150,12 @@ component SidebarRow inherits Rectangle {
             vertical-alignment: center;
             horizontal-stretch: 1;
         }
-        if root.entry.label == "Folders": IconBtn {
-            tooltip: "New folder";
+        if root.entry.can-add-folder: IconBtn {
+            tooltip: I18n.t(I18n.rev, "sidebar-new-folder");
             width: 22px;
             height: 22px;
             icon: @image-url("icons/plus.svg");
-            label: "New folder";
+            label: I18n.t(I18n.rev, "sidebar-new-folder");
             enabled: root.online;
             clicked => { root.add(); }
         }
@@ -164,7 +166,7 @@ component SidebarRow inherits Rectangle {
         padding-right: Theme.s1;
         Field {
             min-height: 26px;
-            label: "Folder name";
+            label: I18n.t(I18n.rev, "sidebar-folder-name-label");
             text: root.entry.path;
             accepted(text) => { root.rename(text); }
             init => {
@@ -198,13 +200,13 @@ component SidebarRow inherits Rectangle {
         // Faded out rather than removed: opening the menu takes the hover away, and removing the
         // button in the middle of its click closed the menu again at once.
         if root.entry.kind == 2 && root.online && !root.entry.busy: IconBtn {
-            tooltip: "Folder actions";
+            tooltip: I18n.t(I18n.rev, "sidebar-folder-actions");
             y: (parent.height - self.height) / 2;
             width: 22px;
             height: 22px;
             opacity: ta.has-hover ? 1 : 0;
             icon: @image-url("icons/chevron-down.svg");
-            label: "Folder actions for " + root.entry.path;
+            label: I18n.t1(I18n.rev, "sidebar-folder-actions-for", "path", root.entry.path);
             clicked => { menu.show(); }
         }
         if root.entry.count != "": CountBadge {
@@ -218,9 +220,10 @@ component SidebarRow inherits Rectangle {
         padding-left: root.indent;
         InlineConfirm {
             question: root.has-subfolders
-                ? "Delete folder? Items move to No folder, subfolders up a level"
-                : "Delete folder? Items move to No folder";
-            subject: "delete folder";
+                ? I18n.t(I18n.rev, "sidebar-delete-folder-subfolders")
+                : I18n.t(I18n.rev, "sidebar-delete-folder");
+            confirm-label: I18n.t(I18n.rev, "confirm-delete-folder-label");
+            cancel-label: I18n.t(I18n.rev, "cancel-delete-folder-label");
             confirmed => { root.delete-confirmed(); }
             cancelled => { root.cancel-delete(); }
         }
@@ -292,11 +295,11 @@ export component Sidebar inherits Rectangle {
     clip: true;
 
     IconBtn {
-        tooltip: root.collapsed ? "Show sidebar" : "Hide sidebar";
+        tooltip: root.collapsed ? I18n.t(I18n.rev, "sidebar-show-sidebar") : I18n.t(I18n.rev, "sidebar-hide-sidebar");
         x: (Theme.rail-width - self.width) / 2;
         y: Theme.s1;
         icon: @image-url("icons/sidebar.svg");
-        label: root.collapsed ? "Show sidebar" : "Hide sidebar";
+        label: root.collapsed ? I18n.t(I18n.rev, "sidebar-show-sidebar") : I18n.t(I18n.rev, "sidebar-hide-sidebar");
         hint: Keys.cmd + "\\";
         clicked => { root.toggle(); }
     }
@@ -387,13 +390,13 @@ export component Sidebar inherits Rectangle {
                     cancel-delete => { root.confirm-delete = -1; }
                 }
                 // The inline new-folder field sits right under the Folders header.
-                if root.adding && entry.kind == 0 && entry.label == "Folders": HorizontalLayout {
+                if root.adding && entry.kind == 0 && entry.can-add-folder: HorizontalLayout {
                     padding-left: Theme.s1;
                     padding-right: Theme.s1;
                     Field {
                         min-height: 26px;
-                        placeholder: "New folder";
-                        label: "New folder name";
+                        placeholder: I18n.t(I18n.rev, "sidebar-new-folder");
+                        label: I18n.t(I18n.rev, "folder-namer-label");
                         property <int> generation: root.adding-generation;
                         function start() {
                             self.text = root.adding-prefix;
@@ -410,13 +413,13 @@ export component Sidebar inherits Rectangle {
                         changed generation => { self.start(); }
                     }
                 }
-                if root.creating && entry.kind == 0 && entry.label == "Folders": HorizontalLayout {
+                if root.creating && entry.kind == 0 && entry.can-add-folder: HorizontalLayout {
                     padding-left: Theme.s2;
                     spacing: Theme.s2;
                     height: 24px;
                     Spinner { y: (parent.height - self.height) / 2; }
                     Text {
-                        text: "Creating folder…";
+                        text: I18n.t(I18n.rev, "sidebar-creating-folder");
                         color: Theme.text-muted;
                         font-size: Theme.font-hint;
                         vertical-alignment: center;

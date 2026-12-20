@@ -1,13 +1,14 @@
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Btn, BtnKind, Field, Icon, SectionLabel, Select } from "kit.slint";
 
 export component SshPrompt inherits Window {
-    title: "SSH sign request";
+    title: I18n.t(I18n.rev, "ssh-window-title");
     icon: @image-url("icons/tray-blue.svg");
     no-frame: true;
     always-on-top: true;
-    width: 420px;
-    height: (root.reprompt ? 376px : 304px) * Theme.scale;
+    width: 440px * Theme.scale;
+    height: max((root.reprompt ? 360px : 292px) * Theme.scale, body.preferred-height + 2px);
     background: Theme.surface;
     default-font-size: Theme.font-body;
 
@@ -23,7 +24,7 @@ export component SshPrompt inherits Window {
     in property <string> password-error;
     // Index into `remember-options`; 0 is always "ask every time".
     in-out property <int> remember-index: 0;
-    in property <[string]> remember-options: ["Ask every time"];
+    in property <[string]> remember-options: [I18n.t(I18n.rev, "ssh-ask-every-time")];
     // Shown after "Approve" once a choice other than 0 is picked, index-aligned with the options.
     in property <[string]> remember-short: [""];
     // "SSH requires approval: allow remembering"; with "always" nothing is remembered.
@@ -73,7 +74,7 @@ export component SshPrompt inherits Window {
             }
             init => { self.focus(); }
 
-            VerticalLayout {
+            body := VerticalLayout {
                 padding: 18px;
                 spacing: 8px;
                 HorizontalLayout {
@@ -86,7 +87,7 @@ export component SshPrompt inherits Window {
                         tint: Theme.accent;
                     }
                     Text {
-                        text: "SSH sign request";
+                        text: I18n.t(I18n.rev, "ssh-window-title");
                         color: Theme.text;
                         font-size: Theme.font-title;
                         font-weight: 600;
@@ -94,15 +95,17 @@ export component SshPrompt inherits Window {
                     }
                 }
                 Text {
-                    text: root.process + " wants to use " + root.key-name + (root.purpose != "" ? " (" + root.purpose + ")" : "");
+                    text: root.purpose != ""
+                        ? I18n.t3(I18n.rev, "ssh-request-body-purpose", "process", root.process, "key", root.key-name, "purpose", root.purpose)
+                        : I18n.t2(I18n.rev, "ssh-request-body", "process", root.process, "key", root.key-name);
                     color: Theme.text;
                     font-size: Theme.font-body;
                     wrap: word-wrap;
                     accessible-role: AccessibleRole.text;
-                    accessible-label: "Request";
+                    accessible-label: I18n.t(I18n.rev, "common-request");
                     accessible-value: self.text;
                 }
-                SectionLabel { text: "FINGERPRINT"; }
+                SectionLabel { text: I18n.t(I18n.rev, "common-fingerprint"); }
                 Text {
                     text: root.fingerprint;
                     font-family: Theme.mono;
@@ -113,7 +116,7 @@ export component SshPrompt inherits Window {
                 if root.allow-remember: HorizontalLayout {
                     spacing: Theme.s2;
                     Text {
-                        text: "Don't ask again for this key";
+                        text: I18n.t(I18n.rev, "ssh-remember-label");
                         color: Theme.text;
                         font-size: Theme.font-body;
                         vertical-alignment: center;
@@ -128,8 +131,10 @@ export component SshPrompt inherits Window {
                         accessible-role: AccessibleRole.none;
                     }
                     Select {
-                        width: 160px * Theme.scale;
-                        label: "Don't ask again for this key";
+                        horizontal-stretch: 0;
+                        min-width: 180px * Theme.scale;
+                        max-width: 240px * Theme.scale;
+                        label: I18n.t(I18n.rev, "ssh-remember-label");
                         options: root.remember-options;
                         index <=> root.remember-index;
                     }
@@ -138,30 +143,34 @@ export component SshPrompt inherits Window {
                     spacing: 6px;
                     Field {
                         init => { self.focus-input(); }
-                        placeholder: "Master password"; label: "Master password"; password: true;
+                        placeholder: I18n.t(I18n.rev, "common-master-password");
+                        label: I18n.t(I18n.rev, "common-master-password");
+                        password: true;
                         text <=> root.password;
                         accepted(text) => { root.submit-password(text, root.remember-index); }
                     }
-                    Text { text: root.password-error; color: Theme.warn-text; font-size: Theme.font-meta; }
+                    Text { text: root.password-error; color: Theme.warn-text; font-size: Theme.font-meta; wrap: word-wrap; }
                 }
-                Rectangle { vertical-stretch: 1; }
+                Rectangle { min-height: 4px; vertical-stretch: 1; }
                 HorizontalLayout {
                     spacing: Theme.gap;
                     alignment: end;
                     Btn {
-                        tooltip: "Refuse signing";
-                        text: "Deny";
-                        hint: "Esc";
-                        label: "Deny";
+                        tooltip: I18n.t(I18n.rev, "ssh-deny-tooltip");
+                        text: I18n.t(I18n.rev, "common-deny");
+                        hint: I18n.t(I18n.rev, "common-esc");
+                        label: I18n.t(I18n.rev, "common-deny");
                         enabled: !root.busy;
                         clicked => { root.deny(); }
                     }
                     Btn {
-                        tooltip: "Allow signing";
-                        text: (root.biometric-required ? "Approve with " + Theme.biometric-label : "Approve")
+                        tooltip: I18n.t(I18n.rev, "ssh-approve-tooltip");
+                        text: (root.biometric-required
+                                ? I18n.t1(I18n.rev, "ssh-approve-with-biometric", "biometric", Theme.biometric-label)
+                                : I18n.t(I18n.rev, "common-approve"))
                             + (root.allow-remember && root.remember-index > 0 && root.remember-index < root.remember-short.length ? " · " + root.remember-short[root.remember-index] : "");
-                        hint: "Return";
-                        label: "Approve";
+                        hint: I18n.t(I18n.rev, "common-return");
+                        label: I18n.t(I18n.rev, "common-approve");
                         kind: BtnKind.primary;
                         enabled: !root.busy;
                         clicked => {
@@ -187,7 +196,7 @@ export component SshPrompt inherits Window {
                     }
                 }
                 Text {
-                    text: "Denies automatically in " + root.seconds-left + "s";
+                    text: I18n.tn(I18n.rev, "ssh-denies-in", "seconds", root.seconds-left);
                     color: Theme.text-muted;
                     font-size: Theme.font-meta;
                     horizontal-alignment: right;
@@ -196,4 +205,3 @@ export component SshPrompt inherits Window {
         }
     }
 }
-

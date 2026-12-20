@@ -1,11 +1,12 @@
+import { t } from "../shared/i18n.ts";
 import type { PopupFillReply, PopupRequest } from "../shared/popup.ts";
 
-export const NOTICE_NO_FORM = "No login form found on this page.";
-export const NOTICE_NO_CARD_FORM = "No payment card form found on this page.";
-export const NOTICE_UNREACHABLE = "Vaultkeeper cannot reach this page. Reload it and try again.";
-export const NOTICE_NO_RESPONSE = "Vaultkeeper did not respond. Try again.";
+export const NOTICE_NO_FORM = t("notice_no_form");
+export const NOTICE_NO_CARD_FORM = t("notice_no_card_form");
+export const NOTICE_UNREACHABLE = t("notice_unreachable");
+export const NOTICE_NO_RESPONSE = t("notice_no_response");
 // Neutral on purpose: an unlock the user dismissed in the app fails the same way as a lost one.
-export const NOTICE_FAILED = "Vaultkeeper could not do that. Try again.";
+export const NOTICE_FAILED = t("notice_failed");
 
 function fillNotice(reply: PopupFillReply | undefined, noForm: string): string | null {
   if (!reply) {

@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Btn, BtnKind, Icon } from "widgets.slint";
 
 // Non-modal toast: fades and slides in, hovering pauses its 4 s dismiss timer.
@@ -142,7 +143,7 @@ export component EmptyState inherits VerticalLayout {
         horizontal-alignment: center;
         wrap: word-wrap;
         accessible-role: AccessibleRole.text;
-        accessible-label: "Empty state";
+        accessible-label: I18n.t(I18n.rev, "common-empty-state");
         accessible-value: self.text;
     }
     if root.body != "": Text {
@@ -212,10 +213,11 @@ export component Avatar inherits Rectangle {
 
 // Inline confirmation: `Delete? [Yes][No]`, auto-cancels after 6 s.
 export component InlineConfirm inherits Rectangle {
-    in property <string> question: "Delete?";
-    in property <string> subject;
-    in property <string> yes: "Yes";
-    in property <string> no: "No";
+    in property <string> question: I18n.t(I18n.rev, "common-delete-question");
+    in property <string> confirm-label;
+    in property <string> cancel-label;
+    in property <string> yes: I18n.t(I18n.rev, "common-yes");
+    in property <string> no: I18n.t(I18n.rev, "common-no");
     callback confirmed();
     callback cancelled();
 
@@ -243,18 +245,18 @@ export component InlineConfirm inherits Rectangle {
             horizontal-stretch: 1;
         }
         Btn {
-            tooltip: "Confirm";
+            tooltip: I18n.t(I18n.rev, "common-confirm");
             y: (parent.height - self.height) / 2;
             text: root.yes;
-            label: "Confirm " + root.subject;
+            label: root.confirm-label;
             kind: BtnKind.danger-filled;
             clicked => { root.confirmed(); }
         }
         Btn {
-            tooltip: "Cancel";
+            tooltip: I18n.t(I18n.rev, "common-cancel");
             y: (parent.height - self.height) / 2;
             text: root.no;
-            label: "Cancel " + root.subject;
+            label: root.cancel-label;
             clicked => { root.cancelled(); }
         }
     }

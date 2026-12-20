@@ -287,14 +287,11 @@ impl MacGatt {
         })?;
         let text = match state {
             CBManagerState::PoweredOn => return Ok(()),
-            CBManagerState::PoweredOff => "Bluetooth is off: turn it on to use a Bluetooth key",
-            CBManagerState::Unauthorized => {
-                "Allow Vaultkeeper to use Bluetooth in System Settings, Privacy & Security, \
-                 Bluetooth"
-            }
-            _ => "Bluetooth cannot be used on this computer",
+            CBManagerState::PoweredOff => vk_i18n::t("os-security-key-ble-off"),
+            CBManagerState::Unauthorized => vk_i18n::t("os-security-key-ble-bluetooth-mac-unauth"),
+            _ => vk_i18n::t("os-security-key-ble-bluetooth-unauth"),
         };
-        Err(Stop::Failed(text.to_owned()))
+        Err(Stop::Failed(text))
     }
 
     fn connect(&mut self, wanted: &dyn Fn() -> bool) -> Result<Retained<CBPeripheral>, Stop> {
@@ -363,7 +360,7 @@ impl MacGatt {
             .unwrap_or_else(NSArray::new)
             .iter()
             .find(|service| uuid_text(&*unsafe { service.UUID() }) == FIDO_SERVICE)
-            .ok_or_else(|| Stop::Failed("The Bluetooth key offers no FIDO service".to_owned()))?;
+            .ok_or_else(|| Stop::Failed(vk_i18n::t("os-security-key-ble-no-fido-service")))?;
         // SAFETY: the service belongs to the connected peripheral.
         unsafe { peripheral.discoverCharacteristics_forService(None, &service) };
         self.wait(wanted, Some(STEP), |event| match event {
@@ -413,7 +410,7 @@ impl MacGatt {
         self.characteristics
             .get(uuid)
             .cloned()
-            .ok_or_else(|| "The Bluetooth key offers no usable FIDO service".to_owned())
+            .ok_or_else(|| vk_i18n::t("os-security-key-ble-no-fido"))
     }
 
     fn read(&mut self, wanted: &dyn Fn() -> bool, uuid: &str) -> Result<Vec<u8>, Stop> {
@@ -468,7 +465,7 @@ impl MacGatt {
                 return Err(Stop::Ended);
             }
             if until.is_some_and(|until| Instant::now() >= until) {
-                return Err(Stop::Failed("The Bluetooth key did not answer".to_owned()));
+                return Err(Stop::Failed(vk_i18n::t("os-security-key-ble-no-answer")));
             }
             let event = match self.events.recv_timeout(TICK) {
                 Ok(event) => event,
@@ -500,7 +497,7 @@ fn fido_service_uuid() -> Retained<CBUUID> {
 }
 
 fn lost() -> String {
-    "The connection to the Bluetooth key was lost".to_owned()
+    vk_i18n::t("os-security-key-ble-lost")
 }
 
 impl Gatt for MacGatt {

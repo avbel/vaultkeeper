@@ -10,16 +10,9 @@ use vk_vault::model::{
 pub const WAIT_CHOICES: [u32; 6] = [1, 2, 7, 14, 30, 90];
 pub const DEFAULT_WAIT_DAYS: u32 = 7;
 
-pub const NOT_AN_INVITATION: &str = "That is not an emergency access invitation link";
-pub const EMPTY_INVITATION: &str = "Paste the invitation link from the email";
-
 #[must_use]
 pub fn days_label(days: u32) -> String {
-    if days == 1 {
-        "1 day".to_owned()
-    } else {
-        format!("{days} days")
-    }
+    vk_i18n::tn("emergency-days", "count", i64::from(days))
 }
 
 /// The standard choices plus the grant's own value when the server holds another one, so editing
@@ -36,14 +29,14 @@ pub fn wait_index(options: &[u32], days: u32) -> Option<usize> {
 }
 
 #[must_use]
-pub const fn status_label(status: EmergencyStatus) -> &'static str {
-    match status {
-        EmergencyStatus::Invited => "Invited",
-        EmergencyStatus::Accepted => "Accepted",
-        EmergencyStatus::Confirmed => "Confirmed",
-        EmergencyStatus::RecoveryInitiated => "Recovery requested",
-        EmergencyStatus::RecoveryApproved => "Recovery approved",
-    }
+pub fn status_label(status: EmergencyStatus) -> String {
+    vk_i18n::t(match status {
+        EmergencyStatus::Invited => "emergency-status-invited",
+        EmergencyStatus::Accepted => "emergency-status-accepted",
+        EmergencyStatus::Confirmed => "emergency-status-confirmed",
+        EmergencyStatus::RecoveryInitiated => "emergency-status-recovery-initiated",
+        EmergencyStatus::RecoveryApproved => "emergency-status-recovery-approved",
+    })
 }
 
 /// 0 neutral, 1 accent, 2 success, 3 warning, 4 danger: the colour of the status badge.
@@ -59,11 +52,11 @@ pub const fn badge_tone(status: EmergencyStatus) -> i32 {
 }
 
 #[must_use]
-pub const fn access_label(access: EmergencyAccessType) -> &'static str {
-    match access {
-        EmergencyAccessType::View => "View",
-        EmergencyAccessType::Takeover => "Takeover",
-    }
+pub fn access_label(access: EmergencyAccessType) -> String {
+    vk_i18n::t(match access {
+        EmergencyAccessType::View => "emergency-access-view",
+        EmergencyAccessType::Takeover => "emergency-access-takeover",
+    })
 }
 
 #[must_use]
@@ -106,11 +99,11 @@ pub struct Actions {
 }
 
 #[must_use]
-pub const fn remove_label(role: Role) -> &'static str {
-    match role {
-        Role::Trusted => "Remove",
-        Role::Granted => "Leave",
-    }
+pub fn remove_label(role: Role) -> String {
+    vk_i18n::t(match role {
+        Role::Trusted => "emergency-remove-label-remove",
+        Role::Granted => "emergency-remove-label-leave",
+    })
 }
 
 /// The server accepts `view` only on a View grant and `takeover` only on a Takeover one, both
@@ -186,7 +179,7 @@ pub fn display_name(grant: &EmergencyGrant) -> &str {
 #[must_use]
 pub fn notice(role: Role, grant: &EmergencyGrant) -> Option<String> {
     (role == Role::Trusted && grant.status == EmergencyStatus::RecoveryInitiated)
-        .then(|| format!("{} asked for access", display_name(grant)))
+        .then(|| vk_i18n::t1("emergency-notice-asked", "name", display_name(grant)))
 }
 
 /// What the user is waiting for, when there is nothing to press.
@@ -194,18 +187,19 @@ pub fn notice(role: Role, grant: &EmergencyGrant) -> Option<String> {
 pub fn info(role: Role, grant: &EmergencyGrant) -> Option<String> {
     let name = display_name(grant);
     match (role, grant.status) {
-        (Role::Trusted, EmergencyStatus::Invited) => Some(format!(
-            "Waiting for {name} to accept the invitation from the email"
-        )),
-        (Role::Granted, EmergencyStatus::Accepted | EmergencyStatus::Invited) => {
-            Some(format!("Waiting for {name} to confirm"))
+        (Role::Trusted, EmergencyStatus::Invited) => {
+            Some(vk_i18n::t1("emergency-info-waiting-accept", "name", name))
         }
-        (Role::Granted, EmergencyStatus::RecoveryInitiated) => Some(format!(
-            "Waiting: access opens after {} unless approved sooner",
-            days_label(grant.wait_time_days)
+        (Role::Granted, EmergencyStatus::Accepted | EmergencyStatus::Invited) => {
+            Some(vk_i18n::t1("emergency-info-waiting-confirm", "name", name))
+        }
+        (Role::Granted, EmergencyStatus::RecoveryInitiated) => Some(vk_i18n::t1(
+            "emergency-info-waiting-recovery",
+            "wait",
+            days_label(grant.wait_time_days),
         )),
         (Role::Granted, EmergencyStatus::RecoveryApproved) => {
-            Some(format!("{name} approved your request"))
+            Some(vk_i18n::t1("emergency-info-approved", "name", name))
         }
         _ => None,
     }
@@ -287,11 +281,11 @@ fn group(
         .collect();
     if listed.is_empty() {
         let text = if query.is_empty() {
-            empty
+            empty.to_owned()
         } else {
-            "No matches"
+            vk_i18n::t("browser-picker-no-matches")
         };
-        rows.push(note(text, accepts));
+        rows.push(note(&text, accepts));
     } else {
         rows.extend(listed);
     }
@@ -301,20 +295,20 @@ fn group(
 #[must_use]
 pub fn list_rows(overview: &EmergencyOverview, query: &str) -> Vec<ListRow> {
     let query = query.trim().to_lowercase();
-    let mut rows = vec![header("Trusted contacts", false)];
+    let mut rows = vec![header(&vk_i18n::t("emergency-group-trusted"), false)];
     group(
         &mut rows,
         &overview.trusted,
         &query,
-        "No one can recover your account yet",
+        &vk_i18n::t("emergency-empty-trusted"),
         false,
     );
-    rows.push(header("You are trusted by", true));
+    rows.push(header(&vk_i18n::t("emergency-group-granted"), true));
     group(
         &mut rows,
         &overview.granted,
         &query,
-        "No one has trusted you yet",
+        &vk_i18n::t("emergency-empty-granted"),
         true,
     );
     rows
@@ -346,11 +340,11 @@ pub enum InvitationError {
 
 impl InvitationError {
     #[must_use]
-    pub const fn message(self) -> &'static str {
-        match self {
-            Self::Empty => EMPTY_INVITATION,
-            Self::NotAnInvitation => NOT_AN_INVITATION,
-        }
+    pub fn message(self) -> String {
+        vk_i18n::t(match self {
+            Self::Empty => "emergency-empty-invitation",
+            Self::NotAnInvitation => "emergency-not-invitation",
+        })
     }
 }
 
@@ -391,13 +385,13 @@ fn is_grant_id(id: &str) -> bool {
 
 /// # Errors
 /// The text to show when the address cannot be an email; the server checks the rest.
-pub fn validate_invite_email(input: &str) -> Result<String, &'static str> {
+pub fn validate_invite_email(input: &str) -> Result<String, String> {
     let email = input.trim();
     if email.is_empty() {
-        return Err("Enter the contact's email address");
+        return Err(vk_i18n::t("emergency-err-invite-empty"));
     }
     if !email.contains('@') {
-        return Err("That does not look like an email address");
+        return Err(vk_i18n::t("emergency-err-invite-invalid"));
     }
     Ok(email.to_owned())
 }
@@ -407,15 +401,15 @@ const MIN_PASSWORD_CHARS: usize = 12;
 
 /// # Errors
 /// The text to show when the new master password is empty, too short or typed differently twice.
-pub fn validate_new_password(password: &str, repeat: &str) -> Result<(), &'static str> {
+pub fn validate_new_password(password: &str, repeat: &str) -> Result<(), String> {
     if password.is_empty() {
-        return Err("Enter the new master password");
+        return Err(vk_i18n::t("emergency-err-password-empty"));
     }
     if password != repeat {
-        return Err("The passwords do not match");
+        return Err(vk_i18n::t("emergency-err-password-mismatch"));
     }
     if password.chars().count() < MIN_PASSWORD_CHARS {
-        return Err("The master password must have at least 12 characters");
+        return Err(vk_i18n::t("emergency-err-password-short"));
     }
     Ok(())
 }
@@ -557,8 +551,8 @@ mod tests {
         assert!(validate_new_password("a", "b").is_err());
         assert!(validate_new_password("twelve chars", "twelve chars").is_ok());
         assert_eq!(
-            validate_new_password("short", "short"),
-            Err("The master password must have at least 12 characters")
+            validate_new_password("short", "short").err().as_deref(),
+            Some("The master password must have at least 12 characters")
         );
         assert!(validate_new_password("elf élan élève", "elf élan élève").is_ok());
     }

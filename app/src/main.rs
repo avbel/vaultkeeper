@@ -26,6 +26,7 @@ fn main() -> ExitCode {
 }
 
 fn run() -> anyhow::Result<()> {
+    vk_i18n::init_from_env();
     let (mut raw_args, skip) = take_skip_flag(std::env::args().skip(1).collect());
     security_gate::set_skip(skip);
     // Before the usual hardening: the command `run` starts would inherit most of it.

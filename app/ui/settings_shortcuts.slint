@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Btn, CopyBtn, ShortcutRecorder } from "kit.slint";
 import { SettingRow } from "setting_row.slint";
 
@@ -37,7 +38,7 @@ component HotkeyField inherits VerticalLayout {
         font-size: Theme.font-hint;
         wrap: word-wrap;
         accessible-role: AccessibleRole.text;
-        accessible-label: root.label + " note";
+        accessible-label: I18n.t1(I18n.rev, "settings-shortcuts-note-label", "label", root.label);
         accessible-value: self.text;
     }
 }
@@ -59,7 +60,7 @@ export component ShortcutsTab inherits VerticalLayout {
     spacing: Theme.s2;
     HotkeyField {
         changed recording => { root.recording-reported(1, self.recording); }
-        label: "Quick Panel hotkey";
+        label: I18n.t(I18n.rev, "settings-shortcuts-quick-panel");
         view: root.hotkeys[0];
         clearable: false;
         pressed(text, control, meta, alt, shift) => { return root.hotkey-pressed(0, text, control, meta, alt, shift); }
@@ -67,21 +68,21 @@ export component ShortcutsTab inherits VerticalLayout {
     }
     HotkeyField {
         changed recording => { root.recording-reported(2, self.recording); }
-        label: "Generator hotkey";
+        label: I18n.t(I18n.rev, "settings-shortcuts-generator");
         view: root.hotkeys[1];
         pressed(text, control, meta, alt, shift) => { return root.hotkey-pressed(1, text, control, meta, alt, shift); }
         accepted(accelerator) => { root.hotkey-accepted(1, accelerator); }
     }
     HotkeyField {
         changed recording => { root.recording-reported(3, self.recording); }
-        label: "New Send hotkey";
+        label: I18n.t(I18n.rev, "settings-shortcuts-new-send");
         view: root.hotkeys[2];
         pressed(text, control, meta, alt, shift) => { return root.hotkey-pressed(2, text, control, meta, alt, shift); }
         accepted(accelerator) => { root.hotkey-accepted(2, accelerator); }
     }
     if root.shortcuts-configurable: Btn {
-        tooltip: "Open system shortcuts";
-        text: "Change in system settings…";
+        tooltip: I18n.t(I18n.rev, "settings-shortcuts-open-system-tooltip");
+        text: I18n.t(I18n.rev, "settings-shortcuts-change-system");
         clicked => { root.configure-shortcuts(); }
     }
     if root.shortcut-lines-hint != "": VerticalLayout {
@@ -108,14 +109,14 @@ export component ShortcutsTab inherits VerticalLayout {
                     horizontal-stretch: 1;
                     wrap: word-wrap;
                     accessible-role: AccessibleRole.text;
-                    accessible-label: "Shortcut binding lines";
+                    accessible-label: I18n.t(I18n.rev, "settings-shortcuts-binding-lines-label");
                     accessible-value: self.text;
                 }
                 CopyBtn {
-                    tooltip: "Copy bindings";
+                    tooltip: I18n.t(I18n.rev, "settings-shortcuts-copy-bindings-tooltip");
                     y: 0px;
                     code: 3;
-                    label: "Copy shortcut binding lines";
+                    label: I18n.t(I18n.rev, "settings-shortcuts-copy-bindings-label");
                     emphasized: true;
                     copy => { return root.copy-shortcut-lines(); }
                 }

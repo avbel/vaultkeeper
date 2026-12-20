@@ -17,13 +17,13 @@ pub enum ReportKind {
 
 impl ReportKind {
     #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Exposed => "Exposed",
-            Self::Breached => "Breached",
-            Self::Reused => "Reused",
-            Self::Weak => "Weak",
-        }
+    pub fn label(self) -> String {
+        vk_i18n::t(match self {
+            Self::Exposed => "report-exposed",
+            Self::Breached => "report-breached",
+            Self::Reused => "report-reused",
+            Self::Weak => "report-weak",
+        })
     }
 
     /// The network checks the entry's list depends on.
@@ -153,14 +153,21 @@ impl ReportView {
     pub fn breach_notice(&self, id: &str) -> Option<String> {
         let hit = self.site_breaches.get(id)?;
         Some(match &hit.password_date {
-            Some(set) => format!(
-                "{} breach on {} · password last set {set}. Change this password.",
-                hit.title, hit.breach_date
+            Some(set) => vk_i18n::t3(
+                "report-breach-with-date",
+                "title",
+                hit.title.as_ref(),
+                "date",
+                hit.breach_date.as_ref(),
+                "set",
+                set.as_ref(),
             ),
-            None => format!(
-                "{} breach on {} · the vault does not say when this password was set. Change it \
-                 unless you did after the breach.",
-                hit.title, hit.breach_date
+            None => vk_i18n::t2(
+                "report-breach-unknown-date",
+                "title",
+                hit.title.as_ref(),
+                "date",
+                hit.breach_date.as_ref(),
             ),
         })
     }

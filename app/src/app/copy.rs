@@ -15,10 +15,6 @@ use crate::{
     viewmodel::{self, copy_label, status_line},
 };
 
-const WAITING_FOR_PERMISSION: &str = "Waiting for clipboard permission: in the system dialog \
-                                      switch on Allow Remote Interaction, then Share";
-const WAITING_FOR_CLIPBOARD: &str = "Waiting for the clipboard…";
-
 impl<S: VaultService> App<S> {
     /// Returns whether the value reached the clipboard (the button then shows ✓).
     pub(super) fn copy_item_field(&self, item: &ItemSummary, field: CopyField) -> bool {
@@ -48,12 +44,12 @@ impl<S: VaultService> App<S> {
         clear_after: Option<std::time::Duration>,
     ) -> bool {
         if value.is_empty() {
-            self.toast("Nothing to copy", true);
+            self.toast(&vk_i18n::t("copy-nothing"), true);
             return false;
         }
         // A second click while the dialog is open would queue a second copy behind it and
         // report twice.
-        if let Some(waiting) = self.copy_waiting.get() {
+        if let Some(waiting) = self.copy_waiting.borrow().as_deref() {
             self.toast(waiting, false);
             return false;
         }
@@ -64,13 +60,13 @@ impl<S: VaultService> App<S> {
                 permission_dialog,
             } => {
                 tracing::info!(permission_dialog, "copy waits for the clipboard");
-                let waiting = if permission_dialog {
-                    WAITING_FOR_PERMISSION
+                let waiting = vk_i18n::t(if permission_dialog {
+                    "copy-waiting-permission"
                 } else {
-                    WAITING_FOR_CLIPBOARD
-                };
-                self.copy_waiting.set(Some(waiting));
-                self.toast(waiting, false);
+                    "copy-waiting-clipboard"
+                });
+                self.copy_waiting.replace(Some(waiting.clone()));
+                self.toast(&waiting, false);
                 let label = label.to_owned();
                 self.exec.spawn_blocking(
                     move || {
@@ -79,10 +75,10 @@ impl<S: VaultService> App<S> {
                         })
                     },
                     handler!(self, |app, copied| {
-                        app.copy_waiting.set(None);
+                        app.copy_waiting.replace(None);
                         if app.copy_finished(&label, clear_after, copied) {
                             tracing::info!("copy landed once the permission was given");
-                            app.toast(&format!("Copied {label}"), false);
+                            app.toast(&vk_i18n::t1("copy-copied", "label", label.as_str()), false);
                         }
                     }),
                 );
@@ -99,7 +95,10 @@ impl<S: VaultService> App<S> {
         copied: HookResult<()>,
     ) -> bool {
         if let Err(error) = copied {
-            self.toast(&format!("Copy failed: {error}"), true);
+            self.toast(
+                &vk_i18n::t1("copy-failed", "error", error.to_string()),
+                true,
+            );
             return false;
         }
         let total = clear_after.map_or(0, |after| {
@@ -107,8 +106,11 @@ impl<S: VaultService> App<S> {
         });
         let clears_at =
             self.hooks.clock.unix_now() + clear_after.map_or(0, |after| after.as_secs());
-        self.clip
-            .replace(Some((format!("Copied {label}").into(), clears_at, total)));
+        self.clip.replace(Some((
+            vk_i18n::t1("copy-copied", "label", label).into(),
+            clears_at,
+            total,
+        )));
         self.restore_clip_status();
         true
     }

@@ -85,7 +85,7 @@ async fn open_service(wanted: &dyn Fn() -> bool) -> Result<Option<OpenService>, 
         .filter_map(|interfaces| interfaces.get(ADAPTER))
         .any(|adapter| flag(adapter, "Powered"))
     {
-        return Err("Bluetooth is off: turn it on to use a Bluetooth key".to_owned());
+        return Err(vk_i18n::t("os-security-key-ble-off"));
     }
     let keys: Vec<OwnedObjectPath> = objects
         .iter()
@@ -100,10 +100,7 @@ async fn open_service(wanted: &dyn Fn() -> bool) -> Result<Option<OpenService>, 
         .map(|(path, _)| path.clone())
         .collect();
     if keys.is_empty() {
-        return Err(
-            "No paired Bluetooth security key: pair it in the system's Bluetooth settings first"
-                .to_owned(),
-        );
+        return Err(vk_i18n::t("os-security-key-ble-no-paired"));
     }
     let Some((device, ours)) = connect_any(&connection, &keys, wanted).await else {
         return Ok(None);
@@ -135,7 +132,7 @@ async fn open_fido(
         characteristics.get(STATUS),
         characteristics.get(CONTROL_POINT_LENGTH),
     ) else {
-        return Err("The Bluetooth key offers no usable FIDO service".to_owned());
+        return Err(vk_i18n::t("os-security-key-ble-no-fido"));
     };
     let length = read_value(connection, length).await?;
     let max_write = match length.as_slice() {

@@ -1,0 +1,11 @@
+// Every window instance (and the tray icon) gets its own copy of this global.
+// Rust binds the callbacks to `vk-i18n` and sets `rev` immediately after creation,
+// before showing the window. Passing `I18n.rev` makes Slint re-evaluate bindings on switch.
+export global I18n {
+    in-out property <int> rev: 0;
+    pure callback t(int, string) -> string;
+    pure callback t1(int, string, string, string) -> string;
+    pure callback t2(int, string, string, string, string, string) -> string;
+    pure callback t3(int, string, string, string, string, string, string, string) -> string;
+    pure callback tn(int, string, string, int) -> string;
+}

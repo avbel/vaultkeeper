@@ -2,10 +2,12 @@
 //! text Send that is deleted after a day.
 //! Pure parts only: whether an item can be shared, the text the recipient reads and the Send draft.
 
-use vk_vault::model::{
-    CustomField, ItemData, ItemDraft, ItemSummary, RESERVED_FIELDS, SendDraft, record_display_value,
-};
+use std::borrow::Cow;
+
+use vk_vault::model::{CustomField, ItemData, ItemDraft, ItemSummary, RESERVED_FIELDS, SendDraft};
 use zeroize::Zeroizing;
+
+use crate::viewmodel::{record_display_value, record_field_label};
 
 /// The server deletes the Send this long after it is created.
 pub const SHARE_LIFETIME_SECS: i64 = 86_400;
@@ -41,16 +43,19 @@ fn item_text(draft: &ItemDraft) -> Option<Zeroizing<String>> {
             uris,
             ..
         } => {
-            lines.field("Username", username);
-            lines.field("Password", password);
+            lines.field(vk_i18n::t("field-username"), username);
+            lines.field(vk_i18n::t("field-password"), password.as_str());
             for uri in uris {
-                lines.field("URL", uri);
+                lines.field(vk_i18n::t("field-url"), uri);
             }
             lines.custom_fields(&draft.fields);
         }
         ItemData::Record(record) => {
             for (field, value) in record.entries() {
-                lines.field(field.label, record_display_value(field, value));
+                lines.field(
+                    record_field_label(field),
+                    record_display_value(field, value),
+                );
             }
             lines.custom_fields(&draft.fields);
         }
@@ -67,20 +72,20 @@ fn item_text(draft: &ItemDraft) -> Option<Zeroizing<String>> {
                 .filter(|part| !part.is_empty())
                 .collect::<Vec<_>>()
                 .join("/");
-            lines.field("Cardholder", cardholder_name);
-            lines.field("Brand", brand);
-            lines.field("Number", number);
-            lines.field("Expires", &expires);
-            lines.field("Security code", code);
+            lines.field(vk_i18n::t("field-cardholder"), cardholder_name);
+            lines.field(vk_i18n::t("field-brand"), brand);
+            lines.field(vk_i18n::t("field-number"), number.as_str());
+            lines.field(vk_i18n::t("field-expires"), &expires);
+            lines.field(vk_i18n::t("field-security-code"), code.as_str());
         }
         ItemData::SshKey {
             private_key,
             public_key,
             fingerprint,
         } => {
-            lines.block("Private key", private_key);
-            lines.block("Public key", public_key);
-            lines.field("Fingerprint", fingerprint);
+            lines.block(vk_i18n::t("field-private-key"), private_key);
+            lines.block(vk_i18n::t("field-public-key"), public_key);
+            lines.field(vk_i18n::t("field-fingerprint"), fingerprint);
         }
         ItemData::SecureNote | ItemData::Identity(_) => return None,
     }
@@ -91,26 +96,27 @@ fn item_text(draft: &ItemDraft) -> Option<Zeroizing<String>> {
 #[derive(Default)]
 struct Lines<'a> {
     /// Label, value and whether the value starts on its own line.
-    parts: Vec<(&'a str, &'a str, bool)>,
+    parts: Vec<(Cow<'a, str>, Cow<'a, str>, bool)>,
 }
 
 impl<'a> Lines<'a> {
-    fn field(&mut self, label: &'a str, value: &'a str) {
+    fn field(&mut self, label: impl Into<Cow<'a, str>>, value: impl Into<Cow<'a, str>>) {
+        let value = value.into();
         if !value.is_empty() {
-            self.parts.push((label, value, false));
+            self.parts.push((label.into(), value, false));
         }
     }
 
     fn custom_fields(&mut self, fields: &'a [CustomField]) {
         for field in fields.iter().filter(|field| is_shared_field(field)) {
-            self.field(&field.name, &field.value);
+            self.field(field.name.as_str(), field.value.as_str());
         }
     }
 
-    fn block(&mut self, label: &'a str, value: &'a str) {
+    fn block(&mut self, label: impl Into<Cow<'a, str>>, value: &'a str) {
         let value = value.trim_end();
         if !value.is_empty() {
-            self.parts.push((label, value, true));
+            self.parts.push((label.into(), Cow::Borrowed(value), true));
         }
     }
 

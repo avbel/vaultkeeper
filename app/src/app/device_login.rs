@@ -25,13 +25,13 @@ impl<S: VaultService> App<S> {
         let server = match server_url::normalize(&window.get_server()) {
             Ok(server) => server.url,
             Err(error) => {
-                window.set_server_error(error.to_string().into());
+                window.set_server_error(error.message().into());
                 return;
             }
         };
         let email = window.get_email().trim().to_owned();
         if email.is_empty() {
-            window.set_error_text("Enter your email".into());
+            window.set_error_text(vk_i18n::t("auth-enter-email").into());
             return;
         }
         self.remember_last_login(&server, &email);

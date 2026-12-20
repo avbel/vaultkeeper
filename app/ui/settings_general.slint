@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Divider, SectionLabel, Toggle } from "kit.slint";
 import { SettingRow } from "setting_row.slint";
 
@@ -34,20 +35,20 @@ export component GeneralTab inherits VerticalLayout {
 
     vertical-stretch: 0;
     spacing: Theme.s2;
-    SectionLabel { text: "ACCOUNT"; }
-    ValueRow { text: "Server"; value: root.server; }
-    if root.server != "": ValueRow { text: "Server software"; value: root.server-software; }
+    SectionLabel { text: I18n.t(I18n.rev, "settings-general-account"); }
+    ValueRow { text: I18n.t(I18n.rev, "settings-general-server"); value: root.server; }
+    if root.server != "": ValueRow { text: I18n.t(I18n.rev, "settings-general-server-software"); value: root.server-software; }
     Divider { }
-    SectionLabel { text: "STARTUP"; }
-    Toggle { text: "Start at login"; checked <=> root.start-at-login; toggled(v) => { root.start-at-login-toggled(v); } }
+    SectionLabel { text: I18n.t(I18n.rev, "settings-general-startup"); }
+    Toggle { text: I18n.t(I18n.rev, "settings-general-start-at-login"); checked <=> root.start-at-login; toggled(v) => { root.start-at-login-toggled(v); } }
     if root.updates-managed-note == "": Toggle {
-        text: "Update automatically";
+        text: I18n.t(I18n.rev, "settings-general-auto-update");
         description: root.auto-update-description;
         checked <=> root.auto-update;
         toggled(v) => { root.auto-update-toggled(v); }
     }
     if root.updates-managed-note != "": SettingRow {
-        text: "Updates";
+        text: I18n.t(I18n.rev, "settings-general-updates");
         Text {
             text: root.updates-managed-note;
             color: Theme.text-muted;
@@ -55,8 +56,8 @@ export component GeneralTab inherits VerticalLayout {
             vertical-alignment: center;
         }
     }
-    Toggle { text: "Ask to unlock on start"; checked <=> root.ask-unlock-on-start; toggled(v) => { root.ask-unlock-toggled(v); } }
+    Toggle { text: I18n.t(I18n.rev, "settings-general-ask-unlock"); checked <=> root.ask-unlock-on-start; toggled(v) => { root.ask-unlock-toggled(v); } }
     Divider { }
-    SectionLabel { text: "ABOUT"; }
-    ValueRow { text: "Vaultkeeper version"; value: root.app-version; }
+    SectionLabel { text: I18n.t(I18n.rev, "settings-general-about"); }
+    ValueRow { text: I18n.t(I18n.rev, "settings-general-app-version"); value: root.app-version; }
 }

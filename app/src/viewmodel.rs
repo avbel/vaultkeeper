@@ -49,18 +49,18 @@ pub const fn kind_code(kind: ItemKind) -> i32 {
 }
 
 #[must_use]
-pub const fn kind_label(kind: ItemKind) -> &'static str {
-    match kind {
-        ItemKind::Login => "Login",
-        ItemKind::SecureNote => "Secure note",
-        ItemKind::Card => "Card",
-        ItemKind::Identity => "Identity",
-        ItemKind::SshKey => "SSH key",
-        ItemKind::Record(RecordKind::BankAccount) => "Bank account",
-        ItemKind::Record(RecordKind::DriversLicense) => "Driver's license",
-        ItemKind::Record(RecordKind::Passport) => "Passport",
-        ItemKind::Unsupported(_) => "Unsupported item",
-    }
+pub fn kind_label(kind: ItemKind) -> String {
+    vk_i18n::t(match kind {
+        ItemKind::Login => "kind-login",
+        ItemKind::SecureNote => "kind-note",
+        ItemKind::Card => "kind-card",
+        ItemKind::Identity => "kind-identity",
+        ItemKind::SshKey => "kind-ssh-key",
+        ItemKind::Record(RecordKind::BankAccount) => "kind-bank-account",
+        ItemKind::Record(RecordKind::DriversLicense) => "kind-drivers-license",
+        ItemKind::Record(RecordKind::Passport) => "kind-passport",
+        ItemKind::Unsupported(_) => "kind-unsupported",
+    })
 }
 
 /// Record fields take codes 20..80, a block of `RECORD_STRIDE` per kind; 11 is the Send link and
@@ -135,39 +135,98 @@ pub fn copy_field(code: i32) -> Option<CopyField> {
 }
 
 #[must_use]
+pub fn record_field_label(field: &vk_vault::model::RecordField) -> String {
+    let key = match field.key {
+        "bankName" => "record-field-bank-name",
+        "nameOnAccount" => "record-field-name-on-account",
+        "accountType" => "record-field-account-type",
+        "accountNumber" => "record-field-account-number",
+        "routingNumber" => "record-field-routing-number",
+        "branchNumber" => "record-field-branch-number",
+        "pin" => "record-field-pin",
+        "swiftCode" => "record-field-swift-code",
+        "iban" => "record-field-iban",
+        "bankContactPhone" => "record-field-bank-contact-phone",
+        "firstName" => "field-first-name",
+        "middleName" => "field-middle-name",
+        "lastName" => "field-last-name",
+        "licenseNumber" => "field-license-number",
+        "dateOfBirth" => "record-field-date-of-birth",
+        "issuingCountry" => "record-field-issuing-country",
+        "issuingState" => "record-field-issuing-state",
+        "issuingAuthority" => "record-field-issuing-authority",
+        "issueDate" => "record-field-issue-date",
+        "expirationDate" => "record-field-expiration-date",
+        "licenseClass" => "record-field-license-class",
+        "givenName" => "record-field-given-name",
+        "surname" => "record-field-surname",
+        "sex" => "record-field-sex",
+        "birthPlace" => "record-field-birth-place",
+        "nationality" => "record-field-nationality",
+        "passportNumber" => "field-passport-number",
+        "passportType" => "record-field-passport-type",
+        "nationalIdentificationNumber" => "record-field-national-id",
+        _ => return field.label.to_owned(),
+    };
+    vk_i18n::t(key)
+}
+
+/// Localized display value for record fields whose stored value is an enum ID (bank `accountType`).
+#[must_use]
+pub fn record_display_value<'a>(
+    field: &vk_vault::model::RecordField,
+    value: &'a str,
+) -> Cow<'a, str> {
+    if field.key != "accountType" {
+        return Cow::Borrowed(value);
+    }
+    let key = match value {
+        "checking" => "record-account-type-checking",
+        "savings" => "record-account-type-savings",
+        "certificateOfDeposit" => "record-account-type-cd",
+        "lineOfCredit" => "record-account-type-loc",
+        "investmentBrokerage" => "record-account-type-investment",
+        "moneyMarket" => "record-account-type-money-market",
+        "other" => "record-account-type-other",
+        _ => return Cow::Borrowed(value),
+    };
+    Cow::Owned(vk_i18n::t(key))
+}
+
+#[must_use]
 pub fn copy_label(field: CopyField) -> Cow<'static, str> {
-    let label = match field {
-        CopyField::Username => "username",
-        CopyField::Password => "password",
-        CopyField::Totp => "TOTP",
-        CopyField::Uri => "URI",
-        CopyField::Notes => "notes",
-        CopyField::CardNumber => "card number",
-        CopyField::CardCode => "security code",
-        CopyField::Email => "email",
-        CopyField::Phone => "phone",
-        CopyField::SshPublicKey => "public key",
-        CopyField::SshPrivateKey => "private key",
-        CopyField::Custom(_) => "field",
+    let key = match field {
+        CopyField::Username => "copy-label-username",
+        CopyField::Password => "copy-label-password",
+        CopyField::Totp => "copy-label-totp",
+        CopyField::Uri => "copy-label-uri",
+        CopyField::Notes => "copy-label-notes",
+        CopyField::CardNumber => "copy-label-card-number",
+        CopyField::CardCode => "copy-label-security-code",
+        CopyField::Email => "copy-label-email",
+        CopyField::Phone => "copy-label-phone",
+        CopyField::SshPublicKey => "copy-label-public-key",
+        CopyField::SshPrivateKey => "copy-label-private-key",
+        CopyField::Custom(_) => "copy-label-field",
         CopyField::Record(kind, index) => {
-            return kind
-                .fields()
-                .get(index)
-                .map_or(Cow::Borrowed("field"), |field| in_sentence(field.label));
+            return kind.fields().get(index).map_or_else(
+                || Cow::Owned(vk_i18n::t("copy-label-field")),
+                |field| Cow::Owned(in_sentence(record_field_label(field))),
+            );
         }
     };
-    Cow::Borrowed(label)
+    Cow::Owned(vk_i18n::t(key))
 }
 
 /// "Account number" → "account number"; an acronym such as "IBAN" or "PIN" keeps its case.
-fn in_sentence(label: &'static str) -> Cow<'static, str> {
+fn in_sentence(label: String) -> String {
     let first_word = label.split(' ').next().unwrap_or_default();
     if first_word.chars().all(|c| c.is_ascii_uppercase()) {
-        return Cow::Borrowed(label);
+        return label;
     }
     let mut chars = label.chars();
-    chars.next().map_or(Cow::Borrowed(label), |first| {
-        Cow::Owned(first.to_lowercase().chain(chars).collect())
+    chars.next().map_or(label.clone(), |first| {
+        first.to_lowercase().chain(chars).collect()
     })
 }
 
@@ -206,9 +265,10 @@ pub fn row_buttons(item: &ItemSummary) -> [Option<CopyField>; 2] {
 
 fn button(field: Option<CopyField>) -> (i32, SharedString) {
     field.map_or((-1, SharedString::new()), |field| {
+        let label = copy_label(field);
         (
             copy_code(field),
-            format!("Copy {}", copy_label(field)).into(),
+            vk_i18n::t1("copy-button-label", "label", label.as_ref()).into(),
         )
     })
 }
@@ -269,11 +329,23 @@ pub fn human_size(bytes: u64) -> String {
 #[must_use]
 pub fn synced_text(seconds_ago: Option<u64>) -> String {
     match seconds_ago {
-        None => "Not synced yet".to_owned(),
-        Some(0..60) => "Synced just now".to_owned(),
-        Some(seconds @ 60..3600) => format!("Synced {} min ago", seconds / 60),
-        Some(seconds @ 3600..86_400) => format!("Synced {} h ago", seconds / 3600),
-        Some(seconds) => format!("Synced {} d ago", seconds / 86_400),
+        None => vk_i18n::t("sync-not-yet"),
+        Some(0..60) => vk_i18n::t("sync-just-now"),
+        Some(seconds @ 60..3600) => vk_i18n::tn(
+            "sync-minutes-ago",
+            "minutes",
+            i64::try_from(seconds / 60).unwrap_or(i64::MAX),
+        ),
+        Some(seconds @ 3600..86_400) => vk_i18n::tn(
+            "sync-hours-ago",
+            "hours",
+            i64::try_from(seconds / 3600).unwrap_or(i64::MAX),
+        ),
+        Some(seconds) => vk_i18n::tn(
+            "sync-days-ago",
+            "days",
+            i64::try_from(seconds / 86_400).unwrap_or(i64::MAX),
+        ),
     }
 }
 
@@ -286,11 +358,11 @@ pub fn tray_sync_label(
     failed: Option<&str>,
 ) -> String {
     if let Some(error) = failed {
-        return format!("Sync failed: {error}");
+        return vk_i18n::t1("sync-failed", "error", error);
     }
     match last {
-        None => "Not synced yet".to_owned(),
-        Some(last) => format!("Last synced {}", short_time(last, now)),
+        None => vk_i18n::t("sync-not-yet"),
+        Some(last) => vk_i18n::t1("sync-last-at", "time", short_time(last, now)),
     }
 }
 
@@ -320,47 +392,63 @@ pub fn status_line(
     ssh_keys: Option<usize>,
 ) -> String {
     let sync = if offline {
-        "Offline — cached vault".to_owned()
+        vk_i18n::t("status-offline-cached")
     } else {
         synced_text(seconds_since_sync)
     };
-    let items = if items == 1 {
-        "1 item".to_owned()
-    } else {
-        format!("{items} items")
+    let items = vk_i18n::tn(
+        "list-bar-item-count",
+        "count",
+        i64::try_from(items).unwrap_or(i64::MAX),
+    );
+    let ssh = match ssh_keys {
+        Some(keys) => vk_i18n::tn(
+            "status-ssh-keys",
+            "count",
+            i64::try_from(keys).unwrap_or(i64::MAX),
+        ),
+        None => vk_i18n::t("status-ssh-off"),
     };
-    match ssh_keys {
-        Some(1) => format!("{sync} · {items} · SSH agent: 1 key"),
-        Some(keys) => format!("{sync} · {items} · SSH agent: {keys} keys"),
-        None => format!("{sync} · {items} · SSH agent off"),
-    }
+    vk_i18n::t3(
+        "status-line",
+        "sync",
+        sync.as_str(),
+        "items",
+        items.as_str(),
+        "ssh",
+        ssh.as_str(),
+    )
 }
 
 #[must_use]
 pub fn error_text(error: &Error) -> String {
     match error {
-        Error::Locked => "The vault is locked".to_owned(),
-        Error::LoggedOut => "Not logged in".to_owned(),
-        Error::InvalidPassword => "Wrong master password".to_owned(),
-        Error::NotFound => "Item not found".to_owned(),
-        Error::NoSuchField => "Nothing to copy".to_owned(),
-        Error::ReadOnly => "This item is read-only".to_owned(),
+        Error::Locked => vk_i18n::t("error-locked"),
+        Error::LoggedOut => vk_i18n::t("error-logged-out"),
+        Error::InvalidPassword => vk_i18n::t("error-invalid-password"),
+        Error::NotFound => vk_i18n::t("error-not-found"),
+        Error::NoSuchField => vk_i18n::t("error-no-such-field"),
+        Error::ReadOnly => vk_i18n::t("error-read-only"),
         Error::Api(api) => api_error_text(api),
-        Error::Crypto(_) => "Decryption failed".to_owned(),
+        Error::Crypto(_) => vk_i18n::t("error-decryption-failed"),
         Error::Gen(error) => error.to_string(),
-        Error::Io(error) => format!("Storage error: {error}"),
-        Error::Cache(_) => "The local cache is damaged; sync again".to_owned(),
-        Error::Offline => vk_vault::OFFLINE_MESSAGE.to_owned(),
-        Error::Conflict => vk_vault::CONFLICT_MESSAGE.to_owned(),
-        Error::KdfDowngrade => vk_vault::KDF_DOWNGRADE_MESSAGE.to_owned(),
+        Error::Io(error) => vk_i18n::t1("error-storage", "error", error.to_string()),
+        Error::Cache(_) => vk_i18n::t("error-cache-damaged"),
+        Error::Offline => vk_i18n::t("error-offline"),
+        Error::Conflict => vk_i18n::t("error-conflict"),
+        Error::KdfDowngrade => vk_i18n::t("error-kdf-downgrade"),
+        Error::PinUnavailable => vk_i18n::t("error-pin-unavailable"),
         Error::InvalidPin { .. }
-        | Error::PinUnavailable
         | Error::DeviceLogin(_)
         | Error::Emergency(_)
         | Error::Backup(_) => error.to_string(),
         Error::Logout(errors) => match errors.0.as_slice() {
-            [only] => format!("Logged out, but one step failed: {}", error_text(only)),
-            steps => format!("Logged out, but {} steps failed", steps.len()),
+            [only] => vk_i18n::t1("error-logout-single", "error", error_text(only)),
+            steps => vk_i18n::tn(
+                "error-logout-multiple",
+                "count",
+                i64::try_from(steps.len()).unwrap_or(i64::MAX),
+            ),
         },
     }
 }
@@ -378,32 +466,34 @@ pub fn file_error_text(error: &Error) -> String {
 fn sandboxed_file_error_text(error: &Error, sandboxed: bool) -> String {
     match error {
         Error::Io(io) if sandboxed && io.kind() == std::io::ErrorKind::PermissionDenied => {
-            SANDBOX_FILE_REFUSED.to_owned()
+            vk_i18n::t("error-sandbox-file-refused")
         }
         _ => error_text(error),
     }
 }
 
-const SANDBOX_FILE_REFUSED: &str = "Vaultkeeper's sandbox (VAULTKEEPER_LANDLOCK) can't read files outside its own folders: move the file to ~/.cache or restart without the sandbox";
-
 fn api_error_text(error: &vk_api::Error) -> String {
     if error.is_offline() && !matches!(error, vk_api::Error::Server { .. }) {
-        return CANT_REACH.to_owned();
+        return vk_i18n::t("error-cant-reach-server");
     }
     match error {
-        vk_api::Error::Http(_) | vk_api::Error::Io(_) => CANT_REACH.to_owned(),
-        vk_api::Error::UntrustedUrl(host) => format!("Blocked a request to untrusted host {host}"),
+        vk_api::Error::Http(_) | vk_api::Error::Io(_) => vk_i18n::t("error-cant-reach-server"),
+        vk_api::Error::UntrustedUrl(host) => {
+            vk_i18n::t1("error-untrusted-host", "host", host.as_str())
+        }
         vk_api::Error::Tls(detail) => tls_text(detail),
-        vk_api::Error::Decode(_) => NOT_COMPATIBLE.to_owned(),
-        vk_api::Error::Url(_) => "Not a valid server URL".to_owned(),
-        vk_api::Error::InvalidServerUrl(reason) => format!("Server URL refused: {reason}"),
+        vk_api::Error::Decode(_) => vk_i18n::t("error-not-compatible-server"),
+        vk_api::Error::Url(_) => vk_i18n::t("error-invalid-server-url"),
+        vk_api::Error::InvalidServerUrl(reason) => {
+            vk_i18n::t1("error-server-url-refused", "reason", *reason)
+        }
         vk_api::Error::Server { message, .. } => message.clone(),
-        vk_api::Error::Unauthorized => "Session expired; log in again".to_owned(),
+        vk_api::Error::Unauthorized => vk_i18n::t("error-session-expired"),
     }
 }
 
 fn tls_text(detail: &str) -> String {
-    format!("Secure connection failed: {detail}")
+    vk_i18n::t1("error-tls-failed", "detail", detail)
 }
 
 pub const CANT_REACH: &str = "Can't reach server";
@@ -419,21 +509,21 @@ pub enum LoginError {
 #[must_use]
 pub fn login_error(error: &Error) -> LoginError {
     if error.is_offline() {
-        return LoginError::Server(CANT_REACH.to_owned());
+        return LoginError::Server(vk_i18n::t("error-cant-reach-server"));
     }
     match error {
         Error::Api(vk_api::Error::Http(_) | vk_api::Error::Io(_)) => {
-            LoginError::Server(CANT_REACH.to_owned())
+            LoginError::Server(vk_i18n::t("error-cant-reach-server"))
         }
         Error::Api(
             vk_api::Error::Decode(_)
             | vk_api::Error::Server {
                 status: 404 | 405, ..
             },
-        ) => LoginError::Server(NOT_COMPATIBLE.to_owned()),
-        Error::Api(vk_api::Error::Url(_)) => LoginError::Server("Not a valid URL".to_owned()),
+        ) => LoginError::Server(vk_i18n::t("error-not-compatible-server")),
+        Error::Api(vk_api::Error::Url(_)) => LoginError::Server(vk_i18n::t("error-not-valid-url")),
         Error::Api(vk_api::Error::Tls(detail)) => LoginError::Server(tls_text(detail)),
-        Error::InvalidPassword => LoginError::General("Wrong email or master password".to_owned()),
+        Error::InvalidPassword => LoginError::General(vk_i18n::t("error-wrong-credentials")),
         other => LoginError::General(error_text(other)),
     }
 }
@@ -443,8 +533,11 @@ pub fn login_error(error: &Error) -> LoginError {
 pub fn probe_text(result: &vk_vault::Result<vk_vault::model::ServerProbe>) -> (String, bool) {
     match result {
         Ok(probe) => match server_software(probe) {
-            Some(software) => (format!("Reachable · {software}"), true),
-            None => ("Reachable".to_owned(), true),
+            Some(software) => (
+                vk_i18n::t1("probe-reachable-software", "software", software),
+                true,
+            ),
+            None => (vk_i18n::t("probe-reachable"), true),
         },
         Err(error) => (probe_error(error), false),
     }
@@ -454,7 +547,9 @@ pub fn probe_text(result: &vk_vault::Result<vk_vault::model::ServerProbe>) -> (S
 #[must_use]
 pub fn server_software_text(result: &vk_vault::Result<vk_vault::model::ServerProbe>) -> String {
     match result {
-        Ok(probe) => server_software(probe).unwrap_or_else(|| "Unknown".to_owned()),
+        Ok(probe) => {
+            server_software(probe).unwrap_or_else(|| vk_i18n::t("server-software-unknown"))
+        }
         Err(error) => probe_error(error),
     }
 }
@@ -515,14 +610,14 @@ pub fn avatar_color(email: &str) -> slint::Color {
 }
 
 #[must_use]
-pub fn account_badge(account: &AccountView, state: &SessionState) -> &'static str {
+pub fn account_badge(account: &AccountView, state: &SessionState) -> String {
     if !account.logged_in {
-        return "logged out";
+        return vk_i18n::t("account-badge-logged-out");
     }
     if account.active && matches!(state, SessionState::Unlocked { .. }) {
-        return "";
+        return String::new();
     }
-    "locked"
+    vk_i18n::t("account-badge-locked")
 }
 
 #[must_use]
@@ -868,7 +963,7 @@ mod tests {
         let denied = || Error::Io(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
         assert_eq!(
             sandboxed_file_error_text(&denied(), true),
-            SANDBOX_FILE_REFUSED
+            "Vaultkeeper's sandbox (VAULTKEEPER_LANDLOCK) can't read files outside its own folders: move the file to ~/.cache or restart without the sandbox"
         );
         assert_eq!(
             sandboxed_file_error_text(&denied(), false),

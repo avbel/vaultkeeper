@@ -18,28 +18,22 @@ use crate::{
 
 /// The tray icon is a menu bar icon on macOS and a tray icon on Windows and Linux.
 #[must_use]
-pub fn tray_icon_label() -> &'static str {
-    if cfg!(not(target_os = "macos")) {
-        "Tray icon"
+pub fn tray_icon_label() -> String {
+    vk_i18n::t(if cfg!(not(target_os = "macos")) {
+        "settings-tray-icon-label"
     } else {
-        "Menu bar icon"
-    }
+        "settings-menu-bar-icon-label"
+    })
 }
 
 fn cli_path_setup() -> String {
     shell_path::exe_dir().map_or_else(String::new, |directory| shell_path::export_line(&directory))
 }
 
-const CLI_PATH_HINT: &str = "Copy and paste this command into your terminal (sh, Bash, or Zsh). It adds Vaultkeeper to PATH for that shell (in fish, pass the same folder to fish_add_path). To keep it available in new terminals, add the command to your shell startup file. Run it in the agent’s shell too if it uses a separate one. Then run vaultkeeper --help.";
-
 fn cli_path_hint_for(startup_file: Option<&str>) -> String {
     startup_file.map_or_else(
-        || CLI_PATH_HINT.to_owned(),
-        |startup_file| {
-            format!(
-                "{startup_file} already puts vaultkeeper on PATH, so new terminals of that shell find it. For another shell, or an agent’s shell that does not read that file, add this command to its startup file. Then run vaultkeeper --help."
-            )
-        },
+        || vk_i18n::t("settings-cli-path-hint"),
+        |startup_file| vk_i18n::t1("settings-cli-path-hint-configured", "file", startup_file),
     )
 }
 
@@ -103,7 +97,7 @@ impl<S: VaultService> App<S> {
 
     /// Names the server software on the General tab once the server answers.
     fn probe_settings_server(&self, window: &SettingsWindow, server: url::Url) {
-        window.set_server_software("Checking…".into());
+        window.set_server_software(vk_i18n::t("settings-checking").into());
         let vault = Arc::clone(&self.vault);
         let window = window.as_weak();
         self.exec.spawn(
@@ -158,10 +152,7 @@ impl<S: VaultService> App<S> {
         window.set_auto_update(settings.auto_update);
         window.set_updates_managed_note(updates_managed_note().into());
         if cfg!(target_os = "linux") {
-            window.set_auto_update_description(
-                "Checks daily for a new version and links to the release page when one is out"
-                    .into(),
-            );
+            window.set_auto_update_description(vk_i18n::t("settings-auto-update-linux").into());
         }
         window.set_ask_unlock_on_start(settings.ask_unlock_on_start);
         window.set_require_master_password(settings.require_master_password_on_start);
@@ -232,11 +223,11 @@ impl<S: VaultService> App<S> {
         window.on_copy_ssh_config(handler!(self, false, |app| {
             let lines =
                 zeroize::Zeroizing::new(ssh_config_lines(&app.hooks.ssh_agent.socket_path()));
-            app.copy_text("SSH config lines", &lines)
+            app.copy_text(&vk_i18n::t("settings-copy-ssh-config"), &lines)
         }));
         window.on_copy_socket(handler!(self, false, |app| {
             let path = zeroize::Zeroizing::new(app.hooks.ssh_agent.socket_path());
-            app.copy_text("socket path", &path)
+            app.copy_text(&vk_i18n::t("settings-copy-socket-path"), &path)
         }));
         window.on_ssh_approval_selected(handler!(self, |app, index| {
             let approval = if index == 1 {
@@ -366,7 +357,7 @@ impl<S: VaultService> App<S> {
         }));
         window.on_copy_cli_path_setup(handler!(self, false, |app| {
             let command = zeroize::Zeroizing::new(cli_path_setup());
-            app.copy_text("CLI setup command", &command)
+            app.copy_text(&vk_i18n::t("settings-copy-cli-command"), &command)
         }));
     }
 
@@ -440,9 +431,10 @@ impl<S: VaultService> App<S> {
             vk_vault::model::SessionState::Unlocked { .. }
         );
         let (Some(account), true) = (account, unlocked) else {
-            self.report(Err(crate::hooks::HookError::Failed(format!(
-                "Unlock the vault to enrol {}",
-                crate::os::BIOMETRIC_LABEL
+            self.report(Err(crate::hooks::HookError::Failed(vk_i18n::t1(
+                "settings-biometric-unlock-to-enroll",
+                "biometric",
+                crate::os::BIOMETRIC_LABEL,
             ))));
             return;
         };
@@ -481,13 +473,13 @@ impl<S: VaultService> App<S> {
             return;
         };
         let problem = match pin.chars().count() {
-            _ if pin != repeat => Some("The two PINs differ"),
-            0..4 => Some("Use at least 4 characters"),
-            65.. => Some("Use at most 64 characters"),
+            _ if pin != repeat => Some("settings-pin-mismatch"),
+            0..4 => Some("settings-pin-too-short"),
+            65.. => Some("settings-pin-too-long"),
             _ => None,
         };
         if let Some(problem) = problem {
-            window.set_pin_error(problem.into());
+            window.set_pin_error(vk_i18n::t(problem).into());
             return;
         }
         window.set_pin_error(SharedString::new());
@@ -530,7 +522,14 @@ impl<S: VaultService> App<S> {
             }
         }
         if result.is_ok() {
-            self.toast(if set { "PIN saved" } else { "PIN removed" }, false);
+            self.toast(
+                &vk_i18n::t(if set {
+                    "settings-pin-saved"
+                } else {
+                    "settings-pin-removed"
+                }),
+                false,
+            );
         }
         self.refresh_lock_window();
     }
@@ -552,11 +551,12 @@ impl<S: VaultService> App<S> {
     }
 }
 
-/// Shown instead of the config lines on Windows, where `ssh.exe` finds the agent by its pipe name.
-const WINDOWS_SSH_HINT: &str = "Windows OpenSSH (ssh.exe) uses this pipe by itself; stop and disable the \"OpenSSH Authentication Agent\" service first. Git for Windows needs core.sshCommand = C:/Windows/System32/OpenSSH/ssh.exe, and WSL needs a relay such as npiperelay.";
-
-fn ssh_hint() -> &'static str {
-    if cfg!(windows) { WINDOWS_SSH_HINT } else { "" }
+fn ssh_hint() -> String {
+    if cfg!(windows) {
+        vk_i18n::t("settings-windows-ssh-hint")
+    } else {
+        String::new()
+    }
 }
 
 /// `~/.ssh/config` lines that send every host's key requests to the agent. The path is quoted
@@ -569,7 +569,13 @@ fn ssh_config_lines(socket: &str) -> String {
 fn updates_managed_note() -> String {
     let kind = vk_platform::install_kind::cached();
     match (kind.manager(), kind.upgrade_command()) {
-        (Some(manager), Some(command)) => format!("Managed by {manager} — run {command}"),
+        (Some(manager), Some(command)) => vk_i18n::t2(
+            "settings-updates-managed",
+            "manager",
+            manager,
+            "command",
+            command,
+        ),
         _ => String::new(),
     }
 }
@@ -580,8 +586,9 @@ mod tests {
 
     #[test]
     fn windows_hint_names_the_pipe_workarounds() {
-        assert!(WINDOWS_SSH_HINT.contains("C:/Windows/System32/OpenSSH/ssh.exe"));
-        assert!(WINDOWS_SSH_HINT.contains("npiperelay"));
+        let hint = vk_i18n::t("settings-windows-ssh-hint");
+        assert!(hint.contains("C:/Windows/System32/OpenSSH/ssh.exe"));
+        assert!(hint.contains("npiperelay"));
     }
 
     #[test]

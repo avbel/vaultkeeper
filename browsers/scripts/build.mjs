@@ -2,6 +2,13 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite-plus";
+import {
+  compileLocale,
+  compileLocaleToMessages,
+  EN_FTL_PATH,
+  listLocales,
+  LOCALES_DIR,
+} from "./gen-locales.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const TARGETS = ["chrome", "firefox"];
@@ -83,6 +90,14 @@ async function buildTarget(target) {
     cpSync(resolve(root, "src/ui", file), resolve(outDir, file));
   }
   cpSync(resolve(root, "src/ui/icons"), resolve(outDir, "icons"), { recursive: true });
+  const canonicalOrders = compileLocale(readFileSync(EN_FTL_PATH, "utf8")).placeholderOrders;
+  for (const lang of listLocales()) {
+    const ftl = readFileSync(resolve(LOCALES_DIR, lang, "extension.ftl"), "utf8");
+    const messages = compileLocaleToMessages(ftl, canonicalOrders);
+    const localeDir = resolve(outDir, "_locales", lang);
+    mkdirSync(localeDir, { recursive: true });
+    writeFileSync(resolve(localeDir, "messages.json"), `${JSON.stringify(messages, null, 2)}\n`);
+  }
   writeFileSync(resolve(outDir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   console.log(`built dist/${target}`);
 }

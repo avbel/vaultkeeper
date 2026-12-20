@@ -1,11 +1,12 @@
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Btn, BtnKind, CopyBtn, Divider, SectionLabel } from "kit.slint";
 
 // `level` is the state word (Active, Limited, Off, Missing) that picks the icon; `tone` is green, yellow, red or neutral.
 // `section` is set on the first row of each group and names it. `steps` and `notes` fill the
 // "how to turn it on" disclosure; `copy` is what its Copy button copies, `action` the row's own
 // button text. Empty strings mean none.
-export struct ProtectionRow { id: string, section: string, title: string, protects: string, level: string, tone: string, detail: string, technical: string, steps-title: string, steps: [string], notes: [string], copy: string, action: string, label: string }
+export struct ProtectionRow { id: string, section: string, title: string, protects: string, level: string, level-label: string, tone: string, detail: string, technical: string, steps-title: string, steps: [string], notes: [string], copy: string, action: string, label: string }
 export struct SummarySegment { text: string, tone: string }
 export struct AcceptedIssueRow { id: string, name: string }
 
@@ -101,6 +102,7 @@ component StatusIcon inherits Rectangle {
 }
 
 component Chip inherits Rectangle {
+    in property <string> kind;
     in property <string> text;
     in property <string> tone;
     height: 20px * Theme.scale;
@@ -112,7 +114,7 @@ component Chip inherits Rectangle {
         spacing: 5px;
         VerticalLayout {
             alignment: center;
-            StatusIcon { kind: root.text; tint: Tones.color(root.tone); }
+            StatusIcon { kind: root.kind; tint: Tones.color(root.tone); }
         }
         label := Text {
             text: root.text;
@@ -144,10 +146,10 @@ component Steps inherits VerticalLayout {
             horizontal-stretch: 1;
         }
         if index == 0 && root.data.copy != "": CopyBtn {
-            tooltip: "Copy";
+            tooltip: I18n.t(I18n.rev, "common-copy");
             y: 0px;
             code: 3;
-            label: "Copy: " + root.data.copy;
+            label: I18n.t1(I18n.rev, "common-copy-value", "value", root.data.copy);
             emphasized: true;
             copy => { return root.copy(root.data.copy); }
         }
@@ -198,12 +200,12 @@ component ProtectionEntry inherits VerticalLayout {
                     }
                     VerticalLayout {
                         alignment: center;
-                        Chip { text: root.data.level; tone: root.data.tone; }
+                        Chip { kind: root.data.level; text: root.data.level-label; tone: root.data.tone; }
                     }
                     if root.data.action != "": Btn {
                         tooltip: root.data.action;
                         text: root.data.action;
-                        label: root.data.action + " " + root.data.title;
+                        label: I18n.t2(I18n.rev, "security-row-action-label", "action", root.data.action, "title", root.data.title);
                         clicked => { root.action(root.data.id); }
                     }
                 }
@@ -315,7 +317,7 @@ export component SystemProtection inherits VerticalLayout {
     spacing: Theme.s2;
     SummaryBar {
         open: root.open;
-        label: "System protection: " + root.summary;
+        label: I18n.t1(I18n.rev, "security-protection-summary-label", "summary", root.summary);
         segments: root.segments;
         badge-tone: root.badge-tone;
         badge-icon: root.badge-icon;
@@ -324,7 +326,7 @@ export component SystemProtection inherits VerticalLayout {
     if root.open: VerticalLayout {
         spacing: Theme.s2;
         Text {
-            text: "What Vaultkeeper uses on this computer to keep your vault away from other programs.";
+            text: I18n.t(I18n.rev, "security-protection-intro");
             color: Theme.text-muted;
             font-size: Theme.font-hint;
             wrap: word-wrap;
@@ -338,29 +340,29 @@ export component SystemProtection inherits VerticalLayout {
             spacing: Theme.gap;
             alignment: start;
             Btn {
-                tooltip: "Check again";
-                text: root.checking ? "Checking…" : "Re-check";
-                label: root.checking ? "Checking" : "Re-check";
+                tooltip: I18n.t(I18n.rev, "security-recheck-tooltip");
+                text: root.checking ? I18n.t(I18n.rev, "security-checking") : I18n.t(I18n.rev, "security-recheck");
+                label: root.checking ? I18n.t(I18n.rev, "security-checking-label") : I18n.t(I18n.rev, "security-recheck");
                 enabled: !root.checking;
                 clicked => { root.recheck(); }
             }
             Btn {
-                tooltip: "Copy report";
-                text: "Copy details";
+                tooltip: I18n.t(I18n.rev, "security-copy-report-tooltip");
+                text: I18n.t(I18n.rev, "security-copy-details");
                 clicked => { root.copy-details(); }
             }
             Btn {
-                tooltip: "Open help";
-                text: "Learn more";
+                tooltip: I18n.t(I18n.rev, "security-open-help-tooltip");
+                text: I18n.t(I18n.rev, "security-learn-more");
                 kind: BtnKind.ghost;
                 clicked => { root.learn-more(); }
             }
         }
         if root.accepted.length > 0: VerticalLayout {
             spacing: Theme.s2;
-            SectionLabel { text: "ACCEPTED ISSUES"; }
+            SectionLabel { text: I18n.t(I18n.rev, "security-accepted-issues-header"); }
             Text {
-                text: "Takes effect at the next start";
+                text: I18n.t(I18n.rev, "security-accepted-next-start");
                 color: Theme.text-muted;
                 font-size: Theme.font-hint;
             }
@@ -375,9 +377,9 @@ export component SystemProtection inherits VerticalLayout {
                     horizontal-stretch: 1;
                 }
                 Btn {
-                    tooltip: "Dismiss this issue";
-                    text: "Forget";
-                    label: "Forget " + issue.name;
+                    tooltip: I18n.t(I18n.rev, "security-forget-tooltip");
+                    text: I18n.t(I18n.rev, "security-forget");
+                    label: I18n.t1(I18n.rev, "security-forget-issue", "name", issue.name);
                     clicked => { root.forget(issue.id); }
                 }
             }

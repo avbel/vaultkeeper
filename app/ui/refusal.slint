@@ -1,10 +1,11 @@
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Btn, BtnKind, PromptHeader } from "widgets.slint";
 
 // Shown by `vaultkeeper --ui --refusal <file>` when the daemon refused to start
 // (linux-plan.md 1c). It never talks to a daemon and holds no secrets.
 export component RefusalWindow inherits Window {
-    title: "Vaultkeeper did not start";
+    title: I18n.t(I18n.rev, "refusal-window-title");
     icon: @image-url("icons/tray-blue.svg");
     width: 560px;
     min-height: 320px;
@@ -31,7 +32,7 @@ export component RefusalWindow inherits Window {
             spacing: 12px;
             PromptHeader {
                 glyph: @image-url("icons/tray-blue.svg");
-                title: "Vaultkeeper did not start";
+                title: I18n.t(I18n.rev, "refusal-window-title");
             }
             Text {
                 text: root.report;
@@ -43,14 +44,14 @@ export component RefusalWindow inherits Window {
                 spacing: 8px;
                 alignment: end;
                 Btn {
-                    tooltip: "Run despite the risk";
-                    text: "Start anyway (not recommended)";
+                    tooltip: I18n.t(I18n.rev, "refusal-start-anyway-tooltip");
+                    text: I18n.t(I18n.rev, "refusal-start-anyway");
                     kind: BtnKind.danger;
                     clicked => { root.start-anyway(); }
                 }
                 Btn {
-                    tooltip: "Quit Vaultkeeper";
-                    text: "Quit";
+                    tooltip: I18n.t(I18n.rev, "refusal-quit-tooltip");
+                    text: I18n.t(I18n.rev, "common-quit");
                     kind: BtnKind.primary;
                     clicked => { root.quit(); }
                 }
@@ -58,4 +59,3 @@ export component RefusalWindow inherits Window {
         }
     }
 }
-

@@ -53,36 +53,36 @@ fn bpf(chain: &ChainDto, level: Level) -> Remedy {
     match bpf_kind(level, &why(chain)) {
         BpfKind::Active => Remedy::default(),
         BpfKind::NotEnrolled => Remedy::steps(
-            "How to turn it on",
+            &vk_i18n::t("remedy-title-enable"),
             &[
-                "Click Enroll… and enter the administrator password.",
-                "Or run in a terminal: vaultkeeper security enroll",
+                &vk_i18n::t("remedy-bpf-enroll-1"),
+                &vk_i18n::t("remedy-bpf-enroll-2"),
             ],
             &fix,
         ),
         BpfKind::NotInstalled => Remedy::steps(
-            "How to turn it on",
+            &vk_i18n::t("remedy-title-enable"),
             &[
-                "Copy the command and run it in a terminal; it asks for your password.",
-                "Restart Vaultkeeper.",
+                &vk_i18n::t("remedy-bpf-install-1"),
+                &vk_i18n::t("remedy-bpf-install-2"),
             ],
             &fix,
         )
-        .with_notes(&["It needs Linux 6.12 or newer with bpf in the kernel's LSM list."]),
+        .with_notes(&[&vk_i18n::t("remedy-bpf-install-note")]),
         BpfKind::NotRegistered => Remedy::notes(
-            "How to turn it on",
-            &["Restart Vaultkeeper. If this stays, the log names why the registration failed."],
+            &vk_i18n::t("remedy-title-enable"),
+            &[&vk_i18n::t("remedy-bpf-not-registered")],
         ),
         BpfKind::NoLsm => Remedy {
-            title: "How to turn it on".to_owned(),
+            title: vk_i18n::t("remedy-title-enable"),
             notes: fix.lines().map(str::to_owned).collect(),
             ..Remedy::default()
         },
         BpfKind::Other => Remedy {
-            title: "How to fix it".to_owned(),
+            title: vk_i18n::t("remedy-title-fix"),
             steps: vec![
-                format!("Run in a terminal: {fix}"),
-                "Restart Vaultkeeper.".to_owned(),
+                vk_i18n::t1("remedy-run-in-terminal", "command", fix.as_str()),
+                vk_i18n::t("remedy-restart"),
             ],
             notes: Vec::new(),
             copy: fix,
@@ -105,11 +105,11 @@ pub fn remedy(chain: &ChainDto, level: Level, distro: Distro) -> Remedy {
         "key-memory" => key_memory(chain, distro),
         "kernel" => kernel(distro),
         "memory-read" => Remedy::notes(
-            "How to fix it",
-            &["Close the debugger or program named above and restart Vaultkeeper."],
+            &vk_i18n::t("remedy-title-fix"),
+            &[&vk_i18n::t("remedy-memory-read")],
         ),
         "wayland" => Remedy {
-            title: "How to fix it".to_owned(),
+            title: vk_i18n::t("remedy-title-fix"),
             notes: chain
                 .fix
                 .as_deref()
@@ -119,45 +119,41 @@ pub fn remedy(chain: &ChainDto, level: Level, distro: Distro) -> Remedy {
             ..Remedy::default()
         },
         "runtime-dir" => Remedy::notes(
-            "How to fix it",
-            &[
-                "Log in through your normal login screen, or set XDG_RUNTIME_DIR=/run/user/$(id -u) before starting Vaultkeeper.",
-            ],
+            &vk_i18n::t("remedy-title-fix"),
+            &[&vk_i18n::t("remedy-runtime-dir")],
         ),
         "lock-sleep" if active == "screensaver" => Remedy::notes(
-            "Nothing to do",
-            &["Nothing to do on this desktop; \"Lock after\" covers sleep."],
+            &vk_i18n::t("remedy-title-nothing"),
+            &[&vk_i18n::t("remedy-lock-sleep-screensaver")],
         ),
         "lock-sleep" => Remedy::steps(
-            "How to fix it",
+            &vk_i18n::t("remedy-title-fix"),
             &[
-                "On Sway or Hyprland, make the idle tool lock through the system: loginctl lock-session",
-                "See \"Lock on Linux\" in the guide.",
+                &vk_i18n::t("remedy-lock-sleep-1"),
+                &vk_i18n::t("remedy-lock-sleep-2"),
             ],
             "loginctl lock-session",
         ),
         "clipboard" => Remedy::notes(
-            "How to fix it",
-            &[
-                "Use a desktop with secret-aware clipboard support (KDE, Sway, Hyprland), or on GNOME allow the clipboard permission prompt the next time you copy.",
-            ],
+            &vk_i18n::t("remedy-title-fix"),
+            &[&vk_i18n::t("remedy-clipboard")],
         ),
         "portal" => Remedy::steps(
-            "How to fix it",
+            &vk_i18n::t("remedy-title-fix"),
             &[
-                "Install xdg-desktop-portal and the backend for your desktop (-gnome, -kde, -hyprland or -wlr).",
-                "Log out and back in.",
+                &vk_i18n::t("remedy-portal-1"),
+                &vk_i18n::t("remedy-portal-2"),
             ],
             "",
         ),
-        "tray" => Remedy::notes("How to get a tray icon", &[&tray_sentence(distro)]),
+        "tray" => Remedy::notes(&vk_i18n::t("remedy-title-tray"), &[&tray_sentence(distro)]),
         "notifications" => Remedy::notes(
-            "How to fix it",
-            &[if distro == Distro::Omarchy {
-                "Restart the Omarchy shell, which hosts the notification service."
+            &vk_i18n::t("remedy-title-fix"),
+            &[&vk_i18n::t(if distro == Distro::Omarchy {
+                "remedy-notifications-omarchy"
             } else {
-                "Run a notification service (mako or dunst on Sway and Hyprland)."
-            }],
+                "remedy-notifications-other"
+            })],
         ),
         _ => Remedy::default(),
     }
@@ -172,52 +168,53 @@ fn capitalised(text: &str) -> String {
 
 fn tray_sentence(distro: Distro) -> String {
     let way = tray_way(distro, &session_desktop());
-    format!("{}.", capitalised(way))
+    format!("{}.", capitalised(&way))
 }
 
 fn sandbox(chain: &ChainDto) -> Remedy {
     match sandbox_kind(chain) {
         SandboxKind::Full => Remedy::default(),
         SandboxKind::NotRequested => Remedy::steps(
-            "Turn the sandbox on",
+            &vk_i18n::t("remedy-title-sandbox"),
             &[
-                "Create the file ~/.config/environment.d/vaultkeeper.conf with one line: VAULTKEEPER_LANDLOCK=1",
-                "Log out and back in.",
-                "Open this list again: App sandbox should read Active.",
+                &vk_i18n::t("remedy-sandbox-1"),
+                &vk_i18n::t("remedy-sandbox-2"),
+                &vk_i18n::t("remedy-sandbox-3"),
             ],
             SANDBOX_COMMAND,
         )
         .with_notes(&[
-            "To try it once first, quit Vaultkeeper and run: VAULTKEEPER_LANDLOCK=1 vaultkeeper",
-            "With the sandbox on, attach files from inside ~/.cache or Vaultkeeper's own folders.",
-            "On Sway, also add \"export VAULTKEEPER_LANDLOCK=1\" to ~/.profile.",
+            &vk_i18n::t("remedy-sandbox-note-1"),
+            &vk_i18n::t("remedy-sandbox-note-2"),
+            &vk_i18n::t("remedy-sandbox-note-3"),
         ]),
         SandboxKind::Partial => Remedy::notes(
-            "Update the kernel",
-            &["Update to a newer kernel to get the full sandbox. Nothing else to do: the rules this kernel knows are enforced."],
+            &vk_i18n::t("remedy-title-kernel"),
+            &[&vk_i18n::t("remedy-sandbox-partial")],
         ),
         SandboxKind::NoLandlock => Remedy::steps(
-            "How to fix it",
+            &vk_i18n::t("remedy-title-fix"),
             &[
-                "Check: cat /sys/kernel/security/lsm (the list should contain \"landlock\")",
-                "If it is missing, add lsm=landlock,<the current list> to the kernel command line, or use your distribution's stock kernel.",
-                "Restart the computer.",
+                &vk_i18n::t("remedy-sandbox-no-landlock-1"),
+                &vk_i18n::t("remedy-sandbox-no-landlock-2"),
+                &vk_i18n::t("remedy-sandbox-no-landlock-3"),
             ],
             "cat /sys/kernel/security/lsm",
         ),
-        SandboxKind::Failed => Remedy {
-            title: "How to fix it".to_owned(),
-            steps: Vec::new(),
-            notes: vec![
-                format!(
-                    "Nothing to change in the system. Restart Vaultkeeper; if it repeats, send the log. {}",
-                    why(chain)
-                )
-                .trim_end()
-                .to_owned(),
-            ],
-            copy: String::new(),
-        },
+        SandboxKind::Failed => {
+            let reason = why(chain);
+            let note = if reason.is_empty() {
+                vk_i18n::t("remedy-sandbox-failed")
+            } else {
+                vk_i18n::t1("remedy-sandbox-failed-why", "why", reason.as_str())
+            };
+            Remedy {
+                title: vk_i18n::t("remedy-title-fix"),
+                steps: Vec::new(),
+                notes: vec![note],
+                copy: String::new(),
+            }
+        }
     }
 }
 
@@ -225,60 +222,57 @@ fn secret_files(chain: &ChainDto) -> Remedy {
     let why = creds_why(chain);
     if why == UNREACHABLE_WHY {
         return Remedy::notes(
-            "How to fix it",
-            &[
-                "Vaultkeeper restarts by itself a few minutes after you lock the vault and close its windows; or quit and start it again.",
-            ],
+            &vk_i18n::t("remedy-title-fix"),
+            &[&vk_i18n::t("remedy-creds-unreachable")],
         );
     }
     if why == UNREACHABLE_BY_HAND_WHY {
-        return Remedy::notes("How to fix it", &["Quit and start Vaultkeeper again."]);
+        return Remedy::notes(
+            &vk_i18n::t("remedy-title-fix"),
+            &[&vk_i18n::t("remedy-creds-unreachable-manual")],
+        );
     }
     if creds_mechanism(chain) != Some(Backend::Host.mechanism()) {
         return Remedy::default();
     }
     Remedy::steps(
-        "Seal it to a security chip",
+        &vk_i18n::t("remedy-title-tpm"),
         &[
-            "Check for a chip: systemd-creds has-tpm2",
-            "If it says the firmware has one but it is off, enable \"TPM 2.0\" (also called fTPM or PTT) in the UEFI setup. In a virtual machine, add a virtual TPM.",
-            "Restart Vaultkeeper: it looks for the chip only at start. Data already on disk keeps its old key until it is saved again, so sign out and in to re-seal it now.",
+            &vk_i18n::t("remedy-tpm-1"),
+            &vk_i18n::t("remedy-tpm-2"),
+            &vk_i18n::t("remedy-tpm-3"),
         ],
         "systemd-creds has-tpm2",
     )
-    .with_notes(&[
-        "No chip at all: nothing to do. Your data stays encrypted; full-disk encryption covers what a chip would add.",
-    ])
+    .with_notes(&[&vk_i18n::t("remedy-tpm-note")])
 }
 
 fn key_memory(chain: &ChainDto, distro: Distro) -> Remedy {
     if !matches!(chain.active_id.as_deref(), Some("keyctl" | "mlock")) {
         return Remedy::default();
     }
-    let mut text = String::from(
-        "Secret memory is not available on this kernel. Remove secretmem.enable=0 from the kernel command line, or use a kernel built with CONFIG_SECRETMEM, then restart.",
-    );
-    if distro == Distro::Omarchy {
-        text.push_str(" On Omarchy: edit KERNEL_CMDLINE in /etc/default/limine, then run sudo omarchy-refresh-limine.");
-    }
-    Remedy::notes("How to fix it", &[&text])
+    let text = vk_i18n::t(if distro == Distro::Omarchy {
+        "remedy-key-memory-omarchy"
+    } else {
+        "remedy-key-memory"
+    });
+    Remedy::notes(&vk_i18n::t("remedy-title-fix"), &[&text])
 }
 
 fn kernel(distro: Distro) -> Remedy {
     match distro {
         Distro::Omarchy => Remedy::steps(
-            "Update the kernel",
-            &[
-                "Update to kernel 6.13 or newer: boot linux-omarchy, linux or linux-lts with sudo omarchy kernel set linux-omarchy",
-            ],
+            &vk_i18n::t("remedy-title-kernel"),
+            &[&vk_i18n::t("remedy-kernel-omarchy")],
             "sudo omarchy kernel set linux-omarchy",
         ),
         Distro::Ubuntu | Distro::Fedora => Remedy::notes(
-            "Update the kernel",
-            &["Update to kernel 6.13 or newer: boot the distribution's stock kernel."],
+            &vk_i18n::t("remedy-title-kernel"),
+            &[&vk_i18n::t("remedy-kernel-distro")],
         ),
-        Distro::OtherArch | Distro::Other => {
-            Remedy::notes("Update the kernel", &["Update to kernel 6.13 or newer."])
-        }
+        Distro::OtherArch | Distro::Other => Remedy::notes(
+            &vk_i18n::t("remedy-title-kernel"),
+            &[&vk_i18n::t("remedy-kernel-other")],
+        ),
     }
 }

@@ -73,7 +73,13 @@ impl<S: VaultService> App<S> {
                 wanted,
                 Some(&folder.name),
             ),
-            None => format!("Creating {name} and moving {}…", items(wanted)),
+            None => vk_i18n::t2(
+                "folder-creating-and-moving",
+                "name",
+                name.as_str(),
+                "count",
+                i64::try_from(wanted).unwrap_or(i64::MAX),
+            ),
         };
         self.set_batch_busy(true, &status);
         if let Some(manager) = self.manager.borrow().as_ref() {
@@ -185,7 +191,14 @@ impl<S: VaultService> App<S> {
                         }
                         match result {
                             Ok(_) if created => {
-                                app.toast(&format!("Moved to new folder {}", folder.name), false);
+                                app.toast(
+                                    &vk_i18n::t1(
+                                        "folder-moved-to-new",
+                                        "folder",
+                                        folder.name.as_ref(),
+                                    ),
+                                    false,
+                                );
                             }
                             Ok(_) => {}
                             Err(error) => {
@@ -260,38 +273,46 @@ pub(super) fn existing<'a>(folders: &'a [FolderView], name: &str) -> Option<&'a 
         })
 }
 
-fn items(count: usize) -> String {
-    if count == 1 {
-        "1 item".to_owned()
-    } else {
-        format!("{count} items")
-    }
-}
-
 fn moved_text(changed: usize, wanted: usize, folder: &str, created: bool) -> String {
-    let into = if created { "new folder " } else { "" };
-    let moved = format!("Moved {} to {into}{folder}", items(changed));
+    let count = i64::try_from(changed).unwrap_or(i64::MAX);
     if changed == wanted {
-        moved
+        let key = if created {
+            "folder-moved-new"
+        } else {
+            "folder-moved"
+        };
+        vk_i18n::t2(key, "count", count, "folder", folder)
     } else {
-        let left = wanted - changed.min(wanted);
-        format!("{moved}; {left} changed elsewhere or already done")
+        let left = i64::try_from(wanted - changed.min(wanted)).unwrap_or(i64::MAX);
+        let key = if created {
+            "folder-moved-new-partial"
+        } else {
+            "folder-moved-partial"
+        };
+        vk_i18n::t3(key, "count", count, "folder", folder, "left", left)
     }
 }
 
 fn move_failed_text(folder: &str, created: bool, error: &vk_vault::Error) -> String {
     let error = viewmodel::error_text(error);
     if created {
-        format!("Created {folder}, but the move failed: {error}")
+        vk_i18n::t2(
+            "folder-created-move-failed",
+            "folder",
+            folder,
+            "error",
+            error.as_str(),
+        )
     } else {
         error
     }
 }
 
 fn not_created_text(error: &vk_vault::Error) -> String {
-    format!(
-        "Couldn't create the folder: {}",
-        viewmodel::error_text(error)
+    vk_i18n::t1(
+        "folder-create-failed",
+        "error",
+        viewmodel::error_text(error),
     )
 }
 

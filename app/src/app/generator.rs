@@ -134,7 +134,7 @@ impl<S: VaultService> App<S> {
         state.on_regenerate(handler!(self, |app| app.regenerate()));
         state.on_copy_result(handler!(self, false, |app| {
             let value = Zeroizing::new(app.generator.borrow().current().to_owned());
-            app.copy_text("generated password", &value)
+            app.copy_text(&vk_i18n::t("copy-label-generated-password"), &value)
         }));
         self.bind_unsaved(state);
         state.on_use_result(handler!(self, |app| {

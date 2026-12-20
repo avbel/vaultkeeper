@@ -16,10 +16,6 @@ use crate::{
 /// Quiet period after a vault change before a shown report runs again; a sync or a burst of
 /// edits then costs one run.
 const STALE_REPORT_DELAY: Duration = Duration::from_millis(500);
-const EXPOSED_UNCHECKED: &str = "Passwords could not be checked against known breaches";
-const SITES_UNCHECKED: &str = "The list of breached sites could not be loaded";
-const SITES_STALE_PREFIX: &str =
-    "The list of breached sites could not be updated; using the one from ";
 
 impl<S: VaultService> App<S> {
     /// A Reports entry was selected. The loaded report serves every entry its checks cover;
@@ -200,14 +196,14 @@ fn report_warning(
     shown: Option<ReportKind>,
 ) -> Option<String> {
     let exposed = (checks.exposed && !view.checked(ReportKind::Exposed))
-        .then(|| EXPOSED_UNCHECKED.to_owned());
+        .then(|| vk_i18n::t("report-exposed-unchecked"));
     let sites = if !checks.site_breaches {
         None
     } else if view.checked(ReportKind::Breached) {
         view.site_breaches_as_of()
-            .map(|day| format!("{SITES_STALE_PREFIX}{day}"))
+            .map(|day| vk_i18n::t1("report-sites-stale", "date", day))
     } else {
-        Some(SITES_UNCHECKED.to_owned())
+        Some(vk_i18n::t("report-sites-unchecked"))
     };
     if shown == Some(ReportKind::Breached) {
         sites.or(exposed)
@@ -221,6 +217,9 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
+
+    const EXPOSED_UNCHECKED: &str = "Passwords could not be checked against known breaches";
+    const SITES_UNCHECKED: &str = "The list of breached sites could not be loaded";
 
     const BOTH: ReportChecks = ReportChecks {
         exposed: true,

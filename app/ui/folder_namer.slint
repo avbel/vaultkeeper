@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Btn, BtnKind, Field } from "kit.slint";
 
 // What the typed name would do: 0 not a folder name yet, 1 creates a folder, 2 an existing folder
@@ -23,9 +24,9 @@ export component FolderNamer inherits VerticalLayout {
 
     property <FolderNameCheck> verdict: { state: 0, existing: "" };
     property <bool> can-submit: root.verdict.state > 0 && root.online && !root.busy;
-    property <string> hint: !root.online ? "Offline: changes need the server"
+    property <string> hint: !root.online ? I18n.t(I18n.rev, "folder-namer-offline")
         : root.error != "" ? root.error
-        : root.verdict.state == 2 ? "Folder exists: the items move to " + root.verdict.existing
+        : root.verdict.state == 2 ? I18n.t1(I18n.rev, "folder-namer-exists", "existing", root.verdict.existing)
         : "";
 
     function submit() {
@@ -36,8 +37,8 @@ export component FolderNamer inherits VerticalLayout {
 
     spacing: Theme.s1;
     field := Field {
-        placeholder: "Folder name, or Parent/Child";
-        label: "New folder name";
+        placeholder: I18n.t(I18n.rev, "folder-namer-placeholder");
+        label: I18n.t(I18n.rev, "folder-namer-label");
         enabled: !root.busy;
         invalid: root.error != "";
         edited(text) => {
@@ -58,28 +59,27 @@ export component FolderNamer inherits VerticalLayout {
         font-size: Theme.font-hint;
         wrap: word-wrap;
         accessible-role: text;
-        accessible-label: "Folder name status";
+        accessible-label: I18n.t(I18n.rev, "folder-namer-status");
         accessible-value: self.text;
     }
     HorizontalLayout {
         spacing: Theme.s2;
         alignment: end;
         Btn {
-            tooltip: "Cancel";
-            text: "Cancel";
-            label: "Cancel new folder";
+            tooltip: I18n.t(I18n.rev, "common-cancel");
+            text: I18n.t(I18n.rev, "common-cancel");
+            label: I18n.t(I18n.rev, "folder-namer-cancel-label");
             kind: BtnKind.ghost;
             enabled: !root.busy;
             clicked => { root.cancelled(); }
         }
         Btn {
-            tooltip: root.verdict.state == 2 ? "Move to folder" : "Create folder and move";
-            text: root.verdict.state == 2 ? "Move" : "Create and move";
-            label: root.verdict.state == 2 ? "Move to " + root.verdict.existing : root.purpose;
+            tooltip: root.verdict.state == 2 ? I18n.t(I18n.rev, "folder-namer-move-tooltip") : I18n.t(I18n.rev, "folder-namer-create-tooltip");
+            text: root.verdict.state == 2 ? I18n.t(I18n.rev, "folder-namer-move") : I18n.t(I18n.rev, "folder-namer-create-and-move");
+            label: root.verdict.state == 2 ? I18n.t1(I18n.rev, "folder-namer-move-to", "existing", root.verdict.existing) : root.purpose;
             kind: BtnKind.primary;
             enabled: root.can-submit;
             clicked => { root.submit(); }
         }
     }
 }
-

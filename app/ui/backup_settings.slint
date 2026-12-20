@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Btn, BtnKind, Field, Segmented, Stepper, Toggle } from "kit.slint";
 import { SettingRow } from "setting_row.slint";
 
@@ -73,21 +74,21 @@ component ErrorText inherits Text {
 component PasswordForm inherits VerticalLayout {
     spacing: Theme.s1;
     Field {
-        placeholder: "Master password";
-        label: "Master password";
+        placeholder: I18n.t(I18n.rev, "common-master-password");
+        label: I18n.t(I18n.rev, "common-master-password");
         password: true;
         text <=> BackupState.master-password;
         init => { self.focus-input(); }
     }
     Field {
-        placeholder: "Backup password";
-        label: "Backup password";
+        placeholder: I18n.t(I18n.rev, "settings-backup-password-placeholder");
+        label: I18n.t(I18n.rev, "settings-backup-password-placeholder");
         password: true;
         text <=> BackupState.new-password;
     }
     Field {
-        placeholder: "Repeat the backup password";
-        label: "Repeat backup password";
+        placeholder: I18n.t(I18n.rev, "settings-backup-repeat-placeholder");
+        label: I18n.t(I18n.rev, "settings-backup-repeat-label");
         password: true;
         text <=> BackupState.repeat-password;
         accepted => {
@@ -95,22 +96,22 @@ component PasswordForm inherits VerticalLayout {
         }
     }
     if BackupState.password-error != "": ErrorText {
-        name: "Backup password error";
+        name: I18n.t(I18n.rev, "settings-backup-password-error-label");
         text: BackupState.password-error;
     }
     HorizontalLayout {
         spacing: Theme.gap;
         alignment: end;
         if BackupState.password-set: Btn {
-            tooltip: "Remove backup password";
-            text: "Remove password";
+            tooltip: I18n.t(I18n.rev, "settings-backup-remove-password-tooltip");
+            text: I18n.t(I18n.rev, "settings-backup-remove-password");
             kind: BtnKind.danger;
             enabled: !BackupState.busy;
             clicked => { BackupState.remove-password(BackupState.master-password); }
         }
         Btn {
-            tooltip: "Discard changes";
-            text: "Cancel";
+            tooltip: I18n.t(I18n.rev, "settings-backup-discard-tooltip");
+            text: I18n.t(I18n.rev, "common-cancel");
             kind: BtnKind.ghost;
             clicked => {
                 BackupState.password-editing = false;
@@ -121,8 +122,8 @@ component PasswordForm inherits VerticalLayout {
             }
         }
         Btn {
-            tooltip: "Save backup password";
-            text: "Save password";
+            tooltip: I18n.t(I18n.rev, "settings-backup-save-password-tooltip");
+            text: I18n.t(I18n.rev, "settings-backup-save-password");
             kind: BtnKind.primary;
             enabled: !BackupState.busy;
             clicked => {
@@ -135,21 +136,21 @@ component PasswordForm inherits VerticalLayout {
 component ExportForm inherits VerticalLayout {
     spacing: Theme.s1;
     Field {
-        placeholder: "Master password";
-        label: "Master password for the export";
+        placeholder: I18n.t(I18n.rev, "common-master-password");
+        label: I18n.t(I18n.rev, "settings-backup-export-master-label");
         password: true;
         text <=> BackupState.export-master-password;
         init => { self.focus-input(); }
     }
     Field {
-        placeholder: "Password for the export file";
-        label: "Export file password";
+        placeholder: I18n.t(I18n.rev, "settings-backup-export-password-placeholder");
+        label: I18n.t(I18n.rev, "settings-backup-export-password-label");
         password: true;
         text <=> BackupState.export-password;
     }
     Field {
-        placeholder: "Repeat the export password";
-        label: "Repeat export file password";
+        placeholder: I18n.t(I18n.rev, "settings-backup-export-repeat-placeholder");
+        label: I18n.t(I18n.rev, "settings-backup-export-repeat-label");
         password: true;
         text <=> BackupState.export-repeat;
         accepted => {
@@ -157,15 +158,15 @@ component ExportForm inherits VerticalLayout {
         }
     }
     if BackupState.export-error != "": ErrorText {
-        name: "Export error";
+        name: I18n.t(I18n.rev, "settings-backup-export-error-label");
         text: BackupState.export-error;
     }
     HorizontalLayout {
         spacing: Theme.gap;
         alignment: end;
         Btn {
-            tooltip: "Cancel export";
-            text: "Cancel";
+            tooltip: I18n.t(I18n.rev, "settings-backup-export-cancel-tooltip");
+            text: I18n.t(I18n.rev, "common-cancel");
             kind: BtnKind.ghost;
             clicked => {
                 BackupState.exporting = false;
@@ -176,8 +177,8 @@ component ExportForm inherits VerticalLayout {
             }
         }
         Btn {
-            tooltip: "Pick a folder and export";
-            text: "Choose folder and export…";
+            tooltip: I18n.t(I18n.rev, "settings-backup-export-pick-tooltip");
+            text: I18n.t(I18n.rev, "settings-backup-export-pick");
             kind: BtnKind.primary;
             enabled: !BackupState.busy;
             clicked => {
@@ -190,27 +191,27 @@ component ExportForm inherits VerticalLayout {
 component RestoreForm inherits VerticalLayout {
     spacing: Theme.s1;
     Hint {
-        text: "\{BackupState.restore-file} is password protected";
+        text: I18n.t1(I18n.rev, "settings-backup-restore-protected", "file", BackupState.restore-file);
     }
     Field {
-        placeholder: "Backup file password";
-        label: "Backup file password";
+        placeholder: I18n.t(I18n.rev, "settings-backup-restore-password-label");
+        label: I18n.t(I18n.rev, "settings-backup-restore-password-label");
         password: true;
         text <=> BackupState.restore-password;
         init => { self.focus-input(); }
         accepted => { BackupState.restore-with-password(BackupState.restore-password); }
     }
     if BackupState.restore-error != "": ErrorText {
-        name: "Restore error";
+        name: I18n.t(I18n.rev, "settings-backup-restore-error-label");
         text: BackupState.restore-error;
     }
     HorizontalLayout {
         spacing: Theme.gap;
         alignment: end;
         Btn {
-            tooltip: "Cancel restore";
-            text: "Cancel";
-            label: "Cancel the restore";
+            tooltip: I18n.t(I18n.rev, "settings-backup-restore-cancel-tooltip");
+            text: I18n.t(I18n.rev, "common-cancel");
+            label: I18n.t(I18n.rev, "settings-backup-restore-cancel-label");
             kind: BtnKind.ghost;
             clicked => {
                 BackupState.restore-asking = false;
@@ -219,8 +220,8 @@ component RestoreForm inherits VerticalLayout {
             }
         }
         Btn {
-            tooltip: "Restore selected backup";
-            text: "Restore";
+            tooltip: I18n.t(I18n.rev, "settings-backup-restore-selected-tooltip");
+            text: I18n.t(I18n.rev, "common-restore");
             kind: BtnKind.primary;
             enabled: !BackupState.busy;
             clicked => { BackupState.restore-with-password(BackupState.restore-password); }
@@ -231,45 +232,46 @@ component RestoreForm inherits VerticalLayout {
 export component BackupSection inherits VerticalLayout {
     spacing: Theme.s2;
     Toggle {
-        text: "Back up automatically";
-        description: "While the vault is unlocked: a password-protected Bitwarden JSON file, plus a zip of the attachments, in a folder you choose";
+        text: I18n.t(I18n.rev, "settings-backup-auto");
+        description: I18n.t(I18n.rev, "settings-backup-auto-desc");
         checked <=> BackupState.enabled;
         toggled(v) => { BackupState.enabled-toggled(v); }
     }
     SettingRow {
-        text: "Folder";
+        text: I18n.t(I18n.rev, "settings-backup-folder");
         Text {
-            text: BackupState.folder == "" ? "None chosen" : BackupState.folder;
+            text: BackupState.folder == "" ? I18n.t(I18n.rev, "settings-backup-none-chosen") : BackupState.folder;
             color: Theme.text-muted;
             font-size: Theme.font-meta;
             vertical-alignment: center;
             overflow: elide;
             max-width: 240px;
             accessible-role: AccessibleRole.text;
-            accessible-label: "Backup folder";
+            accessible-label: I18n.t(I18n.rev, "settings-backup-folder-label");
             accessible-value: self.text;
         }
         Btn {
-            tooltip: "Choose backup folder";
-            text: "Choose…";
-            label: "Choose the backup folder";
+            tooltip: I18n.t(I18n.rev, "settings-backup-choose-tooltip");
+            text: I18n.t(I18n.rev, "settings-backup-choose");
+            label: I18n.t(I18n.rev, "settings-backup-choose-label");
             clicked => { BackupState.choose-folder(); }
         }
     }
     SettingRow {
-        text: "How often";
+        text: I18n.t(I18n.rev, "settings-backup-frequency");
         Segmented {
-            width: 180px;
-            label: "How often";
-            options: ["Daily", "Weekly"];
+            horizontal-stretch: 0;
+            min-width: 180px * Theme.scale;
+            label: I18n.t(I18n.rev, "settings-backup-frequency");
+            options: [I18n.t(I18n.rev, "settings-backup-daily"), I18n.t(I18n.rev, "settings-backup-weekly")];
             index <=> BackupState.schedule-index;
             selected(i) => { BackupState.schedule-selected(i); }
         }
     }
     SettingRow {
-        text: "Backups to keep";
+        text: I18n.t(I18n.rev, "settings-backup-keep");
         Stepper {
-            label: "Backups to keep";
+            label: I18n.t(I18n.rev, "settings-backup-keep");
             minimum: BackupState.keep-min;
             maximum: BackupState.keep-max;
             value <=> BackupState.keep;
@@ -277,11 +279,11 @@ export component BackupSection inherits VerticalLayout {
         }
     }
     SettingRow {
-        text: BackupState.password-set ? "Backup password is set" : "Backup password";
+        text: BackupState.password-set ? I18n.t(I18n.rev, "settings-backup-password-set") : I18n.t(I18n.rev, "settings-backup-password-placeholder");
         if !BackupState.password-editing: Btn {
-            tooltip: BackupState.password-set ? "Change backup password" : "Encrypt backups";
-            text: BackupState.password-set ? "Change" : "Set password";
-            label: BackupState.password-set ? "Change the backup password" : "Set the backup password";
+            tooltip: BackupState.password-set ? I18n.t(I18n.rev, "settings-backup-change-tooltip") : I18n.t(I18n.rev, "settings-backup-encrypt-tooltip");
+            text: BackupState.password-set ? I18n.t(I18n.rev, "settings-backup-change") : I18n.t(I18n.rev, "settings-backup-set-password");
+            label: BackupState.password-set ? I18n.t(I18n.rev, "settings-backup-change-label") : I18n.t(I18n.rev, "settings-backup-set-label");
             enabled: BackupState.unlocked;
             clicked => {
                 BackupState.master-password = "";
@@ -294,7 +296,7 @@ export component BackupSection inherits VerticalLayout {
     }
     if BackupState.password-editing: PasswordForm { }
     Hint {
-        text: "Bitwarden and Vaultwarden ask for this password when you import a backup. Nobody can recover it: if you forget it, the backups can't be opened.";
+        text: I18n.t(I18n.rev, "settings-backup-password-note");
     }
     HorizontalLayout {
         spacing: Theme.gap;
@@ -307,21 +309,21 @@ export component BackupSection inherits VerticalLayout {
             horizontal-stretch: 1;
             wrap: word-wrap;
             accessible-role: AccessibleRole.text;
-            accessible-label: "Backup status";
+            accessible-label: I18n.t(I18n.rev, "settings-backup-status-label");
             accessible-value: self.text;
         }
         Btn {
-            tooltip: "Run a backup now";
-            text: BackupState.busy ? "Working…" : "Back up now";
+            tooltip: I18n.t(I18n.rev, "settings-backup-run-now-tooltip");
+            text: BackupState.busy ? I18n.t(I18n.rev, "auth-working") : I18n.t(I18n.rev, "settings-backup-run-now");
             enabled: BackupState.unlocked && BackupState.password-set && BackupState.folder != "" && !BackupState.busy;
             clicked => { BackupState.back-up-now(); }
         }
     }
     SettingRow {
-        text: "Export the vault once";
+        text: I18n.t(I18n.rev, "settings-backup-export-once");
         if !BackupState.exporting: Btn {
-            tooltip: "Export vault to a file";
-            text: "Export vault…";
+            tooltip: I18n.t(I18n.rev, "settings-backup-export-tooltip");
+            text: I18n.t(I18n.rev, "settings-backup-export-button");
             enabled: BackupState.unlocked && !BackupState.busy;
             clicked => {
                 BackupState.export-master-password = "";
@@ -334,18 +336,18 @@ export component BackupSection inherits VerticalLayout {
     }
     if BackupState.exporting: ExportForm { }
     SettingRow {
-        text: "Restore from a backup";
+        text: I18n.t(I18n.rev, "settings-backup-restore-row");
         if !BackupState.restore-asking: Btn {
-            tooltip: "Restore from a backup";
-            text: "Restore…";
-            label: "Choose a backup to restore";
+            tooltip: I18n.t(I18n.rev, "settings-backup-restore-row");
+            text: I18n.t(I18n.rev, "settings-backup-restore-button");
+            label: I18n.t(I18n.rev, "settings-backup-restore-choose-label");
             enabled: BackupState.unlocked && !BackupState.busy;
             clicked => { BackupState.restore-backup(); }
         }
     }
     if BackupState.restore-asking: RestoreForm { }
     Hint {
-        text: "Adds what this vault doesn't have from a Bitwarden export (.json or .zip) or a Vaultkeeper backup (.json, with its attachments zip next to it): items, folders and attachments. Items already in the vault are left as they are.";
+        text: I18n.t(I18n.rev, "settings-backup-restore-note");
     }
     if BackupState.export-result != "": Hint {
         text: BackupState.export-result;

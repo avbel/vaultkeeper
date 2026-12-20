@@ -221,8 +221,9 @@ impl<S: VaultService> App<S> {
         if self.history_needs_reprompt() {
             return false;
         }
-        self.history_password(index)
-            .is_some_and(|password| self.copy_text("old password", &password))
+        self.history_password(index).is_some_and(|password| {
+            self.copy_text(&vk_i18n::t("history-copy-label-old-password"), &password)
+        })
     }
 
     fn restore_history(&self, index: i32) {
@@ -247,10 +248,7 @@ impl<S: VaultService> App<S> {
             return;
         }
         self.save_item(Some(id), draft, |app, result| match result {
-            Ok(_) => app.toast(
-                "Password restored · the replaced one is now in history",
-                false,
-            ),
+            Ok(_) => app.toast(&vk_i18n::t("history-password-restored"), false),
             Err(error) => app.toast(&viewmodel::error_text(error), true),
         });
     }

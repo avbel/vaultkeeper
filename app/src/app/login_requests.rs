@@ -76,10 +76,13 @@ impl<S: VaultService> App<S> {
             SessionState::Unlocked { email, .. } => email,
             _ => String::new(),
         };
-        window.set_email(email.into());
+        window.set_email(email.as_str().into());
         window.set_device(first.device.as_str().into());
         window.set_ip_address(first.ip_address.as_str().into());
         window.set_created(first.created.as_str().into());
+        let summary =
+            format_request_summary(&first.device, &email, &first.ip_address, &first.created);
+        window.set_summary(summary.into());
         window.set_fingerprint(first.fingerprint.as_str().into());
         window.set_waiting(i32::try_from(waiting.len() - 1).unwrap_or(i32::MAX));
         let changed = {
@@ -148,11 +151,11 @@ impl<S: VaultService> App<S> {
         match result {
             Ok(()) => {
                 self.toast(
-                    if approve {
-                        "Login confirmed"
+                    &vk_i18n::t(if approve {
+                        "login-request-confirmed"
                     } else {
-                        "Login denied"
-                    },
+                        "login-request-denied"
+                    }),
                     false,
                 );
                 self.refresh_login_requests(false);
@@ -186,5 +189,38 @@ impl<S: VaultService> App<S> {
             retire(window);
             self.window_closed();
         }
+    }
+}
+
+fn format_request_summary(device: &str, email: &str, ip: &str, created: &str) -> String {
+    match (ip.is_empty(), created.is_empty()) {
+        (true, true) => vk_i18n::t2("login-request-body", "device", device, "email", email),
+        (false, true) => vk_i18n::t3(
+            "login-request-body-ip",
+            "device",
+            device,
+            "email",
+            email,
+            "ip",
+            ip,
+        ),
+        (true, false) => vk_i18n::t3(
+            "login-request-body-created",
+            "device",
+            device,
+            "email",
+            email,
+            "created",
+            created,
+        ),
+        (false, false) => vk_i18n::t_args(
+            "login-request-body-ip-created",
+            &[
+                ("device", vk_i18n::FluentValue::from(device)),
+                ("email", vk_i18n::FluentValue::from(email)),
+                ("ip", vk_i18n::FluentValue::from(ip)),
+                ("created", vk_i18n::FluentValue::from(created)),
+            ],
+        ),
     }
 }

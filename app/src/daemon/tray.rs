@@ -46,6 +46,7 @@ const ATTACH_RETRY: Duration = Duration::from_millis(250);
 #[cfg(not(target_os = "linux"))]
 pub fn install(daemon: &Arc<Daemon>) -> anyhow::Result<TrayIcon> {
     let tray = TrayIcon::new()?;
+    crate::i18n::bind(&tray.global::<crate::ui::I18n>());
     let on = |action: TrayAction| {
         let daemon = Arc::clone(daemon);
         move || run(&daemon, action)
@@ -156,10 +157,14 @@ struct Snapshot {
 /// rebuilt on changes, not on a clock.
 #[must_use]
 pub(super) fn ssh_forget_label(keys: usize) -> String {
-    match keys {
-        0 => String::new(),
-        1 => "Forget SSH approval (1 key)".to_owned(),
-        keys => format!("Forget SSH approvals ({keys} keys)"),
+    if keys == 0 {
+        String::new()
+    } else {
+        vk_i18n::tn(
+            "tray-forget-ssh",
+            "count",
+            i64::try_from(keys).unwrap_or(i64::MAX),
+        )
     }
 }
 

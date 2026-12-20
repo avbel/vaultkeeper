@@ -1,5 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Segmented } from "kit.slint";
 import { GeneratorView, GeneratorState } from "generator.slint";
 import { ProtectionRow, SummarySegment, AcceptedIssueRow } from "security.slint";
@@ -12,9 +13,9 @@ import { HotkeyView, ShortcutsTab } from "settings_shortcuts.slint";
 import { RememberedKeyRow, SshCliTab } from "settings_ssh_cli.slint";
 
 export component SettingsWindow inherits Window {
-    title: "Vaultkeeper — settings";
+    title: I18n.t(I18n.rev, "settings-window-title");
     icon: @image-url("icons/tray-blue.svg");
-    preferred-width: 640px;
+    preferred-width: max(680px, tabs.preferred-width + 2 * Theme.s5);
     preferred-height: 640px;
     min-width: 560px;
     min-height: 420px;
@@ -27,7 +28,7 @@ export component SettingsWindow inherits Window {
     in-out property <int> theme-index;
     in-out property <int> tray-icon-index;
     // "Tray icon" on Windows, "Menu bar icon" on macOS.
-    in property <string> tray-icon-label: "Menu bar icon";
+    in property <string> tray-icon-label: I18n.t(I18n.rev, "settings-appearance-tray-icon-default");
     in-out property <int> scale-index;
     in property <[string]> lock-options;
     in-out property <int> lock-index;
@@ -50,7 +51,11 @@ export component SettingsWindow inherits Window {
     in-out property <string> repeat-pin;
     in-out property <string> pin-error;
     // What unlocks without the master password after a restart when the setting is off.
-    property <string> quick-unlock: root.no-biometric-platform ? "the PIN" : root.pin-enabled ? Theme.biometric-label + " or the PIN" : Theme.biometric-label;
+    property <string> quick-unlock: root.no-biometric-platform
+        ? I18n.t(I18n.rev, "settings-quick-unlock-pin")
+        : root.pin-enabled
+            ? I18n.t1(I18n.rev, "settings-quick-unlock-biometric-or-pin", "biometric", Theme.biometric-label)
+            : Theme.biometric-label;
     in property <bool> biometric-available;
     in property <bool> biometric-enrolled;
     // Windows and Linux hide the enrol rows when quick unlock is missing; macOS keeps saying "Touch ID is not available".
@@ -58,7 +63,7 @@ export component SettingsWindow inherits Window {
     // Linux has no quick unlock yet (security key and fingerprint come later), so rows that only
     // make sense with one stay out.
     in property <bool> no-biometric-platform;
-    in property <string> auto-update-description: "Checks GitHub daily and installs once the vault is locked";
+    in property <string> auto-update-description: I18n.t(I18n.rev, "settings-auto-update-default-desc");
     property <bool> biometric-row-visible: root.biometric-available || root.biometric-enrolled || !root.hide-missing-biometric;
     in property <bool> unlocked;
     in-out property <bool> ssh-agent;
@@ -239,7 +244,7 @@ export component SettingsWindow inherits Window {
                 height: 28px;
                 WindowMoveArea { }
                 Text {
-                    text: "Settings";
+                    text: I18n.t(I18n.rev, "common-settings");
                     color: Theme.text;
                     font-size: Theme.font-body;
                     font-weight: 600;
@@ -251,9 +256,17 @@ export component SettingsWindow inherits Window {
                 padding-left: Theme.s5;
                 padding-right: Theme.s5;
                 padding-bottom: Theme.s2;
-                Segmented {
-                    label: "Settings sections";
-                    options: ["General", "Appearance", "Security", "Browsers", "Shortcuts", "Backup", "SSH & CLI"];
+                tabs := Segmented {
+                    label: I18n.t(I18n.rev, "settings-sections-label");
+                    options: [
+                        I18n.t(I18n.rev, "settings-tab-general"),
+                        I18n.t(I18n.rev, "settings-tab-appearance"),
+                        I18n.t(I18n.rev, "settings-tab-security"),
+                        I18n.t(I18n.rev, "settings-tab-browsers"),
+                        I18n.t(I18n.rev, "settings-tab-shortcuts"),
+                        I18n.t(I18n.rev, "settings-tab-backup"),
+                        I18n.t(I18n.rev, "settings-tab-ssh-cli"),
+                    ];
                     index <=> root.tab;
                 }
             }
@@ -424,7 +437,7 @@ export component SettingsWindow inherits Window {
                     font-size: Theme.font-hint;
                     wrap: word-wrap;
                     accessible-role: AccessibleRole.text;
-                    accessible-label: "Settings error";
+                    accessible-label: I18n.t(I18n.rev, "settings-error-label");
                     accessible-value: self.text;
                 }
             }
@@ -447,7 +460,7 @@ export component SettingsWindow inherits Window {
 }
 
 export component GeneratorWindow inherits Window {
-    title: "Vaultkeeper — generator";
+    title: I18n.t(I18n.rev, "settings-generator-window-title");
     icon: @image-url("icons/tray-blue.svg");
     preferred-width: 420px;
     preferred-height: 28px + view.content-height;
@@ -475,7 +488,7 @@ export component GeneratorWindow inherits Window {
                 height: 28px;
                 WindowMoveArea { }
                 Text {
-                    text: "Generator";
+                    text: I18n.t(I18n.rev, "generator-title");
                     color: Theme.text;
                     font-size: Theme.font-body;
                     font-weight: 600;

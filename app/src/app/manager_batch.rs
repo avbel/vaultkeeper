@@ -299,41 +299,43 @@ const fn action_of(code: BatchCode) -> BatchAction {
 
 /// The line under the spinner while a batch runs; `folder` names a move's destination.
 pub(super) fn status_text(action: &BatchAction, count: usize, folder: Option<&str>) -> String {
-    let items = if count == 1 {
-        "1 item".to_owned()
-    } else {
-        format!("{count} items")
-    };
+    let count = i64::try_from(count).unwrap_or(i64::MAX);
     match (action, folder) {
-        (BatchAction::Move(Some(_)), Some(folder)) => format!("Moving {items} to {folder}…"),
-        (BatchAction::Move(_), _) => format!("Taking {items} out of their folders…"),
-        (BatchAction::Trash, _) => format!("Moving {items} to the trash…"),
-        (BatchAction::Restore, _) => format!("Restoring {items}…"),
-        (BatchAction::Archive, _) => format!("Archiving {items}…"),
-        (BatchAction::Unarchive, _) => format!("Unarchiving {items}…"),
-        (BatchAction::DeletePermanently, _) => format!("Deleting {items} permanently…"),
+        (BatchAction::Move(Some(_)), Some(folder)) => {
+            vk_i18n::t2("batch-moving-to", "count", count, "folder", folder)
+        }
+        (BatchAction::Move(_), _) => vk_i18n::tn("batch-removing-from-folders", "count", count),
+        (BatchAction::Trash, _) => vk_i18n::tn("batch-trashing", "count", count),
+        (BatchAction::Restore, _) => vk_i18n::tn("batch-restoring", "count", count),
+        (BatchAction::Archive, _) => vk_i18n::tn("batch-archiving", "count", count),
+        (BatchAction::Unarchive, _) => vk_i18n::tn("batch-unarchiving", "count", count),
+        (BatchAction::DeletePermanently, _) => vk_i18n::tn("batch-deleting", "count", count),
     }
 }
 
 fn done_text(action: &BatchAction, changed: usize, wanted: usize) -> String {
-    let verb = match action {
-        BatchAction::Move(_) => "Moved",
-        BatchAction::Trash => "Moved to the trash:",
-        BatchAction::Restore => "Restored",
-        BatchAction::Archive => "Archived",
-        BatchAction::Unarchive => "Unarchived",
-        BatchAction::DeletePermanently => "Deleted permanently:",
-    };
-    let items = if changed == 1 {
-        "1 item".to_owned()
-    } else {
-        format!("{changed} items")
-    };
+    let count = i64::try_from(changed).unwrap_or(i64::MAX);
     if changed == wanted {
-        format!("{verb} {items}")
+        let key = match action {
+            BatchAction::Move(_) => "batch-done-moved",
+            BatchAction::Trash => "batch-done-trashed",
+            BatchAction::Restore => "batch-done-restored",
+            BatchAction::Archive => "batch-done-archived",
+            BatchAction::Unarchive => "batch-done-unarchived",
+            BatchAction::DeletePermanently => "batch-done-deleted",
+        };
+        vk_i18n::tn(key, "count", count)
     } else {
-        let left = wanted - changed.min(wanted);
-        format!("{verb} {items}; {left} changed elsewhere or already done")
+        let left = i64::try_from(wanted - changed.min(wanted)).unwrap_or(i64::MAX);
+        let key = match action {
+            BatchAction::Move(_) => "batch-done-partial-moved",
+            BatchAction::Trash => "batch-done-partial-trashed",
+            BatchAction::Restore => "batch-done-partial-restored",
+            BatchAction::Archive => "batch-done-partial-archived",
+            BatchAction::Unarchive => "batch-done-partial-unarchived",
+            BatchAction::DeletePermanently => "batch-done-partial-deleted",
+        };
+        vk_i18n::t2(key, "count", count, "left", left)
     }
 }
 

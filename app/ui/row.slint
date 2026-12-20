@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Icon, CopyBtn, KindChip, TipBody } from "kit.slint";
 
 // Kinds: 0 login, 1 note, 2 card, 3 identity, 4 SSH key, 5 unsupported, 6 Send, 7 bank account,
@@ -41,8 +42,8 @@ component AutoTypeBtn inherits Rectangle {
     background: ta.has-hover && root.enabled ? Theme.hover : transparent;
     animate background { duration: 100ms; easing: ease-out; }
     accessible-role: button;
-    accessible-label: "Auto-type";
-    accessible-description: "Types the username, Tab and the password into the app behind";
+    accessible-label: I18n.t(I18n.rev, "row-auto-type-label");
+    accessible-description: I18n.t(I18n.rev, "row-auto-type-desc");
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
 
@@ -53,7 +54,7 @@ component AutoTypeBtn inherits Rectangle {
     }
 
     if root.enabled: Tooltip {
-        TipBody { text: "Auto-type login"; key: ""; }
+        TipBody { text: I18n.t(I18n.rev, "row-auto-type-tooltip"); key: ""; }
     }
 
     HorizontalLayout {
@@ -213,7 +214,7 @@ export component ItemRow inherits Rectangle {
             HorizontalLayout {
                 spacing: 2px;
                 alignment: end;
-                width: 3 * Theme.control-height + 12px;
+                width: 3 * Theme.control-height + 12px * Theme.scale;
                 if root.data.b1 >= 0: CopyBtn {
                     y: (parent.height - self.height) / 2;
                     code: root.data.b1;
@@ -232,8 +233,8 @@ export component ItemRow inherits Rectangle {
                 if root.data.has-totp: CopyBtn {
                     y: (parent.height - self.height) / 2;
                     code: 2;
-                    label: "Copy TOTP";
-                    tooltip: "Copy TOTP code";
+                    label: I18n.t(I18n.rev, "common-copy-totp");
+                    tooltip: I18n.t(I18n.rev, "common-copy-totp-code");
                     emphasized: ta.has-hover || root.selected;
                     copy => { return root.copy(2); }
                 }

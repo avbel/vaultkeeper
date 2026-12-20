@@ -72,6 +72,7 @@ fn slint_row(section: &str, row: &ProtectionRow) -> SlintProtectionRow {
         title: row.title.as_str().into(),
         protects: row.protects.as_str().into(),
         level: row.level.word().into(),
+        level_label: row.level.label().into(),
         tone: row.tone.name().into(),
         detail: row.detail.as_str().into(),
         technical: row.technical.as_str().into(),
@@ -194,7 +195,7 @@ impl<S: VaultService> App<S> {
                     self.fill_security(&window);
                 }
                 if announce {
-                    self.toast("Protection status updated", false);
+                    self.toast(&vk_i18n::t("security-status-updated"), false);
                 }
             }
             Err(error) => {
@@ -217,8 +218,10 @@ impl<S: VaultService> App<S> {
     pub(super) fn bind_security(&self, window: &SettingsWindow) {
         window.on_security_recheck(handler!(self, |app| app.check_security(true)));
         window.on_security_action(handler!(self, |app, id| app.copy_security_fix(&id)));
-        window.on_security_copy(handler!(self, false, |app, text| app
-            .copy_text("that command", &Zeroizing::new(text.to_string()))));
+        window.on_security_copy(handler!(self, false, |app, text| app.copy_text(
+            &vk_i18n::t("security-copy-command"),
+            &Zeroizing::new(text.to_string()),
+        )));
         window.on_security_copy_details(handler!(self, |app| app.copy_security_details()));
         window.on_security_learn_more(handler!(self, |app| {
             if let Err(error) = app.hooks.opener.open(GUIDE_URL) {
@@ -236,7 +239,7 @@ impl<S: VaultService> App<S> {
         {
             let rows = catalog_rows(&self.security.borrow());
             let enroll = rows.iter().any(|row| {
-                row.id == id && row.action == crate::os::protection_catalog::ENROLL_ACTION
+                row.id == id && row.action_kind == crate::os::protection_catalog::RowAction::Enroll
             });
             if enroll {
                 self.enroll_this_build();
@@ -251,7 +254,10 @@ impl<S: VaultService> App<S> {
             .find(|chain| chain.id == id)
             .and_then(|chain| chain.fix.clone());
         if let Some(fix) = fix {
-            self.copy_text("the install command", &Zeroizing::new(fix));
+            self.copy_text(
+                &vk_i18n::t("security-copy-install-command"),
+                &Zeroizing::new(fix),
+            );
         }
     }
 
@@ -262,11 +268,14 @@ impl<S: VaultService> App<S> {
         let exe = match crate::os::linux::bpf::own_binary() {
             Ok(exe) => exe,
             Err(error) => {
-                self.toast(&format!("Cannot find this build: {error}"), true);
+                self.toast(
+                    &vk_i18n::t1("security-enroll-no-binary", "error", error.to_string()),
+                    true,
+                );
                 return;
             }
         };
-        self.toast("Waiting for the administrator password…", false);
+        self.toast(&vk_i18n::t("security-enroll-waiting"), false);
         self.exec.spawn(
             crate::os::linux::bpf::enroll(exe),
             handler!(self, |app, result| app.enrolled(result)),
@@ -277,12 +286,15 @@ impl<S: VaultService> App<S> {
     fn enrolled(&self, result: anyhow::Result<String>) {
         match result {
             Ok(_) => {
-                self.toast("This build is enrolled", false);
+                self.toast(&vk_i18n::t("security-enroll-done"), false);
                 self.check_security(false);
             }
             Err(error) => {
                 tracing::warn!(%error, "enrolment failed");
-                self.toast(&format!("Not enrolled: {error}"), true);
+                self.toast(
+                    &vk_i18n::t1("security-enroll-failed", "error", error.to_string()),
+                    true,
+                );
             }
         }
     }
@@ -296,7 +308,10 @@ impl<S: VaultService> App<S> {
             env!("CARGO_PKG_VERSION"),
             system_line()
         );
-        self.copy_text("protection details", &Zeroizing::new(text));
+        self.copy_text(
+            &vk_i18n::t("security-copy-label-details"),
+            &Zeroizing::new(text),
+        );
     }
 
     fn forget_accepted(&self, id: &str) {

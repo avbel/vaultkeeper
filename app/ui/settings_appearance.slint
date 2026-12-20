@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Segmented, Toggle } from "kit.slint";
 import { SettingRow } from "setting_row.slint";
 
@@ -19,11 +20,16 @@ export component AppearanceTab inherits VerticalLayout {
     vertical-stretch: 0;
     spacing: Theme.s2;
     SettingRow {
-        text: "Theme";
+        text: I18n.t(I18n.rev, "settings-appearance-theme");
         Segmented {
-            width: 220px;
-            label: "Theme";
-            options: ["System", "Light", "Dark"];
+            horizontal-stretch: 0;
+            min-width: 220px * Theme.scale;
+            label: I18n.t(I18n.rev, "settings-appearance-theme");
+            options: [
+                I18n.t(I18n.rev, "settings-appearance-theme-system"),
+                I18n.t(I18n.rev, "settings-appearance-theme-light"),
+                I18n.t(I18n.rev, "settings-appearance-theme-dark"),
+            ];
             index <=> root.theme-index;
             selected(i) => { root.theme-selected(i); }
         }
@@ -31,32 +37,43 @@ export component AppearanceTab inherits VerticalLayout {
     SettingRow {
         text: root.tray-icon-label;
         Segmented {
-            width: 240px;
+            horizontal-stretch: 0;
+            min-width: 240px * Theme.scale;
             label: root.tray-icon-label;
-            options: ["Auto", "White", "Black", "Blue"];
+            options: [
+                I18n.t(I18n.rev, "settings-appearance-tray-auto"),
+                I18n.t(I18n.rev, "settings-appearance-tray-white"),
+                I18n.t(I18n.rev, "settings-appearance-tray-black"),
+                I18n.t(I18n.rev, "settings-appearance-tray-blue"),
+            ];
             index <=> root.tray-icon-index;
             selected(i) => { root.tray-icon-selected(i); }
         }
     }
     SettingRow {
-        text: "Text size";
+        text: I18n.t(I18n.rev, "settings-appearance-text-size");
         Segmented {
-            width: 220px;
-            label: "Text size";
-            options: ["Default", "Large", "Larger"];
+            horizontal-stretch: 0;
+            min-width: 220px * Theme.scale;
+            label: I18n.t(I18n.rev, "settings-appearance-text-size");
+            options: [
+                I18n.t(I18n.rev, "settings-appearance-size-default"),
+                I18n.t(I18n.rev, "settings-appearance-size-large"),
+                I18n.t(I18n.rev, "settings-appearance-size-larger"),
+            ];
             index <=> root.scale-index;
             selected(i) => { root.scale-selected(i); }
         }
     }
     Toggle {
-        text: "Show site icons";
-        description: "Loaded through your server, which learns your sites and may pass them to its icon service";
+        text: I18n.t(I18n.rev, "settings-appearance-site-icons");
+        description: I18n.t(I18n.rev, "settings-appearance-site-icons-desc");
         checked <=> root.show-site-icons;
         toggled(v) => { root.site-icons-toggled(v); }
     }
     Toggle {
-        text: "Show keyboard shortcuts";
-        description: "Hints next to buttons and in fields; the shortcuts work either way";
+        text: I18n.t(I18n.rev, "settings-appearance-shortcuts");
+        description: I18n.t(I18n.rev, "settings-appearance-shortcuts-desc");
         checked <=> root.show-shortcuts;
         toggled(v) => { root.shortcuts-toggled(v); }
     }

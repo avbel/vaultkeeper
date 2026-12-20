@@ -26,7 +26,6 @@ use crate::{
     viewmodel,
 };
 
-const OFFLINE_WRITE: &str = "Emergency access can't be changed while offline";
 const NO_EMPTY_STATE: i32 = 4;
 
 /// Replies belong to the pane that asked: leaving the pane or locking starts a new epoch, so a
@@ -118,7 +117,10 @@ fn ui_row(row: &ListRow) -> EmergencyRow {
         },
         name: row.name.as_str().into(),
         subtitle: row.subtitle.as_str().into(),
-        badge: row.status.map_or("", view::status_label).into(),
+        badge: row
+            .status
+            .map_or_else(String::new, view::status_label)
+            .into(),
         tone: row.status.map_or(0, view::badge_tone),
         accepts: row.accepts,
     }
@@ -292,20 +294,20 @@ impl<S: VaultService> App<S> {
     fn emergency_write(
         &self,
         request: EmergencyRequest,
-        success: &'static str,
+        success: String,
         ok: impl FnOnce(&Self) + 'static,
     ) {
         if self.emergency_busy() {
             return;
         }
         if self.vault.is_offline() {
-            self.toast(OFFLINE_WRITE, true);
+            self.toast(&vk_i18n::t("emergency-offline-write"), true);
             return;
         }
         self.emergency_call(request, false, move |app, result| match result {
             Ok(_) => {
                 ok(app);
-                app.toast(success, false);
+                app.toast(&success, false);
                 app.request_emergency_overview();
             }
             Err(error) => app.emergency_failed(&error),
@@ -390,10 +392,10 @@ impl<S: VaultService> App<S> {
         state.set_grant(EmergencyGrantView {
             name: view::display_name(grant).into(),
             email: grant.email.as_str().into(),
-            role_label: match role {
-                Role::Trusted => "Can recover your account",
-                Role::Granted => "You can recover their account",
-            }
+            role_label: vk_i18n::t(match role {
+                Role::Trusted => "emergency-role-trusted",
+                Role::Granted => "emergency-role-granted",
+            })
             .into(),
             status_label: view::status_label(grant.status).into(),
             tone: view::badge_tone(grant.status),
@@ -411,6 +413,7 @@ impl<S: VaultService> App<S> {
             can_takeover: actions.takeover,
             can_remove: actions.remove,
             remove_label: view::remove_label(role).into(),
+            is_leave: matches!(role, Role::Granted),
         });
         if reset_form {
             let options = view::wait_options(Some(grant.wait_time_days));
@@ -515,7 +518,7 @@ impl<S: VaultService> App<S> {
 
     fn open_invite_form(&self) {
         if self.vault.is_offline() {
-            self.toast(OFFLINE_WRITE, true);
+            self.toast(&vk_i18n::t("emergency-offline-write"), true);
             return;
         }
         self.clear_forms_ui();
@@ -524,7 +527,7 @@ impl<S: VaultService> App<S> {
 
     fn open_accept_form(&self) {
         if self.vault.is_offline() {
-            self.toast(OFFLINE_WRITE, true);
+            self.toast(&vk_i18n::t("emergency-offline-write"), true);
             return;
         }
         self.clear_forms_ui();
@@ -595,7 +598,7 @@ impl<S: VaultService> App<S> {
     fn grant_request(
         &self,
         build: impl FnOnce(Arc<str>) -> EmergencyRequest,
-        success: &'static str,
+        success: String,
         ok: impl FnOnce(&Self) + 'static,
     ) {
         if let Some(id) = self.selected_grant_id() {
@@ -606,7 +609,7 @@ impl<S: VaultService> App<S> {
     fn reinvite_selected(&self) {
         self.grant_request(
             |id| EmergencyRequest::Reinvite { id },
-            "Invitation sent again",
+            vk_i18n::t("emergency-invite-resent"),
             |_| {},
         );
     }
@@ -614,7 +617,7 @@ impl<S: VaultService> App<S> {
     fn approve_selected(&self) {
         self.grant_request(
             |id| EmergencyRequest::Approve { id },
-            "Access approved",
+            vk_i18n::t("emergency-access-approved"),
             |_| {},
         );
     }
@@ -622,7 +625,7 @@ impl<S: VaultService> App<S> {
     fn reject_selected(&self) {
         self.grant_request(
             |id| EmergencyRequest::Reject { id },
-            "Request rejected",
+            vk_i18n::t("emergency-request-rejected"),
             |_| {},
         );
     }
@@ -630,7 +633,7 @@ impl<S: VaultService> App<S> {
     fn initiate_selected(&self) {
         self.grant_request(
             |id| EmergencyRequest::Initiate { id },
-            "Access requested",
+            vk_i18n::t("emergency-access-requested"),
             |_| {},
         );
     }
@@ -641,12 +644,16 @@ impl<S: VaultService> App<S> {
                 .window
                 .global::<EmergencyState>()
                 .get_grant()
-                .remove_label
-                == "Leave"
+                .is_leave
+        });
+        let msg = vk_i18n::t(if leaving {
+            "emergency-left"
+        } else {
+            "emergency-contact-removed"
         });
         self.grant_request(
             |id| EmergencyRequest::Remove { id },
-            if leaving { "Left" } else { "Contact removed" },
+            msg,
             Self::drop_selection,
         );
     }
@@ -685,7 +692,7 @@ impl<S: VaultService> App<S> {
         };
         self.emergency_write(
             EmergencyRequest::Confirm { id, fingerprint },
-            "Contact confirmed",
+            vk_i18n::t("emergency-contact-confirmed"),
             Self::clear_fingerprint,
         );
     }
@@ -710,7 +717,7 @@ impl<S: VaultService> App<S> {
                     access,
                     wait_time_days,
                 },
-                "Changes saved",
+                vk_i18n::t("emergency-changes-saved"),
                 |_| {},
             );
         }
@@ -741,7 +748,7 @@ impl<S: VaultService> App<S> {
         let email = match view::validate_invite_email(&email) {
             Ok(email) => email,
             Err(message) => {
-                self.form_error(message);
+                self.form_error(&message);
                 return;
             }
         };
@@ -758,7 +765,7 @@ impl<S: VaultService> App<S> {
                 access,
                 wait_time_days,
             },
-            "Invitation sent",
+            vk_i18n::t("emergency-invite-sent"),
             Self::leave_form,
         );
     }
@@ -776,10 +783,10 @@ impl<S: VaultService> App<S> {
                     id: Arc::from(invitation.id),
                     token: invitation.token,
                 },
-                "Invitation accepted. Waiting for the contact to confirm",
+                vk_i18n::t("emergency-invite-accepted"),
                 Self::leave_form,
             ),
-            Err(error) => self.form_error(error.message()),
+            Err(error) => self.form_error(&error.message()),
         }
     }
 
@@ -796,7 +803,7 @@ impl<S: VaultService> App<S> {
             )
         };
         if let Err(message) = view::validate_new_password(&password, &repeat) {
-            self.form_error(message);
+            self.form_error(&message);
             return;
         }
         if self.emergency_busy() {
@@ -806,7 +813,7 @@ impl<S: VaultService> App<S> {
             return;
         };
         if self.vault.is_offline() {
-            self.toast(OFFLINE_WRITE, true);
+            self.toast(&vk_i18n::t("emergency-offline-write"), true);
             return;
         }
         self.clear_forms_ui();
@@ -815,7 +822,7 @@ impl<S: VaultService> App<S> {
                 id,
                 new_password: password,
             },
-            "Master password changed",
+            vk_i18n::t("emergency-master-changed"),
             Self::leave_form,
         );
     }

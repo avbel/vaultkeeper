@@ -165,8 +165,8 @@ impl<S: VaultService> App<S> {
             return;
         }
         match error {
-            None => self.toast(super::SYNCED_TOAST, false),
-            Some(error) => self.toast(&format!("Sync failed: {error}"), true),
+            None => self.toast(&vk_i18n::t("toast-synced"), false),
+            Some(error) => self.toast(&vk_i18n::t1("sync-failed", "error", error), true),
         }
         self.refresh_status();
     }
@@ -188,7 +188,7 @@ impl<S: VaultService> App<S> {
 
     fn offline_changed(&self, offline: bool) {
         if offline {
-            self.toast(super::OFFLINE_TOAST, false);
+            self.toast(&vk_i18n::t("toast-offline"), false);
         }
         self.refresh_status();
     }

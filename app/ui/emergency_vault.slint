@@ -1,5 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Btn, CopyBtn, Divider, IconBtn } from "kit.slint";
 import { ItemRow } from "row.slint";
 import { DetailField } from "detail.slint";
@@ -15,13 +16,13 @@ component ViewerField inherits Rectangle {
     HorizontalLayout {
         spacing: Theme.s2;
         Text {
-            width: 96px;
+            width: Theme.label-col-width;
             text: root.field.label;
             color: Theme.text-muted;
             font-size: Theme.font-hint;
             font-weight: 500;
             vertical-alignment: root.stacked ? top : center;
-            overflow: elide;
+            wrap: word-wrap;
         }
         Text {
             text: root.field.value;
@@ -37,17 +38,19 @@ component ViewerField inherits Rectangle {
             accessible-value: self.text;
         }
         if root.field.secret: IconBtn {
-            tooltip: root.field.revealed ? "Hide" : "Reveal";
+            tooltip: root.field.revealed ? I18n.t(I18n.rev, "common-hide") : I18n.t(I18n.rev, "common-reveal");
             y: root.stacked ? 0px : (parent.height - self.height) / 2;
             icon: root.field.revealed ? @image-url("icons/eye-off.svg") : @image-url("icons/eye.svg");
-            label: (root.field.revealed ? "Hide " : "Reveal ") + root.field.label;
+            label: root.field.revealed
+                ? I18n.t1(I18n.rev, "common-hide-field", "label", root.field.label)
+                : I18n.t1(I18n.rev, "common-reveal-field", "label", root.field.label);
             clicked => { root.reveal(); }
         }
         if root.field.copy >= 0: CopyBtn {
-            tooltip: "Copy";
+            tooltip: I18n.t(I18n.rev, "common-copy");
             y: root.stacked ? 0px : (parent.height - self.height) / 2;
             code: root.field.copy;
-            label: "Copy " + root.field.label;
+            label: I18n.t1(I18n.rev, "detail-copy-field", "label", root.field.label);
             emphasized: true;
             copy => { return root.copy(); }
         }
@@ -61,10 +64,10 @@ export component VaultViewer inherits Rectangle {
             padding: Theme.s3;
             spacing: Theme.s2;
             Btn {
-                tooltip: "Back to contact";
+                tooltip: I18n.t(I18n.rev, "emergency-back-to-contact");
                 y: (parent.height - self.height) / 2;
-                text: "Back";
-                label: "Back to contact";
+                text: I18n.t(I18n.rev, "common-back");
+                label: I18n.t(I18n.rev, "emergency-back-to-contact");
                 clicked => { EmergencyState.back(); }
             }
             Text {
@@ -76,7 +79,7 @@ export component VaultViewer inherits Rectangle {
                 overflow: elide;
                 horizontal-stretch: 1;
                 accessible-role: AccessibleRole.text;
-                accessible-label: "Vault owner";
+                accessible-label: I18n.t(I18n.rev, "emergency-vault-owner-label");
                 accessible-value: self.text;
             }
         }
@@ -90,7 +93,7 @@ export component VaultViewer inherits Rectangle {
                 font-size: Theme.font-hint;
                 wrap: word-wrap;
                 accessible-role: AccessibleRole.text;
-                accessible-label: "Unreadable items";
+                accessible-label: I18n.t(I18n.rev, "emergency-unreadable-items-label");
                 accessible-value: self.text;
             }
         }
@@ -132,7 +135,7 @@ export component VaultViewer inherits Rectangle {
         if EmergencyState.item-selected < 0: Rectangle {
             vertical-stretch: 1;
             Text {
-                text: EmergencyState.items.length == 0 ? "No readable items" : "Select an item";
+                text: EmergencyState.items.length == 0 ? I18n.t(I18n.rev, "emergency-no-readable-items") : I18n.t(I18n.rev, "manager-select-item-title");
                 color: Theme.text-muted;
                 font-size: Theme.font-body;
                 horizontal-alignment: center;

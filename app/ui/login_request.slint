@@ -1,10 +1,11 @@
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Btn, BtnKind, Icon, SectionLabel } from "kit.slint";
 
 // A login request from another device ("Log in with device" there), for the active account.
 // Closing the window leaves the request unanswered; it expires on the server.
 export component LoginRequestPrompt inherits Window {
-    title: "Login request";
+    title: I18n.t(I18n.rev, "login-request-window-title");
     icon: @image-url("icons/tray-blue.svg");
     always-on-top: true;
     width: 420px;
@@ -16,6 +17,7 @@ export component LoginRequestPrompt inherits Window {
     in property <string> device;
     in property <string> ip-address;
     in property <string> created;
+    in property <string> summary;
     in property <string> fingerprint;
     // Requests waiting behind this one.
     in property <int> waiting;
@@ -49,7 +51,7 @@ export component LoginRequestPrompt inherits Window {
                     tint: Theme.accent;
                 }
                 Text {
-                    text: "Are you trying to log in?";
+                    text: I18n.t(I18n.rev, "login-request-title");
                     color: Theme.text;
                     font-size: Theme.font-title;
                     font-weight: 600;
@@ -57,33 +59,31 @@ export component LoginRequestPrompt inherits Window {
                 }
             }
             Text {
-                text: root.device + " asks to log in to " + root.email
-                    + (root.ip-address != "" ? " from " + root.ip-address : "")
-                    + (root.created != "" ? " (" + root.created + ")" : "") + ".";
+                text: root.summary;
                 color: Theme.text;
                 wrap: word-wrap;
                 accessible-role: AccessibleRole.text;
-                accessible-label: "Request";
+                accessible-label: I18n.t(I18n.rev, "common-request");
                 accessible-value: self.text;
             }
-            SectionLabel { text: "FINGERPRINT PHRASE"; }
+            SectionLabel { text: I18n.t(I18n.rev, "common-fingerprint-phrase-header"); }
             Text {
                 text: root.fingerprint;
                 font-family: Theme.mono;
                 color: Theme.accent;
                 wrap: word-wrap;
                 accessible-role: AccessibleRole.text;
-                accessible-label: "Fingerprint phrase";
+                accessible-label: I18n.t(I18n.rev, "common-fingerprint-phrase");
                 accessible-value: self.text;
             }
             Text {
-                text: "Confirm only if the device asking shows the same phrase. Confirming gives it access to your vault.";
+                text: I18n.t(I18n.rev, "login-request-confirm-hint");
                 color: Theme.text-muted;
                 font-size: Theme.font-meta;
                 wrap: word-wrap;
             }
             if root.waiting > 0: Text {
-                text: root.waiting == 1 ? "1 more request after this one" : root.waiting + " more requests after this one";
+                text: I18n.tn(I18n.rev, "login-request-waiting", "count", root.waiting);
                 color: Theme.text-muted;
                 font-size: Theme.font-meta;
             }
@@ -97,16 +97,16 @@ export component LoginRequestPrompt inherits Window {
                 spacing: Theme.gap;
                 alignment: end;
                 Btn {
-                    tooltip: "Deny login";
-                    text: "Deny";
-                    label: "Deny login";
+                    tooltip: I18n.t(I18n.rev, "login-request-deny-tooltip");
+                    text: I18n.t(I18n.rev, "common-deny");
+                    label: I18n.t(I18n.rev, "login-request-deny-label");
                     enabled: !root.busy;
                     clicked => { root.deny(); }
                 }
                 Btn {
-                    tooltip: "Approve login";
-                    text: "Confirm login";
-                    label: "Confirm login";
+                    tooltip: I18n.t(I18n.rev, "login-request-approve-tooltip");
+                    text: I18n.t(I18n.rev, "login-request-approve");
+                    label: I18n.t(I18n.rev, "login-request-approve");
                     kind: BtnKind.primary;
                     enabled: !root.busy;
                     clicked => { root.approve(); }
@@ -115,4 +115,3 @@ export component LoginRequestPrompt inherits Window {
         }
     }
 }
-

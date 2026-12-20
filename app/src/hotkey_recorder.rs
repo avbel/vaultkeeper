@@ -35,12 +35,40 @@ pub const UNAVAILABLE_NOTICE: &str = if cfg!(target_os = "macos") {
 
 pub const ALTGR_WARNING: &str = "Ctrl+Alt works like AltGr on some keyboard layouts and can block typing characters such as @. Consider adding Shift.";
 
+#[must_use]
+pub fn unavailable_notice() -> String {
+    vk_i18n::t(if cfg!(target_os = "macos") {
+        "hotkey-unavailable-macos"
+    } else if cfg!(windows) {
+        "hotkey-unavailable-windows"
+    } else {
+        "hotkey-unavailable-other"
+    })
+}
+
+#[must_use]
+pub fn altgr_warning() -> String {
+    vk_i18n::t("hotkey-altgr-warning")
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Reject {
     #[error("Add {} to the shortcut", MODIFIER_HINT)]
     NeedsModifier,
     #[error("This key can't be a global shortcut")]
     UnsupportedKey,
+}
+
+impl Reject {
+    #[must_use]
+    pub fn message(self) -> String {
+        match self {
+            Self::NeedsModifier => {
+                vk_i18n::t1("hotkey-err-needs-modifier", "modifiers", MODIFIER_HINT)
+            }
+            Self::UnsupportedKey => vk_i18n::t("hotkey-err-unsupported-key"),
+        }
+    }
 }
 
 /// `key` is a token from [`key_from_code`] or [`key_from_text`]; `None` is a key the parser has

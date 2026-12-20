@@ -259,7 +259,7 @@ export component CopyBtn inherits Rectangle {
     property <bool> copied: false;
     property <bool> text-glyph: code == 4 || code == 5 || code == 6 || code == 7 || code == 9;
 
-    width: text-glyph && code == 6 ? 36px : Theme.control-height;
+    width: text-glyph && (code == 6 || code == 9) ? 36px * Theme.scale : Theme.control-height;
     height: 24px * Theme.scale;
     border-radius: Theme.radius-control;
     background: copied ? Theme.success.with-alpha(0.14) : ta.has-hover ? Theme.hover : transparent;

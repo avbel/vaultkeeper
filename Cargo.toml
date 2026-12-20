@@ -6,6 +6,7 @@ members = [
     "crates/bpf-helper",
     "crates/crypto",
     "crates/gen",
+    "crates/i18n",
     "crates/ipc",
     "crates/linux",
     "crates/platform",
@@ -29,6 +30,7 @@ publish = false
 vk-api = { path = "crates/api" }
 vk-crypto = { path = "crates/crypto" }
 vk-gen = { path = "crates/gen" }
+vk-i18n = { path = "crates/i18n" }
 vk-ipc = { path = "crates/ipc" }
 vk-linux = { path = "crates/linux" }
 vk-platform = { path = "crates/platform" }
@@ -52,6 +54,8 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 data-encoding = "2.11.1"
 directories = "6.0.0"
 dotenvy = "0.15.7"
+fluent-bundle = "0.16.0"
+fluent-syntax = "0.12.0"
 global-hotkey = "0.11.0"
 hkdf = "0.13.0"
 hmac = "0.13.0"
@@ -80,6 +84,7 @@ thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "sync", "time", "net", "fs"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+unic-langid = "0.9.6"
 url = { version = "2.5.9", features = ["serde"] }
 uuid = { version = "1.29.3", features = ["v4", "serde"] }
 # Backup attachments: AES-256 (WinZip AE-2) entries, stored uncompressed; no compression codecs.

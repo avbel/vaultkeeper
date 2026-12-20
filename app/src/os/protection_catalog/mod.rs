@@ -36,14 +36,14 @@ impl Group {
     ];
 
     #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Memory => "MEMORY",
-            Self::StoredSecrets => "STORED SECRETS",
-            Self::Isolation => "ISOLATION",
-            Self::Session => "SESSION",
-            Self::Desktop => "DESKTOP INTEGRATION · not counted above",
-        }
+    pub fn label(self) -> String {
+        vk_i18n::t(match self {
+            Self::Memory => "security-group-memory",
+            Self::StoredSecrets => "security-group-stored-secrets",
+            Self::Isolation => "security-group-isolation",
+            Self::Session => "security-group-session",
+            Self::Desktop => "security-group-desktop",
+        })
     }
 
     #[must_use]
@@ -70,6 +70,24 @@ impl Level {
             Self::Missing => "Missing",
         }
     }
+
+    #[must_use]
+    pub fn label(self) -> String {
+        vk_i18n::t(match self {
+            Self::Active => "security-level-active",
+            Self::Limited => "security-level-limited",
+            Self::Off => "security-level-off",
+            Self::Missing => "security-level-missing",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RowAction {
+    #[default]
+    None,
+    Enroll,
+    Install,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,6 +128,8 @@ pub struct ProtectionRow {
     pub copy: String,
     /// The row's button text; empty for none.
     pub action: String,
+    /// What clicking the row's action button does, independent of its displayed label.
+    pub action_kind: RowAction,
 }
 
 impl ProtectionRow {
@@ -120,7 +140,15 @@ impl ProtectionRow {
 
     #[must_use]
     pub fn accessible_label(&self) -> String {
-        format!("{}, {}. {}", self.title, self.level.word(), self.detail)
+        vk_i18n::t3(
+            "security-accessible-row",
+            "title",
+            self.title.as_str(),
+            "level",
+            self.level.label(),
+            "detail",
+            self.detail.as_str(),
+        )
     }
 }
 
@@ -183,14 +211,18 @@ const BPF_CHAIN: &str = "bpf";
 pub const ENROLL_ACTION: &str = "Enroll…";
 pub const INSTALL_ACTION: &str = "Install…";
 
-fn bpf_action(chain: &ChainDto, level: Level) -> &'static str {
+fn bpf_action(chain: &ChainDto, level: Level) -> (RowAction, String) {
     if chain.id != BPF_CHAIN || chain.fix.is_none() {
-        return "";
+        return (RowAction::None, String::new());
     }
     match rows::bpf_kind(level, &rows::why(chain)) {
-        rows::BpfKind::NotEnrolled => ENROLL_ACTION,
-        rows::BpfKind::NotInstalled | rows::BpfKind::Other => INSTALL_ACTION,
-        rows::BpfKind::Active | rows::BpfKind::NotRegistered | rows::BpfKind::NoLsm => "",
+        rows::BpfKind::NotEnrolled => (RowAction::Enroll, vk_i18n::t("security-action-enroll")),
+        rows::BpfKind::NotInstalled | rows::BpfKind::Other => {
+            (RowAction::Install, vk_i18n::t("security-action-install"))
+        }
+        rows::BpfKind::Active | rows::BpfKind::NotRegistered | rows::BpfKind::NoLsm => {
+            (RowAction::None, String::new())
+        }
     }
 }
 
@@ -202,7 +234,7 @@ pub fn describe(chain: &ChainDto, distro: Distro) -> ProtectionRow {
     let text = rows::text(chain, level);
     let remedy = remedies::remedy(chain, level, distro);
     let tone = tone_of(chain, text.group, level);
-    let action = bpf_action(chain, level);
+    let (action_kind, action) = bpf_action(chain, level);
     ProtectionRow {
         id: chain.id.clone(),
         group: text.group,
@@ -216,7 +248,8 @@ pub fn describe(chain: &ChainDto, distro: Distro) -> ProtectionRow {
         steps: remedy.steps,
         notes: remedy.notes,
         copy: remedy.copy,
-        action: action.to_owned(),
+        action,
+        action_kind,
     }
 }
 

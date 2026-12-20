@@ -13,17 +13,17 @@ const NTE_NOT_FOUND: i32 = 0x8009_0011_u32.cast_signed();
 pub(super) fn error_for(hresult: i32) -> HookError {
     let text = match hresult {
         ERROR_CANCELLED | NTE_USER_CANCELLED => return HookError::Cancelled,
-        ERROR_TIMEOUT => "No registered security key answered in time",
-        NTE_NOT_FOUND => "This security key is not registered for this account",
+        ERROR_TIMEOUT => vk_i18n::t("os-security-key-timeout"),
+        NTE_NOT_FOUND => vk_i18n::t("os-security-key-not-registered"),
         other => {
             tracing::warn!(
                 hresult = format_args!("{other:#010x}"),
                 "security key failed"
             );
-            "The security key could not be used"
+            vk_i18n::t("os-security-key-failed")
         }
     };
-    HookError::Failed(text.to_owned())
+    HookError::Failed(text)
 }
 
 #[cfg(test)]

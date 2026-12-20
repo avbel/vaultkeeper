@@ -33,9 +33,7 @@ pub(super) fn sign(
         args.user_verification_req,
         UserVerificationRequirement::Required
     ) {
-        return Err(failed(
-            "This security key cannot check a PIN, which the server asks for",
-        ));
+        return Err(failed(&vk_i18n::t("os-security-key-no-pin")));
     }
     let mut applications = vec![(sha256(&args.relying_party_id), false)];
     if let Some(app_id) = &args.extensions.app_id {
@@ -47,9 +45,7 @@ pub(super) fn sign(
         appid: appid_used,
     }) = known_key_handle(link, args, &applications, alive)?
     else {
-        return Err(failed(
-            "This security key is not registered for this account",
-        ));
+        return Err(failed(&vk_i18n::t("os-security-key-not-registered")));
     };
     let request = authenticate_request(&args.client_data_hash, &application, &key_handle);
     let mut asked_for_touch = false;
@@ -60,7 +56,7 @@ pub(super) fn sign(
         match split_status(&response)? {
             (body, SW_NO_ERROR) => {
                 let [presence, c0, c1, c2, c3, signature @ ..] = body else {
-                    return Err(failed("The security key sent a short answer"));
+                    return Err(failed(&vk_i18n::t("os-security-key-short-answer")));
                 };
                 let mut authenticator_data = application.to_vec();
                 authenticator_data.extend([*presence, *c0, *c1, *c2, *c3]);
@@ -82,7 +78,7 @@ pub(super) fn sign(
             }
             (_, other) => {
                 tracing::warn!(status = ?other, "U2F authenticate refused");
-                return Err(failed("The security key could not be used"));
+                return Err(failed(&vk_i18n::t("os-security-key-failed")));
             }
         }
     }
@@ -145,7 +141,7 @@ fn authenticate_request(
 fn split_status(response: &[u8]) -> HookResult<(&[u8], [u8; 2])> {
     match response {
         [body @ .., sw1, sw2] => Ok((body, [*sw1, *sw2])),
-        _ => Err(failed("The security key sent a short answer")),
+        _ => Err(failed(&vk_i18n::t("os-security-key-short-answer"))),
     }
 }
 
@@ -158,7 +154,7 @@ fn link_error(error: &io::Error) -> HookError {
         return HookError::Cancelled;
     }
     tracing::warn!(%error, "security key connection failed");
-    failed("The connection to the security key was lost")
+    failed(&vk_i18n::t("os-security-key-connection-lost"))
 }
 
 fn failed(text: &str) -> HookError {

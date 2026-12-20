@@ -29,15 +29,6 @@ pub const INVALIDATED: &str = if cfg!(windows) {
     "fingerprints changed since enrolment · unlock with your master password and enrol again"
 };
 
-pub const NOT_SET_UP: &str = if cfg!(windows) {
-    "Windows Hello isn't set up. Open Settings > Accounts > Sign-in options, set up a PIN (Windows Hello), then try again."
-} else {
-    "Touch ID isn't set up. Add a fingerprint in System Settings, then try again."
-};
-
-/// What the daemon shows in the system prompt; the UI cannot choose the text.
-const UNLOCK_REASON: &str = "unlock your vault";
-
 /// The daemon's Touch ID. Besides the [`TouchIdBackend`] calls the UI can ask for, it checks
 /// presence for SSH approvals itself.
 pub trait DaemonBiometrics: TouchIdBackend {
@@ -99,14 +90,16 @@ impl TouchIdBackend for TouchId {
     ) -> Result<Zeroizing<Vec<u8>>, TouchIdFailure> {
         let path = self.file(account_id)?;
         let parent = ui_window::trusted_parent_window(parent_window);
-        biometric::unlock(&path, UNLOCK_REASON, parent).map_err(|error| {
-            if matches!(error, PlatformError::BiometricInvalidated)
-                && let Err(remove) = biometric::unenroll(&path)
-            {
-                tracing::warn!(%remove, "cannot remove an invalidated Touch ID enrolment");
-            }
-            failure(error)
-        })
+        biometric::unlock(&path, &vk_i18n::t("os-biometrics-unlock-reason"), parent).map_err(
+            |error| {
+                if matches!(error, PlatformError::BiometricInvalidated)
+                    && let Err(remove) = biometric::unenroll(&path)
+                {
+                    tracing::warn!(%remove, "cannot remove an invalidated Touch ID enrolment");
+                }
+                failure(error)
+            },
+        )
     }
 }
 
@@ -169,8 +162,16 @@ fn hook_error(failure: TouchIdFailure) -> HookError {
     match failure {
         TouchIdFailure::Unavailable => HookError::Unavailable(LABEL),
         TouchIdFailure::Cancelled => HookError::Cancelled,
-        TouchIdFailure::Invalidated => HookError::Failed(INVALIDATED.to_owned()),
-        TouchIdFailure::NotSetUp => HookError::Failed(NOT_SET_UP.to_owned()),
+        TouchIdFailure::Invalidated => HookError::Failed(vk_i18n::t(if cfg!(windows) {
+            "os-biometrics-invalidated-windows"
+        } else {
+            "os-biometrics-invalidated-other"
+        })),
+        TouchIdFailure::NotSetUp => HookError::Failed(vk_i18n::t(if cfg!(windows) {
+            "os-biometrics-not-set-up-windows"
+        } else {
+            "os-biometrics-not-set-up-other"
+        })),
         other => HookError::Failed(other.to_string()),
     }
 }
@@ -227,6 +228,12 @@ impl Biometrics for DaemonTouchId {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const NOT_SET_UP: &str = if cfg!(windows) {
+        "Windows Hello isn't set up. Open Settings > Accounts > Sign-in options, set up a PIN (Windows Hello), then try again."
+    } else {
+        "Touch ID isn't set up. Add a fingerprint in System Settings, then try again."
+    };
 
     const USER: &str = "3bef05d6-9070-48b4-b320-a5d425eec9fd";
 

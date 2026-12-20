@@ -40,11 +40,11 @@ pub(super) fn connection_browser(hello: &HostHello) -> Option<KnownBrowser> {
 }
 
 /// How the pair prompt names the browser: "Connect <name>?"
-const fn prompt_name(browser: KnownBrowser) -> &'static str {
+fn prompt_name(browser: KnownBrowser) -> String {
     if browser.is_verified() {
-        browser.display_name()
+        browser.display_name().to_owned()
     } else {
-        "an unverified browser"
+        vk_i18n::t("daemon-browser-unverified")
     }
 }
 
@@ -68,6 +68,7 @@ where
         Caller::Firefox { extension_id } => extension_id.clone(),
     };
     let name = prompt_name(browser);
+    let name = name.as_str();
     let mut pairing = PairingSession::new(caller.clone(), browser);
     let (hello_id, protocol, public_key) =
         match tokio::time::timeout(Duration::from_secs(60), next(&mut connection))

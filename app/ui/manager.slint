@@ -1,5 +1,6 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import { Keys } from "keys.slint";
 import { Btn, BtnKind, Divider, EmptyState, Field, Icon, MenuRow, PopupPanel, SkeletonRows, Spinner, Toast } from "kit.slint";
 import { ItemRow, RowData } from "row.slint";
@@ -20,27 +21,36 @@ component NewMenu inherits Rectangle {
     width: 52px;
     height: Theme.control-height;
     Btn {
-        tooltip: "New item";
+        tooltip: I18n.t(I18n.rev, "manager-new-item");
         width: 100%;
         height: root.height;
         hint: Keys.cmd + "N";
         has-icon: true;
         icon: @image-url("icons/plus.svg");
         has-chevron: true;
-        label: "New item";
+        label: I18n.t(I18n.rev, "manager-new-item");
         clicked => { popup.show(); }
     }
     popup := PopupWindow {
-        x: root.width - 180px;
+        x: root.width - self.width;
         y: root.height + Theme.s1;
-        width: 180px;
+        width: max(180px * Theme.scale, min(320px * Theme.scale, menu-list.preferred-width + 2px));
         PopupPanel {
-            VerticalLayout {
+            menu-list := VerticalLayout {
                 padding: Theme.s1;
                 // Item kinds in `NEW_KINDS` order; the last entry, index 8 (`NEW_SEND_INDEX`), is a
                 // Send rather than an item kind.
-                for kind[i] in ["Login", "Secure note", "Card", "Identity", "SSH key", "Bank account",
-                        "Driver's license", "Passport", "Send"]: MenuRow {
+                for kind[i] in [
+                    I18n.t(I18n.rev, "manager-kind-login"),
+                    I18n.t(I18n.rev, "manager-kind-note"),
+                    I18n.t(I18n.rev, "manager-kind-card"),
+                    I18n.t(I18n.rev, "manager-kind-identity"),
+                    I18n.t(I18n.rev, "manager-kind-ssh"),
+                    I18n.t(I18n.rev, "manager-kind-bank"),
+                    I18n.t(I18n.rev, "manager-kind-license"),
+                    I18n.t(I18n.rev, "manager-kind-passport"),
+                    I18n.t(I18n.rev, "manager-kind-send"),
+                ]: MenuRow {
                     text: kind;
                     // Report first: once closed, the popup's items are gone and nothing after
                     // `close()` in this handler would run.
@@ -103,23 +113,27 @@ component Footer inherits Rectangle {
             overflow: elide;
             horizontal-stretch: 1;
             accessible-role: AccessibleRole.text;
-            accessible-label: "Status";
+            accessible-label: I18n.t(I18n.rev, "common-status");
             accessible-value: self.text;
         }
         Text {
-            text: root.clip-label == "" ? "" : root.clip-total == 0 ? root.clip-label : root.clip-seconds > 0 ? root.clip-label + " · clears in " + root.clip-seconds + "s" : "";
+            text: root.clip-label == "" ? ""
+                : root.clip-total == 0 ? root.clip-label
+                : root.clip-seconds > 0
+                    ? I18n.t2(I18n.rev, "manager-clipboard-clears-in", "label", root.clip-label, "seconds", "" + root.clip-seconds)
+                    : "";
             color: Theme.text-muted;
             font-size: Theme.font-hint;
             vertical-alignment: center;
             accessible-role: AccessibleRole.text;
-            accessible-label: "Clipboard";
+            accessible-label: I18n.t(I18n.rev, "manager-clipboard-label");
             accessible-value: self.text;
         }
     }
 }
 
 export component ManagerWindow inherits Window {
-    title: "Vaultkeeper";
+    title: I18n.t(I18n.rev, "tray-tooltip");
     icon: @image-url("icons/tray-blue.svg");
     preferred-width: 1120px;
     preferred-height: 700px;
@@ -154,7 +168,7 @@ export component ManagerWindow inherits Window {
     in-out property <bool> keyboard-nav: false;
     // 0 no items yet, 1 no search results, 2 empty filter, 3 no Sends yet.
     in property <int> empty-kind: 0;
-    in property <string> empty-text: "No items";
+    in property <string> empty-text: I18n.t(I18n.rev, "manager-no-items");
     // Items in the trash while the Trash entry is selected; 0 elsewhere.
     in property <int> trash-count: 0;
     in-out property <bool> confirm-empty-trash: false;
@@ -414,7 +428,7 @@ export component ManagerWindow inherits Window {
                     padding-bottom: Theme.s2;
                     spacing: Theme.s2;
                     AccountSwitcher {
-                        width: 200px;
+                        width: 200px * Theme.scale;
                         accounts: root.accounts;
                         email: root.account-email;
                         host: root.account-host;
@@ -433,8 +447,8 @@ export component ManagerWindow inherits Window {
                         has-icon: true;
                         icon: @image-url("icons/search.svg");
                         cap: Keys.cmd + "F";
-                        placeholder: "Search vault";
-                        label: "Search vault";
+                        placeholder: I18n.t(I18n.rev, "browser-picker-search-vault");
+                        label: I18n.t(I18n.rev, "browser-picker-search-vault");
                         text <=> root.query;
                         horizontal-stretch: 1;
                         edited(text) => { root.search-edited(text); }
@@ -445,24 +459,24 @@ export component ManagerWindow inherits Window {
                         new-item(kind) => { root.new-item(kind); }
                     }
                     Btn {
-                        tooltip: "Lock vault";
+                        tooltip: I18n.t(I18n.rev, "manager-lock-vault");
                         width: Theme.field-height;
                         height: Theme.field-height;
                         y: (parent.height - self.height) / 2;
                         hint: Keys.cmd-shift + "L";
                         has-icon: true;
                         icon: @image-url("icons/lock.svg");
-                        label: "Lock";
+                        label: I18n.t(I18n.rev, "common-lock");
                         clicked => { root.lock(); }
                     }
                     Btn {
-                        tooltip: "Settings";
+                        tooltip: I18n.t(I18n.rev, "common-settings");
                         width: Theme.field-height;
                         height: Theme.field-height;
                         y: (parent.height - self.height) / 2;
                         has-icon: true;
                         icon: @image-url("icons/gear.svg");
-                        label: "Settings";
+                        label: I18n.t(I18n.rev, "common-settings");
                         clicked => { root.open-settings(); }
                     }
                 }
@@ -551,9 +565,9 @@ export component ManagerWindow inherits Window {
                         y: parent.list-top;
                         height: parent.height - parent.list-top;
                         icon: @image-url("icons/kind-login.svg");
-                        title: "No items yet";
-                        body: "Add your first login";
-                        action: "+ New";
+                        title: I18n.t(I18n.rev, "manager-empty-title");
+                        body: I18n.t(I18n.rev, "manager-empty-body");
+                        action: I18n.t(I18n.rev, "manager-empty-action");
                         action-hint: Keys.cmd + "N";
                         action-clicked => { root.new-item(0); }
                     }
@@ -561,9 +575,9 @@ export component ManagerWindow inherits Window {
                         y: parent.list-top;
                         height: parent.height - parent.list-top;
                         icon: @image-url("icons/search.svg");
-                        title: "No results for “" + root.query + "”";
-                        body: "Check the spelling or search all items";
-                        action: "Clear filters";
+                        title: I18n.t1(I18n.rev, "manager-no-results-title", "query", root.query);
+                        body: I18n.t(I18n.rev, "manager-no-results-body");
+                        action: I18n.t(I18n.rev, "manager-clear-filters");
                         action-clicked => { root.clear-filters(); }
                     }
                     if root.rows.length == 0 && !root.loading && root.empty-kind == 2: EmptyState {
@@ -571,16 +585,16 @@ export component ManagerWindow inherits Window {
                         height: parent.height - parent.list-top;
                         icon: @image-url("icons/grid.svg");
                         title: root.empty-text;
-                        action: "Show all items";
+                        action: I18n.t(I18n.rev, "manager-show-all-items");
                         action-clicked => { root.clear-filters(); }
                     }
                     if root.rows.length == 0 && !root.loading && root.empty-kind == 3: EmptyState {
                         y: parent.list-top;
                         height: parent.height - parent.list-top;
                         icon: @image-url("icons/send.svg");
-                        title: "No Sends yet";
-                        body: "Share text through an encrypted link that deletes itself";
-                        action: "+ New Send";
+                        title: I18n.t(I18n.rev, "manager-no-sends-title");
+                        body: I18n.t(I18n.rev, "manager-no-sends-body");
+                        action: I18n.t(I18n.rev, "manager-new-send-action");
                         action-hint: Keys.cmd + "N";
                         action-clicked => { root.new-item(8); }
                     }
@@ -596,15 +610,17 @@ export component ManagerWindow inherits Window {
                     background: Theme.surface;
                     if root.detail-mode == 0 && !root.send-mode && !root.emergency-mode: EmptyState {
                         icon: @image-url("icons/kind-note.svg");
-                        title: root.selecting ? (root.checked-count == 1 ? "1 item selected" : root.checked-count + " items selected") : "Select an item";
+                        title: root.selecting
+                            ? I18n.tn(I18n.rev, "manager-selecting-count", "count", root.checked-count)
+                            : I18n.t(I18n.rev, "manager-select-item-title");
                         body: root.selecting
-                            ? "Click items to check them · " + Keys.cmd + "A all · Esc cancels"
-                            : "↑↓ move · Return copies the password · " + Keys.cmd + "E edit";
+                            ? I18n.t1(I18n.rev, "manager-selecting-hint", "mod", Keys.cmd)
+                            : I18n.t1(I18n.rev, "manager-select-item-hint", "mod", Keys.cmd);
                     }
                     if root.detail-mode == 0 && root.send-mode: EmptyState {
                         icon: @image-url("icons/send.svg");
-                        title: "Select a Send";
-                        body: "↑↓ move · Return copies the link · " + Keys.cmd + "E edit";
+                        title: I18n.t(I18n.rev, "manager-select-send-title");
+                        body: I18n.t1(I18n.rev, "manager-select-send-hint", "mod", Keys.cmd);
                     }
                     if root.detail-mode == 4: SendDetailView {
                         send: root.send-detail;
@@ -755,7 +771,7 @@ export component ManagerWindow inherits Window {
     if root.batch-busy: Rectangle {
         background: Theme.bg.with-alpha(0.6);
         accessible-role: text;
-        accessible-label: "Batch in progress";
+        accessible-label: I18n.t(I18n.rev, "manager-batch-progress-label");
         accessible-value: root.batch-status;
         // Swallows every click and scroll so nothing else starts while the batch runs.
         TouchArea {

@@ -1,10 +1,11 @@
 //! Detail pane: which fields an item shows, masked until revealed.
 
-use vk_vault::model::{
-    CopyField, IdentityData, ItemData, ItemDraft, RecordData, record_display_value,
-};
+use vk_vault::model::{CopyField, IdentityData, ItemData, ItemDraft, RecordData};
 
-use crate::{ui::DetailField, viewmodel::copy_code};
+use crate::{
+    ui::DetailField,
+    viewmodel::{copy_code, record_display_value, record_field_label},
+};
 
 pub const MASK: &str = "••••••••";
 /// Stands in for the code of an item whose master password re-prompt is not cleared yet.
@@ -170,10 +171,20 @@ fn identity_fields(out: &mut Vec<FieldSpec>, identity: &IdentityData) {
         ],
         " ",
     );
-    push_plain(out, "Name", &name, None);
-    push_plain(out, "Company", &identity.company, None);
-    push_plain(out, "Email", &identity.email, Some(CopyField::Email));
-    push_plain(out, "Phone", &identity.phone, Some(CopyField::Phone));
+    push_plain(out, &vk_i18n::t("field-name"), &name, None);
+    push_plain(out, &vk_i18n::t("field-company"), &identity.company, None);
+    push_plain(
+        out,
+        &vk_i18n::t("field-email"),
+        &identity.email,
+        Some(CopyField::Email),
+    );
+    push_plain(
+        out,
+        &vk_i18n::t("field-phone"),
+        &identity.phone,
+        Some(CopyField::Phone),
+    );
     let city_line = join_nonempty(
         &[&identity.city, &identity.state, &identity.postal_code],
         " ",
@@ -189,20 +200,29 @@ fn identity_fields(out: &mut Vec<FieldSpec>, identity: &IdentityData) {
         "\n",
     );
     if !address.is_empty() {
-        out.push(FieldSpec::plain("Address", &address, None).with_kind(FieldKind::Multiline));
+        out.push(
+            FieldSpec::plain(&vk_i18n::t("field-address"), &address, None)
+                .with_kind(FieldKind::Multiline),
+        );
     }
-    push_plain(out, "Username", &identity.username, None);
-    push_secret(out, "SSN", &identity.ssn, Secret::Ssn, None);
+    push_plain(out, &vk_i18n::t("field-username"), &identity.username, None);
     push_secret(
         out,
-        "Passport",
+        &vk_i18n::t("field-ssn"),
+        &identity.ssn,
+        Secret::Ssn,
+        None,
+    );
+    push_secret(
+        out,
+        &vk_i18n::t("field-passport"),
         &identity.passport_number,
         Secret::Passport,
         None,
     );
     push_secret(
         out,
-        "License",
+        &vk_i18n::t("field-license"),
         &identity.license_number,
         Secret::License,
         None,
@@ -213,10 +233,12 @@ fn record_fields(out: &mut Vec<FieldSpec>, record: &RecordData) {
     let kind = record.kind();
     for (index, (field, value)) in record.entries().enumerate() {
         let copy = Some(CopyField::Record(kind, index));
+        let label = record_field_label(field);
         if field.secret {
-            push_secret(out, field.label, value, Secret::Record(index), copy);
+            push_secret(out, &label, value, Secret::Record(index), copy);
         } else {
-            push_plain(out, field.label, record_display_value(field, value), copy);
+            let display = record_display_value(field, value);
+            push_plain(out, &label, &display, copy);
         }
     }
 }
@@ -229,22 +251,30 @@ fn data_fields(out: &mut Vec<FieldSpec>, data: &ItemData) {
             totp,
             uris,
         } => {
-            push_plain(out, "Username", username, Some(CopyField::Username));
+            push_plain(
+                out,
+                &vk_i18n::t("field-username"),
+                username,
+                Some(CopyField::Username),
+            );
             push_secret(
                 out,
-                "Password",
+                &vk_i18n::t("field-password"),
                 password,
                 Secret::Password,
                 Some(CopyField::Password),
             );
             if !totp.is_empty() {
                 out.push(
-                    FieldSpec::plain("TOTP", "", Some(CopyField::Totp)).with_kind(FieldKind::Totp),
+                    FieldSpec::plain(&vk_i18n::t("field-totp"), "", Some(CopyField::Totp))
+                        .with_kind(FieldKind::Totp),
                 );
             }
             for (index, uri) in uris.iter().enumerate().filter(|(_, uri)| !uri.is_empty()) {
                 let copy = (index == 0).then_some(CopyField::Uri);
-                out.push(FieldSpec::plain("URI", uri, copy).with_kind(FieldKind::Uri));
+                out.push(
+                    FieldSpec::plain(&vk_i18n::t("field-uri"), uri, copy).with_kind(FieldKind::Uri),
+                );
             }
         }
         ItemData::Card {
@@ -255,22 +285,22 @@ fn data_fields(out: &mut Vec<FieldSpec>, data: &ItemData) {
             exp_year,
             code,
         } => {
-            push_plain(out, "Cardholder", cardholder_name, None);
-            push_plain(out, "Brand", brand, None);
+            push_plain(out, &vk_i18n::t("field-cardholder"), cardholder_name, None);
+            push_plain(out, &vk_i18n::t("field-brand"), brand, None);
             if !number.is_empty() {
                 let masked = masked_card(number);
                 out.push(FieldSpec::secret(
-                    "Number",
+                    &vk_i18n::t("field-number"),
                     Secret::CardNumber,
                     Some(CopyField::CardNumber),
                     masked,
                 ));
             }
             let expiry = join_nonempty(&[exp_month, exp_year], " / ");
-            push_plain(out, "Expires", &expiry, None);
+            push_plain(out, &vk_i18n::t("field-expires"), &expiry, None);
             push_secret(
                 out,
-                "Security code",
+                &vk_i18n::t("field-security-code"),
                 code,
                 Secret::CardCode,
                 Some(CopyField::CardCode),
@@ -285,16 +315,22 @@ fn data_fields(out: &mut Vec<FieldSpec>, data: &ItemData) {
         } => {
             if !public_key.is_empty() {
                 out.push(
-                    FieldSpec::plain("Public key", public_key, Some(CopyField::SshPublicKey))
-                        .mono(),
+                    FieldSpec::plain(
+                        &vk_i18n::t("field-public-key"),
+                        public_key,
+                        Some(CopyField::SshPublicKey),
+                    )
+                    .mono(),
                 );
             }
             if !fingerprint.is_empty() {
-                out.push(FieldSpec::plain("Fingerprint", fingerprint, None).mono());
+                out.push(
+                    FieldSpec::plain(&vk_i18n::t("field-fingerprint"), fingerprint, None).mono(),
+                );
             }
             push_secret(
                 out,
-                "Private key",
+                &vk_i18n::t("field-private-key"),
                 private_key,
                 Secret::PrivateKey,
                 Some(CopyField::SshPrivateKey),
@@ -316,28 +352,26 @@ pub fn fields(draft: &ItemDraft) -> Vec<FieldSpec> {
     let mut out = Vec::new();
     data_fields(&mut out, &draft.data);
     if !draft.notes.is_empty() {
+        let notes_label = vk_i18n::t("field-notes");
         let notes = if draft.reprompt {
             FieldSpec::secret(
-                "Notes",
+                &notes_label,
                 Secret::Notes,
                 Some(CopyField::Notes),
                 MASK.to_owned(),
             )
         } else {
-            FieldSpec::plain("Notes", &draft.notes, Some(CopyField::Notes))
+            FieldSpec::plain(&notes_label, &draft.notes, Some(CopyField::Notes))
         };
         out.push(notes.with_kind(FieldKind::Multiline));
     }
     if draft.skips_ssh_approval() {
-        let mut approval = FieldSpec::plain(
-            "SSH approval",
-            if draft.skips_ssh_approval_when_forwarded() {
-                "Not asked, agent forwarding included"
-            } else {
-                "Not asked (agent forwarding asks)"
-            },
-            None,
-        );
+        let value = vk_i18n::t(if draft.skips_ssh_approval_when_forwarded() {
+            "detail-ssh-approval-forwarded"
+        } else {
+            "detail-ssh-approval-only"
+        });
+        let mut approval = FieldSpec::plain(&vk_i18n::t("field-ssh-approval"), &value, None);
         approval.copyable = false;
         out.push(approval);
     }
@@ -356,15 +390,12 @@ pub fn fields(draft: &ItemDraft) -> Vec<FieldSpec> {
                     .with_kind(FieldKind::Multiline),
             );
         } else if field.field_type == 2 {
-            let mut checkbox = FieldSpec::plain(
-                &field.name,
-                if field.value.as_str() == "true" {
-                    "Checked"
-                } else {
-                    "Unchecked"
-                },
-                None,
-            );
+            let value = vk_i18n::t(if field.value.as_str() == "true" {
+                "detail-checkbox-checked"
+            } else {
+                "detail-checkbox-unchecked"
+            });
+            let mut checkbox = FieldSpec::plain(&field.name, &value, None);
             checkbox.copyable = false;
             out.push(checkbox);
         } else {

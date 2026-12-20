@@ -1,4 +1,5 @@
 import { api } from "../shared/api.ts";
+import { t } from "../shared/i18n.ts";
 import type { PopupPush, PopupRequest, PopupStatus } from "../shared/popup.ts";
 import { NOTICE_NO_RESPONSE, replyNotice } from "./notice.ts";
 import { unavailableMessage } from "./unavailable.ts";
@@ -83,33 +84,27 @@ async function runBusy(request: PopupRequest, closeAfter: boolean): Promise<void
 
 function body(current: PopupStatus | null): HTMLElement[] {
   if (!siteAccess) {
-    return [
-      message(
-        "warn",
-        "warning",
-        "Vaultkeeper cannot see web pages. Allow site access in the browser's extension settings.",
-      ),
-    ];
+    return [message("warn", "warning", t("popup_no_site_access"))];
   }
   if (!current || current.phase === "idle" || current.phase === "connecting") {
-    return [el("p", { class: "hint", text: "Connecting to Vaultkeeper…" })];
+    return [el("p", { class: "hint", text: t("popup_connecting") })];
   }
   switch (current.phase) {
     case "unavailable": {
       const known = unavailableMessage(current.reason ?? "");
-      const text = known?.text ?? "Cannot reach Vaultkeeper.";
+      const text = known?.text ?? t("popup_cannot_reach");
       const hint = known?.hint ?? current.reason ?? "";
       return [
         message("danger", "warning", text),
         el("p", { class: "hint", text: hint }),
-        button("Try again", () => void refresh()),
+        button(t("popup_try_again"), () => void refresh()),
         ...resetPairingControls(),
       ];
     }
     case "denied":
       return [
-        message("danger", "warning", "Vaultkeeper did not approve this browser."),
-        button("Try again", () => void refresh()),
+        message("danger", "warning", t("popup_denied")),
+        button(t("popup_try_again"), () => void refresh()),
         ...resetPairingControls(),
       ];
     case "error":
@@ -117,14 +112,14 @@ function body(current: PopupStatus | null): HTMLElement[] {
         message(
           "danger",
           "warning",
-          `Vaultkeeper returned an error (${current.reason ?? "unknown"}).`,
+          t("popup_error", { reason: current.reason ?? t("popup_unknown_reason") }),
         ),
-        button("Try again", () => void refresh()),
+        button(t("popup_try_again"), () => void refresh()),
         ...resetPairingControls(),
       ];
     case "pairing":
       return [
-        el("p", { text: "Confirm this code in Vaultkeeper:" }),
+        el("p", { text: t("popup_pairing_prompt") }),
         el("div", { class: "code", text: current.fingerprint ?? "" }),
       ];
     default:
@@ -136,19 +131,19 @@ function resetPairingControls(): HTMLElement[] {
   return [
     el("p", {
       class: "hint",
-      text: "Still not connecting? Forget this browser's pairing and pair it again.",
+      text: t("popup_reset_pairing_hint"),
     }),
-    button("Reset pairing", () => void runBusy({ kind: "popup_reset_pairing" }, false)),
+    button(t("popup_reset_pairing"), () => void runBusy({ kind: "popup_reset_pairing" }, false)),
   ];
 }
 
 function readyBody(current: PopupStatus): HTMLElement[] {
   if (current.state === "logged_out") {
     return [
-      message("warn", "lock", "Sign in to Vaultkeeper first."),
+      message("warn", "lock", t("popup_sign_in_first")),
       el("div", { class: "actions" }, [
         button(
-          "Open Vaultkeeper",
+          t("popup_open_app"),
           () => void runBusy({ kind: "popup_open_app", view: "manager" }, true),
           true,
         ),
@@ -157,26 +152,26 @@ function readyBody(current: PopupStatus): HTMLElement[] {
   }
   if (current.state === "locked") {
     return [
-      message("", "lock", "Vaultkeeper is locked."),
+      message("", "lock", t("popup_locked")),
       el("div", { class: "actions" }, [
-        button("Unlock", () => void runBusy({ kind: "popup_unlock" }, true), true),
+        button(t("popup_unlock"), () => void runBusy({ kind: "popup_unlock" }, true), true),
       ]),
     ];
   }
   return [
     el("div", { class: "actions" }, [
       button(
-        "Fill this page",
+        t("popup_fill_page"),
         () => void runBusy({ kind: "popup_fill", choose: false }, true),
         true,
       ),
       button(
-        "Choose another login…",
+        t("popup_choose_login"),
         () => void runBusy({ kind: "popup_fill", choose: true }, true),
       ),
-      button("Fill card…", () => void runBusy({ kind: "popup_fill_card" }, true)),
+      button(t("popup_fill_card"), () => void runBusy({ kind: "popup_fill_card" }, true)),
       button(
-        "Open Vaultkeeper",
+        t("popup_open_app"),
         () => void runBusy({ kind: "popup_open_app", view: "manager" }, true),
       ),
     ]),
@@ -191,14 +186,14 @@ function render(): void {
     document.documentElement.dataset.theme = theme;
   }
   const nodes: Node[] = [
-    el("header", {}, [icon("shield"), el("span", { text: "Vaultkeeper" })]),
+    el("header", {}, [icon("shield"), el("span", { text: t("popup_header") })]),
     ...body(status),
     ...(notice ? [message("warn", "warning", notice)] : []),
   ];
   if (status?.fingerprint) {
     nodes.push(
       el("footer", {}, [
-        document.createTextNode("This browser: "),
+        document.createTextNode(`${t("popup_footer_browser")} `),
         el("span", { class: "mono", text: status.fingerprint }),
       ]),
     );

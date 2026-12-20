@@ -14,11 +14,30 @@ pub enum ServerUrlError {
     UnsupportedScheme,
 }
 
+impl ServerUrlError {
+    #[must_use]
+    pub fn message(&self) -> String {
+        vk_i18n::t(match self {
+            Self::Empty => "server-url-err-empty",
+            Self::Invalid => "server-url-err-invalid",
+            Self::InsecurePublic => "server-url-err-insecure-public",
+            Self::UnsupportedScheme => "server-url-err-unsupported-scheme",
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerUrl {
     pub url: Url,
     /// Set for plain-http URLs on a local or private network.
     pub warning: Option<&'static str>,
+}
+
+impl ServerUrl {
+    #[must_use]
+    pub fn warning_text(&self) -> Option<String> {
+        self.warning.map(|_| vk_i18n::t("server-url-http-warning"))
+    }
 }
 
 pub const HTTP_WARNING: &str =

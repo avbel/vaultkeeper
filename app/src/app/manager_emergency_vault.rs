@@ -136,10 +136,14 @@ fn item_kind_code(data: &ItemData) -> i32 {
 }
 
 fn unreadable_notice(count: usize) -> String {
-    match count {
-        0 => String::new(),
-        1 => "1 item could not be decrypted".to_owned(),
-        count => format!("{count} items could not be decrypted"),
+    if count == 0 {
+        String::new()
+    } else {
+        vk_i18n::tn(
+            "emergency-vault-unreadable",
+            "count",
+            i64::try_from(count).unwrap_or(i64::MAX),
+        )
     }
 }
 
@@ -171,7 +175,9 @@ impl<S: VaultService> App<S> {
                     view::display_name(grant).to_owned()
                 });
             let state = manager.window.global::<EmergencyState>();
-            state.set_viewer_title(format!("{owner}'s vault").into());
+            state.set_viewer_title(
+                vk_i18n::t1("emergency-vault-owner-title", "owner", owner.as_str()).into(),
+            );
             state.set_viewer_notice(unreadable_notice(unreadable).into());
             state.set_items(ModelRc::new(VecModel::from(viewer.rows())));
             state.set_item_selected(-1);

@@ -46,9 +46,9 @@ impl<S: VaultService> App<S> {
             }
         };
         // The link is what the recipient needs, so it is not cleared like a password.
-        if self.copy_text_clearing("Share link", &link, None) {
+        if self.copy_text_clearing(&vk_i18n::t("share-copy-label-link"), &link, None) {
             let shown = share::short_link(&link);
-            self.toast(&format!("{shown} was copied to the clipboard"), false);
+            self.toast(&vk_i18n::t1("share-copied-toast", "shown", shown), false);
         }
     }
 

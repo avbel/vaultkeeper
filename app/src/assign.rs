@@ -183,9 +183,10 @@ impl AssignForm {
         if self.fixed {
             return String::new();
         }
-        format!(
-            "Ownership moves to {}. The item can't be moved back to your personal vault.",
-            self.organizations[self.organization].name
+        vk_i18n::t1(
+            "assign-ownership-warning",
+            "org",
+            self.organizations[self.organization].name.as_ref(),
         )
     }
 }
