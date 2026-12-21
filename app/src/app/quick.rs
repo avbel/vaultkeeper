@@ -8,7 +8,7 @@ use vk_vault::{
     model::{CopyField, Filter},
 };
 
-use super::{App, handler, hide, retire, show};
+use super::{App, handler, hide, retire, show_prompt};
 use crate::{
     hooks::TypingTarget,
     keymap::{self, Command, Mods},
@@ -63,7 +63,7 @@ impl<S: VaultService> App<S> {
                 window.set_unlock_error(SharedString::new());
                 self.refresh_quick();
             }
-            show(&window, "quick panel");
+            show_prompt(&window, "quick panel");
             crate::os::ui_window::float_above_all(window.window());
             window.invoke_focus_search();
             return;
@@ -100,7 +100,7 @@ impl<S: VaultService> App<S> {
         if !locked {
             self.refresh_quick();
         }
-        show(&window, "quick panel");
+        show_prompt(&window, "quick panel");
         crate::os::ui_window::float_above_all(window.window());
         #[cfg(target_os = "linux")]
         watch_modifiers(&window, modifiers_held);

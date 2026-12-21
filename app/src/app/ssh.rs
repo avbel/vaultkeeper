@@ -21,7 +21,7 @@ use vk_vault::{
 };
 use zeroize::Zeroizing;
 
-use super::{App, handler, hide, retire, show};
+use super::{App, handler, hide, retire, show_prompt};
 use crate::{
     hooks::TypingTarget,
     settings::{LockTimeout, SshApproval},
@@ -266,7 +266,7 @@ impl<S: VaultService> App<S> {
             queue.timeout = Some(timeout);
             queue.choices = choices.iter().map(|choice| choice.remember).collect();
         }
-        show(&window, "SSH prompt");
+        show_prompt(&window, "SSH prompt");
         *self.ssh_prompt.borrow_mut() = Some(window);
     }
 
@@ -396,18 +396,22 @@ impl<S: VaultService> App<S> {
         if let Some(request) = request {
             reply(request, SshDecision { approved, remember });
         }
+        self.hooks.dock.hold_window_order();
         if let Some(window) = self.ssh_prompt.borrow_mut().take() {
             hide(&window);
             retire(window);
             self.window_closed();
         }
         self.show_next_ssh_prompt();
-        // Showing the prompt brought every vaultkeeper window forward, a Manager left open behind
-        // the terminal included; the terminal gets the front back, and the Manager stays behind.
-        if self.ssh_prompt.borrow().is_none()
-            && let Some(app) = return_to
-        {
+        if self.ssh_prompt.borrow().is_some() {
+            // The next prompt puts the windows back once it has the keys.
+            return;
+        }
+        if let Some(app) = return_to {
             self.hooks.autotype.give_focus_back(&app);
+            self.hooks.dock.restore_window_order();
+        } else {
+            self.hooks.dock.forget_window_order();
         }
     }
 

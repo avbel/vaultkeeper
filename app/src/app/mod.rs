@@ -749,16 +749,40 @@ fn show<C: ComponentHandle + 'static>(component: &C, what: &str) {
         tracing::error!(%error, what, "cannot show window");
         return;
     }
-    crate::os::ui_window::exclude_from_capture(component.window());
-    if !crate::os::ui_window::bring_to_front(component.window()) {
-        retry_bring_to_front(component.as_weak(), what.to_owned(), FRONT_ATTEMPTS);
+    if !bring_to_front(component.window()) {
+        retry_until_front(
+            component.as_weak(),
+            what.to_owned(),
+            FRONT_ATTEMPTS,
+            bring_to_front,
+        );
     }
 }
 
-fn retry_bring_to_front<C: ComponentHandle + 'static>(
+/// A prompt shown over another app (Quick Panel, SSH approval, autofill picker): it takes the
+/// keyboard without bringing Vaultkeeper's other windows forward.
+fn show_prompt<C: ComponentHandle + 'static>(component: &C, what: &str) {
+    show(component, what);
+    if !crate::os::ui_window::take_keyboard_as_prompt(component.window()) {
+        retry_until_front(
+            component.as_weak(),
+            what.to_owned(),
+            FRONT_ATTEMPTS,
+            crate::os::ui_window::take_keyboard_as_prompt,
+        );
+    }
+}
+
+fn bring_to_front(window: &slint::Window) -> bool {
+    crate::os::ui_window::exclude_from_capture(window);
+    crate::os::ui_window::bring_to_front(window)
+}
+
+fn retry_until_front<C: ComponentHandle + 'static>(
     weak: slint::Weak<C>,
     what: String,
     attempts: u32,
+    step: fn(&slint::Window) -> bool,
 ) {
     slint::Timer::single_shot(FRONT_RETRY, move || {
         let Some(component) = weak.upgrade() else {
@@ -767,11 +791,10 @@ fn retry_bring_to_front<C: ComponentHandle + 'static>(
         if !component.window().is_visible() {
             return;
         }
-        crate::os::ui_window::exclude_from_capture(component.window());
-        if crate::os::ui_window::bring_to_front(component.window()) {
+        if step(component.window()) {
             tracing::info!(what, attempts, "window brought to the front on a retry");
         } else if attempts > 1 {
-            retry_bring_to_front(weak, what, attempts - 1);
+            retry_until_front(weak, what, attempts - 1, step);
         } else {
             tracing::warn!(what, "cannot bring the window to the front");
         }

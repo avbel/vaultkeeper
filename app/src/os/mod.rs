@@ -28,6 +28,8 @@ pub mod startup_check;
 pub mod taskbar;
 pub mod tray_way;
 pub mod ui_window;
+#[cfg(target_os = "macos")]
+pub mod window_stack;
 pub mod windows_shell;
 
 use std::{path::Path, sync::Arc};

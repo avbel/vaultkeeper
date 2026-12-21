@@ -113,7 +113,11 @@ impl<S: VaultService> App<S> {
                 command.typing_target().and_then(not_vaultkeeper),
                 own_focused,
             ));
-            self.hooks.dock.activate();
+            if command.is_prompt() {
+                self.hooks.dock.activate_for_prompt();
+            } else {
+                self.hooks.dock.activate();
+            }
         }
         match command {
             UiCommand::ShowManager => self.open_vault(),
@@ -310,6 +314,23 @@ impl UiCommand {
                 | Self::ShowSettings
                 | Self::ShowGenerator
                 | Self::ShowNewSend(_)
+        )
+    }
+
+    /// Prompts shown over another app (`show_prompt`): the app comes forward for them without its
+    /// other windows, a Settings window on another display included.
+    const fn is_prompt(&self) -> bool {
+        matches!(
+            self,
+            Self::ShowQuickPanel { .. }
+                | Self::ToggleQuickPanel { .. }
+                | Self::ShowSshApproval(_)
+                | Self::ShowBrowserPrompt(BrowserPromptRequest {
+                    prompt: vk_ipc::BrowserPrompt::Fill { .. }
+                        | vk_ipc::BrowserPrompt::FillCard { .. }
+                        | vk_ipc::BrowserPrompt::Pair { .. },
+                    ..
+                })
         )
     }
 

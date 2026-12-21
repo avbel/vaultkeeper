@@ -19,7 +19,7 @@ use vk_vault::{
 };
 use zeroize::Zeroizing;
 
-use super::{App, handler, hide, retire, show};
+use super::{App, handler, hide, retire, show, show_prompt};
 use crate::{
     rows::item_host,
     ui::{BrowserPairPrompt, BrowserPicker, BrowserPickerRow, BrowserSavePrompt},
@@ -145,7 +145,7 @@ impl<S: VaultService> App<S> {
             queue.current = Some(queued);
             queue.timer = Some(timer);
         }
-        show(&window, "browser pairing prompt");
+        show_prompt(&window, "browser pairing prompt");
         *self.browser_pair_prompt.borrow_mut() = Some(window);
     }
 
@@ -223,7 +223,7 @@ impl<S: VaultService> App<S> {
         }
         *self.browser_picker.borrow_mut() = Some(window.clone_strong());
         self.render_browser_rows(&window);
-        show(&window, "browser picker");
+        show_prompt(&window, "browser picker");
     }
 
     fn render_browser_rows(&self, window: &BrowserPicker) {
@@ -887,6 +887,7 @@ impl<S: VaultService> App<S> {
         if let Some(request) = request {
             let _ = request.reply.send(reply);
         }
+        self.hooks.dock.hold_window_order();
         if let Some(window) = self.browser_pair_prompt.borrow_mut().take() {
             hide(&window);
             retire(window);
@@ -905,11 +906,15 @@ impl<S: VaultService> App<S> {
             self.window_closed();
         }
         self.show_next_browser_prompt();
-        if restore_focus
-            && self.browser.borrow().current.is_none()
-            && let Some(target) = return_to
-        {
+        if self.browser.borrow().current.is_some() {
+            // The next prompt puts the windows back once it has the keys.
+            return;
+        }
+        if restore_focus && let Some(target) = return_to {
             self.hooks.autotype.give_focus_back(&target);
+            self.hooks.dock.restore_window_order();
+        } else {
+            self.hooks.dock.forget_window_order();
         }
     }
 

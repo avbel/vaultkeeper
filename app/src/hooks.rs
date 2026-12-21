@@ -140,6 +140,19 @@ pub trait DockIcon: Send + Sync {
     fn set_visible(&self, visible: bool);
     /// Brings the app to the front, so a window shown for a hotkey or tray click gets the keys.
     fn activate(&self) {}
+    /// Brings the app to the front for a prompt shown over another app, keeping its other
+    /// windows where they were among the other apps' windows.
+    fn activate_for_prompt(&self) {
+        self.activate();
+    }
+    /// Before a prompt closes: closing it brings forward the window that had the keys before it,
+    /// until [`DockIcon::restore_window_order`] puts that window back.
+    fn hold_window_order(&self) {}
+    /// Only once the front went back to the other app: in Vaultkeeper, the window with the keys
+    /// must stay in sight.
+    fn restore_window_order(&self) {}
+    /// Vaultkeeper keeps the front, and the window with the keys stays where it is.
+    fn forget_window_order(&self) {}
     /// The last window closed: give up the front, so a windowless vaultkeeper is never the active
     /// app (the next Quick Panel hotkey would find nothing to type into).
     fn hide(&self) {}

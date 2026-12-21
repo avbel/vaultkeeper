@@ -133,6 +133,29 @@ impl DockIcon for AppKitDock {
         macos::activate();
     }
 
+    /// The order is put back once the activation lands, when the prompt takes the keyboard.
+    fn activate_for_prompt(&self) {
+        if !macos::is_active() {
+            super::window_stack::hold();
+        }
+        macos::activate();
+    }
+
+    /// An inactive app's closing window hands nothing forward.
+    fn hold_window_order(&self) {
+        if macos::is_active() {
+            super::window_stack::hold();
+        }
+    }
+
+    fn restore_window_order(&self) {
+        super::window_stack::restore();
+    }
+
+    fn forget_window_order(&self) {
+        super::window_stack::forget();
+    }
+
     fn hide(&self) {
         macos::hide();
     }
@@ -248,6 +271,10 @@ mod macos {
         if regular {
             activate_app(&app);
         }
+    }
+
+    pub(super) fn is_active() -> bool {
+        MainThreadMarker::new().is_some_and(|mtm| NSApplication::sharedApplication(mtm).isActive())
     }
 
     pub(super) fn activate() {
