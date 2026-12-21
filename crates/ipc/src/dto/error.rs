@@ -80,7 +80,7 @@ pub enum UnsupportedEncryptionDto {
     KeyAlgorithm(i64),
     KeysTampered,
     KeysChanged,
-    WritesNotYet,
+    ItemDateInvalid,
     SecurityVersionNewer(u64),
     ItemNewerFormat,
     EmergencyTakeoverV2,
@@ -93,7 +93,7 @@ impl From<UnsupportedEncryption> for UnsupportedEncryptionDto {
             UnsupportedEncryption::KeyAlgorithm(alg) => Self::KeyAlgorithm(alg),
             UnsupportedEncryption::KeysTampered => Self::KeysTampered,
             UnsupportedEncryption::KeysChanged => Self::KeysChanged,
-            UnsupportedEncryption::WritesNotYet => Self::WritesNotYet,
+            UnsupportedEncryption::ItemDateInvalid => Self::ItemDateInvalid,
             UnsupportedEncryption::SecurityVersionNewer(version) => {
                 Self::SecurityVersionNewer(version)
             }
@@ -110,7 +110,7 @@ impl From<UnsupportedEncryptionDto> for UnsupportedEncryption {
             UnsupportedEncryptionDto::KeyAlgorithm(alg) => Self::KeyAlgorithm(alg),
             UnsupportedEncryptionDto::KeysTampered => Self::KeysTampered,
             UnsupportedEncryptionDto::KeysChanged => Self::KeysChanged,
-            UnsupportedEncryptionDto::WritesNotYet => Self::WritesNotYet,
+            UnsupportedEncryptionDto::ItemDateInvalid => Self::ItemDateInvalid,
             UnsupportedEncryptionDto::SecurityVersionNewer(version) => {
                 Self::SecurityVersionNewer(version)
             }
@@ -556,7 +556,7 @@ mod tests {
             UnsupportedEncryption::KeyAlgorithm(-70000),
             UnsupportedEncryption::KeysTampered,
             UnsupportedEncryption::KeysChanged,
-            UnsupportedEncryption::WritesNotYet,
+            UnsupportedEncryption::ItemDateInvalid,
             UnsupportedEncryption::SecurityVersionNewer(3),
             UnsupportedEncryption::ItemNewerFormat,
             UnsupportedEncryption::EmergencyTakeoverV2,

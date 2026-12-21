@@ -494,7 +494,7 @@ fn unsupported_encryption_text(reason: UnsupportedEncryption) -> String {
         }
         UnsupportedEncryption::KeysTampered => vk_i18n::t("error-account-keys-tampered"),
         UnsupportedEncryption::KeysChanged => vk_i18n::t("error-account-keys-changed"),
-        UnsupportedEncryption::WritesNotYet => vk_i18n::t("error-v2-writes-not-yet"),
+        UnsupportedEncryption::ItemDateInvalid => vk_i18n::t("error-item-date-invalid"),
         UnsupportedEncryption::SecurityVersionNewer(version) => vk_i18n::t1(
             "error-security-version-newer",
             "version",

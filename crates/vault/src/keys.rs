@@ -26,12 +26,18 @@ pub(crate) struct KeyRing {
 pub(crate) enum WriteMode {
     /// Field-level type-2 encryption, as V1 accounts store items.
     Legacy,
+    /// Sealed blobs ([`crate::blob::seal_request`]), as official clients write personal items of
+    /// a V2 account at security version 2.
+    Blob,
     /// Not at all, for this reason.
     Refused(UnsupportedEncryption),
 }
 
 /// The highest security version this client understands.
 const SUPPORTED_SECURITY_VERSION: u64 = 2;
+/// From this security version on, personal items are sealed blobs (upstream
+/// `BLOB_SECURITY_VERSION`).
+const BLOB_SECURITY_VERSION: u64 = 2;
 
 const USER_SLOT: &str = "user";
 
@@ -184,7 +190,9 @@ impl KeyRing {
         self.state
     }
 
-    /// Personal items of a V2 account are stored as sealed blobs, which this release only reads.
+    /// How personal items are written: field by field for a V1 account, as sealed blobs for a V2
+    /// account from security version 2 (upstream `should_use_blob_encryption`), and not at all
+    /// above the newest security version this client knows, or when the V2 state is unverified.
     pub(crate) fn personal_writes(&self) -> WriteMode {
         if !self.cose_user_key {
             return WriteMode::Legacy;
@@ -193,7 +201,10 @@ impl KeyRing {
             Some(version) if version > SUPPORTED_SECURITY_VERSION => {
                 WriteMode::Refused(UnsupportedEncryption::SecurityVersionNewer(version))
             }
-            _ => WriteMode::Refused(UnsupportedEncryption::WritesNotYet),
+            Some(version) if version >= BLOB_SECURITY_VERSION => WriteMode::Blob,
+            Some(_) => WriteMode::Legacy,
+            // Unreachable once the account state verified; never write unverified.
+            None => WriteMode::Refused(UnsupportedEncryption::KeysTampered),
         }
     }
 
@@ -376,19 +387,15 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn personal_writes_are_refused_for_v2_accounts_only() {
+    fn personal_writes_are_blobs_for_v2_accounts_up_to_security_version_2() {
         let legacy = crate::testutil::ring();
         assert!(matches!(legacy.personal_writes(), WriteMode::Legacy));
         assert!(legacy.check_writes(None).is_ok());
 
         let user = crate::testutil::vectors::v2_user();
         let v2 = crate::testutil::vectors::v2_ring(&user);
-        assert!(matches!(
-            v2.check_writes(None),
-            Err(Error::UnsupportedEncryption(
-                UnsupportedEncryption::WritesNotYet
-            ))
-        ));
+        assert_eq!(v2.personal_writes(), WriteMode::Blob);
+        assert!(v2.check_writes(None).is_ok());
         assert!(v2.check_writes(Some("org")).is_ok());
         let newer = v2.with_state(KnownState {
             v2: true,

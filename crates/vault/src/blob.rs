@@ -8,23 +8,30 @@
 //! then works unchanged, and secrets stay encrypted in memory until they are revealed, as for
 //! legacy items. Unknown format or content versions fail with
 //! [`UnsupportedEncryption::ItemNewerFormat`]: the item is listed as saved by a newer version.
+//!
+//! [`seal_request`] is the way back: a personal item's request, built field by field under the
+//! item key as for a V1 account, is decrypted again and sealed as a blob under a new content key,
+//! as official clients write personal items at security version 2.
 
 use std::{collections::BTreeMap, fmt, str::FromStr};
 
+use chrono::{DateTime, SecondsFormat, Utc};
 use serde::{
-    Deserialize, Deserializer,
+    Deserialize, Deserializer, Serialize, Serializer,
     de::{self, IgnoredAny, MapAccess, Visitor, value::MapAccessDeserializer},
 };
 use serde_json::Value;
 use vk_api::models::{
-    Card, Cipher, Extra, Field, Identity, Login, LoginUri, PasswordHistory, SecureNote, SshKey,
+    Card, Cipher, CipherRequest, Extra, Field, Identity, Login, LoginUri, PasswordHistory,
+    SecureNote, SshKey, cipher_type,
 };
 use vk_crypto::{ContentKey, DataEnvelope, DataEnvelopeNamespace, SymmetricKey};
 use zeroize::Zeroizing;
 
 use crate::{
     Error, Result, UnsupportedEncryption,
-    keys::{KeyRing, encrypt_opt, encrypt_text, parse},
+    keys::{KeyRing, decrypt_text, encrypt_opt, encrypt_text, parse},
+    model::RecordKind,
     passthrough::uri_checksum,
 };
 
@@ -156,16 +163,16 @@ impl<'de> Deserialize<'de> for Versioned {
 }
 
 /// Upstream `CipherBlobV1` (`cipher/blob/v1.rs`); every secret is decoded straight into a
-/// zeroizing string.
-#[derive(Deserialize)]
+/// zeroizing string. Serialized with upstream's field names, order and omissions.
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CipherBlobV1 {
     name: Text,
     notes: Option<Text>,
     type_data: TypeData,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     fields: Vec<FieldData>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     password_history: Vec<PasswordHistoryData>,
 }
 
@@ -227,6 +234,40 @@ impl<'de> Deserialize<'de> for TypeData {
     }
 }
 
+impl Serialize for TypeData {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        #[serde(tag = "type", rename_all = "camelCase")]
+        enum Tagged<'a> {
+            Login(&'a LoginData),
+            Card(&'a CardData),
+            Identity(&'a IdentityData),
+            SecureNote(&'a SecureNoteData),
+            SshKey(&'a SshKeyData),
+            BankAccount(&'a RecordData),
+            Passport(&'a RecordData),
+            DriversLicense(&'a RecordData),
+        }
+
+        match self {
+            Self::Login(data) => Tagged::Login(data),
+            Self::Card(data) => Tagged::Card(data),
+            Self::Identity(data) => Tagged::Identity(data),
+            Self::SecureNote(data) => Tagged::SecureNote(data),
+            Self::SshKey(data) => Tagged::SshKey(data),
+            Self::BankAccount(data) => Tagged::BankAccount(data),
+            Self::Passport(data) => Tagged::Passport(data),
+            Self::DriversLicense(data) => Tagged::DriversLicense(data),
+            Self::Newer => {
+                return Err(serde::ser::Error::custom(
+                    "an item type this client can't write",
+                ));
+            }
+        }
+        .serialize(serializer)
+    }
+}
+
 const TYPE_NAMES: &[&str] = &[
     "login",
     "card",
@@ -238,28 +279,31 @@ const TYPE_NAMES: &[&str] = &[
     "driversLicense",
 ];
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct LoginData {
     username: Option<Text>,
     password: Option<Text>,
     password_revision_date: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     uris: Vec<UriData>,
     totp: Option<Text>,
     autofill_on_page_load: Option<bool>,
+    /// Off for blobs sealed before the setting existed, as upstream reads them.
     #[serde(default)]
+    http_authentication_enabled: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     fido2_credentials: Vec<Fido2Data>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct UriData {
     uri: Option<Text>,
     r#match: Option<u8>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Fido2Data {
     credential_id: Text,
@@ -277,7 +321,7 @@ struct Fido2Data {
     creation_date: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CardData {
     cardholder_name: Option<Text>,
@@ -288,7 +332,7 @@ struct CardData {
     number: Option<Text>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct IdentityData {
     title: Option<Text>,
@@ -311,13 +355,13 @@ struct IdentityData {
     license_number: Option<Text>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 struct SecureNoteData {
     #[serde(rename = "secureNoteType")]
     r#type: u8,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SshKeyData {
     private_key: Text,
@@ -327,11 +371,11 @@ struct SshKeyData {
 
 /// Bank account, passport and driver's license: flat objects of optional text under the same
 /// camelCase names the legacy format uses.
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(transparent)]
 struct RecordData(BTreeMap<String, Option<Text>>);
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct FieldData {
     name: Option<Text>,
@@ -340,7 +384,7 @@ struct FieldData {
     linked_id: Option<u32>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct PasswordHistoryData {
     password: Text,
@@ -456,6 +500,10 @@ impl LoginData {
             "autofillOnPageLoad".to_owned(),
             self.autofill_on_page_load.map_or(Value::Null, Value::Bool),
         );
+        extra.insert(
+            HTTP_AUTHENTICATION.to_owned(),
+            Value::Bool(self.http_authentication_enabled),
+        );
         if !self.fido2_credentials.is_empty() {
             let passkeys = self
                 .fido2_credentials
@@ -568,6 +616,328 @@ impl RecordData {
     }
 }
 
+/// The login property that carries upstream's `httpAuthenticationEnabled` through a projection.
+const HTTP_AUTHENTICATION: &str = "httpAuthenticationEnabled";
+/// `autofillOnPageLoad` on a login, as legacy items carry it.
+const AUTOFILL_ON_PAGE_LOAD: &str = "autofillOnPageLoad";
+/// Upstream's `UriMatchType` values: domain to never.
+const MAX_URI_MATCH: u8 = 5;
+/// Upstream's `FieldType` values: text, hidden, boolean, linked.
+const MAX_FIELD_TYPE: u8 = 3;
+/// Upstream's `LinkedIdType`: login, card and identity properties.
+const LINKED_IDS: [std::ops::RangeInclusive<u32>; 3] = [100..=101, 300..=305, 400..=418];
+
+/// The sealed container, in upstream's field order (`SealedCipherBlob`).
+#[derive(Serialize)]
+struct SealedOut {
+    format_version: u64,
+    wrapped_cek: String,
+    envelope: String,
+}
+
+/// `{"version": "1", "content": …}`, the versioned enum upstream seals.
+#[derive(Serialize)]
+struct VersionedOut<'a> {
+    version: &'static str,
+    content: &'a CipherBlobV1,
+}
+
+/// Turns the request of a personal item, its fields encrypted under `key` (the item key), into
+/// a blob request: the item sealed in `data` under a new content key wrapped by `key`, and every
+/// field that the blob holds set to null, as official clients send them.
+///
+/// Fails without writing anything when the item holds something upstream can't read back: a date
+/// that is not RFC 3339 ([`UnsupportedEncryption::ItemDateInvalid`]), or an out-of-range match
+/// rule, field type or linked field.
+pub(crate) fn seal_request(request: &mut CipherRequest, key: &SymmetricKey) -> Result<()> {
+    let blob = CipherBlobV1::from_request(request, key)?;
+    let cek = ContentKey::generate();
+    let envelope = DataEnvelope::seal(
+        &VersionedOut {
+            version: CONTENT_VERSION,
+            content: &blob,
+        },
+        DataEnvelopeNamespace::VaultItem,
+        &cek,
+    )?;
+    drop(blob);
+    let sealed = SealedOut {
+        format_version: FORMAT_VERSION,
+        wrapped_cek: cek.wrap(key)?.to_string(),
+        envelope: envelope.to_string(),
+    };
+    request.data = Some(serde_json::to_string(&sealed)?);
+    request.name = None;
+    request.notes = None;
+    request.login = None;
+    request.card = None;
+    request.identity = None;
+    request.secure_note = None;
+    request.ssh_key = None;
+    request.bank_account = None;
+    request.drivers_license = None;
+    request.passport = None;
+    request.fields = None;
+    request.password_history = None;
+    Ok(())
+}
+
+/// A request field decrypted; unset or empty is `None`.
+fn open(field: Option<&str>, key: &SymmetricKey) -> Result<Option<Text>> {
+    let text = decrypt_text(field, key)?;
+    Ok((!text.is_empty()).then_some(text))
+}
+
+/// A JSON property of a legacy object that holds an EncString, decrypted.
+fn open_value(object: &Extra, name: &str, key: &SymmetricKey) -> Result<Option<Text>> {
+    open(object.get(name).and_then(Value::as_str), key)
+}
+
+/// An RFC 3339 date in the form upstream's `DateTime<Utc>` writes. Anything else is refused,
+/// so a blob never holds a date official clients fail to read (plan §8 Q8).
+fn date(text: &str) -> Result<String> {
+    DateTime::parse_from_rfc3339(text)
+        .map(|date| {
+            date.with_timezone(&Utc)
+                .to_rfc3339_opts(SecondsFormat::AutoSi, true)
+        })
+        .map_err(|_| UnsupportedEncryption::ItemDateInvalid.into())
+}
+
+impl CipherBlobV1 {
+    fn from_request(request: &CipherRequest, key: &SymmetricKey) -> Result<Self> {
+        let type_data = match request.r#type {
+            cipher_type::LOGIN => TypeData::Login(LoginData::from_request(
+                request.login.as_ref().ok_or_else(missing)?,
+                key,
+            )?),
+            cipher_type::SECURE_NOTE => {
+                // Upstream knows only the generic note, and reads any other number as one.
+                TypeData::SecureNote(SecureNoteData { r#type: 0 })
+            }
+            cipher_type::CARD => {
+                let card = request.card.as_ref().ok_or_else(missing)?;
+                TypeData::Card(CardData {
+                    cardholder_name: open(card.cardholder_name.as_deref(), key)?,
+                    exp_month: open(card.exp_month.as_deref(), key)?,
+                    exp_year: open(card.exp_year.as_deref(), key)?,
+                    code: open(card.code.as_deref(), key)?,
+                    brand: open(card.brand.as_deref(), key)?,
+                    number: open(card.number.as_deref(), key)?,
+                })
+            }
+            cipher_type::IDENTITY => TypeData::Identity(Box::new(IdentityData::from_request(
+                request.identity.as_ref().ok_or_else(missing)?,
+                key,
+            )?)),
+            cipher_type::SSH_KEY => {
+                let ssh = request.ssh_key.as_ref().ok_or_else(missing)?;
+                let required = |field: Option<&str>| {
+                    open(field, key)?.ok_or(Error::unsupported(
+                        "An SSH key item needs its private key, public key and fingerprint",
+                    ))
+                };
+                TypeData::SshKey(SshKeyData {
+                    private_key: required(ssh.private_key.as_deref())?,
+                    public_key: required(ssh.public_key.as_deref())?,
+                    fingerprint: required(ssh.key_fingerprint.as_deref())?,
+                })
+            }
+            other => {
+                let kind = RecordKind::from_cipher_type(other).ok_or(Error::unsupported(
+                    "This item type can't be saved in the new item format",
+                ))?;
+                let stored = match kind {
+                    RecordKind::BankAccount => request.bank_account.as_ref(),
+                    RecordKind::DriversLicense => request.drivers_license.as_ref(),
+                    RecordKind::Passport => request.passport.as_ref(),
+                };
+                let empty = Extra::new();
+                let stored = stored.unwrap_or(&empty);
+                let record = kind
+                    .fields()
+                    .iter()
+                    .map(|field| Ok((field.key.to_owned(), open_value(stored, field.key, key)?)))
+                    .collect::<Result<_>>()?;
+                let record = RecordData(record);
+                match kind {
+                    RecordKind::BankAccount => TypeData::BankAccount(record),
+                    RecordKind::DriversLicense => TypeData::DriversLicense(record),
+                    RecordKind::Passport => TypeData::Passport(record),
+                }
+            }
+        };
+        let fields = request
+            .fields
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .map(|field| FieldData::from_request(field, key))
+            .collect::<Result<_>>()?;
+        let password_history = request
+            .password_history
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .map(|entry| {
+                Ok(PasswordHistoryData {
+                    password: decrypt_text(Some(&entry.password), key)?,
+                    last_used_date: date(&entry.last_used_date)?,
+                })
+            })
+            .collect::<Result<_>>()?;
+        Ok(Self {
+            name: decrypt_text(request.name.as_deref(), key)?,
+            notes: open(request.notes.as_deref(), key)?,
+            type_data,
+            fields,
+            password_history,
+        })
+    }
+}
+
+/// A request without the object of its own type; [`crate::encrypt`] always writes one.
+fn missing() -> Error {
+    Error::protocol("an item misses the details of its type")
+}
+
+impl LoginData {
+    fn from_request(login: &Login, key: &SymmetricKey) -> Result<Self> {
+        let uris = login
+            .uris
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .map(|uri| {
+                if uri.r#match.is_some_and(|rule| rule > MAX_URI_MATCH) {
+                    return Err(Error::unsupported(
+                        "A website of this item has a match rule the new item format can't hold",
+                    ));
+                }
+                Ok(UriData {
+                    uri: open(uri.uri.as_deref(), key)?,
+                    r#match: uri.r#match,
+                })
+            })
+            .collect::<Result<_>>()?;
+        let fido2_credentials = match login.extra.get(crate::encrypt::PASSKEYS) {
+            Some(Value::Array(passkeys)) => passkeys
+                .iter()
+                .map(|passkey| match passkey {
+                    Value::Object(object) => Fido2Data::from_request(object, key),
+                    _ => Err(Error::protocol("a passkey is not an object")),
+                })
+                .collect::<Result<_>>()?,
+            _ => Vec::new(),
+        };
+        Ok(Self {
+            username: open(login.username.as_deref(), key)?,
+            password: open(login.password.as_deref(), key)?,
+            password_revision_date: login
+                .password_revision_date
+                .as_deref()
+                .map(date)
+                .transpose()?,
+            uris,
+            totp: open(login.totp.as_deref(), key)?,
+            autofill_on_page_load: login
+                .extra
+                .get(AUTOFILL_ON_PAGE_LOAD)
+                .and_then(Value::as_bool),
+            http_authentication_enabled: login
+                .extra
+                .get(HTTP_AUTHENTICATION)
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            fido2_credentials,
+        })
+    }
+}
+
+impl Fido2Data {
+    /// From the legacy passkey object: every value an EncString except `creationDate`.
+    fn from_request(object: &Extra, key: &SymmetricKey) -> Result<Self> {
+        let required = |name: &str| {
+            open_value(object, name, key)?.ok_or(Error::protocol(
+                "a passkey misses one of its required values",
+            ))
+        };
+        let counter = match open_value(object, "counter", key)? {
+            Some(text) => text
+                .trim()
+                .parse()
+                .map_err(|_| Error::protocol("a passkey's counter is not a number"))?,
+            None => 0,
+        };
+        let discoverable = open_value(object, "discoverable", key)?
+            .is_some_and(|text| text.trim().eq_ignore_ascii_case("true"));
+        let creation_date = object
+            .get("creationDate")
+            .and_then(Value::as_str)
+            .ok_or(UnsupportedEncryption::ItemDateInvalid)?;
+        Ok(Self {
+            credential_id: required("credentialId")?,
+            key_type: required("keyType")?,
+            key_algorithm: required("keyAlgorithm")?,
+            key_curve: required("keyCurve")?,
+            key_value: required("keyValue")?,
+            rp_id: required("rpId")?,
+            user_handle: open_value(object, "userHandle", key)?,
+            user_name: open_value(object, "userName", key)?,
+            counter,
+            rp_name: open_value(object, "rpName", key)?,
+            user_display_name: open_value(object, "userDisplayName", key)?,
+            discoverable,
+            creation_date: date(creation_date)?,
+        })
+    }
+}
+
+impl IdentityData {
+    fn from_request(identity: &Identity, key: &SymmetricKey) -> Result<Self> {
+        let dec = |field: &Option<String>| open(field.as_deref(), key);
+        Ok(Self {
+            title: dec(&identity.title)?,
+            first_name: dec(&identity.first_name)?,
+            middle_name: dec(&identity.middle_name)?,
+            last_name: dec(&identity.last_name)?,
+            address1: dec(&identity.address1)?,
+            address2: dec(&identity.address2)?,
+            address3: dec(&identity.address3)?,
+            city: dec(&identity.city)?,
+            state: dec(&identity.state)?,
+            postal_code: dec(&identity.postal_code)?,
+            country: dec(&identity.country)?,
+            company: dec(&identity.company)?,
+            email: dec(&identity.email)?,
+            phone: dec(&identity.phone)?,
+            ssn: dec(&identity.ssn)?,
+            username: dec(&identity.username)?,
+            passport_number: dec(&identity.passport_number)?,
+            license_number: dec(&identity.license_number)?,
+        })
+    }
+}
+
+impl FieldData {
+    fn from_request(field: &Field, key: &SymmetricKey) -> Result<Self> {
+        let linked_known = field
+            .linked_id
+            .is_none_or(|id| LINKED_IDS.iter().any(|ids| ids.contains(&id)));
+        if field.r#type > MAX_FIELD_TYPE || !linked_known {
+            return Err(Error::unsupported(
+                "A custom field of this item has a type the new item format can't hold",
+            ));
+        }
+        Ok(Self {
+            name: open(field.name.as_deref(), key)?,
+            value: open(field.value.as_deref(), key)?,
+            r#type: field.r#type,
+            linked_id: field.linked_id,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -626,15 +996,19 @@ mod tests {
             "wrapped_cek": cek.wrap(&item).unwrap().to_string(),
             "envelope": envelope,
         });
-        let mut cipher = testutil::note("blob", "ignored", ring);
-        cipher.r#type = kind;
-        cipher.name = None;
-        cipher.secure_note = None;
-        cipher.key = Some(
-            EncString::wrap_key(&item, &ring.user())
-                .unwrap()
-                .to_string(),
-        );
+        let mut cipher = Cipher {
+            id: "blob".into(),
+            r#type: kind,
+            edit: true,
+            view_password: true,
+            revision_date: "2026-11-08T18:00:00.000Z".into(),
+            key: Some(
+                EncString::wrap_key(&item, &ring.user())
+                    .unwrap()
+                    .to_string(),
+            ),
+            ..Cipher::default()
+        };
         cipher
             .extra
             .insert(DATA.to_owned(), Value::String(data.to_string()));
@@ -669,6 +1043,168 @@ mod tests {
                 assert_eq!(password.as_str(), "p@ssw0rd123");
             }
         }
+    }
+
+    /// Upstream's vector items, opened, edited through `encrypt::prepare` and sealed again:
+    /// every type with every field upstream sets reads back the same.
+    #[test]
+    fn sealed_requests_round_trip_for_every_type() {
+        let user = v2_user();
+        let ring = v2_ring(&user);
+        let vectors = load("cipher-blob/v1-envelopes.json");
+        for vector in vectors["vectors"].as_array().unwrap() {
+            let label = text(vector, "/name");
+            let (_, kind, ..) = UPSTREAM.iter().find(|(n, ..)| *n == label).unwrap();
+            let cek =
+                ContentKey::from_bytes(&STANDARD.decode(text(vector, "/cek")).unwrap()).unwrap();
+            let cipher = sealed_cipher(*kind, &cek, text(vector, "/envelope"), &ring);
+            let projected = project(&cipher, &ring).unwrap().unwrap();
+            let draft = reveal::draft(&projected, &ring).unwrap();
+            let request = crate::encrypt::prepare(&draft, Some(&projected), &ring)
+                .unwrap()
+                .request;
+            assert!(request.name.is_none() && request.notes.is_none(), "{label}");
+            assert!(
+                request.login.is_none() && request.fields.is_none(),
+                "{label}"
+            );
+            assert_eq!(request.key, cipher.key, "{label}: the item key is kept");
+
+            let mut stored = cipher.clone();
+            stored.extra.insert(
+                DATA.to_owned(),
+                Value::String(request.data.clone().unwrap()),
+            );
+            assert!(is_blob(&stored));
+            let reread = project(&stored, &ring).unwrap().unwrap();
+            let again = reveal::draft(&reread, &ring).unwrap();
+            assert!(again == draft, "{label}");
+            let passkeys = |cipher: &Cipher| {
+                cipher
+                    .login
+                    .as_ref()
+                    .and_then(|login| login.extra.get(crate::encrypt::PASSKEYS))
+                    .and_then(Value::as_array)
+                    .map_or(0, Vec::len)
+            };
+            assert_eq!(passkeys(&reread), passkeys(&projected), "{label}");
+            assert_eq!(
+                reread.password_history.as_ref().map(Vec::len),
+                projected.password_history.as_ref().map(Vec::len),
+                "{label}"
+            );
+        }
+    }
+
+    /// What a sealed request holds, read as plain CBOR: upstream's container, version tag and
+    /// field names, with dates in the form `DateTime<Utc>` writes.
+    #[test]
+    fn a_sealed_login_has_upstreams_shape() {
+        let ring = v2_ring(&v2_user());
+        let item = SymmetricKey::generate();
+        let enc = |text: &str| Some(encrypt_text(text, &item).unwrap());
+        let mut login = Login {
+            username: enc("me"),
+            password: enc("pw"),
+            password_revision_date: Some("2026-01-02T03:04:05.000Z".to_owned()),
+            uris: Some(vec![LoginUri {
+                uri: enc("https://a.example"),
+                r#match: Some(3),
+                ..LoginUri::default()
+            }]),
+            ..Login::default()
+        };
+        login
+            .extra
+            .insert(AUTOFILL_ON_PAGE_LOAD.to_owned(), Value::Bool(true));
+        let mut request = CipherRequest {
+            r#type: cipher_type::LOGIN,
+            name: enc("Site"),
+            login: Some(login),
+            password_history: Some(vec![PasswordHistory {
+                password: encrypt_text("old", &item).unwrap(),
+                last_used_date: "2026-01-01T00:00:00+01:00".to_owned(),
+                extra: Extra::new(),
+            }]),
+            ..CipherRequest::default()
+        };
+        seal_request(&mut request, &item).unwrap();
+        let data: Value = serde_json::from_str(request.data.as_deref().unwrap()).unwrap();
+        assert_eq!(data["format_version"], 1);
+        assert!(data["wrapped_cek"].as_str().unwrap().starts_with("2."));
+        let cek = ContentKey::unwrap(
+            &parse(data["wrapped_cek"].as_str().unwrap()).unwrap(),
+            &item,
+        )
+        .unwrap();
+        let envelope = DataEnvelope::from_str(data["envelope"].as_str().unwrap()).unwrap();
+        let plain: Value = envelope
+            .unseal(DataEnvelopeNamespace::VaultItem, &cek)
+            .unwrap();
+        assert_eq!(plain["version"], "1");
+        let content = &plain["content"];
+        assert_eq!(content["name"], "Site");
+        assert_eq!(content["notes"], Value::Null);
+        assert!(content.get("fields").is_none(), "empty lists are left out");
+        let login = &content["typeData"];
+        assert_eq!(login["type"], "login");
+        assert_eq!(login["password"], "pw");
+        assert_eq!(login["passwordRevisionDate"], "2026-01-02T03:04:05Z");
+        assert_eq!(login["uris"][0]["match"], 3);
+        assert_eq!(login["autofillOnPageLoad"], true);
+        assert_eq!(login["httpAuthenticationEnabled"], false);
+        assert_eq!(
+            content["passwordHistory"][0]["lastUsedDate"],
+            "2025-12-31T23:00:00Z"
+        );
+        // Organization items and the legacy format are never sealed.
+        let mut org = CipherRequest {
+            organization_id: Some("org".to_owned()),
+            data: Some("stale".to_owned()),
+            ..CipherRequest::default()
+        };
+        crate::encrypt::finish(&mut org, &item, &ring).unwrap();
+        assert!(org.data.is_none());
+    }
+
+    #[test]
+    fn what_upstream_cant_read_back_is_refused() {
+        let item = SymmetricKey::generate();
+        let note = |history: Vec<PasswordHistory>, fields: Vec<Field>| CipherRequest {
+            r#type: cipher_type::SECURE_NOTE,
+            name: Some(encrypt_text("n", &item).unwrap()),
+            secure_note: Some(SecureNote::default()),
+            password_history: Some(history),
+            fields: Some(fields),
+            ..CipherRequest::default()
+        };
+        let dated = |date: &str| PasswordHistory {
+            password: encrypt_text("old", &item).unwrap(),
+            last_used_date: date.to_owned(),
+            extra: Extra::new(),
+        };
+        for bad in ["yesterday", "2026-13-01T00:00:00Z", "2026-01-01", ""] {
+            let error = seal_request(&mut note(vec![dated(bad)], Vec::new()), &item).unwrap_err();
+            assert!(
+                matches!(
+                    error,
+                    Error::UnsupportedEncryption(UnsupportedEncryption::ItemDateInvalid)
+                ),
+                "{bad}: {error:?}"
+            );
+        }
+        let field = |r#type: u8, linked_id: Option<u32>| Field {
+            r#type,
+            name: Some(encrypt_text("f", &item).unwrap()),
+            value: None,
+            linked_id,
+            extra: Extra::new(),
+        };
+        assert!(seal_request(&mut note(Vec::new(), vec![field(4, None)]), &item).is_err());
+        assert!(seal_request(&mut note(Vec::new(), vec![field(3, Some(999))]), &item).is_err());
+        let mut fine = note(Vec::new(), vec![field(3, Some(101))]);
+        seal_request(&mut fine, &item).unwrap();
+        assert!(fine.data.is_some() && fine.name.is_none());
     }
 
     #[test]

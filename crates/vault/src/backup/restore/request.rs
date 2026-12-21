@@ -12,7 +12,7 @@ use vk_crypto::SymmetricKey;
 use super::document::{DocItem, DocLogin, TextMap, filled};
 use crate::{
     Result,
-    encrypt::{PASSKEYS, new_item_key},
+    encrypt::{PASSKEYS, finish, new_item_key},
     keys::{KeyRing, encrypt_text},
     model::RESERVED_FIELDS,
     passthrough::uri_checksum,
@@ -122,6 +122,7 @@ pub(crate) fn cipher_request(
         }
         _ => {}
     }
+    finish(&mut request, &key, keys)?;
     Ok(request)
 }
 

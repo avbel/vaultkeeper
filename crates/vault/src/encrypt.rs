@@ -4,6 +4,10 @@
 //! An update starts from the stored cipher: what the draft edits is replaced, everything else
 //! (passkeys, properties this client doesn't model) is carried over through
 //! [`crate::passthrough`], re-encrypted when the item key changes.
+//!
+//! A personal item of a V2 account (security version 2) is then sealed as a blob by
+//! [`finish`]: the request is built as for a V1 account and [`crate::blob::seal_request`] turns
+//! it into the blob official clients write.
 
 use vk_api::models::{
     Card, Cipher, CipherRequest, Extra, Field, Identity, Login, LoginUri, PasswordHistory,
@@ -13,8 +17,8 @@ use vk_crypto::{EncString, SymmetricKey};
 use zeroize::Zeroizing;
 
 use crate::{
-    Error, Result,
-    keys::{KeyRing, copy_key, decrypt_text, encrypt_opt, encrypt_text},
+    Error, Result, blob,
+    keys::{KeyRing, WriteMode, copy_key, decrypt_text, encrypt_opt, encrypt_text},
     model::{CustomField, IdentityData, ItemData, ItemDraft, RecordData, RecordKind},
     passthrough::{Rekey, carry, uri_checksum},
     record,
@@ -185,7 +189,24 @@ pub(crate) fn prepare(
     base: Option<&Cipher>,
     keys: &KeyRing,
 ) -> Result<Prepared> {
-    prepare_keyed(draft, base, keys).map(|(prepared, _)| prepared)
+    let (mut prepared, item) = prepare_keyed(draft, base, keys)?;
+    finish(&mut prepared.request, &item.key, keys)?;
+    Ok(prepared)
+}
+
+/// The last step of every item write: a personal item of an account that stores blobs is sealed
+/// under its item key `key`; any other request never carries `data`, so it is never misread as
+/// a blob.
+pub(crate) fn finish(
+    request: &mut CipherRequest,
+    key: &SymmetricKey,
+    keys: &KeyRing,
+) -> Result<()> {
+    request.data = None;
+    if request.organization_id.is_none() && keys.personal_writes() == WriteMode::Blob {
+        blob::seal_request(request, key)?;
+    }
+    Ok(())
 }
 
 /// The login's passkeys in a request (`login.fido2Credentials`; every string an EncString).
@@ -213,6 +234,7 @@ pub(crate) fn prepare_with_passkeys(
     login
         .extra
         .insert(PASSKEYS.to_owned(), serde_json::Value::Array(passkeys));
+    finish(&mut prepared.request, &item.key, keys)?;
     Ok(prepared)
 }
 

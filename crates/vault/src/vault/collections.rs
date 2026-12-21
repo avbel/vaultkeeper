@@ -78,10 +78,7 @@ fn plan(
     check_writable(&views, organization_id, picked)?;
     match cipher.organization_id.as_deref() {
         None => {
-            if crate::blob::is_blob(entry.server_cipher()) {
-                // Moving it out needs the blob format's writes (Release B).
-                return Err(crate::UnsupportedEncryption::WritesNotYet.into());
-            }
+            // A blob item moves as its projection: organization items stay field by field.
             let draft = reveal::draft(cipher, keys)?;
             let request = encrypt::prepare_share(&draft, cipher, organization_id, keys)?;
             let ids = picked.iter().map(ToString::to_string).collect();

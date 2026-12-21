@@ -1,6 +1,6 @@
 //! V2 (COSE) accounts against the e2e Vaultwarden (scripts/e2e.sh): accounts built from the
-//! sdk-internal user vectors, whose `decrypted` values are what the vault must show. Release A
-//! reads everything and refuses personal item writes.
+//! sdk-internal user vectors, whose `decrypted` values are what the vault must show. Personal
+//! items are written as sealed blobs (Release B), checked here against the server's own JSON.
 
 #![cfg(feature = "vw-it")]
 #![allow(clippy::unwrap_used, clippy::too_many_lines)]
@@ -16,7 +16,10 @@ use support::{
     env, eventually, mail_count, names, org_key, proxy::Proxy, raw_session, register, register_v2,
     server_cipher_key, unix_now, vector_account_keys, vector_text, vector_user_key, wait_until,
 };
-use vk_crypto::{EncString, Kdf, MasterKey, PublicKey, SymmetricKey};
+use vk_crypto::{
+    ContentKey, DataEnvelope, DataEnvelopeNamespace, EncString, Kdf, MasterKey, PublicKey,
+    SymmetricKey,
+};
 use vk_vault::{
     Error, UnsupportedEncryption, Vault, VaultService,
     model::{
@@ -24,6 +27,7 @@ use vk_vault::{
         EmergencyStatus, Filter, ItemId, LoginStep, SendDraft, SessionState,
     },
 };
+use vk_vault::{NewPasskey, PasskeyTarget};
 use zeroize::Zeroizing;
 
 const VECTORS: [&str; 2] = ["v2-pbkdf2-blob", "v2-argon2id-blob"];
@@ -46,13 +50,44 @@ fn find(vault: &Vault, name: &str) -> ItemId {
         .clone()
 }
 
-fn writes_not_yet(result: &Result<ItemId, Error>) -> bool {
-    matches!(
-        result,
-        Err(Error::UnsupportedEncryption(
-            UnsupportedEncryption::WritesNotYet
-        ))
+/// The item key of a personal cipher: type 7 under a V2 user key.
+fn item_key(cipher: &vk_api::models::Cipher, user_key: &SymmetricKey) -> SymmetricKey {
+    cipher
+        .key
+        .as_deref()
+        .unwrap()
+        .parse::<EncString>()
+        .unwrap()
+        .unwrap_key(user_key)
+        .unwrap()
+}
+
+/// The server's copy of a blob cipher, opened as another client would: the content of
+/// `{"version": "1", "content": …}` as JSON.
+fn open_blob(cipher: &vk_api::models::Cipher, user_key: &SymmetricKey) -> Value {
+    let data = cipher
+        .extra
+        .get("data")
+        .and_then(Value::as_str)
+        .unwrap_or_else(|| panic!("not a blob: {:?}", cipher.extra.keys().collect::<Vec<_>>()));
+    let data: Value = serde_json::from_str(data).unwrap();
+    assert_eq!(data["format_version"], 1);
+    let item = item_key(cipher, user_key);
+    let cek = ContentKey::unwrap(
+        &data["wrapped_cek"].as_str().unwrap().parse().unwrap(),
+        &item,
     )
+    .unwrap();
+    let envelope: DataEnvelope = data["envelope"].as_str().unwrap().parse().unwrap();
+    let blob: Value = envelope
+        .unseal(DataEnvelopeNamespace::VaultItem, &cek)
+        .unwrap();
+    assert_eq!(blob["version"], "1");
+    assert!(
+        cipher.login.is_none() && cipher.notes.is_none() && cipher.fields.is_none(),
+        "a blob cipher keeps nothing outside its data"
+    );
+    blob["content"].clone()
 }
 
 /// Steps 1 to 5 of plan §7.2: login and unlock, list, search and reveal, PIN and offline unlock,
@@ -95,14 +130,6 @@ async fn a_v2_account_reads_its_vault_and_writes_folders_and_sends() {
                 .any(|folder| folder.id.as_ref() == v2.folder_id && &*folder.name == "Test Folder"),
             "{folders:?}"
         );
-
-        // Personal items are sealed blobs, which this release does not write.
-        assert!(writes_not_yet(
-            &vault.save(None, drafts::login("New", "u", "p")).await
-        ));
-        assert!(writes_not_yet(
-            &vault.save(Some(keyed.clone()), draft).await
-        ));
 
         // Folders: type 7 under the user key, as official clients write them.
         let server = raw_session(&env, &v2.account).await;
@@ -571,7 +598,7 @@ async fn a_v2_upgrade_elsewhere_locks_the_vault_and_forgets_the_pin() {
 
     // The account is empty, so the upgrade has no items to carry over.
     let other = raw_session(&env, &account).await;
-    upgrade_to_v2(&env, &other, &account, &vector).await;
+    let new_key = upgrade_to_v2(&env, &other, &account, &vector).await;
 
     // The live sync the server pushes may get there first; either way the vault locks.
     let synced = vault.sync().await;
@@ -612,10 +639,144 @@ async fn a_v2_upgrade_elsewhere_locks_the_vault_and_forgets_the_pin() {
         .unlock_with_password(Zeroizing::new(account.password.clone()))
         .await
         .unwrap();
-    assert!(writes_not_yet(
-        &vault
-            .save(None, drafts::login("After upgrade", "u", "p"))
-            .await
-    ));
+    // The upgraded account writes its personal items as blobs under the new user key.
+    let id = vault
+        .save(None, drafts::login("After upgrade", "u", "p"))
+        .await
+        .unwrap();
+    let stored = raw_session(&env, &account).await.cipher(&id.0).await;
+    assert_eq!(open_blob(&stored, &new_key)["name"], "After upgrade");
     vault.create_folder("Still works").await.unwrap();
+}
+
+/// Step 11 (Release B): personal items of a V2 account are created, edited, given attachments
+/// and passkeys, and moved to an organization; the server's copy is a blob another client opens.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_v2_account_writes_its_personal_items_as_blobs() {
+    let env = env();
+    let v2 = register_v2(&env, VECTORS[0]).await;
+    let test = TestVault::new();
+    test.login(&env.vw, &v2.account).await;
+    let vault = &test.vault;
+    let server = raw_session(&env, &v2.account).await;
+    let user_key = &v2.account.user_key;
+
+    // Create.
+    let mut draft = drafts::login("Blob login", "blob-user", "first-pass");
+    draft.notes = Zeroizing::new("blob notes".into());
+    let created = vault.save(None, draft).await.unwrap();
+    let stored = server.cipher(&created.0).await;
+    let content = open_blob(&stored, user_key);
+    assert_eq!(content["name"], "Blob login");
+    assert_eq!(content["notes"], "blob notes");
+    assert_eq!(content["typeData"]["type"], "login");
+    assert_eq!(content["typeData"]["username"], "blob-user");
+    assert_eq!(content["typeData"]["password"], "first-pass");
+    assert_eq!(
+        &*vault.reveal(&created, CopyField::Password).unwrap(),
+        "first-pass"
+    );
+
+    // Edit one of the vector's own items: the old password moves to the history.
+    let keyed = find(vault, decrypted(&v2, 0, "/name"));
+    let mut edit = vault.draft(&keyed).unwrap();
+    if let vk_vault::model::ItemData::Login { password, .. } = &mut edit.data {
+        *password = Zeroizing::new("edited-pass".into());
+    }
+    edit.name = "Edited by Vaultkeeper".into();
+    vault.save(Some(keyed.clone()), edit).await.unwrap();
+    let content = open_blob(&server.cipher(&keyed.0).await, user_key);
+    assert_eq!(content["name"], "Edited by Vaultkeeper");
+    assert_eq!(content["typeData"]["password"], "edited-pass");
+    assert_eq!(
+        content["passwordHistory"][0]["password"],
+        decrypted(&v2, 0, "/login/password")
+    );
+    vault.sync().await.unwrap();
+    assert_eq!(
+        &*vault.reveal(&keyed, CopyField::Password).unwrap(),
+        "edited-pass"
+    );
+
+    // Attach: the file key and name stay type 2 under the item key; the item stays a blob.
+    let work = test.data_dir.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    let source = work.join("blob.txt");
+    std::fs::write(&source, b"attached to a blob").unwrap();
+    vault.upload_attachment(&created, source).await.unwrap();
+    let stored = server.cipher(&created.0).await;
+    assert_eq!(open_blob(&stored, user_key)["name"], "Blob login");
+    let attachment = &stored.attachments.as_deref().unwrap()[0];
+    assert_eq!(
+        decrypt(
+            attachment.file_name.as_deref(),
+            &item_key(&stored, user_key)
+        ),
+        "blob.txt"
+    );
+    let target = work.join("back.txt");
+    vault
+        .download_attachment(&created, &attachment.id, target.clone())
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read(&target).unwrap(), b"attached to a blob");
+
+    // A passkey, then its signature counter.
+    let credential = [0xb2; 16];
+    let passkey_item = vault
+        .save_passkey(
+            PasskeyTarget::New {
+                name: "Passkey site".to_owned(),
+                username: "anne".to_owned(),
+                uri: "https://passkey.example".to_owned(),
+            },
+            NewPasskey {
+                credential_id: credential.to_vec(),
+                key_pkcs8: Zeroizing::new(b"pkcs8 stand-in".to_vec()),
+                rp_id: "passkey.example".to_owned(),
+                rp_name: "Passkey".to_owned(),
+                user_handle: b"handle".to_vec(),
+                user_name: "anne".to_owned(),
+                user_display_name: "Anne".to_owned(),
+                discoverable: true,
+            },
+        )
+        .await
+        .unwrap();
+    let passkey = |content: &Value| content["typeData"]["fido2Credentials"][0].clone();
+    let content = open_blob(&server.cipher(&passkey_item.0).await, user_key);
+    assert_eq!(passkey(&content)["counter"], 0);
+    assert_eq!(passkey(&content)["discoverable"], true);
+    assert_eq!(passkey(&content)["rpId"], "passkey.example");
+    vault
+        .set_passkey_counter(&passkey_item, &credential, 7)
+        .await
+        .unwrap();
+    let content = open_blob(&server.cipher(&passkey_item.0).await, user_key);
+    assert_eq!(passkey(&content)["counter"], 7);
+    assert_eq!(vault.passkeys_for("passkey.example").unwrap().len(), 1);
+
+    // Moving a blob item into an organization writes it field by field under the org key.
+    let public = STANDARD
+        .decode(vector_text(&v2.vector, "/rawCryptographicState/publicKey"))
+        .unwrap();
+    let wrapped = PublicKey::from_spki_der(&public)
+        .unwrap()
+        .encrypt(support::ORG_KEY)
+        .unwrap()
+        .to_string();
+    let (org_id, collection_id) = create_org_with(&env, &server, &v2.account.email, &wrapped).await;
+    vault.sync().await.unwrap();
+    vault
+        .assign_collections(&created, &org_id, vec![collection_id.as_str().into()])
+        .await
+        .unwrap();
+    let shared = server.cipher(&created.0).await;
+    assert_eq!(shared.organization_id.as_deref(), Some(org_id.as_str()));
+    let key = server_cipher_key(&shared, &org_key());
+    assert_eq!(decrypt(shared.name.as_deref(), &key), "Blob login");
+    assert_eq!(
+        &*vault.reveal(&created, CopyField::Password).unwrap(),
+        "first-pass"
+    );
 }

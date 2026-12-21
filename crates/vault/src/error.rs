@@ -74,8 +74,9 @@ pub enum UnsupportedEncryption {
     /// The user key no longer opens the account's private key: the keys were rotated, or the
     /// account was upgraded to V2, on another device.
     KeysChanged,
-    /// Personal items of a V2 account can't be created or edited yet.
-    WritesNotYet,
+    /// A personal item of a V2 account holds a date that is not RFC 3339, which the blob format
+    /// can't hold; nothing was saved.
+    ItemDateInvalid,
     /// The account's verified security version is newer than this client understands.
     SecurityVersionNewer(u64),
     /// The item was sealed in a blob format newer than this client reads.
@@ -103,9 +104,9 @@ impl fmt::Display for UnsupportedEncryption {
                 "Your account's encryption keys changed on another device. Unlock again with \
                  your master password",
             ),
-            Self::WritesNotYet => f.write_str(
-                "Editing items in your personal vault isn't supported for accounts with the new \
-                 encryption yet. Organization items, folders and Sends still work",
+            Self::ItemDateInvalid => f.write_str(
+                "This item holds a date in a form the new item format can't store, so it was not \
+                 saved. Edit it in the official Bitwarden app",
             ),
             Self::SecurityVersionNewer(version) => write!(
                 f,
