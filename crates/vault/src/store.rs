@@ -11,7 +11,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use url::Url;
-use vk_api::models::{PreloginResponse, SyncResponse};
+use vk_api::models::{AccountKeys, PreloginResponse, SyncResponse};
 use vk_crypto::Kdf;
 
 use crate::{Error, Result, backup::state::BackupState};
@@ -83,6 +83,35 @@ pub(crate) struct AccountRecord {
     /// A PIN-wrapped user key is in the secret store; read without touching the store.
     #[serde(default)]
     pub pin_unlock: bool,
+    /// The account's key pairs as the server last sent them, updated together with `key` and
+    /// `private_key`; every unlock verifies them, offline too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_keys: Option<AccountKeys>,
+    /// What this device has verified before; only logging out forgets it.
+    #[serde(default)]
+    pub verified: KnownState,
+}
+
+/// The newest account state verified on this device. Account state only moves forward, so an
+/// older one (V1 after V2, a lower security version) is a downgrade by the server.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct KnownState {
+    #[serde(default)]
+    pub v2: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub security_version: Option<u64>,
+}
+
+impl KnownState {
+    /// This state raised by a newly verified one.
+    #[must_use]
+    pub(crate) fn merged(self, newer: Self) -> Self {
+        Self {
+            v2: self.v2 || newer.v2,
+            security_version: self.security_version.max(newer.security_version),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -378,6 +407,8 @@ pub(crate) mod tests {
             private_key: None,
             settings: serde_json::Value::Null,
             pin_unlock: false,
+            account_keys: None,
+            verified: KnownState::default(),
         }
     }
 

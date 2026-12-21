@@ -952,6 +952,15 @@ error-offline = Offline: the vault is read-only until the server is reachable
 error-conflict = This item was changed elsewhere since you opened it; your edits were not saved
 error-kdf-downgrade = The server asks for a weaker master password encryption than this account used before, so the password was not sent. If you lowered it yourself, log out of this account in vaultkeeper and log in again
 error-pin-unavailable = PIN unlock is off for this account. Unlock with your master password and set a PIN in Settings
+error-account-v2-unsupported = { -app-name } can't open this account yet: it uses Bitwarden's newer account encryption. Update { -app-name }, or use the official Bitwarden apps for now
+error-key-algorithm-unsupported = This account's encryption key uses an algorithm { -app-name } doesn't support ({ $alg })
+error-account-keys-tampered = The server sent account keys whose signature doesn't check out, so the vault was not unlocked. Contact your server administrator
+error-account-keys-changed = Your account's encryption keys changed on another device. Unlock again with your master password
+error-v2-writes-not-yet = Editing items in your personal vault isn't supported for accounts with the new encryption yet. Organization items, folders and Sends still work
+error-security-version-newer = This account's security level (version { $version }) is newer than { -app-name } supports, so the vault is read-only
+error-item-newer-format = This item was saved in a newer format. Edit it in the official Bitwarden app
+error-emergency-takeover-v2 = Taking over an account with the new encryption isn't supported yet. Use the official Bitwarden app
+item-newer-format = Item saved by a newer Bitwarden version
 
 ## Scheduled backups status & tray warnings
 backup-tray-not-set-up = Backups are not set up — open Settings

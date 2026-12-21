@@ -177,7 +177,7 @@ fn detail_header(
     organizations: &[OrganizationView],
 ) -> DetailHeader {
     DetailHeader {
-        name: summary.name.as_ref().into(),
+        name: crate::viewmodel::item_name(summary).as_str().into(),
         kind: kind_code(summary.kind),
         kind_label: kind_label(summary.kind).into(),
         location: location.into(),

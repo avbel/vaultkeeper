@@ -274,7 +274,7 @@ async fn every_item_kind_round_trips_through_the_server() {
     tokio::time::sleep(Duration::from_millis(2500)).await;
     let other_device = CipherRequest {
         r#type: 1,
-        name: enc("Bank (other device)", &item_key),
+        name: Some(enc("Bank (other device)", &item_key)),
         key: after.key.clone(),
         login: Some(Login::default()),
         last_known_revision_date: Some(after.revision_date.clone()),
@@ -307,7 +307,7 @@ async fn every_item_kind_round_trips_through_the_server() {
     tokio::time::sleep(Duration::from_millis(1100)).await;
     let current = server.cipher(&bank.0).await;
     let phone = CipherRequest {
-        name: enc("Bank (phone)", &item_key),
+        name: Some(enc("Bank (phone)", &item_key)),
         last_known_revision_date: Some(current.revision_date.clone()),
         ..other_device.clone()
     };
@@ -375,7 +375,7 @@ async fn legacy_items_without_an_item_key_decrypt_and_upgrade_on_edit() {
     let server = raw_session(&env, &account).await;
     let legacy = CipherRequest {
         r#type: 1,
-        name: enc("Legacy login", &account.user_key),
+        name: Some(enc("Legacy login", &account.user_key)),
         login: Some(Login {
             username: Some(enc("old-user", &account.user_key)),
             password: Some(enc("old-pass", &account.user_key)),
@@ -518,7 +518,7 @@ async fn organization_items_decrypt_with_the_org_key() {
     let shared = CipherRequest {
         r#type: 1,
         organization_id: Some(org_id.clone()),
-        name: enc("Shared router", &item_key),
+        name: Some(enc("Shared router", &item_key)),
         key: Some(
             EncString::encrypt(&item_key.to_bytes(), &org)
                 .unwrap()
@@ -618,7 +618,7 @@ fn passkey_login(key: &SymmetricKey, wrapped: Option<String>) -> CipherRequest {
     credential.insert("creationDate".into(), json!(PASSKEY_CREATED));
     CipherRequest {
         r#type: 1,
-        name: enc("Passkey site", key),
+        name: Some(enc("Passkey site", key)),
         key: wrapped,
         login: Some(Login {
             username: Some(enc("ada", key)),

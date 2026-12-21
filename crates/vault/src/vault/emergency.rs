@@ -10,7 +10,7 @@ use vk_gen::fingerprint_phrase;
 
 use super::Inner;
 use crate::{
-    Error, Result,
+    Error, Result, UnsupportedEncryption, blob,
     emergency::{
         EmergencyAccessType, EmergencyGrant, EmergencyItem, EmergencyOverview, EmergencyReply,
         EmergencyRequest, EmergencyStatus, EmergencyVault,
@@ -275,7 +275,10 @@ impl Inner {
             .iter()
             .filter(|cipher| cipher.deleted_date.is_none())
         {
-            match reveal::draft(cipher, &ring) {
+            // A V2 grantor's personal items are blobs: read them through their projection.
+            let opened = blob::project(cipher, &ring)
+                .and_then(|projected| reveal::draft(projected.as_ref().unwrap_or(cipher), &ring));
+            match opened {
                 Ok(draft) => items.push(EmergencyItem {
                     id: ItemId(Arc::from(cipher.id.as_str())),
                     draft,
@@ -306,6 +309,11 @@ impl Inner {
             })
             .await?;
         let grantor_key = self.grantor_key(takeover.key_encrypted.as_deref())?;
+        if grantor_key.is_cose() {
+            // Whether official clients accept a takeover of a V2 account done this way is
+            // unconfirmed; the read-only view works.
+            return Err(UnsupportedEncryption::EmergencyTakeoverV2.into());
+        }
         let kdf = Kdf::from_wire(
             takeover.kdf,
             takeover.kdf_iterations,

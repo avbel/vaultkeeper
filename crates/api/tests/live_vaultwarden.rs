@@ -109,7 +109,7 @@ async fn login(client: &Client, account: &Account) -> Box<TokenResponse> {
 fn login_request(name: &str) -> CipherRequest {
     CipherRequest {
         r#type: 1,
-        name: name.into(),
+        name: Some(name.into()),
         login: Some(Login {
             username: Some(enc()),
             password: Some(enc()),
@@ -233,7 +233,7 @@ async fn full_account_lifecycle_against_a_real_server() {
     assert_eq!(cipher.folder_id.as_deref(), Some(folder.id.as_str()));
 
     let mut edit = request.clone();
-    edit.name = enc();
+    edit.name = Some(enc());
     edit.last_known_revision_date = Some(cipher.revision_date.clone());
     let updated = client
         .update_cipher(&access, &cipher.id, &edit)
@@ -261,7 +261,7 @@ async fn full_account_lifecycle_against_a_real_server() {
 
     let ssh = CipherRequest {
         r#type: 5,
-        name: enc(),
+        name: Some(enc()),
         ssh_key: Some(SshKey {
             private_key: Some(enc()),
             public_key: Some(enc()),

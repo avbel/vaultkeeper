@@ -101,6 +101,15 @@ impl TouchIdBackend for TouchId {
             },
         )
     }
+
+    fn unenroll(&self, account_id: &str) {
+        let removed = self
+            .file(account_id)
+            .and_then(|path| biometric::unenroll(&path).map_err(failure));
+        if let Err(error) = removed {
+            tracing::warn!(?error, "cannot remove a stale Touch ID enrolment");
+        }
+    }
 }
 
 impl DaemonBiometrics for TouchId {

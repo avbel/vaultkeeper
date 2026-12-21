@@ -13,7 +13,7 @@
 use std::io;
 
 use serde::{Deserialize, Serialize, de::Error as _};
-use vk_vault::Error;
+use vk_vault::{Error, UnsupportedEncryption};
 
 use crate::ConvertError;
 
@@ -70,6 +70,54 @@ pub enum WireError {
     DeviceLogin(String),
     Emergency(String),
     Backup(String),
+    UnsupportedEncryption(UnsupportedEncryptionDto),
+}
+
+/// Mirror of `vk_vault::UnsupportedEncryption`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum UnsupportedEncryptionDto {
+    ClientOutdated,
+    KeyAlgorithm(i64),
+    KeysTampered,
+    KeysChanged,
+    WritesNotYet,
+    SecurityVersionNewer(u64),
+    ItemNewerFormat,
+    EmergencyTakeoverV2,
+}
+
+impl From<UnsupportedEncryption> for UnsupportedEncryptionDto {
+    fn from(reason: UnsupportedEncryption) -> Self {
+        match reason {
+            UnsupportedEncryption::ClientOutdated => Self::ClientOutdated,
+            UnsupportedEncryption::KeyAlgorithm(alg) => Self::KeyAlgorithm(alg),
+            UnsupportedEncryption::KeysTampered => Self::KeysTampered,
+            UnsupportedEncryption::KeysChanged => Self::KeysChanged,
+            UnsupportedEncryption::WritesNotYet => Self::WritesNotYet,
+            UnsupportedEncryption::SecurityVersionNewer(version) => {
+                Self::SecurityVersionNewer(version)
+            }
+            UnsupportedEncryption::ItemNewerFormat => Self::ItemNewerFormat,
+            UnsupportedEncryption::EmergencyTakeoverV2 => Self::EmergencyTakeoverV2,
+        }
+    }
+}
+
+impl From<UnsupportedEncryptionDto> for UnsupportedEncryption {
+    fn from(reason: UnsupportedEncryptionDto) -> Self {
+        match reason {
+            UnsupportedEncryptionDto::ClientOutdated => Self::ClientOutdated,
+            UnsupportedEncryptionDto::KeyAlgorithm(alg) => Self::KeyAlgorithm(alg),
+            UnsupportedEncryptionDto::KeysTampered => Self::KeysTampered,
+            UnsupportedEncryptionDto::KeysChanged => Self::KeysChanged,
+            UnsupportedEncryptionDto::WritesNotYet => Self::WritesNotYet,
+            UnsupportedEncryptionDto::SecurityVersionNewer(version) => {
+                Self::SecurityVersionNewer(version)
+            }
+            UnsupportedEncryptionDto::ItemNewerFormat => Self::ItemNewerFormat,
+            UnsupportedEncryptionDto::EmergencyTakeoverV2 => Self::EmergencyTakeoverV2,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,6 +130,7 @@ pub enum ApiErrorDto {
     Io(IoErrorDto),
     UntrustedUrl(String),
     Tls(String),
+    ClientOutdated(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -179,6 +228,7 @@ impl From<&Error> for WireError {
             Error::DeviceLogin(message) => Self::DeviceLogin(message.clone()),
             Error::Emergency(message) => Self::Emergency(message.clone()),
             Error::Backup(message) => Self::Backup(message.clone()),
+            Error::UnsupportedEncryption(reason) => Self::UnsupportedEncryption((*reason).into()),
         }
     }
 }
@@ -199,6 +249,7 @@ impl From<WireError> for Error {
             WireError::DeviceLogin(message) => Self::DeviceLogin(message),
             WireError::Emergency(message) => Self::Emergency(message),
             WireError::Backup(message) => Self::Backup(message),
+            WireError::UnsupportedEncryption(reason) => Self::UnsupportedEncryption(reason.into()),
             WireError::Offline | WireError::Api(ApiErrorDto::Http { offline: true, .. }) => {
                 Self::Offline
             }
@@ -259,6 +310,7 @@ impl From<&vk_api::Error> for ApiErrorDto {
             vk_api::Error::Io(io) => Self::Io(io.into()),
             vk_api::Error::UntrustedUrl(host) => Self::UntrustedUrl(host.clone()),
             vk_api::Error::Tls(detail) => Self::Tls(detail.clone()),
+            vk_api::Error::ClientOutdated { message } => Self::ClientOutdated(message.clone()),
             vk_api::Error::InvalidServerUrl(_) => Self::Server {
                 status: 400,
                 message: error.to_string(),
@@ -291,6 +343,7 @@ impl From<ApiErrorDto> for vk_api::Error {
             ApiErrorDto::Io(io) => Self::Io(io.into()),
             ApiErrorDto::UntrustedUrl(host) => Self::UntrustedUrl(host),
             ApiErrorDto::Tls(detail) => Self::Tls(detail),
+            ApiErrorDto::ClientOutdated(message) => Self::ClientOutdated { message },
         }
     }
 }
@@ -494,6 +547,33 @@ mod tests {
             );
             assert_eq!(back.to_string(), error.to_string());
         }
+    }
+
+    #[test]
+    fn encryption_refusals_round_trip_with_their_reason() {
+        for reason in [
+            UnsupportedEncryption::ClientOutdated,
+            UnsupportedEncryption::KeyAlgorithm(-70000),
+            UnsupportedEncryption::KeysTampered,
+            UnsupportedEncryption::KeysChanged,
+            UnsupportedEncryption::WritesNotYet,
+            UnsupportedEncryption::SecurityVersionNewer(3),
+            UnsupportedEncryption::ItemNewerFormat,
+            UnsupportedEncryption::EmergencyTakeoverV2,
+        ] {
+            let back = proxied(&Error::UnsupportedEncryption(reason));
+            assert!(
+                matches!(back, Error::UnsupportedEncryption(found) if found == reason),
+                "{back:?}"
+            );
+        }
+        let refused = proxied(&Error::Api(vk_api::Error::ClientOutdated {
+            message: "Please update your app".to_owned(),
+        }));
+        assert!(matches!(
+            &refused,
+            Error::Api(vk_api::Error::ClientOutdated { message }) if message == "Please update your app"
+        ));
     }
 
     #[test]

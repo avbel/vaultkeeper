@@ -17,7 +17,7 @@ use vk_api::models::{Cipher, Collection, Folder, Profile, SyncResponse, cipher_t
 use zeroize::{Zeroize, Zeroizing};
 
 use crate::{
-    Result,
+    Result, blob,
     keys::{KeyRing, decrypt_text},
     model::{
         BatchAction, CollectionView, Filter, FolderView, ItemCounts, ItemId, ItemKind, ItemSummary,
@@ -40,6 +40,8 @@ thread_local! {
 /// Most-recently-used list length; older entries fall off.
 pub(crate) const MRU_LIMIT: usize = 50;
 const UNDECRYPTABLE: &str = "[cannot decrypt]";
+/// The list name of an item sealed in a blob format newer than this client reads.
+pub const NEWER_FORMAT_NAME: &str = "Item saved by a newer Bitwarden version";
 const FIELD_SEPARATOR: char = '\0';
 
 pub(crate) fn kind_of(raw: u8) -> ItemKind {
@@ -55,7 +57,11 @@ pub(crate) fn kind_of(raw: u8) -> ItemKind {
 }
 
 pub(crate) struct Entry {
+    /// What every read path uses: the server's cipher, or for a blob cipher its legacy-shaped
+    /// projection (see [`crate::blob`]).
     pub cipher: Cipher,
+    /// The server's cipher of a blob item, kept to write the cache as the server sent it.
+    wire: Option<Box<Cipher>>,
     pub summary: ItemSummary,
     pub match_uris: Box<[(Zeroizing<String>, Option<u8>)]>,
     /// Lowercase `name \0 subtitle \0 uri \0 uri ...`, precomputed so search does no allocation.
@@ -66,14 +72,31 @@ pub(crate) struct Entry {
 
 impl Entry {
     fn new(cipher: Cipher, keys: &KeyRing, ids: &mut Interner) -> Self {
-        let fields = list_fields(&cipher, keys).unwrap_or_else(|error| {
-            tracing::warn!(%error, "could not decrypt a cipher for the list");
-            ListFields {
-                name: Zeroizing::new(UNDECRYPTABLE.to_owned()),
-                subtitle: Zeroizing::default(),
-                uris: Vec::new(),
-            }
-        });
+        let (cipher, wire, opened) = match blob::project(&cipher, keys) {
+            Ok(None) => (cipher, None, Ok(())),
+            Ok(Some(projected)) => (projected, Some(Box::new(cipher)), Ok(())),
+            // Shown with a placeholder name; the cipher is kept as sent for the cache.
+            Err(error) => (cipher, None, Err(error)),
+        };
+        let blob_failed = opened.is_err();
+        let fields = opened
+            .and_then(|()| list_fields(&cipher, keys))
+            .unwrap_or_else(|error| {
+                let name = match error {
+                    crate::Error::UnsupportedEncryption(
+                        crate::UnsupportedEncryption::ItemNewerFormat,
+                    ) => NEWER_FORMAT_NAME,
+                    error => {
+                        tracing::warn!(%error, "could not decrypt a cipher for the list");
+                        UNDECRYPTABLE
+                    }
+                };
+                ListFields {
+                    name: Zeroizing::new(name.to_owned()),
+                    subtitle: Zeroizing::default(),
+                    uris: Vec::new(),
+                }
+            });
 
         let capacity = fields.name.len()
             + fields.subtitle.len()
@@ -109,11 +132,12 @@ impl Entry {
             reprompt: cipher.reprompt == 1,
             deleted: cipher.deleted_date.is_some(),
             archived: cipher.archived_date.is_some(),
-            editable: cipher.edit,
+            editable: cipher.edit && !blob_failed,
             view_password: cipher.view_password,
         };
         Self {
             cipher,
+            wire,
             summary,
             match_uris: fields.uris.into_boxed_slice(),
             hay,
@@ -124,6 +148,17 @@ impl Entry {
 
     fn name_key(&self) -> &str {
         &self.hay[..self.name_end]
+    }
+
+    /// The cipher as the server sent it: the stored blob, or the legacy cipher itself. Local
+    /// changes start from this one, so a re-projection keeps the blob.
+    pub(crate) fn server_cipher(&self) -> &Cipher {
+        self.wire.as_deref().unwrap_or(&self.cipher)
+    }
+
+    /// The cipher and, for a blob item, its server copy: local changes apply to both.
+    fn copies_mut(&mut self) -> impl Iterator<Item = &mut Cipher> {
+        std::iter::once(&mut self.cipher).chain(self.wire.as_deref_mut())
     }
 
     /// 0 name prefix, 1 name, 2 subtitle, 3 URI, 4 every word somewhere; `None` = no match.
@@ -538,27 +573,22 @@ impl VaultData {
                 continue;
             };
             let entry = &mut self.entries[position];
+            for cipher in entry.copies_mut() {
+                match action {
+                    BatchAction::Move(_) => cipher.folder_id = folder.as_deref().map(str::to_owned),
+                    BatchAction::Trash => cipher.deleted_date = Some(now.to_owned()),
+                    BatchAction::Restore => cipher.deleted_date = None,
+                    BatchAction::Archive => cipher.archived_date = Some(now.to_owned()),
+                    BatchAction::Unarchive => cipher.archived_date = None,
+                    BatchAction::DeletePermanently => {}
+                }
+            }
             match action {
-                BatchAction::Move(_) => {
-                    entry.cipher.folder_id = folder.as_deref().map(str::to_owned);
-                    entry.summary.folder_id.clone_from(&folder);
-                }
-                BatchAction::Trash => {
-                    entry.cipher.deleted_date = Some(now.to_owned());
-                    entry.summary.deleted = true;
-                }
-                BatchAction::Restore => {
-                    entry.cipher.deleted_date = None;
-                    entry.summary.deleted = false;
-                }
-                BatchAction::Archive => {
-                    entry.cipher.archived_date = Some(now.to_owned());
-                    entry.summary.archived = true;
-                }
-                BatchAction::Unarchive => {
-                    entry.cipher.archived_date = None;
-                    entry.summary.archived = false;
-                }
+                BatchAction::Move(_) => entry.summary.folder_id.clone_from(&folder),
+                BatchAction::Trash => entry.summary.deleted = true,
+                BatchAction::Restore => entry.summary.deleted = false,
+                BatchAction::Archive => entry.summary.archived = true,
+                BatchAction::Unarchive => entry.summary.archived = false,
                 BatchAction::DeletePermanently => {}
             }
         }
@@ -580,7 +610,9 @@ impl VaultData {
         self.folder_views.retain(|known| &*known.id != id);
         for entry in &mut self.entries {
             if entry.cipher.folder_id.as_deref() == Some(id) {
-                entry.cipher.folder_id = None;
+                for cipher in entry.copies_mut() {
+                    cipher.folder_id = None;
+                }
                 entry.summary.folder_id = None;
             }
         }
@@ -713,7 +745,7 @@ impl VaultData {
 
         impl Serialize for Ciphers<'_> {
             fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-                serializer.collect_seq(self.0.iter().map(|entry| &entry.cipher))
+                serializer.collect_seq(self.0.iter().map(Entry::server_cipher))
             }
         }
 
@@ -1259,6 +1291,48 @@ mod tests {
         trashed.deleted_date = Some("2026-11-08T00:00:00.000Z".into());
         data.upsert_cipher(trashed, &keys);
         assert_eq!(data.ssh_digest(), before);
+    }
+
+    #[test]
+    fn blob_items_are_listed_from_their_projection_and_cached_as_sent() {
+        let user = testutil::vectors::v2_user();
+        let keys = testutil::vectors::v2_ring(&user);
+        let mut ciphers: Vec<Cipher> = user["vault"]["ciphers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| serde_json::from_value(entry["encrypted"].clone()).unwrap())
+            .collect();
+        let first = ciphers[0].id.clone();
+        let mut newer = ciphers[0].clone();
+        newer.id = "newer".into();
+        newer.extra.insert(
+            "data".into(),
+            serde_json::Value::String(r#"{"format_version":2}"#.into()),
+        );
+        ciphers.push(newer);
+        let mut data = VaultData::build(testutil::sync(ciphers, Vec::new()), &keys);
+        let expected = testutil::vectors::text(&user, "/vault/ciphers/0/decrypted/name");
+        let entry = data.entry(&first).unwrap();
+        assert_eq!(&*entry.summary.name, expected);
+        assert!(entry.summary.editable);
+        assert!(!entry.cipher.extra.contains_key("data"));
+        let placeholder = data.entry("newer").unwrap();
+        assert_eq!(&*placeholder.summary.name, NEWER_FORMAT_NAME);
+        assert!(!placeholder.summary.editable);
+
+        // Local changes reach the stored blob too, so the cache stays the server's shape.
+        data.apply_batch(
+            &[Arc::from(first.as_str())],
+            &BatchAction::Trash,
+            "2026-12-21T00:00:00Z",
+        );
+        let cached: SyncResponse = serde_json::from_slice(&data.to_json().unwrap()).unwrap();
+        let blob = cached.ciphers.iter().find(|c| c.id == first).unwrap();
+        assert!(crate::blob::is_blob(blob));
+        assert_eq!(blob.deleted_date.as_deref(), Some("2026-12-21T00:00:00Z"));
+        let rebuilt = VaultData::build(cached, &keys);
+        assert_eq!(&*rebuilt.entry(&first).unwrap().summary.name, expected);
     }
 
     #[test]

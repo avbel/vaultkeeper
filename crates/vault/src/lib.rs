@@ -9,7 +9,9 @@
 //! network changes through [`Vault::on_sleep`], [`Vault::on_wake`] and
 //! [`Vault::on_network_change`].
 
+mod account_state;
 mod backup;
+mod blob;
 mod config;
 mod emergency;
 mod encrypt;
@@ -36,7 +38,9 @@ mod vault;
 pub use config::{Timings, VaultConfig};
 pub use error::{
     CONFLICT_MESSAGE, Error, KDF_DOWNGRADE_MESSAGE, LogoutErrors, OFFLINE_MESSAGE, Result,
+    UnsupportedEncryption,
 };
+pub use index::NEWER_FORMAT_NAME;
 pub use sealed_store::{BlobWrapper, SealedFileStore};
 pub use secrets::{MemorySecretStore, SecretStore, SecretStoreError, SecretStoreErrorKind};
 pub use sends::MAX_SEND_FILE_BYTES;

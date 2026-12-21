@@ -494,7 +494,7 @@ impl Inner {
                 let Some(entry) = data.entry(&id) else {
                     continue;
                 };
-                let mut cipher = entry.cipher.clone();
+                let mut cipher = entry.server_cipher().clone();
                 let list = cipher.attachments.get_or_insert_default();
                 for attachment in attachments {
                     list.retain(|known| known.id != attachment.id);

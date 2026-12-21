@@ -1,0 +1,8 @@
+{
+  "error": "invalid_client_version",
+  "error_description": "Please update your app to continue using Bitwarden",
+  "ErrorModel": {
+    "Message": "Please update your app to continue using Bitwarden",
+    "Object": "error"
+  }
+}

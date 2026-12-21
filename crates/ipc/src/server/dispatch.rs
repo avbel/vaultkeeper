@@ -469,10 +469,21 @@ fn unlock_with_touch_id<S: VaultService>(
     if !is_active(service, account_id) {
         return Ok(Reply::TouchId(Err(TouchIdFailure::AccountChanged)));
     }
-    service
-        .unlock_with_user_key(user_key)
-        .map_err(|error| WireError::from(&error))?;
-    Ok(Reply::TouchId(Ok(())))
+    match service.unlock_with_user_key(user_key) {
+        Ok(()) => Ok(Reply::TouchId(Ok(()))),
+        Err(error) => {
+            if matches!(
+                error,
+                vk_vault::Error::UnsupportedEncryption(
+                    vk_vault::UnsupportedEncryption::KeysChanged
+                )
+            ) {
+                // The sealed key is from before a key change elsewhere and can never unlock again.
+                backend.unenroll(account_id);
+            }
+            Err(WireError::from(&error))
+        }
+    }
 }
 
 async fn probe<S: VaultService>(service: &S, server: &str) -> Result<Reply, WireError> {

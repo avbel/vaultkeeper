@@ -9,7 +9,7 @@ use vk_api::models::{
     Card, Cipher, CipherRequest, Extra, Field, Identity, Login, LoginUri, PasswordHistory,
     SecureNote, SshKey, cipher_type,
 };
-use vk_crypto::SymmetricKey;
+use vk_crypto::{EncString, SymmetricKey};
 use zeroize::Zeroizing;
 
 use crate::{
@@ -27,8 +27,14 @@ const FIELD_HIDDEN: u8 = 1;
 const FIELD_BOOLEAN: u8 = 2;
 const FIELD_LINKED: u8 = 3;
 /// Typed on the request; a copy from the stored cipher would be serialized after, and win over,
-/// the typed value.
-const REQUEST_OWNED: [&str; 3] = ["lastKnownRevisionDate", "encryptedFor", "archivedDate"];
+/// the typed value. A carried `data` (the server's copy of a legacy item) would also make the
+/// request look like a sealed blob.
+const REQUEST_OWNED: [&str; 4] = [
+    "lastKnownRevisionDate",
+    "encryptedFor",
+    "archivedDate",
+    crate::blob::DATA,
+];
 /// Vaultwarden rewrites `login.uri` from `uris[0]` on every read and official clients send none;
 /// a carried copy would be a stale URI.
 const LEGACY_LOGIN_URI: &str = "uri";
@@ -61,7 +67,7 @@ struct ItemKeys {
 impl ItemKeys {
     fn new_item(base_key: &SymmetricKey) -> Result<Self> {
         let key = SymmetricKey::generate();
-        let wrapped = encrypt_text_bytes(&key.to_bytes(), base_key)?;
+        let wrapped = EncString::wrap_key(&key, base_key)?.to_string();
         Ok(Self {
             key,
             wrapped: Some(wrapped),
@@ -103,7 +109,7 @@ impl ItemKeys {
         if base.key.as_deref().is_some_and(|key| !key.is_empty()) {
             return Ok(Self {
                 key: copy_key(&old)?,
-                wrapped: Some(encrypt_text_bytes(&old.to_bytes(), org_key)?),
+                wrapped: Some(EncString::wrap_key(&old, org_key)?.to_string()),
                 old: Some(old),
                 rekeyed: false,
             });
@@ -142,10 +148,6 @@ impl ItemKeys {
     }
 }
 
-fn encrypt_text_bytes(bytes: &[u8], key: &SymmetricKey) -> Result<String> {
-    Ok(vk_crypto::EncString::encrypt(bytes, key)?.to_string())
-}
-
 fn check_update(draft: &ItemDraft, base: &Cipher, kind: u8) -> Result<()> {
     if !base.edit {
         return Err(Error::ReadOnly);
@@ -170,6 +172,7 @@ fn check_update(draft: &ItemDraft, base: &Cipher, kind: u8) -> Result<()> {
 
 /// A fresh item key and its copy wrapped by the user key, for a new personal item.
 pub(crate) fn new_item_key(keys: &KeyRing) -> Result<(SymmetricKey, String)> {
+    keys.check_writes(None)?;
     let item = ItemKeys::new_item(&keys.user())?;
     let wrapped = item
         .wrapped
@@ -220,6 +223,7 @@ fn prepare_keyed(
 ) -> Result<(Prepared, ItemKeys)> {
     let kind = type_of(&draft.data);
     let organization_id = draft.organization_id.as_deref();
+    keys.check_writes(organization_id)?;
     if let Some(base) = base {
         check_update(draft, base, kind)?;
     }
@@ -275,7 +279,7 @@ fn build(
         r#type: kind,
         organization_id: organization_id.map(str::to_owned),
         folder_id: draft.folder_id.as_deref().map(str::to_owned),
-        name: encrypt_text(&draft.name, key)?,
+        name: Some(encrypt_text(&draft.name, key)?),
         notes: encrypt_opt(&draft.notes, key)?,
         favorite: draft.favorite,
         reprompt: u8::from(draft.reprompt),
@@ -673,7 +677,7 @@ mod tests {
             organization_id: request.organization_id.clone(),
             folder_id: request.folder_id.clone(),
             r#type: request.r#type,
-            name: Some(request.name.clone()),
+            name: request.name.clone(),
             notes: request.notes.clone(),
             favorite: request.favorite,
             edit: true,
@@ -747,9 +751,9 @@ mod tests {
         .unwrap();
         assert_ne!(item.to_bytes(), keys.user().to_bytes());
         // Fields are under the item key, not the user key.
-        assert!(decrypt_text(Some(&request.name), &keys.user()).is_err());
+        assert!(decrypt_text(request.name.as_deref(), &keys.user()).is_err());
         assert_eq!(
-            &*decrypt_text(Some(&request.name), &item).unwrap(),
+            &*decrypt_text(request.name.as_deref(), &item).unwrap(),
             "New login"
         );
         let login = request.login.as_ref().unwrap();
@@ -1017,7 +1021,7 @@ mod tests {
             "attachment keys are wrapped by the user key"
         );
         assert_eq!(
-            &*decrypt_text(Some(&kept.name), &keys.user()).unwrap(),
+            &*decrypt_text(kept.name.as_deref(), &keys.user()).unwrap(),
             "Old"
         );
     }

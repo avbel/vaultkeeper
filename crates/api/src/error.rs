@@ -19,6 +19,11 @@ pub enum Error {
     /// Server returned an error model (`message` / `error_description`).
     #[error("server error ({status}): {message}")]
     Server { status: u16, message: String },
+    /// The server refused this client's version (`invalid_client_version`): Vaultwarden 1.38 and
+    /// the official server require a newer client for accounts with V2 encryption. `message` is
+    /// the server's text.
+    #[error("the server requires a newer client: {message}")]
+    ClientOutdated { message: String },
     /// Access token expired or revoked; caller should refresh or re-login.
     #[error("unauthorized")]
     Unauthorized,

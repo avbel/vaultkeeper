@@ -85,7 +85,7 @@ pub(crate) fn cipher_request(
     let mut request = CipherRequest {
         r#type: item.kind,
         folder_id,
-        name: encrypt_text(stored_name(item), &key)?,
+        name: Some(encrypt_text(stored_name(item), &key)?),
         notes: optional(filled(item.notes.as_ref()), &key)?,
         favorite: item.favorite,
         reprompt: u8::from(item.reprompt != 0),

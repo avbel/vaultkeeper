@@ -3,14 +3,24 @@
 use std::{future::Future, sync::Arc, sync::atomic::Ordering, time::SystemTime};
 
 use tokio::time::Instant;
-use vk_api::{Client, models::SyncResponse};
+use vk_api::{
+    Client,
+    models::{Profile, SyncResponse},
+};
 use zeroize::Zeroizing;
 
 use super::{AccessToken, Ctx, Inner, lock, secret_error, session::token_expiry};
 use crate::{
-    Error, Result, index::VaultData, keys::KeyRing, secrets::refresh_token_key,
-    store::AccountRecord,
+    Error, Result, UnsupportedEncryption, account_state::verify_account_state, index::VaultData,
+    keys::KeyRing, secrets::refresh_token_key, store::AccountRecord,
 };
+
+/// What a sync response turned into.
+enum Synced {
+    Fresh(Box<(KeyRing, VaultData)>),
+    /// The in-memory user key no longer opens the account's keys: they changed elsewhere.
+    KeysChanged(Box<Profile>),
+}
 
 impl Inner {
     /// One full sync of the active, unlocked account. `expected` drops a background request that
@@ -35,12 +45,19 @@ impl Inner {
             return Ok(());
         }
         let previous = Arc::clone(&ctx.keys);
-        let (keys, data) = self
+        let synced = self
             .config
             .runtime
             .spawn_blocking(move || build_synced(response, &previous))
             .await
             .map_err(Error::task)??;
+        let (keys, data) = match synced {
+            Synced::Fresh(fresh) => *fresh,
+            Synced::KeysChanged(profile) => {
+                self.keys_changed_elsewhere(&ctx, *profile).await?;
+                return Err(UnsupportedEncryption::KeysChanged.into());
+            }
+        };
         if let Some(record) = self.install_synced(&ctx, keys, data) {
             let inner = Arc::clone(self);
             self.config
@@ -57,8 +74,42 @@ impl Inner {
         Ok(())
     }
 
-    /// Swaps in the new data; returns the account record when the protected keys changed
-    /// (a password change elsewhere), so offline unlock keeps working with the new password.
+    /// The keys were rotated, or the account upgraded to V2, on another device: the vault locks,
+    /// and the record takes the new protected keys, so the next unlock with the master password
+    /// uses (and verifies) them. A PIN or biometric unlock with the old key then fails as
+    /// `KeysChanged` and is turned off.
+    async fn keys_changed_elsewhere(self: &Arc<Self>, ctx: &Ctx, profile: Profile) -> Result<()> {
+        let record = {
+            let mut state = self.write_state();
+            if state.epoch != ctx.epoch {
+                return Ok(());
+            }
+            let Some(active) = state.active.as_mut().filter(|a| a.id == ctx.account_id) else {
+                return Ok(());
+            };
+            if let Some(key) = profile.key {
+                active.record.key = key;
+            }
+            active.record.private_key = profile.private_key;
+            active.record.account_keys = profile.account_keys;
+            active.record.clone()
+        };
+        tracing::warn!("the account keys changed on another device; locking");
+        let id = record.id.clone();
+        let inner = Arc::clone(self);
+        self.config
+            .runtime
+            .spawn_blocking(move || inner.store.save_account(&record))
+            .await
+            .map_err(Error::task)??;
+        self.lock_session();
+        // A PIN protects the old user key, which can never open the account again.
+        self.forget_pin(&id).await
+    }
+
+    /// Swaps in the new data; returns the account record when the protected keys or the verified
+    /// state changed (a password change elsewhere), so offline unlock keeps working with the new
+    /// password and the next unlock verifies the new state.
     fn install_synced(&self, ctx: &Ctx, keys: KeyRing, data: VaultData) -> Option<AccountRecord> {
         let (previous, ssh_changed, record) = {
             let mut state = self.write_state();
@@ -70,15 +121,20 @@ impl Inner {
             let digest = data.ssh_digest();
             let ssh_changed = digest != unlocked.ssh_digest;
             unlocked.ssh_digest = digest;
+            let verified = active.record.verified.merged(keys.state());
             unlocked.keys = Arc::new(keys);
             let profile = &data.profile;
             let record = match &profile.key {
                 Some(key)
                     if *key != active.record.key
-                        || profile.private_key != active.record.private_key =>
+                        || profile.private_key != active.record.private_key
+                        || profile.account_keys != active.record.account_keys
+                        || verified != active.record.verified =>
                 {
                     active.record.key.clone_from(key);
                     active.record.private_key.clone_from(&profile.private_key);
+                    active.record.account_keys.clone_from(&profile.account_keys);
+                    active.record.verified = verified;
                     Some(active.record.clone())
                 }
                 _ => None,
@@ -303,13 +359,31 @@ impl Inner {
     }
 }
 
-fn build_synced(response: SyncResponse, previous: &KeyRing) -> Result<(KeyRing, VaultData)> {
+/// Verifies the account state of the response with the in-memory user key before anything is
+/// built from it, so a key change elsewhere is recognised before an organization key fails to
+/// open with the new private key.
+fn build_synced(response: SyncResponse, previous: &KeyRing) -> Result<Synced> {
+    let user_key = previous.user_key_copy()?;
+    let profile = &response.profile;
+    let verified = match verify_account_state(
+        &user_key,
+        profile.private_key.as_deref(),
+        profile.account_keys.as_ref(),
+        previous.state(),
+    ) {
+        Ok(verified) => verified,
+        Err(Error::UnsupportedEncryption(UnsupportedEncryption::KeysChanged)) => {
+            return Ok(Synced::KeysChanged(Box::new(response.profile)));
+        }
+        Err(error) => return Err(error),
+    };
     let keys = KeyRing::build(
-        previous.user_key_copy()?,
-        response.profile.private_key.as_deref(),
-        &response.profile.organizations,
+        user_key,
+        profile.private_key.as_deref(),
+        &profile.organizations,
         Some(previous),
-    )?;
+    )?
+    .with_state(verified);
     let data = VaultData::build(response, &keys);
-    Ok((keys, data))
+    Ok(Synced::Fresh(Box::new((keys, data))))
 }

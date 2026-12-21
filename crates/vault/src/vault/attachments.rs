@@ -98,7 +98,7 @@ impl Inner {
         let serial = self.sync_lock.lock().await;
         self.apply(&ctx, |data, keys| {
             if let Some(entry) = data.entry(&id.0) {
-                let mut cipher = entry.cipher.clone();
+                let mut cipher = entry.server_cipher().clone();
                 let list = cipher.attachments.get_or_insert_default();
                 // The server stores the row before the data, so a sync during the transfer may
                 // already have brought it.
@@ -258,7 +258,7 @@ impl Inner {
         .await?;
         self.apply(&ctx, |data, keys| {
             if let Some(entry) = data.entry(&id.0) {
-                let mut cipher = entry.cipher.clone();
+                let mut cipher = entry.server_cipher().clone();
                 if let Some(list) = &mut cipher.attachments {
                     list.retain(|attachment| attachment.id != attachment_id);
                 }

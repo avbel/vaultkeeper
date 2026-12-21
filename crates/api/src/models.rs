@@ -121,6 +121,63 @@ pub struct Profile {
     pub private_key: Option<String>,
     #[serde(default)]
     pub organizations: Vec<ProfileOrganization>,
+    /// The account's key pairs (`accountKeys`). V1 accounts carry only the public-key pair; V2
+    /// accounts add the signing key and the signed security state. Never trusted as sent: the vault
+    /// verifies every signature against the decrypted signing key.
+    #[serde(default)]
+    pub account_keys: Option<AccountKeys>,
+}
+
+/// `accountKeys` of the profile (Bitwarden's `PrivateKeysResponseModel`). Every part may be null:
+/// V1 accounts send `signatureKeyPair` and `securityState` as null, and 1.37 sent
+/// `signedPublicKey: null` too.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountKeys {
+    #[serde(default)]
+    pub public_key_encryption_key_pair: Option<PublicKeyEncryptionKeyPair>,
+    #[serde(default)]
+    pub signature_key_pair: Option<SignatureKeyPair>,
+    #[serde(default)]
+    pub security_state: Option<AccountSecurityState>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PublicKeyEncryptionKeyPair {
+    /// EncString: the RSA private key under the user key (the profile's `privateKey`).
+    #[serde(default)]
+    pub wrapped_private_key: Option<String>,
+    /// Base64 SubjectPublicKeyInfo DER.
+    #[serde(default)]
+    pub public_key: Option<String>,
+    /// Base64 COSE_Sign1 of the public key by the signing key (V2 only).
+    #[serde(default)]
+    pub signed_public_key: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignatureKeyPair {
+    /// Type 7 EncString of the signing key's COSE_Key under the user key.
+    #[serde(default)]
+    pub wrapped_signing_key: Option<String>,
+    /// Base64 COSE_Key; informational only, the verifying key is derived from the signing key.
+    #[serde(default)]
+    pub verifying_key: Option<String>,
+    #[serde(default)]
+    pub signature_algorithm: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountSecurityState {
+    /// Base64 COSE_Sign1 of `{version}` by the signing key.
+    #[serde(default)]
+    pub security_state: Option<String>,
+    /// The server's copy of the version; informational only, the signed one counts.
+    #[serde(default)]
+    pub security_version: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -413,7 +470,9 @@ pub struct CipherRequest {
     pub r#type: u8,
     pub organization_id: Option<String>,
     pub folder_id: Option<String>,
-    pub name: String,
+    /// EncString; `None` for a blob cipher, whose name is inside `data`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     pub notes: Option<String>,
     pub favorite: bool,
     pub reprompt: u8,
@@ -432,6 +491,9 @@ pub struct CipherRequest {
     pub last_known_revision_date: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archived_date: Option<String>,
+    /// The sealed blob of a V2 personal item (`{"format_version":1,...}` as a JSON string).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
     /// Top-level properties carried over from the cipher being updated.
     #[serde(flatten)]
     pub extra: Extra,
@@ -656,7 +718,7 @@ mod tests {
     fn request_passthrough_sits_beside_the_typed_properties() {
         let request = CipherRequest {
             r#type: 1,
-            name: ENC.into(),
+            name: Some(ENC.into()),
             last_known_revision_date: Some("2026-11-08T17:00:59.323234Z".into()),
             extra: Map::from_iter([("archivedDate".to_owned(), json!("2026-11-08T18:00:00Z"))]),
             ..CipherRequest::default()

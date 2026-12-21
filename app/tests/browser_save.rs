@@ -177,6 +177,7 @@ impl Env {
                 key: Some(self.protected_key.clone()),
                 private_key: None,
                 organizations: Vec::new(),
+                account_keys: None,
             },
             folders: Vec::new(),
             collections: Vec::new(),

@@ -127,6 +127,56 @@ async fn password_login_sends_the_documented_form_and_parses_the_pascal_case_res
     assert_eq!(token.two_factor_token, None);
 }
 
+/// Built like Vaultwarden 1.38's `authenticated_response` (identity.rs) for a V2 account, with the
+/// keys of the upstream `v2-pbkdf2-blob` vector.
+#[tokio::test]
+async fn a_v2_login_keeps_the_type7_private_key() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/identity/connect/token"))
+        .respond_with(json_response(200, "token_v2.json"))
+        .mount(&server)
+        .await;
+
+    let outcome = client(&server)
+        .login(EMAIL, PASSWORD_HASH, None, None)
+        .await
+        .unwrap();
+
+    let LoginOutcome::Success(token) = outcome else {
+        panic!("expected success, got {outcome:?}");
+    };
+    let fixture = fixture_json("token_v2.json");
+    assert_eq!(token.key.as_deref(), fixture["Key"].as_str());
+    assert!(token.key.as_deref().unwrap().starts_with("2."));
+    assert!(token.private_key.as_deref().unwrap().starts_with("7."));
+}
+
+/// Vaultwarden 1.38's `check_client_version` answer for a V2 account and an old client.
+#[tokio::test]
+async fn a_refused_client_version_is_a_typed_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/identity/connect/token"))
+        .respond_with(json_response(400, "token_invalid_client_version.json"))
+        .mount(&server)
+        .await;
+
+    let error = client(&server)
+        .login(EMAIL, PASSWORD_HASH, None, None)
+        .await
+        .unwrap_err();
+
+    let Error::ClientOutdated { message } = &error else {
+        panic!("expected ClientOutdated, got {error:?}");
+    };
+    assert_eq!(
+        message,
+        "Please update your app to continue using Bitwarden"
+    );
+    assert!(!error.is_offline());
+}
+
 #[tokio::test]
 async fn debug_output_of_login_results_never_contains_secrets() {
     let server = MockServer::start().await;

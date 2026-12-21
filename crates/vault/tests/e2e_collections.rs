@@ -44,7 +44,7 @@ async fn personal_items_move_into_an_organization_and_between_its_collections() 
             &server.token,
             &CipherRequest {
                 r#type: 1,
-                name: enc("Legacy router", &account.user_key),
+                name: Some(enc("Legacy router", &account.user_key)),
                 login: Some(Login {
                     username: Some(enc("admin", &account.user_key)),
                     password: Some(enc("legacy-pass", &account.user_key)),

@@ -149,6 +149,206 @@ pub async fn register(env: &Env, kdf: KdfChoice) -> TestAccount {
     }
 }
 
+/// A V2 account built from an sdk-internal user vector (crates/crypto/tests/vectors/users), since
+/// the release image has no test seeder: the vector's keys and signed state under a fresh email,
+/// its user key wrapped again by the new master key, and its folder, ciphers and Sends uploaded.
+pub struct V2Account {
+    pub account: TestAccount,
+    pub vector: Value,
+    /// The vector folder's id on this server.
+    pub folder_id: String,
+}
+
+pub fn load_vector(name: &str) -> Value {
+    let path = format!(
+        "{}/../crypto/tests/vectors/users/{name}.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+pub fn vector_text<'a>(vector: &'a Value, pointer: &str) -> &'a str {
+    vector
+        .pointer(pointer)
+        .and_then(Value::as_str)
+        .unwrap_or_else(|| panic!("{pointer} is in the vector"))
+}
+
+fn vector_kdf(vector: &Value) -> (Kdf, Value) {
+    let kdf = &vector["account"]["kdf"];
+    if let Some(argon) = kdf.get("argon2id") {
+        let number = |name: &str| u32::try_from(argon[name].as_u64().unwrap()).unwrap();
+        let (iterations, memory, parallelism) = (
+            number("iterations"),
+            number("memory"),
+            number("parallelism"),
+        );
+        (
+            Kdf::from_wire(1, iterations, Some(memory), Some(parallelism)).unwrap(),
+            json!({"kdfType": 1, "iterations": iterations, "memory": memory, "parallelism": parallelism}),
+        )
+    } else {
+        let iterations = u32::try_from(kdf["pBKDF2"]["iterations"].as_u64().unwrap()).unwrap();
+        (
+            Kdf::from_wire(0, iterations, None, None).unwrap(),
+            json!({"kdfType": 0, "iterations": iterations}),
+        )
+    }
+}
+
+/// The vector's V2 account state, as the `accountKeys` of a registration or a rotation.
+pub fn vector_account_keys(vector: &Value) -> Value {
+    let state = &vector["account"]["accountCryptographicState"]["V2"];
+    let raw = &vector["rawCryptographicState"];
+    json!({
+        "userKeyEncryptedAccountPrivateKey": state["private_key"],
+        "accountPublicKey": raw["publicKey"],
+        "publicKeyEncryptionKeyPair": {
+            "wrappedPrivateKey": state["private_key"],
+            "publicKey": raw["publicKey"],
+            "signedPublicKey": state["signed_public_key"],
+        },
+        "signatureKeyPair": {
+            "signatureAlgorithm": "mldsa44",
+            "wrappedSigningKey": state["signing_key"],
+            "verifyingKey": raw["verifyingKey"],
+        },
+        "securityState": {
+            "securityState": state["security_state"],
+            "securityVersion": vector["account"]["securityVersion"],
+        },
+    })
+}
+
+pub fn vector_user_key(vector: &Value) -> SymmetricKey {
+    use base64::Engine as _;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(vector_text(vector, "/rawCryptographicState/userKey"))
+        .unwrap();
+    SymmetricKey::from_bytes(&bytes).unwrap()
+}
+
+async fn verification_token(env: &Env, email: &str) -> String {
+    let token = env
+        .http
+        .post(
+            env.vw
+                .join("identity/accounts/register/send-verification-email")
+                .unwrap(),
+        )
+        .json(&json!({ "email": email, "name": "E2E" }))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .expect("signups must be allowed")
+        .text()
+        .await
+        .unwrap();
+    token.trim().trim_matches('"').to_owned()
+}
+
+/// Registers the V2 account of user vector `name` (`v2-pbkdf2-blob` or `v2-argon2id-blob`).
+pub async fn register_v2(env: &Env, name: &str) -> V2Account {
+    let vector = load_vector(name);
+    let email = unique_email("v2");
+    let password = vector_text(&vector, "/account/password").to_owned();
+    let (kdf, wire_kdf) = vector_kdf(&vector);
+    let master = MasterKey::derive(password.as_bytes(), &email, &kdf).unwrap();
+    let hash = master.server_hash(password.as_bytes());
+    let user_key = vector_user_key(&vector);
+    // Type 2 of the padded COSE key bytes, as official clients wrap a V2 user key.
+    let protected = EncString::encrypt(&user_key.to_bytes(), &master.stretch()).unwrap();
+    let key_id = vector_text(&vector, "/rawCryptographicState/userKeyId");
+
+    let body = json!({
+        "email": email,
+        "masterPasswordAuthentication": {"kdf": wire_kdf, "salt": email, "hash": hash},
+        "masterPasswordUnlock": {
+            "kdf": wire_kdf,
+            "salt": email,
+            "masterKeyWrappedUserKey": protected.to_string(),
+            "containedKeyId": key_id,
+        },
+        "accountKeys": vector_account_keys(&vector),
+        "emailVerificationToken": verification_token(env, &email).await,
+    });
+    let response = env
+        .http
+        .post(env.vw.join("identity/accounts/register/finish").unwrap())
+        .json(&body)
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    assert!(
+        status.is_success(),
+        "V2 register failed: {status} {}",
+        response.text().await.unwrap()
+    );
+    let account = TestAccount {
+        email,
+        password,
+        hash,
+        user_key,
+        kdf,
+    };
+
+    let session = raw_session(env, &account).await;
+    let user_id = session
+        .client
+        .sync(&session.token)
+        .await
+        .unwrap()
+        .profile
+        .id;
+    let folder = &vector["vault"]["folders"][0]["encrypted"];
+    let created = session
+        .api(
+            env,
+            reqwest::Method::POST,
+            "api/folders",
+            json!({"name": folder["name"]}),
+        )
+        .await;
+    let folder_id = created["id"].as_str().unwrap().to_owned();
+    for cipher in vector["vault"]["ciphers"].as_array().unwrap() {
+        let mut body = cipher["encrypted"].clone();
+        let object = body.as_object_mut().unwrap();
+        for owned in [
+            "id",
+            "attachments",
+            "revisionDate",
+            "creationDate",
+            "permissions",
+        ] {
+            object.remove(owned);
+        }
+        object.insert("encryptedFor".into(), json!(user_id));
+        session
+            .api(env, reqwest::Method::POST, "api/ciphers", body)
+            .await;
+    }
+    for send in vector["vault"]["sends"].as_array().into_iter().flatten() {
+        let mut body = send["encrypted"].clone();
+        let object = body.as_object_mut().unwrap();
+        for owned in ["id", "accessId", "revisionDate", "accessCount"] {
+            object.remove(owned);
+        }
+        // Vaultwarden refuses deletion dates more than 31 days out.
+        let deletion = chrono::Utc::now() + chrono::Duration::days(7);
+        object.insert("deletionDate".into(), json!(deletion.to_rfc3339()));
+        session
+            .api(env, reqwest::Method::POST, "api/sends", body)
+            .await;
+    }
+    V2Account {
+        account,
+        vector,
+        folder_id,
+    }
+}
+
 fn merge(target: &mut Value, extra: Value) {
     if let (Value::Object(target), Value::Object(extra)) = (target, extra) {
         target.extend(extra);
@@ -342,7 +542,7 @@ impl RawSession {
             .bearer_auth(&self.token)
             .header("device-type", "7")
             .header("bitwarden-client-name", "desktop")
-            .header("bitwarden-client-version", "2025.12.0")
+            .header("bitwarden-client-version", "2026.11.1")
             .json(&body)
             .send()
             .await
@@ -405,6 +605,17 @@ pub fn org_key() -> SymmetricKey {
 
 /// Creates an organization owned by `session`'s user with one collection; returns their ids.
 pub async fn create_org(env: &Env, session: &RawSession, billing_email: &str) -> (String, String) {
+    create_org_with(env, session, billing_email, ORG_KEY_RSA.trim()).await
+}
+
+/// [`create_org`] for an owner whose RSA public key is not the fixture one: `wrapped` is
+/// [`ORG_KEY`] encrypted to the owner's public key.
+pub async fn create_org_with(
+    env: &Env,
+    session: &RawSession,
+    billing_email: &str,
+    wrapped: &str,
+) -> (String, String) {
     let key = org_key();
     let org = session
         .api(
@@ -415,7 +626,7 @@ pub async fn create_org(env: &Env, session: &RawSession, billing_email: &str) ->
                 "name": "E2E Org",
                 "billingEmail": billing_email,
                 "collectionName": enc("Shared", &key),
-                "key": ORG_KEY_RSA.trim(),
+                "key": wrapped,
                 "planType": 0,
             }),
         )
@@ -804,7 +1015,7 @@ impl RawSession {
         let item_key = SymmetricKey::generate();
         let request = vk_api::models::CipherRequest {
             r#type: 1,
-            name: enc(name, &item_key),
+            name: Some(enc(name, &item_key)),
             key: Some(
                 EncString::encrypt(&item_key.to_bytes(), &account.user_key)
                     .unwrap()

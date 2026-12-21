@@ -500,6 +500,7 @@ fn cli_test_vault(dir: &DataDir) -> SymmetricKey {
             key: None,
             private_key: None,
             organizations: Vec::new(),
+            account_keys: None,
         },
         ciphers,
         folders: [("folder-work", "Work"), ("folder-servers", "Work/Servers")]

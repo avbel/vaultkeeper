@@ -8,14 +8,30 @@
 use std::{ops::Deref, str::FromStr};
 
 use vk_api::models::{Cipher, ProfileOrganization};
-use vk_crypto::{EncString, PrivateKey, SymmetricKey};
+use vk_crypto::{ContentFormat, EncString, PrivateKey, SymmetricKey};
 use zeroize::Zeroizing;
 
-use crate::{Error, Result};
+use crate::{Error, Result, UnsupportedEncryption, store::KnownState};
 
 pub(crate) struct KeyRing {
     slots: Slots,
+    /// The user key is a V2 (COSE) key.
+    cose_user_key: bool,
+    /// The account state verified for this ring, merged with what the device knew before.
+    state: KnownState,
 }
+
+/// How personal items (no organization) may be written with this ring.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WriteMode {
+    /// Field-level type-2 encryption, as V1 accounts store items.
+    Legacy,
+    /// Not at all, for this reason.
+    Refused(UnsupportedEncryption),
+}
+
+/// The highest security version this client understands.
+const SUPPORTED_SECURITY_VERSION: u64 = 2;
 
 const USER_SLOT: &str = "user";
 
@@ -108,6 +124,8 @@ impl KeyRing {
     ) -> Result<Self> {
         let mut ring = Self {
             slots: Slots::default(),
+            cose_user_key: user.is_cose(),
+            state: previous.map(|old| old.state).unwrap_or_default(),
         };
         ring.slots.put(USER_SLOT.to_owned(), user);
         let mut rsa: Option<PrivateKey> = None;
@@ -155,12 +173,45 @@ impl KeyRing {
         }
     }
 
+    /// Records the account state verified for this ring.
+    #[must_use]
+    pub(crate) fn with_state(mut self, state: KnownState) -> Self {
+        self.state = self.state.merged(state);
+        self
+    }
+
+    pub(crate) const fn state(&self) -> KnownState {
+        self.state
+    }
+
+    /// Personal items of a V2 account are stored as sealed blobs, which this release only reads.
+    pub(crate) fn personal_writes(&self) -> WriteMode {
+        if !self.cose_user_key {
+            return WriteMode::Legacy;
+        }
+        match self.state.security_version {
+            Some(version) if version > SUPPORTED_SECURITY_VERSION => {
+                WriteMode::Refused(UnsupportedEncryption::SecurityVersionNewer(version))
+            }
+            _ => WriteMode::Refused(UnsupportedEncryption::WritesNotYet),
+        }
+    }
+
+    /// Fails unless an item in `organization_id` (none: the personal vault) may be written.
+    pub(crate) fn check_writes(&self, organization_id: Option<&str>) -> Result<()> {
+        match (organization_id, self.personal_writes()) {
+            (None, WriteMode::Refused(reason)) => Err(reason.into()),
+            _ => Ok(()),
+        }
+    }
+
+    /// The item key: wrapped by the user or org key (type 2, or type 7 under a V2 user key),
+    /// or the user or org key itself for legacy items without one.
     pub(crate) fn cipher_key(&self, cipher: &Cipher) -> Result<CipherKey<'_>> {
         let base = self.base_key(cipher.organization_id.as_deref())?;
         match cipher.key.as_deref() {
             Some(wrapped) if !wrapped.is_empty() => {
-                let bytes = parse(wrapped)?.decrypt(&base)?;
-                Ok(CipherKey::Own(SymmetricKey::from_bytes(&bytes)?))
+                Ok(CipherKey::Own(parse(wrapped)?.unwrap_key(&base)?))
             }
             _ => Ok(base),
         }
@@ -175,8 +226,13 @@ pub(crate) fn copy_key(key: &SymmetricKey) -> Result<SymmetricKey> {
     Ok(SymmetricKey::from_bytes(&key.to_bytes())?)
 }
 
+/// The RSA private key: type 2 under a V1 user key, type 7 with content type pkcs8 under a V2 one.
 pub(crate) fn decrypt_private_key(protected: &str, user: &SymmetricKey) -> Result<PrivateKey> {
-    let der = parse(protected)?.decrypt(user)?;
+    let protected = parse(protected)?;
+    let der = match protected {
+        EncString::CoseEncrypt0 { .. } => protected.decrypt_as(user, ContentFormat::Pkcs8)?,
+        _ => protected.decrypt(user)?,
+    };
     Ok(PrivateKey::from_pkcs8_der(&der)?)
 }
 
@@ -202,11 +258,12 @@ pub(crate) fn encrypt_opt(plain: &str, key: &SymmetricKey) -> Result<Option<Stri
     if plain.is_empty() {
         return Ok(None);
     }
-    Ok(Some(EncString::encrypt(plain.as_bytes(), key)?.to_string()))
+    encrypt_text(plain, key).map(Some)
 }
 
+/// Type 2 under an AES-CBC key; type 7 (padded UTF-8) under a V2 user key, as folder names are.
 pub(crate) fn encrypt_text(plain: &str, key: &SymmetricKey) -> Result<String> {
-    Ok(EncString::encrypt(plain.as_bytes(), key)?.to_string())
+    Ok(EncString::encrypt_text(plain, key)?.to_string())
 }
 
 #[cfg(test)]
@@ -316,5 +373,36 @@ pub(crate) mod tests {
         assert_eq!(&*decrypt_text(None, &key).unwrap(), "");
         assert_eq!(&*decrypt_text(Some(""), &key).unwrap(), "");
         assert!(decrypt_text(Some("garbage"), &key).is_err());
+    }
+
+    #[test]
+    fn personal_writes_are_refused_for_v2_accounts_only() {
+        let legacy = crate::testutil::ring();
+        assert!(matches!(legacy.personal_writes(), WriteMode::Legacy));
+        assert!(legacy.check_writes(None).is_ok());
+
+        let user = crate::testutil::vectors::v2_user();
+        let v2 = crate::testutil::vectors::v2_ring(&user);
+        assert!(matches!(
+            v2.check_writes(None),
+            Err(Error::UnsupportedEncryption(
+                UnsupportedEncryption::WritesNotYet
+            ))
+        ));
+        assert!(v2.check_writes(Some("org")).is_ok());
+        let newer = v2.with_state(KnownState {
+            v2: true,
+            security_version: Some(3),
+        });
+        assert!(matches!(
+            newer.check_writes(None),
+            Err(Error::UnsupportedEncryption(
+                UnsupportedEncryption::SecurityVersionNewer(3)
+            ))
+        ));
+        // Folder names and other user-key text are type 7 under a V2 user key.
+        let name = encrypt_text("Work", &newer.user()).unwrap();
+        assert!(name.starts_with("7."), "{name}");
+        assert_eq!(&*decrypt_text(Some(&name), &newer.user()).unwrap(), "Work");
     }
 }

@@ -6,7 +6,7 @@ use chrono::{DateTime, Local, NaiveDateTime};
 use slint::SharedString;
 use url::Url;
 use vk_vault::{
-    Error,
+    Error, UnsupportedEncryption,
     model::{AccountView, CopyField, ItemKind, ItemSummary, RecordKind, SessionState},
 };
 
@@ -273,6 +273,17 @@ fn button(field: Option<CopyField>) -> (i32, SharedString) {
     })
 }
 
+/// The list name of an item; the vault's placeholder for an item it can't read because a newer
+/// Bitwarden version sealed it is shown in the UI's language.
+#[must_use]
+pub fn item_name(item: &ItemSummary) -> String {
+    if !item.editable && *item.name == *vk_vault::NEWER_FORMAT_NAME {
+        vk_i18n::t("item-newer-format")
+    } else {
+        item.name.to_string()
+    }
+}
+
 #[must_use]
 pub fn to_row(item: &ItemSummary, icon: Option<slint::Image>) -> RowData {
     let [first, second] = row_buttons(item);
@@ -280,7 +291,7 @@ pub fn to_row(item: &ItemSummary, icon: Option<slint::Image>) -> RowData {
     let (b2, b2_label) = button(second);
     RowData {
         kind: kind_code(item.kind),
-        name: item.name.as_ref().into(),
+        name: item_name(item).as_str().into(),
         subtitle: item.subtitle.as_ref().into(),
         favorite: item.favorite,
         reprompt: item.reprompt,
@@ -438,6 +449,7 @@ pub fn error_text(error: &Error) -> String {
         Error::Conflict => vk_i18n::t("error-conflict"),
         Error::KdfDowngrade => vk_i18n::t("error-kdf-downgrade"),
         Error::PinUnavailable => vk_i18n::t("error-pin-unavailable"),
+        Error::UnsupportedEncryption(reason) => unsupported_encryption_text(*reason),
         Error::InvalidPin { .. }
         | Error::DeviceLogin(_)
         | Error::Emergency(_)
@@ -472,6 +484,25 @@ fn sandboxed_file_error_text(error: &Error, sandboxed: bool) -> String {
     }
 }
 
+fn unsupported_encryption_text(reason: UnsupportedEncryption) -> String {
+    match reason {
+        UnsupportedEncryption::ClientOutdated => vk_i18n::t("error-account-v2-unsupported"),
+        UnsupportedEncryption::KeyAlgorithm(alg) => {
+            vk_i18n::t1("error-key-algorithm-unsupported", "alg", alg)
+        }
+        UnsupportedEncryption::KeysTampered => vk_i18n::t("error-account-keys-tampered"),
+        UnsupportedEncryption::KeysChanged => vk_i18n::t("error-account-keys-changed"),
+        UnsupportedEncryption::WritesNotYet => vk_i18n::t("error-v2-writes-not-yet"),
+        UnsupportedEncryption::SecurityVersionNewer(version) => vk_i18n::t1(
+            "error-security-version-newer",
+            "version",
+            i64::try_from(version).unwrap_or(i64::MAX),
+        ),
+        UnsupportedEncryption::ItemNewerFormat => vk_i18n::t("error-item-newer-format"),
+        UnsupportedEncryption::EmergencyTakeoverV2 => vk_i18n::t("error-emergency-takeover-v2"),
+    }
+}
+
 fn api_error_text(error: &vk_api::Error) -> String {
     if error.is_offline() && !matches!(error, vk_api::Error::Server { .. }) {
         return vk_i18n::t("error-cant-reach-server");
@@ -488,6 +519,7 @@ fn api_error_text(error: &vk_api::Error) -> String {
             vk_i18n::t1("error-server-url-refused", "reason", *reason)
         }
         vk_api::Error::Server { message, .. } => message.clone(),
+        vk_api::Error::ClientOutdated { .. } => vk_i18n::t("error-account-v2-unsupported"),
         vk_api::Error::Unauthorized => vk_i18n::t("error-session-expired"),
     }
 }

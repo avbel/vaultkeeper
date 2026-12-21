@@ -16,13 +16,14 @@ use zeroize::Zeroizing;
 
 use super::{AccessToken, Active, Inner, Unlocked, lock, locked_active, secret_error};
 use crate::{
-    Error, Result,
+    Error, Result, UnsupportedEncryption,
+    account_state::verify_account_state,
     error::wrong_key_as_invalid_password,
     index::VaultData,
     keys::{KeyRing, parse},
     model::{AccountView, LoginRequest, LoginStep, SessionState, TwoFactorAnswer},
     secrets::{refresh_token_key, remember_token_key},
-    store::{AccountRecord, IndexEntry, KdfRecord},
+    store::{AccountRecord, IndexEntry, KdfRecord, KnownState},
 };
 
 /// Vaultwarden and the official server both answer a wrong master password with this text.
@@ -434,31 +435,53 @@ impl Inner {
             .ok_or(Error::protocol("the server sent no user key"))?;
         let sync = account.client.sync(&tokens.access).await?;
         let id = sync.profile.id.clone();
+        let (settings, pin_unlock, known) = self
+            .store
+            .load_account(&id)
+            .ok()
+            .flatten()
+            .map(|known| (known.settings, known.pin_unlock, known.verified))
+            .unwrap_or_default();
+        let private_key = tokens
+            .private_key
+            .clone()
+            .or_else(|| sync.profile.private_key.clone());
+        // Nothing is saved, and no key handed out, before the state the server sent checks out.
+        let (user_key, verified) = {
+            let private_key = private_key.clone();
+            let account_keys = sync.profile.account_keys.clone();
+            self.config
+                .runtime
+                .spawn_blocking(move || -> Result<(SymmetricKey, KnownState)> {
+                    let verified = verify_account_state(
+                        &user_key,
+                        private_key.as_deref(),
+                        account_keys.as_ref(),
+                        known,
+                    )
+                    .map_err(login_state_error)?;
+                    Ok((user_key, verified))
+                })
+                .await
+                .map_err(Error::task)??
+        };
         self.store.account_dir(&id)?;
         // The refresh token is sealed under the user key, so the store needs it before
         // `store_login_secrets` writes the token.
         self.secrets
             .provide_key(&id, user_key.to_bytes().as_slice())
             .map_err(secret_error)?;
-        let (settings, pin_unlock) = self
-            .store
-            .load_account(&id)
-            .ok()
-            .flatten()
-            .map(|known| (known.settings, known.pin_unlock))
-            .unwrap_or_default();
         let record = AccountRecord {
             id: id.clone(),
             server: account.server.clone(),
             email: sync.profile.email.clone(),
             kdf: account.kdf,
             key: protected,
-            private_key: tokens
-                .private_key
-                .clone()
-                .or_else(|| sync.profile.private_key.clone()),
+            private_key,
             settings,
             pin_unlock,
+            account_keys: sync.profile.account_keys.clone(),
+            verified: known.merged(verified),
         };
 
         let (keys, data) = self
@@ -495,7 +518,8 @@ impl Inner {
                     record.private_key.as_deref(),
                     &sync.profile.organizations,
                     None,
-                )?;
+                )?
+                .with_state(record.verified);
                 let data = VaultData::build(sync, &keys);
                 inner.store.create_account(&record)?;
                 let bytes = data.to_json()?;
@@ -669,12 +693,15 @@ impl Inner {
         record: &AccountRecord,
         user_key: SymmetricKey,
     ) -> Result<()> {
-        // A wrong Touch ID key would otherwise only surface as undecryptable rows.
-        if let Some(private_key) = &record.private_key {
-            parse(private_key)?
-                .decrypt(&user_key)
-                .map_err(wrong_key_as_invalid_password)?;
-        }
+        // Checked offline against the cached state: a wrong or outdated key (Touch ID, a PIN set
+        // before a key rotation elsewhere) fails here instead of as undecryptable rows.
+        let verified = verify_account_state(
+            &user_key,
+            record.private_key.as_deref(),
+            record.account_keys.as_ref(),
+            record.verified,
+        )?;
+        let state = record.verified.merged(verified);
         let cached = self.store.load_vault(&record.id)?;
         let profile = match &cached {
             Some(cached) => cached.sync.profile.clone(),
@@ -686,7 +713,8 @@ impl Inner {
             record.private_key.as_deref(),
             &profile.organizations,
             None,
-        )?;
+        )?
+        .with_state(state);
         let data = match cached {
             Some(cached) => VaultData::build(cached.sync, &keys).with_complete(cached.complete),
             None => VaultData::empty(profile),
@@ -709,9 +737,18 @@ impl Inner {
             }
             let active = state.active.as_mut().ok_or(Error::LoggedOut)?;
             active.unlocked = Some(unlocked);
+            let merged = active.record.verified.merged(verified);
+            let raised = (merged != active.record.verified).then(|| {
+                active.record.verified = merged;
+                active.record.clone()
+            });
             state.epoch += 1;
-            state.epoch
+            (state.epoch, raised)
         };
+        let (epoch, raised) = epoch;
+        if let Some(record) = raised {
+            self.store.save_account(&record)?;
+        }
         self.bump();
         self.bump_ssh();
         self.start_background(epoch);
@@ -808,11 +845,24 @@ fn empty_profile(record: &AccountRecord) -> Profile {
         key: Some(record.key.clone()),
         private_key: record.private_key.clone(),
         organizations: Vec::new(),
+        account_keys: record.account_keys.clone(),
+    }
+}
+
+/// At login the server just sent the key and the private key together, so a key that doesn't
+/// open the private key means the server sent an inconsistent state, not a change elsewhere.
+fn login_state_error(error: Error) -> Error {
+    match error {
+        Error::UnsupportedEncryption(UnsupportedEncryption::KeysChanged) => {
+            UnsupportedEncryption::KeysTampered.into()
+        }
+        other => other,
     }
 }
 
 fn login_error(error: vk_api::Error) -> Error {
     match &error {
+        vk_api::Error::ClientOutdated { .. } => UnsupportedEncryption::ClientOutdated.into(),
         vk_api::Error::Server {
             status: 400,
             message,

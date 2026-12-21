@@ -56,6 +56,77 @@ pub enum Error {
     /// Every step of a log out that failed; the other steps still ran.
     #[error(transparent)]
     Logout(LogoutErrors),
+    /// Something about the account's encryption this client refuses or can't do (V2 accounts).
+    #[error("{0}")]
+    UnsupportedEncryption(UnsupportedEncryption),
+}
+
+/// Why an account or item with Bitwarden's newer (V2, COSE) encryption was refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnsupportedEncryption {
+    /// The server refused this client's version for the account (`invalid_client_version`).
+    ClientOutdated,
+    /// The user key is a COSE key of an algorithm this client does not support.
+    KeyAlgorithm(i64),
+    /// The account keys the server sent are inconsistent, or their signatures don't verify, or
+    /// they are older than what this device verified before (a downgrade).
+    KeysTampered,
+    /// The user key no longer opens the account's private key: the keys were rotated, or the
+    /// account was upgraded to V2, on another device.
+    KeysChanged,
+    /// Personal items of a V2 account can't be created or edited yet.
+    WritesNotYet,
+    /// The account's verified security version is newer than this client understands.
+    SecurityVersionNewer(u64),
+    /// The item was sealed in a blob format newer than this client reads.
+    ItemNewerFormat,
+    /// Emergency takeover of a V2 grantor is not supported yet.
+    EmergencyTakeoverV2,
+}
+
+impl fmt::Display for UnsupportedEncryption {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ClientOutdated => f.write_str(
+                "Vaultkeeper can't open this account yet: it uses Bitwarden's newer account \
+                 encryption. Update Vaultkeeper, or use the official Bitwarden apps for now",
+            ),
+            Self::KeyAlgorithm(alg) => write!(
+                f,
+                "This account's encryption key uses an algorithm Vaultkeeper doesn't support ({alg})"
+            ),
+            Self::KeysTampered => f.write_str(
+                "The server sent account keys whose signature doesn't check out, so the vault \
+                 was not unlocked. Contact your server administrator",
+            ),
+            Self::KeysChanged => f.write_str(
+                "Your account's encryption keys changed on another device. Unlock again with \
+                 your master password",
+            ),
+            Self::WritesNotYet => f.write_str(
+                "Editing items in your personal vault isn't supported for accounts with the new \
+                 encryption yet. Organization items, folders and Sends still work",
+            ),
+            Self::SecurityVersionNewer(version) => write!(
+                f,
+                "This account's security level (version {version}) is newer than Vaultkeeper \
+                 supports, so the vault is read-only"
+            ),
+            Self::ItemNewerFormat => f.write_str(
+                "This item was saved in a newer format. Edit it in the official Bitwarden app",
+            ),
+            Self::EmergencyTakeoverV2 => f.write_str(
+                "Taking over an account with the new encryption isn't supported yet. Use the \
+                 official Bitwarden app",
+            ),
+        }
+    }
+}
+
+impl From<UnsupportedEncryption> for Error {
+    fn from(reason: UnsupportedEncryption) -> Self {
+        Self::UnsupportedEncryption(reason)
+    }
 }
 
 /// What [`Error::Conflict`] displays.
@@ -126,9 +197,13 @@ impl From<LogoutErrors> for Error {
 }
 
 /// A master-key or user-key mismatch shows up as a failed MAC (type 2) or bad padding (type 0).
+/// A user key that decrypted fine but is a COSE key of another algorithm is not a wrong password.
 pub(crate) fn wrong_key_as_invalid_password(error: vk_crypto::Error) -> Error {
     match error {
         vk_crypto::Error::MacMismatch | vk_crypto::Error::Decrypt => Error::InvalidPassword,
+        vk_crypto::Error::UnsupportedKeyAlgorithm(alg) => {
+            UnsupportedEncryption::KeyAlgorithm(alg).into()
+        }
         other => Error::Crypto(other),
     }
 }
@@ -186,6 +261,14 @@ mod tests {
         ));
         assert!(matches!(
             wrong_key_as_invalid_password(vk_crypto::Error::InvalidKeyLength(3)),
+            Error::Crypto(_)
+        ));
+        assert!(matches!(
+            wrong_key_as_invalid_password(vk_crypto::Error::UnsupportedKeyAlgorithm(-70000)),
+            Error::UnsupportedEncryption(UnsupportedEncryption::KeyAlgorithm(-70000))
+        ));
+        assert!(matches!(
+            wrong_key_as_invalid_password(vk_crypto::Error::MalformedCose("x")),
             Error::Crypto(_)
         ));
     }

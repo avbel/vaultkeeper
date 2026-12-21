@@ -25,4 +25,10 @@ pub trait TouchIdBackend: Send + Sync + 'static {
         account_id: &str,
         parent_window: Option<u64>,
     ) -> Result<Zeroizing<Vec<u8>>, TouchIdFailure>;
+
+    /// Removes the enrolment of `account_id`, whose sealed key no longer opens the account (its
+    /// keys changed on another device). The default keeps it, for backends with nothing stored.
+    fn unenroll(&self, account_id: &str) {
+        let _ = account_id;
+    }
 }

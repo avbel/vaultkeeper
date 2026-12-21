@@ -138,7 +138,7 @@ impl Inner {
         let deleted_at = now_rfc3339();
         self.apply(&ctx, |data, keys| {
             if let Some(entry) = data.entry(&id.0) {
-                let mut cipher = entry.cipher.clone();
+                let mut cipher = entry.server_cipher().clone();
                 cipher.deleted_date = Some(deleted_at);
                 data.upsert_cipher(cipher, keys);
             }

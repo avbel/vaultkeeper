@@ -54,8 +54,10 @@ const MAX_ERROR_BODY_BYTES: usize = 64 << 10;
 const MAX_MESSAGE_CHARS: usize = 300;
 
 /// Vaultwarden hides every SSH key cipher (type 5) from `/api/sync` unless this header parses as
-/// semver >= 2024.12.0, so reporting the crate version (0.1.0) would silently drop them.
-pub(crate) const CLIENT_VERSION: &str = "2025.12.0";
+/// semver >= 2024.12.0, so reporting the crate version (0.1.0) would silently drop them. Since
+/// 1.38 it also refuses to log a V2-encryption account in from a desktop client (device type 7)
+/// below 2026.10.2; 2026.11.1 is the official desktop release that registers V2 accounts only.
+pub(crate) const CLIENT_VERSION: &str = "2026.11.1";
 
 pub(crate) struct Transport {
     base: Url,
@@ -281,11 +283,29 @@ impl Reply {
     }
 
     pub(crate) fn error(&self) -> Error {
+        let message = error_message(self.status, &self.body);
+        if error_code(&self.body).as_deref() == Some(INVALID_CLIENT_VERSION) {
+            return Error::ClientOutdated { message };
+        }
         Error::Server {
             status: self.status.as_u16(),
-            message: error_message(self.status, &self.body),
+            message,
         }
     }
+}
+
+/// The OAuth `error` code Vaultwarden (1.38+) and the official server send when the client's
+/// `Bitwarden-Client-Version` is too old for the account.
+const INVALID_CLIENT_VERSION: &str = "invalid_client_version";
+
+/// The OAuth `error` code of an error body, when there is one.
+fn error_code(body: &[u8]) -> Option<String> {
+    let value = serde_json::from_slice::<Value>(body).ok()?;
+    value
+        .get("error")
+        .and_then(Value::as_str)
+        .filter(|code| !code.is_empty())
+        .map(str::to_owned)
 }
 
 /// Vaultwarden fills `message` and `errorModel.message` and leaves `error`/`error_description`
@@ -348,6 +368,32 @@ pub(crate) fn message_candidates(value: &Value) -> impl Iterator<Item = &str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn reply(status: u16, body: &str) -> Reply {
+        Reply {
+            status: StatusCode::from_u16(status).unwrap(),
+            body: body.as_bytes().to_vec(),
+        }
+    }
+
+    #[test]
+    fn only_the_invalid_client_version_code_is_a_client_refusal() {
+        let refused = reply(
+            400,
+            r#"{"error":"invalid_client_version","error_description":"Please update your app to continue using Bitwarden","ErrorModel":{"Message":"Please update your app to continue using Bitwarden","Object":"error"}}"#,
+        );
+        assert!(matches!(
+            refused.error(),
+            Error::ClientOutdated { message } if message == "Please update your app to continue using Bitwarden"
+        ));
+        let missing = reply(
+            400,
+            r#"{"error":"version_header_missing","error_description":"No client version header found"}"#,
+        );
+        assert!(matches!(missing.error(), Error::Server { status: 400, .. }));
+        let text = reply(400, "invalid_client_version");
+        assert!(matches!(text.error(), Error::Server { .. }));
+    }
 
     fn transport(base: &str) -> Transport {
         Transport::new(Url::parse(base).unwrap(), 7, HttpTimeouts::default()).unwrap()

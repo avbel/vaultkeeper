@@ -156,6 +156,13 @@ fn plain(field: Option<&str>, key: &SymmetricKey) -> Result<String> {
 }
 
 pub(crate) fn draft(cipher: &Cipher, keys: &KeyRing) -> Result<ItemDraft> {
+    if crate::blob::is_blob(cipher) {
+        // Its fields are all sealed inside: a draft from the empty legacy ones would lose them.
+        return match crate::blob::project(cipher, keys)? {
+            Some(projected) => draft(&projected, keys),
+            None => Err(crate::UnsupportedEncryption::ItemNewerFormat.into()),
+        };
+    }
     let key = keys.cipher_key(cipher)?;
     let data = match cipher.r#type {
         cipher_type::LOGIN => login_data(cipher, &key)?,

@@ -14,7 +14,7 @@ use zeroize::Zeroizing;
 
 use super::{Inner, secret_error};
 use crate::{
-    Error, Result,
+    Error, Result, UnsupportedEncryption,
     keys::parse,
     secrets::pin_key,
     store::{AccountRecord, KdfRecord},
@@ -141,10 +141,15 @@ impl Inner {
             .await
             .map_err(Error::task)?;
         match installed {
-            // The account key changed since the PIN was set (a rotation elsewhere).
+            // The account key changed since the PIN was set (a rotation or an upgrade to the
+            // newer encryption elsewhere): this PIN can never open the vault again.
             Err(Error::InvalidPassword) => {
                 self.forget_pin(&record.id).await?;
                 Err(Error::PinUnavailable)
+            }
+            Err(error @ Error::UnsupportedEncryption(UnsupportedEncryption::KeysChanged)) => {
+                self.forget_pin(&record.id).await?;
+                Err(error)
             }
             other => other,
         }
@@ -169,7 +174,7 @@ impl Inner {
             .map_err(secret_error)
     }
 
-    async fn forget_pin(self: &Arc<Self>, id: &str) -> Result<()> {
+    pub(super) async fn forget_pin(self: &Arc<Self>, id: &str) -> Result<()> {
         let key = pin_key(id);
         self.blocking(move |inner| inner.secrets.delete(&key))
             .await?

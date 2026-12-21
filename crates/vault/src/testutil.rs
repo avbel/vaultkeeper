@@ -12,6 +12,78 @@ use crate::keys::KeyRing;
 
 pub(crate) const USER_ID: &str = "3bef05d6-9070-48b4-b320-a5d425eec9fd";
 
+/// The vk-crypto test vectors (sdk-internal), read in place.
+pub(crate) mod vectors {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    use serde_json::Value;
+    use vk_api::models::{
+        AccountKeys, AccountSecurityState, PublicKeyEncryptionKeyPair, SignatureKeyPair,
+    };
+    use vk_crypto::SymmetricKey;
+
+    use crate::{keys::KeyRing, store::KnownState};
+
+    pub(crate) fn load(path: &str) -> Value {
+        let full = format!(
+            "{}/../crypto/tests/vectors/{path}",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        serde_json::from_str(&std::fs::read_to_string(full).unwrap()).unwrap()
+    }
+
+    pub(crate) fn text<'a>(json: &'a Value, pointer: &str) -> &'a str {
+        json.pointer(pointer).and_then(Value::as_str).unwrap()
+    }
+
+    pub(crate) fn v2_user() -> Value {
+        load("users/v2-pbkdf2-blob.json")
+    }
+
+    pub(crate) fn user_key(user: &Value) -> SymmetricKey {
+        let bytes = STANDARD
+            .decode(text(user, "/rawCryptographicState/userKey"))
+            .unwrap();
+        SymmetricKey::from_bytes(&bytes).unwrap()
+    }
+
+    const V2: &str = "/account/accountCryptographicState/V2";
+
+    pub(crate) fn private_key(user: &Value) -> &str {
+        text(user, &format!("{V2}/private_key"))
+    }
+
+    /// The account keys as Vaultwarden's profile lists them.
+    pub(crate) fn account_keys(user: &Value) -> AccountKeys {
+        let part = |name: &str| Some(text(user, &format!("{V2}/{name}")).to_owned());
+        AccountKeys {
+            public_key_encryption_key_pair: Some(PublicKeyEncryptionKeyPair {
+                wrapped_private_key: part("private_key"),
+                public_key: Some(text(user, "/rawCryptographicState/publicKey").to_owned()),
+                signed_public_key: part("signed_public_key"),
+            }),
+            signature_key_pair: Some(SignatureKeyPair {
+                wrapped_signing_key: part("signing_key"),
+                verifying_key: Some(text(user, "/rawCryptographicState/verifyingKey").to_owned()),
+                signature_algorithm: Some("ed25519".to_owned()),
+            }),
+            security_state: Some(AccountSecurityState {
+                security_state: part("security_state"),
+                security_version: Some(2),
+            }),
+        }
+    }
+
+    /// The vector account's ring, verified as V2.
+    pub(crate) fn v2_ring(user: &Value) -> KeyRing {
+        KeyRing::build(user_key(user), Some(private_key(user)), &[], None)
+            .unwrap()
+            .with_state(KnownState {
+                v2: true,
+                security_version: Some(2),
+            })
+    }
+}
+
 pub(crate) fn ring() -> KeyRing {
     KeyRing::build(SymmetricKey::generate(), None, &[], None).unwrap()
 }
@@ -223,6 +295,7 @@ pub(crate) fn profile() -> Profile {
         key: None,
         private_key: None,
         organizations: Vec::new(),
+        account_keys: None,
     }
 }
 

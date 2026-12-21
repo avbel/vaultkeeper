@@ -218,6 +218,18 @@ impl Vault {
         credential_id: &[u8],
         counter: u32,
     ) -> Result<()> {
+        let organization_id = self.inner.read_unlocked(|_, unlocked| {
+            let entry = unlocked.data.entry(&item.0).ok_or(Error::NotFound)?;
+            Ok(entry.cipher.organization_id.clone())
+        })?;
+        let writable = self.inner.read_unlocked(|_, unlocked| {
+            Ok(unlocked.keys.check_writes(organization_id.as_deref()))
+        });
+        if let Err(error) = writable? {
+            // The assertion already succeeded; only the counter is not stored.
+            tracing::warn!(%error, "the passkey's signature counter was not saved");
+            return Ok(());
+        }
         let credential_id = credential_id.to_vec();
         self.inner
             .edit_passkeys(

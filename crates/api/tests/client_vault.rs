@@ -26,7 +26,7 @@ fn bearer() -> String {
 fn request(kind: u8) -> CipherRequest {
     CipherRequest {
         r#type: kind,
-        name: "2.bmFtZQ==|Y3Q=|bWFj".into(),
+        name: Some("2.bmFtZQ==|Y3Q=|bWFj".into()),
         reprompt: 0,
         ..Default::default()
     }
@@ -49,6 +49,67 @@ async fn mount_sync(server: &MockServer, fixture: &str) {
         .respond_with(json_response(200, "sync_without_client_version.json"))
         .mount(server)
         .await;
+}
+
+/// Built like Vaultwarden 1.38's `User::to_json` and `account_keys_json` (user.rs) for a V2
+/// account, with the keys and items of the upstream `v2-pbkdf2-blob` vector.
+#[tokio::test]
+async fn a_v2_profile_carries_its_signed_account_keys() {
+    let server = MockServer::start().await;
+    mount_sync(&server, "sync_v2.json").await;
+
+    let sync = client(&server).sync(&access_token()).await.unwrap();
+
+    let fixture = fixture_json("sync_v2.json");
+    let wire = &fixture["profile"]["accountKeys"];
+    let keys = sync.profile.account_keys.as_ref().expect("accountKeys");
+    let pair = keys.public_key_encryption_key_pair.as_ref().unwrap();
+    assert_eq!(pair.wrapped_private_key, sync.profile.private_key);
+    assert!(
+        pair.wrapped_private_key
+            .as_deref()
+            .unwrap()
+            .starts_with("7.")
+    );
+    assert_eq!(
+        pair.signed_public_key.as_deref(),
+        wire["publicKeyEncryptionKeyPair"]["signedPublicKey"].as_str()
+    );
+    let signature = keys.signature_key_pair.as_ref().unwrap();
+    assert_eq!(
+        signature.wrapped_signing_key.as_deref(),
+        wire["signatureKeyPair"]["wrappedSigningKey"].as_str()
+    );
+    let state = keys.security_state.as_ref().unwrap();
+    assert_eq!(
+        state.security_state.as_deref(),
+        wire["securityState"]["securityState"].as_str()
+    );
+    assert_eq!(state.security_version, Some(2));
+    assert!(sync.folders[0].name.starts_with("7."));
+    let blob = &sync.ciphers[0];
+    assert!(blob.name.is_none());
+    assert!(
+        blob.extra["data"]
+            .as_str()
+            .unwrap()
+            .contains("format_version")
+    );
+}
+
+#[tokio::test]
+async fn a_v1_profile_has_no_signature_key_pair() {
+    let server = MockServer::start().await;
+    mount_sync(&server, "sync_full.json").await;
+
+    let sync = client(&server).sync(&access_token()).await.unwrap();
+
+    let keys = sync.profile.account_keys.expect("accountKeys");
+    assert!(keys.signature_key_pair.is_none());
+    assert!(keys.security_state.is_none());
+    let pair = keys.public_key_encryption_key_pair.unwrap();
+    assert_eq!(pair.signed_public_key, None);
+    assert_eq!(pair.wrapped_private_key, sync.profile.private_key);
 }
 
 #[tokio::test]

@@ -192,6 +192,9 @@ impl Inner {
                 } if !answered || message.to_ascii_lowercase().contains("access code") => {
                     Error::DeviceLogin(EXPIRED.to_owned())
                 }
+                vk_api::Error::ClientOutdated { .. } => {
+                    crate::UnsupportedEncryption::ClientOutdated.into()
+                }
                 other => Error::Api(other),
             })?;
         match self

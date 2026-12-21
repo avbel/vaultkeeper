@@ -12,7 +12,7 @@ import base64, hashlib, hmac, json, os, re, struct, sys, time, urllib.parse, url
 
 BASE = "http://localhost:8099"
 OUT = os.path.dirname(os.path.abspath(__file__))
-HDRS = {"Bitwarden-Client-Name": "desktop", "Bitwarden-Client-Version": "2025.12.0", "Device-Type": "7"}
+HDRS = {"Bitwarden-Client-Name": "desktop", "Bitwarden-Client-Version": "2026.11.1", "Device-Type": "7"}
 
 def req(method, path, body=None, form=None, token=None, extra=None, raw=None):
     headers = dict(HDRS)

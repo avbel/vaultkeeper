@@ -30,7 +30,7 @@ async fn seed(env: &Env, account: &TestAccount, count: usize) -> Vec<ItemId> {
         created.spawn(async move {
             let request = CipherRequest {
                 r#type: 1,
-                name,
+                name: Some(name),
                 login: Some(Login::default()),
                 ..CipherRequest::default()
             };
