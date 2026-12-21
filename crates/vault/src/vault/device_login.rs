@@ -230,11 +230,12 @@ impl Inner {
                 } => Error::DeviceLogin(DENIED.to_owned()),
                 other => Error::Api(other),
             })?;
-        match answer.request_approved {
-            None => return Ok(None),
+        if answer.is_pending() {
+            return Ok(None);
+        }
+        if answer.request_approved != Some(true) {
             // The official server keeps a denied request and answers it with `false`.
-            Some(false) => return Err(Error::DeviceLogin(DENIED.to_owned())),
-            Some(true) => {}
+            return Err(Error::DeviceLogin(DENIED.to_owned()));
         }
         if answer.master_password_hash.is_some() {
             return Err(Error::DeviceLogin(OLD_APPROVER.to_owned()));

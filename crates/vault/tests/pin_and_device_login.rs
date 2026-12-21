@@ -167,7 +167,9 @@ async fn logging_out_deletes_the_pin() {
     );
 }
 
+/// An answered request carries its response date, as both servers send it.
 fn auth_request(public_key: &str, approved: Option<bool>, key: Option<&str>) -> Value {
+    let now = chrono::Utc::now().to_rfc3339();
     json!({
         "id": REQUEST_ID,
         "publicKey": public_key,
@@ -175,8 +177,8 @@ fn auth_request(public_key: &str, approved: Option<bool>, key: Option<&str>) -> 
         "requestIpAddress": "192.0.2.7",
         "key": key,
         "masterPasswordHash": null,
-        "creationDate": chrono::Utc::now().to_rfc3339(),
-        "responseDate": null,
+        "creationDate": now,
+        "responseDate": approved.map(|_| &now),
         "requestApproved": approved,
         "object": "auth-request"
     })

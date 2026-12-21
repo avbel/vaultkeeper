@@ -42,9 +42,22 @@ pub struct AuthRequest {
     pub master_password_hash: Option<String>,
     #[serde(default)]
     pub creation_date: String,
-    /// `None` while waiting; Vaultwarden deletes a denied request instead of answering `false`.
+    /// `Some(true)` once approved. Waiting requests are `None` on older Vaultwarden and `false` on
+    /// 1.38, which answers every unanswered request with `false`; the official server answers a
+    /// denied one with `false` and a [`Self::response_date`].
     #[serde(default)]
     pub request_approved: Option<bool>,
+    /// Set once the request was answered either way.
+    #[serde(default)]
+    pub response_date: Option<String>,
+}
+
+impl AuthRequest {
+    /// Not answered yet, by either server's convention (see [`Self::request_approved`]).
+    #[must_use]
+    pub fn is_pending(&self) -> bool {
+        self.request_approved != Some(true) && self.response_date.is_none()
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -755,5 +768,34 @@ mod tests {
         assert!(shown.starts_with("Attachment"), "{shown}");
         assert!(shown.contains("has_url: true"), "{shown}");
         assert!(!shown.contains("URL-SECRET"), "{shown}");
+    }
+
+    #[test]
+    fn pending_auth_requests_by_either_server_convention() {
+        let parse =
+            |json: serde_json::Value| -> AuthRequest { serde_json::from_value(json).unwrap() };
+        let base =
+            || json!({"id": "r", "publicKey": "AA==", "creationDate": "2026-12-21T00:00:00Z"});
+        let with = |extra: serde_json::Value| {
+            let mut value = base();
+            value
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            parse(value)
+        };
+        // Older Vaultwarden: null while waiting.
+        assert!(parse(base()).is_pending());
+        // Vaultwarden 1.38: false and no response date while waiting.
+        assert!(with(json!({"requestApproved": false, "responseDate": null})).is_pending());
+        // The official server's denial, and an approval.
+        assert!(
+            !with(json!({"requestApproved": false, "responseDate": "2026-12-21T00:01:00Z"}))
+                .is_pending()
+        );
+        assert!(
+            !with(json!({"requestApproved": true, "responseDate": "2026-12-21T00:01:00Z"}))
+                .is_pending()
+        );
     }
 }

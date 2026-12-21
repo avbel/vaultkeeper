@@ -114,7 +114,7 @@ impl Inner {
         let now = Utc::now();
         let list: Vec<PendingRequest> = fetched
             .into_iter()
-            .filter(|request| request.request_approved.is_none() && is_fresh(request, now))
+            .filter(|request| request.is_pending() && is_fresh(request, now))
             .filter_map(|request| pending_request(request, &email))
             .collect();
         {
