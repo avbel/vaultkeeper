@@ -705,7 +705,7 @@ mod tests {
     }
 }
 
-/// The scheduled backup of the active account, as `backup.json` records it; readable while locked.
+/// The scheduled backup of the active account, as its backup state file records it; readable while locked.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BackupStatus {
     /// A backup password is stored; without one the schedule has nothing to encrypt with.

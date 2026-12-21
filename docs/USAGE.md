@@ -732,7 +732,7 @@ another app or macOS holds as a global shortcut still never reaches the recorder
 | `~/Library/Application Support/vaultkeeper/` | settings, encrypted vault cache per account, sockets (mode 0600) |
 | `…/vaultkeeper/browsers.json`, `browser.sock` | browser pairings (public keys only) and the browser socket |
 | login keychain, items prefixed `vaultkeeper` | refresh tokens |
-| `…/vaultkeeper/accounts/<id>/backup.json` | the backup password (encrypted with the account key) and the last backup's result |
+| `…/vaultkeeper/backups/<id>.json` | the backup password (encrypted with the account key) and the last backup's result; kept when you log out, so signing back in resumes the backups |
 | `~/Library/LaunchAgents/vaultkeeper.plist` | only with *Start at login* |
 | `~/Library/Logs/vaultkeeper/daemon.log`, `ui.log`, `browser.log` | logs of the two processes, at most 1 MiB each plus one older `.1` file; not meant to hold secrets |
 

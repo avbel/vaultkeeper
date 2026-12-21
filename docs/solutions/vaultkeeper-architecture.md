@@ -326,14 +326,16 @@ Linux/Windows (Linux: desktop_native `biometric` with polkit; Windows: Windows H
     target.
   - Log out removes the account's local data, then activates the most recently used remaining account.
   - The SSH agent serves only the active unlocked account's keys.
-- **Log out wipes everything from that account.** It runs every step below even if an earlier one fails, collects the
-  errors, and reports them at the end.
+- **Log out wipes everything from that account except its backup state.** It runs every step below even if an earlier
+  one fails, collects the errors, and reports them at the end.
   - Cancel the websocket, sync timer and offline probes.
   - Clear the SSH agent's keys.
   - Clear the clipboard if it still holds our value.
   - Zeroize the user and org keys, decrypted rows, drafts and the MRU list.
   - Delete every keychain item for that user id.
   - Delete `accounts/<user_id>/`: cache, settings, Touch ID blob and temp attachment files.
+  - Keep `backups/<user_id>.json` (the backup password, encrypted with the user key, and the last run's result), so
+    signing back into the account resumes the scheduled backups. Without the account key it is unreadable.
   - Reset all UI models, including detail, search results, the edit form and generator history.
   - Scenario test: log in as A, sync, copy a password, enable Touch ID and SSH, then log out. After that:
     - A's directory no longer exists;

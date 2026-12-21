@@ -1,5 +1,7 @@
-//! Log out wipes everything the account left on this machine. Every step runs even when an
-//! earlier one failed; the failures are collected and reported together.
+//! Log out wipes everything the account left on this machine except its backup state (the backup
+//! password, encrypted with the user key, and the last run's result), so signing back in resumes
+//! the scheduled backups. Every step runs even when an earlier one failed; the failures are
+//! collected and reported together.
 
 use std::sync::Arc;
 
@@ -41,6 +43,7 @@ impl Inner {
             errors.push(secret_error(error));
         }
         // 4. `accounts/<id>/`: cache, settings, Touch ID blob, attachment temp files.
+        //    `backups/<id>.json` stays.
         let inner = Arc::clone(self);
         let removed_id = Arc::clone(&id);
         match self

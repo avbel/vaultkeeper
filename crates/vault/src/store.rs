@@ -1,6 +1,7 @@
 //! On-disk cache: `accounts.json` (MRU order) and per account `accounts/<user_id>/account.json`
 //! (server, email, KDF, protected keys, settings) plus `vault.json` (the sync response, still
-//! encrypted). Files are written atomically (temp file + rename) with mode 0600, directories 0700.
+//! encrypted). `backups/<user_id>.json` sits outside the account directory so that a log out keeps
+//! it. Files are written atomically (temp file + rename) with mode 0600, directories 0700.
 
 use std::{
     fs::{self, File, OpenOptions},
@@ -21,7 +22,9 @@ const ACCOUNTS_DIR: &str = "accounts";
 const ACCOUNT_FILE: &str = "account.json";
 const VAULT_FILE: &str = "vault.json";
 const TEMP_DIR: &str = "tmp";
-const BACKUP_FILE: &str = "backup.json";
+const BACKUPS_DIR: &str = "backups";
+/// Where versions before `BACKUPS_DIR` kept the backup state, wiped with the account.
+const LEGACY_BACKUP_FILE: &str = "backup.json";
 /// `vault.json` layout version, stored as `cacheFormat`. 2: ciphers keep the properties the
 /// models don't name (passkeys, future fields); a file without it predates that and lost them.
 pub(crate) const CACHE_FORMAT: u32 = 2;
@@ -190,6 +193,7 @@ impl Store {
     pub(crate) fn open(root: PathBuf) -> io::Result<Self> {
         create_private_dir(&root)?;
         create_private_dir(&root.join(ACCOUNTS_DIR))?;
+        create_private_dir(&root.join(BACKUPS_DIR))?;
         Ok(Self {
             root,
             writes: Mutex::new(()),
@@ -267,29 +271,52 @@ impl Store {
         Ok(())
     }
 
+    /// Keeps the backup state: signing back into the account resumes the scheduled backups.
     pub(crate) fn remove_account(&self, id: &str) -> Result<()> {
         let dir = self.account_dir(id)?;
+        let backup = self.backup_file(id)?;
         let _writes = self.lock_writes();
+        let legacy = dir.join(LEGACY_BACKUP_FILE);
+        if legacy.exists()
+            && !backup.exists()
+            && let Err(error) = fs::rename(&legacy, &backup)
+        {
+            tracing::warn!(%error, "cannot keep the backup state of the account being removed");
+        }
         match fs::remove_dir_all(&dir) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),
             _ => Ok(()),
         }
     }
 
-    /// `accounts/<id>/backup.json`; a missing file reads as not set up.
+    /// `backups/<id>.json`, else the legacy `accounts/<id>/backup.json`; a missing file reads as
+    /// not set up.
     pub(crate) fn load_backup(&self, id: &str) -> Result<BackupState> {
-        Ok(read_json(&self.account_dir(id)?.join(BACKUP_FILE))?.unwrap_or_default())
+        if let Some(state) = read_json(&self.backup_file(id)?)? {
+            return Ok(state);
+        }
+        Ok(read_json(&self.account_dir(id)?.join(LEGACY_BACKUP_FILE))?.unwrap_or_default())
     }
 
+    /// Only while the account is logged in: a run finishing after a log out records nothing.
     pub(crate) fn save_backup(&self, id: &str, state: &BackupState) -> Result<()> {
         let bytes = serde_json::to_vec(state)?;
         let dir = self.account_dir(id)?;
+        let path = self.backup_file(id)?;
         let _writes = self.lock_writes();
         if !dir.is_dir() {
             return Err(Error::LoggedOut);
         }
-        write_atomic(&dir.join(BACKUP_FILE), &bytes)?;
-        Ok(())
+        write_atomic(&path, &bytes)?;
+        match fs::remove_file(dir.join(LEGACY_BACKUP_FILE)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),
+            _ => Ok(()),
+        }
+    }
+
+    fn backup_file(&self, id: &str) -> Result<PathBuf> {
+        self.account_dir(id)?;
+        Ok(self.root.join(BACKUPS_DIR).join(format!("{id}.json")))
     }
 
     /// `accounts/<id>/tmp`, for attachment transfers; wiped with the account.
@@ -448,6 +475,79 @@ pub(crate) mod tests {
                 0o600
             );
         }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    fn backup_with_password() -> BackupState {
+        BackupState {
+            password: Some("2.iv|data|mac".to_owned()),
+            ..BackupState::default()
+        }
+    }
+
+    #[test]
+    fn signing_back_in_finds_the_backup_password_kept_at_log_out() {
+        let root = temp_root();
+        let store = Store::open(root.clone()).unwrap();
+        store.create_account(&record()).unwrap();
+        store.save_backup(ID, &backup_with_password()).unwrap();
+
+        store.remove_account(ID).unwrap();
+        assert!(!root.join("accounts").join(ID).exists());
+        assert!(
+            matches!(
+                store.save_backup(ID, &BackupState::default()),
+                Err(Error::LoggedOut)
+            ),
+            "a run finishing after the log out records nothing"
+        );
+        store.create_account(&record()).unwrap();
+
+        let kept = store.load_backup(ID).unwrap();
+        assert_eq!(kept.password.as_deref(), Some("2.iv|data|mac"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_backup_password_in_the_old_place_survives_the_log_out() {
+        let root = temp_root();
+        let store = Store::open(root.clone()).unwrap();
+        store.create_account(&record()).unwrap();
+        let legacy = root.join("accounts").join(ID).join("backup.json");
+        fs::write(
+            &legacy,
+            serde_json::to_vec(&backup_with_password()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            store.load_backup(ID).unwrap().password.as_deref(),
+            Some("2.iv|data|mac")
+        );
+
+        store.remove_account(ID).unwrap();
+        store.create_account(&record()).unwrap();
+
+        let kept = store.load_backup(ID).unwrap();
+        assert_eq!(kept.password.as_deref(), Some("2.iv|data|mac"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn saving_the_backup_state_drops_the_old_copy() {
+        let root = temp_root();
+        let store = Store::open(root.clone()).unwrap();
+        store.create_account(&record()).unwrap();
+        let legacy = root.join("accounts").join(ID).join("backup.json");
+        fs::write(
+            &legacy,
+            serde_json::to_vec(&backup_with_password()).unwrap(),
+        )
+        .unwrap();
+
+        store.save_backup(ID, &BackupState::default()).unwrap();
+
+        assert!(!legacy.exists());
+        assert_eq!(store.load_backup(ID).unwrap().password, None);
         fs::remove_dir_all(root).unwrap();
     }
 

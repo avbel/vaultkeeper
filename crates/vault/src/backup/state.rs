@@ -1,4 +1,4 @@
-//! `backup.json` in the account directory: the backup password (an EncString under the user key,
+//! `backups/<user_id>.json`: the backup password (an EncString under the user key,
 //! so only an unlocked vault can use it) and how the scheduled backups went, which the tray reads
 //! while the vault is locked.
 
