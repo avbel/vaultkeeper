@@ -430,6 +430,14 @@ pub mod send_type {
     pub const FILE: u8 = 1;
 }
 
+/// How a Send's link is opened (`authType`); Vaultwarden 1.38 requires it on every write.
+pub mod send_auth_type {
+    /// Only the addresses in `emails`, each with a code sent by email.
+    pub const EMAIL: u8 = 0;
+    pub const PASSWORD: u8 = 1;
+    pub const NONE: u8 = 2;
+}
+
 /// A Send as the server returns it (named `SendItem` so it never shadows the `Send` trait).
 /// `name`, `notes`, `text.text` and `file.fileName` are EncStrings under the key derived from
 /// the seed in `key`, which is itself an EncString under the user key. Lossless like [`Cipher`],
@@ -515,6 +523,11 @@ pub struct SendRequest {
     pub file_length: Option<u64>,
     /// The client-side password hash; `None` keeps the current password on an update.
     pub password: Option<String>,
+    /// A [`send_auth_type`] value; older servers ignore it and go by `password`.
+    pub auth_type: u8,
+    /// The comma-separated addresses of an [`send_auth_type::EMAIL`] Send.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub emails: Option<String>,
     pub disabled: bool,
     pub hide_email: bool,
 }
@@ -694,11 +707,14 @@ mod tests {
             file: None,
             file_length: None,
             password: None,
+            auth_type: send_auth_type::NONE,
+            emails: None,
             disabled: false,
             hide_email: true,
         };
         let body = serde_json::to_value(&request).unwrap();
         assert!(body.get("emails").is_none());
+        assert_eq!(body["authType"], 2);
         assert!(body["password"].is_null());
         assert_eq!(body["disabled"], false);
         assert_eq!(body["hideEmail"], true);

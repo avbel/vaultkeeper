@@ -50,6 +50,8 @@ fn text_request() -> SendRequest {
         file: None,
         file_length: None,
         password: None,
+        auth_type: 2,
+        emails: None,
         disabled: false,
         hide_email: false,
     }

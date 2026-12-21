@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use url::Url;
-use vk_api::models::{SendFileRequest, SendItem, SendRequest, SendTextRequest, send_type};
+use vk_api::models::{
+    SendFileRequest, SendItem, SendRequest, SendTextRequest, send_auth_type, send_type,
+};
 use vk_crypto::{EncString, SendKey};
 use zeroize::{Zeroize, Zeroizing};
 
@@ -243,6 +245,7 @@ fn prepare_request(
         .as_ref()
         .filter(|password| !password.is_empty())
         .map(|password| key.password_hash(password));
+    let (auth_type, emails) = auth(password.is_some(), base);
     let (kind, text, file) = if let Some(file_name) = file_name {
         let file = SendFileRequest {
             file_name: encrypt_text(file_name, key.key())?,
@@ -267,10 +270,34 @@ fn prepare_request(
         file,
         file_length: None,
         password,
+        auth_type,
+        emails,
         disabled: draft.disabled,
         hide_email: draft.hide_email,
     };
     Ok((request, key))
+}
+
+/// The `authType` (and `emails`) of a write. A new password, or a kept one, is `PASSWORD`; a
+/// Send another client limited to specific people keeps that limit and its addresses, since
+/// `NONE` would open it to anyone with the link.
+fn auth(new_password: bool, base: Option<&SendItem>) -> (u8, Option<String>) {
+    if new_password || base.is_some_and(|base| base.password.is_some()) {
+        return (send_auth_type::PASSWORD, None);
+    }
+    let emails = base
+        .filter(|base| {
+            base.extra
+                .get("authType")
+                .and_then(serde_json::Value::as_u64)
+                == Some(u64::from(send_auth_type::EMAIL))
+        })
+        .and_then(|base| base.extra.get("emails")?.as_str())
+        .filter(|emails| !emails.trim().is_empty());
+    match emails {
+        Some(emails) => (send_auth_type::EMAIL, Some(emails.to_owned())),
+        None => (send_auth_type::NONE, None),
+    }
 }
 
 fn validate(draft: &SendDraft, update: bool, now: i64, is_file: bool) -> Result<()> {
@@ -436,6 +463,7 @@ mod tests {
         );
         assert_eq!(request.notes, None);
         assert_eq!(request.password, Some(key.password_hash("open sesame")));
+        assert_eq!(request.auth_type, send_auth_type::PASSWORD);
         assert_eq!(request.deletion_date, "2026-11-15T17:00:59.000Z");
         assert!(request.hide_email);
     }
@@ -455,7 +483,43 @@ mod tests {
             "0815"
         );
         assert_eq!(request.password, None, "no new password keeps the old one");
+        assert_eq!(
+            request.auth_type,
+            send_auth_type::PASSWORD,
+            "the kept password"
+        );
         assert_eq!(request.max_access_count, Some(2));
+    }
+
+    #[test]
+    fn a_send_without_a_password_is_open_and_one_for_specific_people_stays_so() {
+        let keys = ring();
+        let request = prepare(&new_draft(), None, &keys, NOW).unwrap();
+        assert_eq!(
+            (request.auth_type, request.emails),
+            (send_auth_type::NONE, None)
+        );
+
+        let (mut send, _) = stored("s1", "n", "t", &keys);
+        send.password = None;
+        send.extra.insert("authType".into(), 0.into());
+        send.extra
+            .insert("emails".into(), "a@example.com,b@example.com".into());
+        let draft = draft(&send, &keys).unwrap();
+        let request = prepare(&draft, Some(&send), &keys, NOW).unwrap();
+        assert_eq!(request.auth_type, send_auth_type::EMAIL);
+        assert_eq!(
+            request.emails.as_deref(),
+            Some("a@example.com,b@example.com")
+        );
+
+        let mut with_password = draft;
+        with_password.password = Some(Zeroizing::new("pw".into()));
+        let request = prepare(&with_password, Some(&send), &keys, NOW).unwrap();
+        assert_eq!(
+            (request.auth_type, request.emails),
+            (send_auth_type::PASSWORD, None)
+        );
     }
 
     #[test]
