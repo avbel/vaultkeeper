@@ -89,8 +89,8 @@ pub async fn register(env: &Env, kdf: KdfChoice) -> TestAccount {
     let password = format!("pw-{}", Uuid::new_v4().simple());
     let (kdf, wire) = match kdf {
         KdfChoice::Pbkdf2 => (
-            Kdf::from_wire(0, 100_000, None, None).unwrap(),
-            json!({ "kdf": 0, "kdfIterations": 100_000 }),
+            Kdf::from_wire(0, 600_000, None, None).unwrap(),
+            json!({ "kdf": 0, "kdfIterations": 600_000 }),
         ),
         KdfChoice::Argon2id => (
             Kdf::from_wire(1, 2, Some(16), Some(1)).unwrap(),

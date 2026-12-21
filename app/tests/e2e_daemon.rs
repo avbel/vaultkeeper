@@ -59,7 +59,7 @@ struct Account {
 async fn register(server: &Url) -> Account {
     let email = format!("app-e2e-{}@example.com", uuid::Uuid::new_v4().simple());
     let password = format!("pw-{}", uuid::Uuid::new_v4().simple());
-    let kdf = Kdf::from_wire(0, 100_000, None, None).unwrap();
+    let kdf = Kdf::from_wire(0, 600_000, None, None).unwrap();
     let master = MasterKey::derive(password.as_bytes(), &email, &kdf).unwrap();
     let hash = master.server_hash(password.as_bytes());
     let user_key = SymmetricKey::generate();
@@ -90,7 +90,7 @@ async fn register(server: &Url) -> Account {
             "keys": { "encryptedPrivateKey": private_key.to_string(), "publicKey": RSA_PUBLIC_B64.trim() },
             "emailVerificationToken": token.trim().trim_matches('"'),
             "kdf": 0,
-            "kdfIterations": 100_000,
+            "kdfIterations": 600_000,
         }))
         .send()
         .await

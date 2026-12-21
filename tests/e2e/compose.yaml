@@ -9,7 +9,7 @@ name: vk-e2e
 
 services:
   vaultwarden:
-    image: vaultwarden/server:1.37.5
+    image: vaultwarden/server:1.38.0
     environment:
       # scripts/e2e.sh --linux runs the tests inside this container's network, where it is port 80.
       DOMAIN: "http://localhost:${VW_DOMAIN_PORT:-${VW_PORT:-8098}}"
