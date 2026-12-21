@@ -13,7 +13,8 @@ Vaultkeeper is a lightweight native desktop client for self-hosted
 [Linux](#linux) for what differs there.
 
 Vaultkeeper is an independent project. It is **not affiliated with, endorsed by or supported by Bitwarden Inc. or the
-Vaultwarden project**. It is tested against Vaultwarden 1.38.0 (see `tests/e2e/compose.yaml`).
+Vaultwarden project**. It is tested against Vaultwarden 1.38.0 (see `tests/e2e/compose.yaml`), including accounts
+that use Bitwarden's new account encryption (V2), which the web vault of Vaultwarden 1.38 creates.
 
 ## Screenshots
 
