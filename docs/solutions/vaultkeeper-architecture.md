@@ -62,7 +62,7 @@ The repo `vaultkeeper` is empty (no commits yet). Step 1 copies this document to
   - `masterPasswordHash` = PBKDF2(masterKey, password, 1 iteration).
   - Key stretching: HKDF-Expand with info "enc" and "mac".
   - EncString formats: type 2 (AES-CBC + HMAC) for read and write; type 0 decrypt only; type 4 (RSA-OAEP-SHA1)
-    for org keys.
+    for org keys; type 7 (COSE_Encrypt0) under the user key of a V2 account (see "Account encryption" below).
   - Cipher types 1–8 (login, note, card, identity, SSH key, bank account, driver's license, passport). Other types are shown as "unsupported".
   - 2FA providers: 0 (authenticator), 1 (email), 2 and 6 (Duo Universal Prompt: the pasted final page address becomes `code|state`), 3 (YubiKey OTP), 5 (remember), 7 (WebAuthn security key over USB, NFC or Bluetooth), 8 (recovery code).
   - TOTP formats: bare base32, `otpauth://` and `steam://`.
@@ -350,6 +350,63 @@ Linux/Windows (Linux: desktop_native `biometric` with polkit; Windows: Windows H
 - **Verified on 2026-11-08.** The user ran `touchid_check` and `touchid_check --auth` on their Mac (M-series, Command Line
   Tools only, no Apple Developer account). The Secure Enclave wrap/unwrap behind Touch ID and the plain Touch ID prompt
   both work. Changing the enrolled fingerprints invalidates the key as designed: `--keep`, then a fingerprint change, then `--reuse` prints "invalidated: enroll again".
+
+## Account encryption: V1 and V2 accounts
+Full design and review corrections: `docs/solutions/v2-encryption-plan.md`.
+
+- **Spec pin.** Everything V2 follows `bitwarden/sdk-internal` commit
+  `42c83915711d555a032d577a8f6b05f1efafde8a` (npm `@bitwarden/sdk-internal` 0.2.0-main.1277, the SDK of the
+  web vault 2026.11.5 that Vaultwarden 1.38.0 bundles). Its test vectors are copied under
+  `crates/crypto/tests/vectors/` with a `PROVENANCE.md`.
+- **Key model.**
+  - *V1:* a 64-byte AES-CBC-HMAC user key, wrapped type 2 by the stretched master key; a type-2 RSA private key;
+    nothing signed.
+  - *V2:* an XAES-256-GCM COSE user key (padded COSE_Key bytes, kept verbatim so the sealed store, PIN, biometric and
+    RSA wraps are byte-stable), still wrapped type 2 by the master key; a type-7 RSA private key (content type
+    pkcs8); an ML-DSA-44 signing key (type 7, cose-key) that signs the RSA public key (namespace 1) and the security
+    state `{version}` (namespace 2). Other user-key or signature algorithms are refused.
+  - Item keys, attachment keys and their fields stay 64-byte AES-CBC-HMAC (type 2) under both. Folder names and
+    Send seeds under a V2 user key are type 7. Organization keys and items are unchanged.
+- **Verification** (`vault/src/account_state.rs`). Every login, unlock (password, PIN, biometric, offline) and sync
+  verifies the account state before a key ring is built: a type-7 private key requires the signing key, the signed
+  public key and the security state, and both signatures must verify under the key derived from the decrypted signing
+  key (the server's `verifyingKey` and `securityVersion` are never used). The device remembers "is V2" and the
+  highest verified security version per account; a downgrade is refused as tampering until logout. A user key that no
+  longer opens the private key (rotation or V1→V2 upgrade elsewhere) locks the vault and forgets the PIN. Settings ›
+  General shows the verified state as "V1" or "V2 (security version N)"; Vaultkeeper never upgrades an account.
+- **Projection** (`vault/src/blob.rs`). Personal items of a V2 account are blob ciphers: `data` holds
+  `{"format_version":1,"wrapped_cek","envelope"}`, a DataEnvelope (A256GCM, CBOR padded to max(64, len+1)) of the
+  whole item under a one-use content key wrapped type 2 by the item key. `Entry::new` projects a blob into a
+  legacy-shaped cipher whose fields are encrypted again, type 2 under the item key, so every read path (list,
+  search, reveal, autofill, SSH agent, export) is unchanged and secrets stay encrypted until revealed. `Entry.wire`
+  keeps the server's copy so `vault.json` stays the server JSON; local folder, trash and archive changes apply to
+  both. Unknown blob versions are listed as "Item saved by a newer Bitwarden version" and are read-only.
+- **Write modes** (`KeyRing::personal_writes`):
+  - `Legacy`: V1 accounts (and a V2 account below security version 2): field by field, type 2 under the item key;
+  - `Blob`: V2 accounts at security version 2. The request is built as for `Legacy`, then `encrypt::finish` →
+    `blob::seal_request` decrypts it again and seals it with a new content key on every save, nulling every field the
+    blob holds. Dates are normalized to RFC 3339 UTC as upstream writes them; a date that does not parse, an unknown
+    match rule, field type or linked field is refused instead of writing a blob official clients can't read;
+  - `Refused`: a security version above 2 (the vault is read-only for personal items) or an unverified V2 state.
+
+  Organization items are always legacy. Moving a blob item into an organization writes its projection under the
+  org key. Create, edit, browser save, passkeys and their counter, backup restore and attachment upload all go through
+  the same `finish` step.
+- **Spec bump checklist** — run it whenever `tests/e2e/compose.yaml` moves to a new Vaultwarden release (or the
+  bundled web vault changes):
+  1. Find the web vault version Vaultwarden bundles, the `@bitwarden/sdk-internal` version it pins, and that
+     package's `gitHead`. If it is not the pinned commit above, diff sdk-internal between the two commits in:
+     `bitwarden-crypto/src/{cose,enc_string,keys,safe,signing}`, `bitwarden-core/src/key_management`
+     (`account_cryptographic_state.rs`, `security_state.rs`) and `bitwarden-vault/src/cipher/blob`.
+  2. Look for: a new security version, a new blob `format_version` or content version, new `CipherBlobV1` fields
+     or item types, new COSE algorithms or content types, CBC-HMAC type-7 encryption being switched on, a new
+     signature algorithm, padding changes.
+  3. Check Vaultwarden's `check_client_version` (`src/api/identity.rs`) against `CLIENT_VERSION` in
+     `crates/api/src/http.rs`, and its `SUPPORTED_FEATURE_FLAGS` and blob handling in `src/api/core/ciphers.rs`.
+  4. Re-copy the changed vectors with their `PROVENANCE.md`, update the pin here and in the plan, raise
+     `SUPPORTED_SECURITY_VERSION` only once the new version's rules are implemented.
+  5. Run `scripts/e2e.sh` (all scenarios, `a_v2_` first) and the manual check of the plan's §7.3 with an account
+     registered in the bundled web vault, including an edit made in Vaultkeeper and reloaded in the web vault.
 
 ## Step 0 result: process model = background daemon + on-demand UI process
 Measured by the `experiments/slint-ram` spike with Slint 1.18.1, release builds, physical footprint (in MB):
