@@ -8,7 +8,12 @@ use sha1::Sha1;
 use sha2::Sha256;
 use zeroize::Zeroizing;
 
-use crate::{EncString, Error, Kdf, Result, primitives::fill_random};
+use crate::{
+    EncString, Error, Kdf, Result,
+    cose::{self, SymmetricCoseKey},
+    padding,
+    primitives::fill_random,
+};
 
 const KEY_LEN: usize = 32;
 const SERVER_HASH_ITERATIONS: u32 = 1;
@@ -55,25 +60,28 @@ impl MasterKey {
             .expect("32 bytes is within the HKDF-SHA256 output limit");
         hkdf.expand(b"mac", &mut *mac)
             .expect("32 bytes is within the HKDF-SHA256 output limit");
-        SymmetricKey {
+        SymmetricKey(Inner::AesCbcHmac {
             enc,
             mac: Some(mac),
-        }
+        })
     }
 
     /// Unwraps the account's protected user key (`Key` in the token response / profile).
     ///
     /// Type 2 is wrapped by the stretched key. Accounts created before key stretching still carry
     /// a type-0 user key wrapped by the raw master key, which [`MasterKey::stretch`] can't open.
+    /// A V2 user key is a padded XAES-256-GCM COSE key inside a type-2 EncString; the master key
+    /// never wraps with type 7, so that fails with [`Error::UnsupportedEncType`].
     pub fn decrypt_user_key(&self, protected: &EncString) -> Result<SymmetricKey> {
         let wrapping_key = match protected {
-            EncString::AesCbc256 { .. } => SymmetricKey {
+            EncString::AesCbc256 { .. } => SymmetricKey(Inner::AesCbcHmac {
                 enc: self.0.clone(),
                 mac: None,
-            },
+            }),
             EncString::AesCbc256HmacSha256 { .. } | EncString::Rsa2048OaepSha1 { .. } => {
                 self.stretch()
             }
+            EncString::CoseEncrypt0 { .. } => return Err(Error::UnsupportedEncType(7)),
         };
         SymmetricKey::from_bytes(&protected.decrypt(&wrapping_key)?)
     }
@@ -85,69 +93,231 @@ impl fmt::Debug for MasterKey {
     }
 }
 
-/// AES-256-CBC key with optional HMAC-SHA256 key (64 bytes = enc || mac; 32 bytes = legacy enc only).
-pub struct SymmetricKey {
-    enc: Zeroizing<[u8; KEY_LEN]>,
-    mac: Option<Zeroizing<[u8; KEY_LEN]>>,
+/// The 16-byte id of a COSE key. Displays as lowercase hex, the form the server uses (for
+/// example `userKeyId` and `containedKeyId`).
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct KeyId([u8; KEY_ID_LEN]);
+
+const KEY_ID_LEN: usize = 16;
+
+impl KeyId {
+    #[must_use]
+    pub const fn as_bytes(&self) -> &[u8; KEY_ID_LEN] {
+        &self.0
+    }
+
+    pub(crate) fn from_slice(bytes: &[u8]) -> Option<Self> {
+        bytes.try_into().ok().map(Self)
+    }
+
+    pub(crate) fn generate() -> Self {
+        let mut id = [0u8; KEY_ID_LEN];
+        fill_random(&mut id);
+        Self(id)
+    }
 }
 
+impl fmt::Display for KeyId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.iter().try_for_each(|byte| write!(f, "{byte:02x}"))
+    }
+}
+
+impl fmt::Debug for KeyId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "KeyId({self})")
+    }
+}
+
+/// The algorithm of a [`SymmetricKey`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyAlgorithm {
+    /// AES-256-CBC with HMAC-SHA256 (64 bytes), or without a MAC key (32-byte legacy keys).
+    AesCbcHmac,
+    /// XAES-256-GCM in a COSE key: the user key of a V2 account.
+    XAes256Gcm,
+}
+
+/// A symmetric key: the AES-CBC keys of V1 accounts, items and attachments, or the XAES-256-GCM
+/// COSE key of a V2 account.
+pub struct SymmetricKey(Inner);
+
+enum Inner {
+    /// 64 bytes = enc || mac; 32 bytes = legacy enc only.
+    AesCbcHmac {
+        enc: Zeroizing<[u8; KEY_LEN]>,
+        mac: Option<Zeroizing<[u8; KEY_LEN]>>,
+    },
+    XAes256Gcm(CoseKey),
+}
+
+struct CoseKey {
+    key: SymmetricCoseKey,
+    /// The canonical unpadded COSE encoding, the plaintext when a COSE key wraps this one.
+    encoded: Zeroizing<Vec<u8>>,
+}
+
+/// Byte-form COSE keys are padded to at least this length, so they never look like a 32- or
+/// 64-byte AES-CBC key (sdk-internal `symmetric_crypto_key.rs` `to_encoded`).
+const PADDED_COSE_KEY_MIN_LEN: usize = 2 * KEY_LEN + 1;
+
 impl SymmetricKey {
-    /// Fresh random 64-byte key (for per-cipher keys).
+    /// Fresh random 64-byte AES-CBC-HMAC key (for per-cipher keys).
     #[must_use]
     pub fn generate() -> Self {
         let mut enc = Zeroizing::new([0u8; KEY_LEN]);
         let mut mac = Zeroizing::new([0u8; KEY_LEN]);
         fill_random(&mut *enc);
         fill_random(&mut *mac);
-        Self {
+        Self(Inner::AesCbcHmac {
             enc,
             mac: Some(mac),
-        }
+        })
     }
 
-    /// Accepts 64 bytes (enc || mac) or 32 bytes (legacy, no MAC).
+    /// Fresh random XAES-256-GCM COSE key with a new key id, as a V2 user key is made upstream.
+    #[must_use]
+    pub fn generate_xaes_256_gcm() -> Self {
+        let mut k = Zeroizing::new([0u8; KEY_LEN]);
+        fill_random(&mut *k);
+        Self::from_cose_key(SymmetricCoseKey {
+            alg: cose::ALG_XAES_256_GCM,
+            id: KeyId::generate(),
+            ops: vec![
+                cose::OP_DECRYPT,
+                cose::OP_ENCRYPT,
+                cose::OP_WRAP_KEY,
+                cose::OP_UNWRAP_KEY,
+            ],
+            k,
+        })
+    }
+
+    /// Accepts Bitwarden's byte form of a key: 64 bytes (enc || mac), 32 bytes (legacy, no MAC),
+    /// or more than 64 bytes for a padded COSE key. COSE keys must be XAES-256-GCM; any other
+    /// algorithm fails with [`Error::UnsupportedKeyAlgorithm`], so a content-encryption key can't
+    /// pose as a user key.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
         match bytes.len() {
             len if len == 2 * KEY_LEN => {
                 let (enc, mac) = bytes.split_at(KEY_LEN);
-                Ok(Self {
+                Ok(Self(Inner::AesCbcHmac {
                     enc: copy_key(enc),
                     mac: Some(copy_key(mac)),
-                })
+                }))
             }
-            KEY_LEN => Ok(Self {
+            KEY_LEN => Ok(Self(Inner::AesCbcHmac {
                 enc: copy_key(bytes),
                 mac: None,
-            }),
+            })),
+            len if len > 2 * KEY_LEN => Self::from_cose(padding::unpad(bytes)?),
             len => Err(Error::InvalidKeyLength(len)),
         }
     }
 
+    /// An unpadded COSE_Key, the plaintext of a type-7 EncString with content type cose-key.
+    pub(crate) fn from_cose(bytes: &[u8]) -> Result<Self> {
+        let key = SymmetricCoseKey::decode(bytes)?;
+        match key.alg {
+            cose::ALG_XAES_256_GCM => Ok(Self::from_cose_key(key)),
+            other => Err(Error::UnsupportedKeyAlgorithm(other)),
+        }
+    }
+
+    fn from_cose_key(key: SymmetricCoseKey) -> Self {
+        let encoded = key.encode();
+        Self(Inner::XAes256Gcm(CoseKey { key, encoded }))
+    }
+
+    /// Bitwarden's byte form: the 64 (or 32) AES-CBC bytes, or the padded COSE encoding. COSE
+    /// keys are re-encoded canonically when read, so the bytes are the same whichever way the key
+    /// arrived (wrapped by the master key, by RSA, or unpadded inside a type-7 EncString).
     #[must_use]
     pub fn to_bytes(&self) -> Zeroizing<Vec<u8>> {
-        // Full capacity up front: a reallocation would leave an unzeroized copy on the heap.
-        let mut bytes = Zeroizing::new(Vec::with_capacity(2 * KEY_LEN));
-        bytes.extend_from_slice(&*self.enc);
-        if let Some(mac) = &self.mac {
-            bytes.extend_from_slice(&**mac);
+        match &self.0 {
+            Inner::AesCbcHmac { enc, mac } => {
+                // Full capacity up front: a reallocation would leave an unzeroized copy on the heap.
+                let mut bytes = Zeroizing::new(Vec::with_capacity(2 * KEY_LEN));
+                bytes.extend_from_slice(&**enc);
+                if let Some(mac) = mac {
+                    bytes.extend_from_slice(&**mac);
+                }
+                bytes
+            }
+            Inner::XAes256Gcm(key) => padding::pad(&key.encoded, PADDED_COSE_KEY_MIN_LEN),
         }
-        bytes
     }
 
+    #[must_use]
+    pub const fn algorithm(&self) -> KeyAlgorithm {
+        match &self.0 {
+            Inner::AesCbcHmac { .. } => KeyAlgorithm::AesCbcHmac,
+            Inner::XAes256Gcm(_) => KeyAlgorithm::XAes256Gcm,
+        }
+    }
+
+    /// The id of a COSE key; AES-CBC keys have none.
+    #[must_use]
+    pub const fn key_id(&self) -> Option<&KeyId> {
+        match &self.0 {
+            Inner::AesCbcHmac { .. } => None,
+            Inner::XAes256Gcm(key) => Some(&key.key.id),
+        }
+    }
+
+    #[must_use]
+    pub const fn is_cose(&self) -> bool {
+        matches!(self.0, Inner::XAes256Gcm(_))
+    }
+
+    /// The AES-CBC key and, unless it is a 32-byte legacy key, its MAC key. A COSE key fails
+    /// with [`Error::WrongKeyType`].
+    pub(crate) fn cbc_keys(&self) -> Result<(&[u8; KEY_LEN], Option<&[u8; KEY_LEN]>)> {
+        match &self.0 {
+            Inner::AesCbcHmac { enc, mac } => Ok((&**enc, mac.as_deref())),
+            Inner::XAes256Gcm(_) => Err(Error::WrongKeyType),
+        }
+    }
+
+    /// Like [`SymmetricKey::cbc_keys`], but a key without a MAC key fails with
+    /// [`Error::MissingMacKey`].
+    pub(crate) fn cbc_hmac_keys(&self) -> Result<(&[u8; KEY_LEN], &[u8; KEY_LEN])> {
+        let (enc, mac) = self.cbc_keys()?;
+        Ok((enc, mac.ok_or(Error::MissingMacKey)?))
+    }
+
+    /// The XAES-256-GCM key material, its id and its unpadded COSE encoding.
+    pub(crate) fn cose(&self) -> Option<(&[u8; KEY_LEN], &KeyId, &[u8])> {
+        match &self.0 {
+            Inner::AesCbcHmac { .. } => None,
+            Inner::XAes256Gcm(key) => Some((&key.key.k, &key.key.id, &key.encoded)),
+        }
+    }
+
+    #[cfg(test)]
     pub(crate) fn enc_key(&self) -> &[u8; KEY_LEN] {
-        &self.enc
+        self.cbc_keys().expect("an AES-CBC key").0
     }
 
+    #[cfg(test)]
     pub(crate) fn mac_key(&self) -> Option<&[u8; KEY_LEN]> {
-        self.mac.as_deref()
+        self.cbc_keys().expect("an AES-CBC key").1
     }
 }
 
 impl fmt::Debug for SymmetricKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("SymmetricKey")
-            .field("has_mac", &self.mac.is_some())
-            .finish_non_exhaustive()
+        match &self.0 {
+            Inner::AesCbcHmac { mac, .. } => f
+                .debug_struct("SymmetricKey")
+                .field("has_mac", &mac.is_some())
+                .finish_non_exhaustive(),
+            Inner::XAes256Gcm(key) => f
+                .debug_struct("SymmetricKey")
+                .field("algorithm", &KeyAlgorithm::XAes256Gcm)
+                .field("key_id", &key.key.id)
+                .finish_non_exhaustive(),
+        }
     }
 }
 
@@ -196,6 +366,16 @@ impl fmt::Debug for PrivateKey {
 /// RSA public key as Bitwarden sends it: SubjectPublicKeyInfo DER.
 #[derive(Debug, Clone)]
 pub struct PublicKey(rsa::PublicKey);
+
+/// Same modulus and exponent, whatever the DER encoding they came in.
+impl PartialEq for PublicKey {
+    fn eq(&self, other: &Self) -> bool {
+        use rsa::traits::PublicKeyParts;
+        self.0.n() == other.0.n() && self.0.e() == other.0.e()
+    }
+}
+
+impl Eq for PublicKey {}
 
 impl PublicKey {
     pub fn from_spki_der(der: &[u8]) -> Result<Self> {
@@ -462,13 +642,40 @@ mod tests {
 
     #[test]
     fn from_bytes_rejects_other_lengths() {
-        for len in [0, 16, 31, 33, 48, 63, 65, 128] {
+        for len in [0, 16, 31, 33, 48, 63] {
             let result = SymmetricKey::from_bytes(&vec![0u8; len]);
             assert!(
                 matches!(result, Err(Error::InvalidKeyLength(got)) if got == len),
                 "length {len} gave {result:?}"
             );
         }
+        // Past 64 bytes it is a padded COSE key: zeros are not padding.
+        for len in [65, 128] {
+            let result = SymmetricKey::from_bytes(&vec![0u8; len]);
+            assert!(
+                matches!(result, Err(Error::InvalidPadding)),
+                "length {len} gave {result:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn generated_xaes_keys_round_trip_through_their_byte_form() {
+        let key = SymmetricKey::generate_xaes_256_gcm();
+        assert_eq!(key.algorithm(), KeyAlgorithm::XAes256Gcm);
+        let bytes = key.to_bytes();
+        assert!(bytes.len() > 64);
+        let back = SymmetricKey::from_bytes(&bytes).expect("own byte form");
+        assert_eq!(back.to_bytes(), bytes);
+        assert_eq!(back.key_id(), key.key_id());
+        assert!(matches!(back.cbc_keys(), Err(Error::WrongKeyType)));
+        assert_eq!(
+            format!("{key:?}"),
+            format!(
+                "SymmetricKey {{ algorithm: XAes256Gcm, key_id: KeyId({}), .. }}",
+                key.key_id().expect("COSE key id")
+            )
+        );
     }
 
     #[test]

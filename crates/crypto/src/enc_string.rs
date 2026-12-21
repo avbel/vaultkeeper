@@ -10,7 +10,9 @@ use sha1::Sha1;
 use zeroize::Zeroizing;
 
 use crate::{
-    Error, PrivateKey, Result, SymmetricKey, details,
+    Error, PrivateKey, Result, SymmetricKey,
+    cose::{self, ContentFormat},
+    details,
     primitives::{BLOCK_LEN, cbc_decrypt, cbc_encrypt, fill_random, hmac_tag, verify_hmac},
 };
 
@@ -19,16 +21,20 @@ const TYPE_AES_CBC: u8 = 0;
 const TYPE_LEGACY_AES128_CBC_HMAC: u8 = 1;
 const TYPE_AES_CBC_HMAC: u8 = 2;
 const TYPE_RSA_OAEP_SHA1: u8 = 4;
+const TYPE_COSE_ENCRYPT0: u8 = 7;
 
 const MAC_LEN: usize = 32;
+/// No legitimate EncString comes close; the cap bounds what a server can make us decode.
+const MAX_LEN: usize = 1 << 20;
 
 /// Bitwarden `EncString`. Wire form `<type>.<b64>|<b64>|<b64>`; a string without a header is type 0.
 ///
 /// - 0 `iv|ct`: AES-256-CBC, no MAC (decrypt only, legacy, 32-byte keys only)
-/// - 2 `iv|ct|mac`: AES-256-CBC + HMAC-SHA256 over iv||ct (the only type we write)
+/// - 2 `iv|ct|mac`: AES-256-CBC + HMAC-SHA256 over iv||ct (written with AES-CBC keys)
 /// - 4 `ct`: RSA-2048-OAEP-SHA1 (organization keys)
+/// - 7 `cose`: a COSE_Encrypt0 under an XAES-256-GCM key (written with V2 user keys)
 ///
-/// Parsing rejects the other Bitwarden types (1, 3, 5, 6, 7) with [`Error::UnsupportedEncType`].
+/// Parsing rejects the other Bitwarden types (1, 3, 5, 6) with [`Error::UnsupportedEncType`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EncString {
     AesCbc256 {
@@ -43,38 +49,129 @@ pub enum EncString {
     Rsa2048OaepSha1 {
         data: Vec<u8>,
     },
+    /// The serialized, untagged COSE_Encrypt0, kept as received. Parsing checks that it is one.
+    CoseEncrypt0 {
+        data: Vec<u8>,
+    },
 }
 
 impl EncString {
-    /// Encrypts as type 2 with a random IV. Fails with [`Error::MissingMacKey`] for 32-byte keys.
+    /// Encrypts as type 2 with a random IV. Fails with [`Error::MissingMacKey`] for 32-byte keys,
+    /// and with [`Error::ContentFormatRequired`] for a COSE key, which needs to know what it
+    /// encrypts: use [`EncString::encrypt_text`], [`EncString::encrypt_octets`] or
+    /// [`EncString::wrap_key`].
     pub fn encrypt(plaintext: &[u8], key: &SymmetricKey) -> Result<Self> {
-        let mac_key = key.mac_key().ok_or(Error::MissingMacKey)?;
+        if key.is_cose() {
+            return Err(Error::ContentFormatRequired);
+        }
+        let (enc_key, mac_key) = key.cbc_hmac_keys()?;
         let mut iv = [0u8; BLOCK_LEN];
         fill_random(&mut iv);
-        let data = cbc_encrypt(key.enc_key(), &iv, plaintext);
+        let data = cbc_encrypt(enc_key, &iv, plaintext);
         let mac = hmac_tag(mac_key, &iv, &data);
         Ok(Self::AesCbc256HmacSha256 { iv, data, mac })
     }
 
-    /// Decrypts types 0 and 2. The MAC is checked in constant time before decrypting.
+    /// Text: type 2 under an AES-CBC key, type 7 (padded UTF-8) under a COSE key.
+    pub fn encrypt_text(plaintext: &str, key: &SymmetricKey) -> Result<Self> {
+        Self::encrypt_as(plaintext.as_bytes(), key, ContentFormat::Utf8)
+    }
+
+    /// Opaque bytes such as a Send seed: type 2 under an AES-CBC key, type 7 (octet stream) under
+    /// a COSE key.
+    pub fn encrypt_octets(plaintext: &[u8], key: &SymmetricKey) -> Result<Self> {
+        Self::encrypt_as(plaintext, key, ContentFormat::OctetStream)
+    }
+
+    /// Type 2 under an AES-CBC key; type 7 with content type `format` under a COSE key.
+    pub fn encrypt_as(plaintext: &[u8], key: &SymmetricKey, format: ContentFormat) -> Result<Self> {
+        match key.cose() {
+            None => Self::encrypt(plaintext, key),
+            Some((k, id, _)) => Ok(Self::CoseEncrypt0 {
+                data: cose::encrypt_type7(k, id, format, plaintext)?,
+            }),
+        }
+    }
+
+    /// Wraps `key` the way upstream does (sdk-internal `store/context.rs` `wrap_symmetric_key`):
+    /// an AES-CBC wrapping key makes type 2 over the key's byte form (padded for a COSE key); a
+    /// COSE wrapping key makes type 7, over the 64 raw bytes as a legacy key, or over the unpadded
+    /// COSE encoding as a COSE key.
+    pub fn wrap_key(key: &SymmetricKey, wrapping: &SymmetricKey) -> Result<Self> {
+        match (wrapping.is_cose(), key.cose()) {
+            (false, _) => Self::encrypt(&key.to_bytes(), wrapping),
+            (true, None) => Self::encrypt_as(&key.to_bytes(), wrapping, ContentFormat::LegacyKey),
+            (true, Some((_, _, encoded))) => {
+                Self::encrypt_as(encoded, wrapping, ContentFormat::CoseKey)
+            }
+        }
+    }
+
+    /// Unwraps a key: types 0 and 2 hold its byte form; type 7 holds the byte form (content type
+    /// legacy-key) or an unpadded COSE key (content type cose-key). Any other content type fails
+    /// with [`Error::UnsupportedContentType`].
+    pub fn unwrap_key(&self, wrapping: &SymmetricKey) -> Result<SymmetricKey> {
+        let (plaintext, format) = self.decrypt_with_format(wrapping)?;
+        match format {
+            None | Some(ContentFormat::LegacyKey) => SymmetricKey::from_bytes(&plaintext),
+            Some(ContentFormat::CoseKey) => SymmetricKey::from_cose(&plaintext),
+            Some(_) => Err(Error::UnsupportedContentType),
+        }
+    }
+
+    /// Decrypts types 0, 2 and 7. The MAC is checked in constant time before decrypting.
     ///
     /// Type 0 is accepted only with a 32-byte legacy key. With a 64-byte key it fails with
     /// [`Error::MacRequired`], so a server can't strip the MAC off a type-2 string and have it
-    /// decrypted unauthenticated. Type 4 needs [`EncString::decrypt_with_private_key`] and fails
-    /// with [`Error::UnsupportedEncType`].
+    /// decrypted unauthenticated. Types 0 and 2 need an AES-CBC key and type 7 an XAES-256-GCM
+    /// key whose id matches; padded text comes back unpadded. Type 4 needs
+    /// [`EncString::decrypt_with_private_key`] and fails with [`Error::UnsupportedEncType`].
     pub fn decrypt(&self, key: &SymmetricKey) -> Result<Zeroizing<Vec<u8>>> {
+        self.decrypt_with_format(key)
+            .map(|(plaintext, _)| plaintext)
+    }
+
+    /// Like [`EncString::decrypt`], but a type-7 string must carry content type `expected`
+    /// ([`Error::UnsupportedContentType`] otherwise). Types 0 and 2 carry no content type.
+    pub fn decrypt_as(
+        &self,
+        key: &SymmetricKey,
+        expected: ContentFormat,
+    ) -> Result<Zeroizing<Vec<u8>>> {
+        match self.decrypt_with_format(key)? {
+            (plaintext, None) => Ok(plaintext),
+            (plaintext, Some(format)) if format == expected => Ok(plaintext),
+            (_, Some(_)) => Err(Error::UnsupportedContentType),
+        }
+    }
+
+    /// The plaintext and, for type 7, its content format.
+    pub(crate) fn decrypt_with_format(
+        &self,
+        key: &SymmetricKey,
+    ) -> Result<(Zeroizing<Vec<u8>>, Option<ContentFormat>)> {
         match self {
             Self::AesCbc256 { iv, data } => {
-                if key.mac_key().is_some() {
+                let (enc_key, mac_key) = key.cbc_keys()?;
+                if mac_key.is_some() {
                     return Err(Error::MacRequired);
                 }
-                cbc_decrypt(key.enc_key(), iv, data)
+                Ok((cbc_decrypt(enc_key, iv, data)?, None))
             }
             Self::AesCbc256HmacSha256 { iv, data, mac } => {
-                let mac_key = key.mac_key().ok_or(Error::MissingMacKey)?;
+                let (enc_key, mac_key) = key.cbc_hmac_keys()?;
                 verify_hmac(mac_key, iv, data, mac)?;
-                cbc_decrypt(key.enc_key(), iv, data)
+                Ok((cbc_decrypt(enc_key, iv, data)?, None))
             }
+            Self::CoseEncrypt0 { data } => match key.cose() {
+                Some((k, id, _)) => {
+                    let (plaintext, format) = cose::decrypt_type7(k, id, data)?;
+                    Ok((plaintext, Some(format)))
+                }
+                // Upstream decrypts AES-256-CBC-HMAC AEAD (-70011) with such keys; it is not
+                // written before 2027 and not supported here.
+                None => Err(Error::UnsupportedCoseAlgorithm(cose::type7_alg(data)?)),
+            },
             Self::Rsa2048OaepSha1 { .. } => Err(Error::UnsupportedEncType(self.enc_type())),
         }
     }
@@ -92,7 +189,7 @@ impl EncString {
     }
 
     /// Decrypts type 4 (org keys) with the account's RSA private key.
-    /// Types 0 and 2 fail with [`Error::UnsupportedEncType`].
+    /// Types 0, 2 and 7 fail with [`Error::UnsupportedEncType`].
     pub fn decrypt_with_private_key(&self, key: &PrivateKey) -> Result<Zeroizing<Vec<u8>>> {
         let Self::Rsa2048OaepSha1 { data } = self else {
             return Err(Error::UnsupportedEncType(self.enc_type()));
@@ -108,6 +205,7 @@ impl EncString {
             Self::AesCbc256 { .. } => TYPE_AES_CBC,
             Self::AesCbc256HmacSha256 { .. } => TYPE_AES_CBC_HMAC,
             Self::Rsa2048OaepSha1 { .. } => TYPE_RSA_OAEP_SHA1,
+            Self::CoseEncrypt0 { .. } => TYPE_COSE_ENCRYPT0,
         }
     }
 }
@@ -116,6 +214,9 @@ impl FromStr for EncString {
     type Err = Error;
 
     fn from_str(s: &str) -> Result<Self> {
+        if s.len() > MAX_LEN {
+            return Err(Error::MalformedEncString(details::TOO_LONG));
+        }
         let (enc_type, body) = split_header(s)?;
         match enc_type {
             TYPE_AES_CBC => {
@@ -141,6 +242,12 @@ impl FromStr for EncString {
                 }
                 Ok(Self::Rsa2048OaepSha1 { data })
             }
+            TYPE_COSE_ENCRYPT0 => {
+                let [data] = split_parts(body)?;
+                let data = decode(data)?;
+                cose::decode_encrypt0(&data)?;
+                Ok(Self::CoseEncrypt0 { data })
+            }
             other => Err(Error::UnsupportedEncType(other)),
         }
     }
@@ -154,7 +261,9 @@ impl fmt::Display for EncString {
             Self::AesCbc256HmacSha256 { iv, data, mac } => {
                 write!(f, "{enc_type}.{}|{}|{}", b64(iv), b64(data), b64(mac))
             }
-            Self::Rsa2048OaepSha1 { data } => write!(f, "{enc_type}.{}", b64(data)),
+            Self::Rsa2048OaepSha1 { data } | Self::CoseEncrypt0 { data } => {
+                write!(f, "{enc_type}.{}", b64(data))
+            }
         }
     }
 }
@@ -295,7 +404,6 @@ mod tests {
                 "6.DMD1D5r6BsDDd7C/FE1eZbMCKrmryvAsCKj6+bO54gJNUxisOI7SDcpPLRXf|AA==",
                 6,
             ),
-            ("7.ABC", 7),
             ("9.", 9),
             ("255.x", 255),
         ];
@@ -305,6 +413,111 @@ mod tests {
                 matches!(result, Err(Error::UnsupportedEncType(got)) if got == expected),
                 "{text:?} gave {result:?}"
             );
+        }
+    }
+
+    #[test]
+    fn type7_is_parsed_and_checked_as_cose() {
+        // Three zero bytes: the CBOR integer 0 and two trailing bytes.
+        assert!(matches!(
+            parse("7.AAAA"),
+            Err(Error::MalformedCose(details::COSE_TRAILING_DATA))
+        ));
+        assert!(matches!(
+            parse("7.AA=="),
+            Err(Error::MalformedCose(details::COSE_ENCRYPT0))
+        ));
+        assert!(matches!(
+            parse("7.ABC"),
+            Err(Error::MalformedEncString(details::INVALID_BASE64))
+        ));
+        let key = SymmetricKey::generate_xaes_256_gcm();
+        let text = EncString::encrypt_text("note", &key)
+            .expect("encrypts")
+            .to_string();
+        let parsed = parse(&text).expect("own type 7 parses");
+        assert_eq!(parsed.to_string(), text);
+        assert!(matches!(
+            parsed.decrypt_with_private_key(&PrivateKey::generate().expect("RSA")),
+            Err(Error::UnsupportedEncType(7))
+        ));
+    }
+
+    #[test]
+    fn utf8_content_with_bad_padding_is_rejected() {
+        let key = SymmetricKey::generate_xaes_256_gcm();
+        let (k, id, _) = key.cose().expect("COSE key");
+        let protected = coset::HeaderBuilder::new()
+            .key_id(id.as_bytes().to_vec())
+            .content_type("application/x.bitwarden.utf8-padded".to_owned())
+            .build();
+        // Unpadded text ending in a zero byte: no valid pad count.
+        let data = cose::Aead::XAes256Gcm
+            .encrypt0(k, protected, b"text\0")
+            .expect("encrypts");
+        assert!(matches!(
+            EncString::CoseEncrypt0 { data }.decrypt(&key),
+            Err(Error::InvalidPadding)
+        ));
+    }
+
+    /// Mutated vectors through every parser: errors are fine, panics are not.
+    #[test]
+    fn mutated_inputs_never_panic() {
+        let key = SymmetricKey::generate_xaes_256_gcm();
+        let cbc = SymmetricKey::generate();
+        let seeds = [
+            EncString::encrypt_text("seed text", &key)
+                .expect("encrypts")
+                .to_string(),
+            EncString::wrap_key(&cbc, &key).expect("wraps").to_string(),
+            EncString::encrypt(b"type two", &cbc)
+                .expect("encrypts")
+                .to_string(),
+        ];
+        let key_bytes = key.to_bytes();
+        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+        let mut next = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        for round in 0..3000 {
+            let seed = &seeds[round % seeds.len()];
+            let (header, body) = seed.split_once('.').expect("typed");
+            let mut bytes = STANDARD
+                .decode(body.split('|').next().unwrap_or(body))
+                .unwrap_or_default();
+            let mut raw_key = key_bytes.to_vec();
+            for target in [&mut bytes, &mut raw_key] {
+                if target.is_empty() {
+                    continue;
+                }
+                let len = u64::try_from(target.len()).expect("small");
+                let at = usize::try_from(next() % len).expect("small");
+                match next() % 4 {
+                    0 => target[at] ^= 1 << (next() % 8),
+                    1 => target.truncate(at),
+                    2 => target.insert(at, u8::try_from(next() % 256).expect("byte")),
+                    _ => target[at] = u8::try_from(next() % 256).expect("byte"),
+                }
+            }
+            let mutated = format!("{header}.{}", STANDARD.encode(&bytes));
+            if let Ok(parsed) = parse(&mutated) {
+                let _ = parsed.decrypt(&key);
+                let _ = parsed.decrypt(&cbc);
+                let _ = parsed.unwrap_key(&key);
+            }
+            let _ = SymmetricKey::from_bytes(&raw_key);
+            let _ = crate::ContentKey::from_bytes(&raw_key);
+            let _ = crate::signing::SigningKey::from_cose(&raw_key);
+            let _ = crate::DataEnvelope::from_str(&STANDARD.encode(&bytes)).map(|envelope| {
+                envelope.unseal::<ciborium::Value>(
+                    crate::DataEnvelopeNamespace::VaultItem,
+                    &crate::ContentKey::generate(),
+                )
+            });
         }
     }
 

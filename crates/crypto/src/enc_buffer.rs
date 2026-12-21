@@ -46,7 +46,7 @@ pub fn encrypt_stream(
     mut reader: impl Read,
     mut writer: impl Write + Seek,
 ) -> Result<u64> {
-    let mac_key = key.mac_key().ok_or(Error::MissingMacKey)?;
+    let (enc_key, mac_key) = key.cbc_hmac_keys()?;
     let mut iv = [0u8; IV_LEN];
     fill_random(&mut iv);
 
@@ -57,7 +57,7 @@ pub fn encrypt_stream(
 
     let mut mac = new_hmac(mac_key);
     mac.update(&iv);
-    let mut encryptor = cbc::Encryptor::<Aes256>::new(key.enc_key().into(), (&iv).into());
+    let mut encryptor = cbc::Encryptor::<Aes256>::new(enc_key.into(), (&iv).into());
     let mut buf = Zeroizing::new(vec![0u8; CHUNK_LEN]);
     // One block of the buffer stays free so the final read always has room for its padding.
     let read_len = CHUNK_LEN - BLOCK_LEN;
@@ -89,7 +89,7 @@ pub fn encrypt_stream(
 
 /// Reads the whole stream and checks its MAC in constant time, without decrypting.
 pub fn verify_stream(key: &SymmetricKey, mut reader: impl Read) -> Result<()> {
-    let mac_key = key.mac_key().ok_or(Error::MissingMacKey)?;
+    let (_, mac_key) = key.cbc_hmac_keys()?;
     let header = read_header(&mut reader)?;
     let mut mac = new_hmac(mac_key);
     mac.update(header.iv());
@@ -118,11 +118,11 @@ pub fn decrypt_stream(
     mut reader: impl Read,
     mut writer: impl Write,
 ) -> Result<u64> {
-    let mac_key = key.mac_key().ok_or(Error::MissingMacKey)?;
+    let (enc_key, mac_key) = key.cbc_hmac_keys()?;
     let header = read_header(&mut reader)?;
     let mut mac = new_hmac(mac_key);
     mac.update(header.iv());
-    let mut decryptor = cbc::Decryptor::<Aes256>::new(key.enc_key().into(), header.iv().into());
+    let mut decryptor = cbc::Decryptor::<Aes256>::new(enc_key.into(), header.iv().into());
     let mut buf = Zeroizing::new(vec![0u8; CHUNK_LEN]);
     // The last ciphertext block carries the padding, so one block is held back until EOF.
     let ready_len = CHUNK_LEN - BLOCK_LEN;
@@ -156,10 +156,10 @@ pub fn decrypt_stream(
 
 /// In-memory form of [`encrypt_stream`] for small payloads.
 pub fn encrypt_bytes(key: &SymmetricKey, plaintext: &[u8]) -> Result<Vec<u8>> {
-    let mac_key = key.mac_key().ok_or(Error::MissingMacKey)?;
+    let (enc_key, mac_key) = key.cbc_hmac_keys()?;
     let mut iv = [0u8; IV_LEN];
     fill_random(&mut iv);
-    let ciphertext = cbc_encrypt(key.enc_key(), &iv, plaintext);
+    let ciphertext = cbc_encrypt(enc_key, &iv, plaintext);
     let mac = hmac_tag(mac_key, &iv, &ciphertext);
     let mut out = Vec::with_capacity(HEADER_LEN + ciphertext.len());
     out.push(BUFFER_TYPE);
@@ -171,13 +171,13 @@ pub fn encrypt_bytes(key: &SymmetricKey, plaintext: &[u8]) -> Result<Vec<u8>> {
 
 /// In-memory form of [`verify_stream`] + [`decrypt_stream`] for small payloads.
 pub fn decrypt_bytes(key: &SymmetricKey, buffer: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
-    let mac_key = key.mac_key().ok_or(Error::MissingMacKey)?;
+    let (enc_key, mac_key) = key.cbc_hmac_keys()?;
     let header_bytes = buffer.get(..HEADER_LEN).unwrap_or(buffer);
     let header = parse_header(header_bytes)?;
     let ciphertext = &buffer[HEADER_LEN..];
     verify_hmac(mac_key, header.iv(), ciphertext, header.mac())?;
     check_ciphertext_len(len_u64(ciphertext.len()))?;
-    cbc_decrypt(key.enc_key(), header.iv(), ciphertext)
+    cbc_decrypt(enc_key, header.iv(), ciphertext)
 }
 
 struct Header([u8; HEADER_LEN]);

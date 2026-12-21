@@ -36,4 +36,26 @@ pub enum Error {
     Rsa,
     #[error("I/O error while streaming encrypted data: {0}")]
     Io(#[from] std::io::Error),
+    #[error("the key's type does not match the encrypted data")]
+    WrongKeyType,
+    #[error("the data is encrypted under a different key id")]
+    WrongKeyId,
+    #[error("unsupported key algorithm {0}")]
+    UnsupportedKeyAlgorithm(i64),
+    #[error("unsupported COSE algorithm {0}")]
+    UnsupportedCoseAlgorithm(i64),
+    #[error("malformed COSE object: {0}")]
+    MalformedCose(&'static str),
+    #[error("invalid padding")]
+    InvalidPadding,
+    #[error("a content format is required for a COSE key")]
+    ContentFormatRequired,
+    #[error("unsupported or unexpected content type")]
+    UnsupportedContentType,
+    #[error("signature verification failed")]
+    InvalidSignature,
+    #[error("unsupported signature algorithm")]
+    UnsupportedSignatureAlgorithm,
+    #[error("the signature belongs to a different namespace")]
+    SignatureNamespace,
 }

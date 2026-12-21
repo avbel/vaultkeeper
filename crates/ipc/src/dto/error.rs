@@ -102,6 +102,17 @@ pub enum CryptoErrorDto {
     Io(IoErrorDto),
     InvalidPublicKey,
     Rsa,
+    WrongKeyType,
+    WrongKeyId,
+    UnsupportedKeyAlgorithm(i64),
+    UnsupportedCoseAlgorithm(i64),
+    MalformedCose(String),
+    InvalidPadding,
+    ContentFormatRequired,
+    UnsupportedContentType,
+    InvalidSignature,
+    UnsupportedSignatureAlgorithm,
+    SignatureNamespace,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -306,6 +317,17 @@ impl From<&vk_crypto::Error> for CryptoErrorDto {
             E::InvalidPublicKey => Self::InvalidPublicKey,
             E::Rsa => Self::Rsa,
             E::Io(io) => Self::Io(io.into()),
+            E::WrongKeyType => Self::WrongKeyType,
+            E::WrongKeyId => Self::WrongKeyId,
+            E::UnsupportedKeyAlgorithm(alg) => Self::UnsupportedKeyAlgorithm(*alg),
+            E::UnsupportedCoseAlgorithm(alg) => Self::UnsupportedCoseAlgorithm(*alg),
+            E::MalformedCose(detail) => Self::MalformedCose((*detail).to_owned()),
+            E::InvalidPadding => Self::InvalidPadding,
+            E::ContentFormatRequired => Self::ContentFormatRequired,
+            E::UnsupportedContentType => Self::UnsupportedContentType,
+            E::InvalidSignature => Self::InvalidSignature,
+            E::UnsupportedSignatureAlgorithm => Self::UnsupportedSignatureAlgorithm,
+            E::SignatureNamespace => Self::SignatureNamespace,
         }
     }
 }
@@ -337,6 +359,19 @@ impl From<CryptoErrorDto> for vk_crypto::Error {
             CryptoErrorDto::InvalidPublicKey => Self::InvalidPublicKey,
             CryptoErrorDto::Rsa => Self::Rsa,
             CryptoErrorDto::Io(io) => Self::Io(io.into()),
+            CryptoErrorDto::WrongKeyType => Self::WrongKeyType,
+            CryptoErrorDto::WrongKeyId => Self::WrongKeyId,
+            CryptoErrorDto::UnsupportedKeyAlgorithm(alg) => Self::UnsupportedKeyAlgorithm(alg),
+            CryptoErrorDto::UnsupportedCoseAlgorithm(alg) => Self::UnsupportedCoseAlgorithm(alg),
+            CryptoErrorDto::MalformedCose(detail) => {
+                Self::MalformedCose(lookup(vk_crypto::details::MALFORMED_DETAILS, &detail))
+            }
+            CryptoErrorDto::InvalidPadding => Self::InvalidPadding,
+            CryptoErrorDto::ContentFormatRequired => Self::ContentFormatRequired,
+            CryptoErrorDto::UnsupportedContentType => Self::UnsupportedContentType,
+            CryptoErrorDto::InvalidSignature => Self::InvalidSignature,
+            CryptoErrorDto::UnsupportedSignatureAlgorithm => Self::UnsupportedSignatureAlgorithm,
+            CryptoErrorDto::SignatureNamespace => Self::SignatureNamespace,
         }
     }
 }
@@ -621,6 +656,17 @@ mod tests {
             C::InvalidPrivateKey,
             C::InvalidPublicKey,
             C::Rsa,
+            C::WrongKeyType,
+            C::WrongKeyId,
+            C::UnsupportedKeyAlgorithm(-70000),
+            C::UnsupportedCoseAlgorithm(-70011),
+            C::MalformedCose("COSE key id must be 16 bytes"),
+            C::InvalidPadding,
+            C::ContentFormatRequired,
+            C::UnsupportedContentType,
+            C::InvalidSignature,
+            C::UnsupportedSignatureAlgorithm,
+            C::SignatureNamespace,
         ];
         for error in cases {
             let text = error.to_string();
