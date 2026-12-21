@@ -25,7 +25,7 @@ pub use secret::{
 };
 pub use send::{SendDraftDto, SendKindDto, SendSummaryDto};
 pub use view::{
-    AccountDto, AttachmentDto, AuthRequestDto, BatchActionDto, CollectionDto, CopyFieldDto,
-    FilterDto, FolderDto, ItemCountsDto, ItemKindDto, ItemSummaryDto, LoginStepDto,
+    AccountDto, AccountEncryptionDto, AttachmentDto, AuthRequestDto, BatchActionDto, CollectionDto,
+    CopyFieldDto, FilterDto, FolderDto, ItemCountsDto, ItemKindDto, ItemSummaryDto, LoginStepDto,
     OrganizationDto, SessionStateDto,
 };

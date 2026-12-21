@@ -123,6 +123,9 @@ impl<S: VaultService> App<S> {
                 .map_or_else(String::new, |account| host(&account.server))
                 .into(),
         );
+        window.set_encryption(
+            viewmodel::account_encryption_text(account.as_ref().and_then(|a| a.encryption)).into(),
+        );
         window.set_app_version(env!("CARGO_PKG_VERSION").into());
         if let Some(account) = &account {
             self.probe_settings_server(window, account.server.clone());

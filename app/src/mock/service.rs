@@ -8,12 +8,12 @@ use tokio::sync::watch;
 use vk_vault::{
     DuoPrompt, Error, Result, TotpCode, TwoFactorProvider, VaultService,
     model::{
-        AccountView, AttachmentView, AuthRequestView, BackupMode, BackupOutcome, BackupRequest,
-        BackupStatus, BatchAction, CollectionView, CopyField, EmergencyReply, EmergencyRequest,
-        Filter, FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemSummary, LoginRequest,
-        LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport, ReportChecks,
-        RestoreOutcome, RestoreRequest, SendDraft, SendKind, SendSummary, ServerProbe,
-        SessionState, SshKeyMaterial, TwoFactorAnswer,
+        AccountEncryption, AccountView, AttachmentView, AuthRequestView, BackupMode, BackupOutcome,
+        BackupRequest, BackupStatus, BatchAction, CollectionView, CopyField, EmergencyReply,
+        EmergencyRequest, Filter, FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemSummary,
+        LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport,
+        ReportChecks, RestoreOutcome, RestoreRequest, SendDraft, SendKind, SendSummary,
+        ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -473,6 +473,8 @@ impl VaultService for MockVault {
                 active: inner.active == Some(index) && !inner.adding,
                 logged_in: account.logged_in,
                 pin_unlock: account.pin.is_some(),
+                encryption: (inner.active == Some(index) && !inner.adding)
+                    .then_some(AccountEncryption::V1),
             })
             .collect()
     }

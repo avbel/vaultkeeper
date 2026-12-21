@@ -48,6 +48,18 @@ pub struct AccountView {
     pub logged_in: bool,
     /// The active account has a PIN set; always `false` for the others.
     pub pin_unlock: bool,
+    /// How the active account is encrypted, as verified on this device; `None` for the others.
+    pub encryption: Option<AccountEncryption>,
+}
+
+/// How an account's keys and personal items are encrypted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountEncryption {
+    /// The original scheme: an AES-CBC user key, items encrypted field by field.
+    V1,
+    /// The newer scheme: a COSE user key and signed account keys, at the security version the
+    /// account's signed security state declares (`None` if none was verified yet).
+    V2 { security_version: Option<u64> },
 }
 
 /// One list row. Contains no secrets.

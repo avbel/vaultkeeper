@@ -126,24 +126,24 @@ impl Inner {
 
     pub(crate) fn account_views(&self) -> Vec<AccountView> {
         let state = self.read_state();
-        let active = state.active.as_ref().map(|active| &*active.id);
         state
             .index
             .accounts
             .iter()
             .map(|entry| {
-                let is_active = active == Some(entry.id.as_str());
+                let record = state
+                    .active
+                    .as_ref()
+                    .filter(|active| *active.id == entry.id)
+                    .map(|active| &active.record);
                 AccountView {
                     id: Arc::from(entry.id.as_str()),
                     server: entry.server.clone(),
                     email: Arc::from(entry.email.as_str()),
-                    active: is_active,
+                    active: record.is_some(),
                     logged_in: true,
-                    pin_unlock: is_active
-                        && state
-                            .active
-                            .as_ref()
-                            .is_some_and(|active| active.record.pin_unlock),
+                    pin_unlock: record.is_some_and(|record| record.pin_unlock),
+                    encryption: record.map(|record| record.verified.into()),
                 }
             })
             .collect()

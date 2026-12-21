@@ -23,6 +23,8 @@ export component GeneralTab inherits VerticalLayout {
     in property <string> server;
     // The account server's software and release ("Vaultwarden 1.37.5"), "Checking…" until known.
     in property <string> server-software;
+    // "V1", or "V2 (security version 2)"; empty when the account is not known yet.
+    in property <string> encryption;
     in property <string> app-version;
     in-out property <bool> start-at-login;
     callback start-at-login-toggled(bool);
@@ -38,6 +40,7 @@ export component GeneralTab inherits VerticalLayout {
     SectionLabel { text: I18n.t(I18n.rev, "settings-general-account"); }
     ValueRow { text: I18n.t(I18n.rev, "settings-general-server"); value: root.server; }
     if root.server != "": ValueRow { text: I18n.t(I18n.rev, "settings-general-server-software"); value: root.server-software; }
+    if root.encryption != "": ValueRow { text: I18n.t(I18n.rev, "settings-general-encryption"); value: root.encryption; }
     Divider { }
     SectionLabel { text: I18n.t(I18n.rev, "settings-general-startup"); }
     Toggle { text: I18n.t(I18n.rev, "settings-general-start-at-login"); checked <=> root.start-at-login; toggled(v) => { root.start-at-login-toggled(v); } }

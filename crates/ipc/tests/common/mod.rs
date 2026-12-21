@@ -28,13 +28,14 @@ use vk_ipc::{
 use vk_vault::{
     Error, Result, TotpCode, TwoFactorProvider, VaultService,
     model::{
-        AccountView, AttachmentView, AuthRequestView, BackupMode, BackupOutcome, BackupRequest,
-        BackupStatus, BatchAction, CollectionView, CopyField, CustomField, EmergencyAccessType,
-        EmergencyGrant, EmergencyOverview, EmergencyReply, EmergencyRequest, EmergencyStatus,
-        Filter, FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemKind, ItemSummary,
-        LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport,
-        PasswordReportItem, ReportChecks, RestoreOutcome, RestoreRequest, SendDraft, SendKind,
-        SendSummary, ServerProbe, SessionState, SiteBreachHit, SshKeyMaterial, TwoFactorAnswer,
+        AccountEncryption, AccountView, AttachmentView, AuthRequestView, BackupMode, BackupOutcome,
+        BackupRequest, BackupStatus, BatchAction, CollectionView, CopyField, CustomField,
+        EmergencyAccessType, EmergencyGrant, EmergencyOverview, EmergencyReply, EmergencyRequest,
+        EmergencyStatus, Filter, FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemKind,
+        ItemSummary, LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry,
+        PasswordReport, PasswordReportItem, ReportChecks, RestoreOutcome, RestoreRequest,
+        SendDraft, SendKind, SendSummary, ServerProbe, SessionState, SiteBreachHit, SshKeyMaterial,
+        TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -100,6 +101,9 @@ pub fn accounts() -> Vec<AccountView> {
             active: true,
             logged_in: true,
             pin_unlock: true,
+            encryption: Some(AccountEncryption::V2 {
+                security_version: Some(2),
+            }),
         },
         AccountView {
             id: "user-2".into(),
@@ -108,6 +112,7 @@ pub fn accounts() -> Vec<AccountView> {
             active: false,
             logged_in: true,
             pin_unlock: false,
+            encryption: None,
         },
     ]
 }

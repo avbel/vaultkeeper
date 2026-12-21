@@ -10,9 +10,9 @@ use url::Url;
 use vk_vault::{
     DuoPrompt, TwoFactorProvider,
     model::{
-        AccountView, AttachmentView, AuthRequestView, BatchAction, CollectionView, CopyField,
-        Filter, FolderView, ItemCounts, ItemKind, ItemSummary, LoginStep, OrganizationView,
-        RecordKind, SessionState,
+        AccountEncryption, AccountView, AttachmentView, AuthRequestView, BatchAction,
+        CollectionView, CopyField, Filter, FolderView, ItemCounts, ItemKind, ItemSummary,
+        LoginStep, OrganizationView, RecordKind, SessionState,
     },
 };
 
@@ -133,6 +133,31 @@ pub struct AccountDto {
     pub active: bool,
     pub logged_in: bool,
     pub pin_unlock: bool,
+    pub encryption: Option<AccountEncryptionDto>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AccountEncryptionDto {
+    V1,
+    V2 { security_version: Option<u64> },
+}
+
+impl From<AccountEncryption> for AccountEncryptionDto {
+    fn from(encryption: AccountEncryption) -> Self {
+        match encryption {
+            AccountEncryption::V1 => Self::V1,
+            AccountEncryption::V2 { security_version } => Self::V2 { security_version },
+        }
+    }
+}
+
+impl From<AccountEncryptionDto> for AccountEncryption {
+    fn from(encryption: AccountEncryptionDto) -> Self {
+        match encryption {
+            AccountEncryptionDto::V1 => Self::V1,
+            AccountEncryptionDto::V2 { security_version } => Self::V2 { security_version },
+        }
+    }
 }
 
 impl From<AccountView> for AccountDto {
@@ -144,6 +169,7 @@ impl From<AccountView> for AccountDto {
             active: account.active,
             logged_in: account.logged_in,
             pin_unlock: account.pin_unlock,
+            encryption: account.encryption.map(Into::into),
         }
     }
 }
@@ -159,6 +185,7 @@ impl TryFrom<AccountDto> for AccountView {
             active: account.active,
             logged_in: account.logged_in,
             pin_unlock: account.pin_unlock,
+            encryption: account.encryption.map(Into::into),
         })
     }
 }
@@ -754,12 +781,23 @@ mod tests {
             active: true,
             logged_in: false,
             pin_unlock: true,
+            encryption: Some(AccountEncryption::V2 {
+                security_version: Some(2),
+            }),
         };
         let dto = over_the_wire(&AccountDto::from(account.clone()));
         assert_eq!(
             AccountView::try_from(dto.clone()).expect("convert"),
             account
         );
+        for encryption in [None, Some(AccountEncryption::V1)] {
+            let other = AccountView {
+                encryption,
+                ..account.clone()
+            };
+            let dto = over_the_wire(&AccountDto::from(other.clone()));
+            assert_eq!(AccountView::try_from(dto).expect("convert"), other);
+        }
         let broken = AccountDto {
             server: "https://".to_owned(),
             ..dto

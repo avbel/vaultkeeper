@@ -24,6 +24,7 @@ export component SettingsWindow inherits Window {
 
     in property <string> server;
     in property <string> server-software;
+    in property <string> encryption;
     in property <string> app-version;
     in-out property <int> theme-index;
     in-out property <int> tray-icon-index;
@@ -278,6 +279,7 @@ export component SettingsWindow inherits Window {
                     if root.tab == 0: GeneralTab {
                         server: root.server;
                         server-software: root.server-software;
+                        encryption: root.encryption;
                         app-version: root.app-version;
                         start-at-login <=> root.start-at-login;
                         start-at-login-toggled(a) => { root.start-at-login-toggled(a); }

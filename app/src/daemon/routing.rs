@@ -239,6 +239,7 @@ mod tests {
             active,
             logged_in: true,
             pin_unlock: false,
+            encryption: None,
         }
     }
 

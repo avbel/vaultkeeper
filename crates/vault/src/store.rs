@@ -103,6 +103,18 @@ pub(crate) struct KnownState {
     pub security_version: Option<u64>,
 }
 
+impl From<KnownState> for crate::model::AccountEncryption {
+    fn from(state: KnownState) -> Self {
+        if state.v2 {
+            Self::V2 {
+                security_version: state.security_version,
+            }
+        } else {
+            Self::V1
+        }
+    }
+}
+
 impl KnownState {
     /// This state raised by a newly verified one.
     #[must_use]

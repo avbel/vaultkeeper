@@ -1,4 +1,4 @@
-//! The General tab names the account server's software and this app's version.
+//! The General tab names the account server's software, its encryption and this app's version.
 
 mod common;
 
@@ -15,7 +15,7 @@ fn row_value(root: &impl ElementRoot, label: &str) -> String {
 }
 
 #[test]
-fn general_tab_shows_the_server_software_and_the_app_version() {
+fn general_tab_shows_the_server_software_the_encryption_and_the_app_version() {
     let h = harness(Setup::default());
     h.app.start(false);
     h.app.open_settings();
@@ -26,6 +26,7 @@ fn general_tab_shows_the_server_software_and_the_app_version() {
         row_value(&settings, "Server software"),
         format!("Vaultwarden {}", vaultkeeper::mock::MOCK_SERVER_VERSION)
     );
+    assert_eq!(row_value(&settings, "Encryption"), "V1");
     assert_eq!(
         row_value(&settings, "Vaultkeeper version"),
         env!("CARGO_PKG_VERSION")

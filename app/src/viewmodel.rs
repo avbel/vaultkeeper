@@ -7,7 +7,9 @@ use slint::SharedString;
 use url::Url;
 use vk_vault::{
     Error, UnsupportedEncryption,
-    model::{AccountView, CopyField, ItemKind, ItemSummary, RecordKind, SessionState},
+    model::{
+        AccountEncryption, AccountView, CopyField, ItemKind, ItemSummary, RecordKind, SessionState,
+    },
 };
 
 use crate::ui::{AccountRow, RowData};
@@ -603,6 +605,25 @@ fn probe_error(error: &Error) -> String {
     }
 }
 
+/// The Settings line naming how the active account is encrypted; empty when unknown.
+#[must_use]
+pub fn account_encryption_text(encryption: Option<AccountEncryption>) -> String {
+    match encryption {
+        None => String::new(),
+        Some(AccountEncryption::V1) => vk_i18n::t("account-encryption-v1"),
+        Some(AccountEncryption::V2 {
+            security_version: None,
+        }) => vk_i18n::t("account-encryption-v2"),
+        Some(AccountEncryption::V2 {
+            security_version: Some(version),
+        }) => vk_i18n::t1(
+            "account-encryption-v2-security",
+            "version",
+            i64::try_from(version).unwrap_or(i64::MAX),
+        ),
+    }
+}
+
 #[must_use]
 pub fn host(url: &Url) -> String {
     match (url.host_str(), url.port()) {
@@ -978,6 +999,20 @@ mod tests {
         assert_eq!(probe_text(&bare), ("Reachable".to_owned(), true));
         assert_eq!(server_software_text(&bitwarden), "Bitwarden 2025.11.1");
         assert_eq!(server_software_text(&bare), "Unknown");
+        assert_eq!(account_encryption_text(None), "");
+        assert_eq!(account_encryption_text(Some(AccountEncryption::V1)), "V1");
+        assert_eq!(
+            account_encryption_text(Some(AccountEncryption::V2 {
+                security_version: Some(2)
+            })),
+            "V2 (security version 2)"
+        );
+        assert_eq!(
+            account_encryption_text(Some(AccountEncryption::V2 {
+                security_version: None
+            })),
+            "V2"
+        );
         assert_eq!(server_software_text(&Err(Error::Offline)), CANT_REACH);
         assert_eq!(
             probe_text(&Err(Error::Offline)),
@@ -1031,6 +1066,7 @@ mod tests {
             active,
             logged_in,
             pin_unlock: false,
+            encryption: None,
         };
         let unlocked = SessionState::Unlocked {
             server: Url::parse("https://vault.example.com").expect("url"),
