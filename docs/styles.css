@@ -2155,6 +2155,10 @@ a.store-badge:hover {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .card--wide {
+    grid-column: auto;
+  }
+
   .stats-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
