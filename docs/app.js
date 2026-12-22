@@ -87,7 +87,7 @@
   window.addEventListener('resize', scheduleScroll, { passive: true });
   updateOnScroll();
 
-  // 4. Bi-directional staggered scroll reveals
+  // 4. Staggered scroll reveals, played once
   const revealNodes = $$('[data-rv]');
   if (revealNodes.length > 0) {
     revealNodes.forEach((el) => {
@@ -103,7 +103,9 @@
       const revealObserver = new IntersectionObserver(
         (entries) => {
           entries.forEach((entry) => {
-            entry.target.classList.toggle('in', entry.isIntersecting);
+            if (!entry.isIntersecting) return;
+            entry.target.classList.add('in');
+            revealObserver.unobserve(entry.target);
           });
         },
         { rootMargin: '120px 0px -24px 0px', threshold: 0.04 }
@@ -112,47 +114,28 @@
     }
   }
 
-  // 5. Scroll-triggered count-up numbers
-  const animateCount = (el) => {
-    const target = Number(el.dataset.count);
-    if (!Number.isFinite(target)) return;
-    const start = performance.now();
-    const duration = 1200;
-    const tick = (now) => {
-      const k = Math.min(1, (now - start) / duration);
-      const eased = 1 - Math.pow(1 - k, 4);
-      el.textContent = String(Math.round(target * eased));
-      if (k < 1) {
-        el._countRaf = requestAnimationFrame(tick);
-      }
-    };
-    cancelAnimationFrame(el._countRaf);
-    el._countRaf = requestAnimationFrame(tick);
-  };
+  // 5. Quick Panel demo: plays once when it comes into view, then offers a replay
+  const demo = $('[data-demo]');
+  const demoReplay = $('[data-demo-replay]');
+  if (demo && demoReplay && !reduceMotion && 'IntersectionObserver' in window) {
+    const demoObserver = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        demo.classList.add('play');
+        demoObserver.disconnect();
+      },
+      { threshold: 0.6 }
+    );
+    demoObserver.observe(demo);
+    demoReplay.hidden = false; // fades in after the first run
 
-  if (!reduceMotion && 'IntersectionObserver' in window) {
-    const statEls = $$('.stat');
-    if (statEls.length > 0) {
-      $$('[data-count]').forEach((el) => {
-        el.textContent = '0';
-      });
-      const countObserver = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            const num = entry.target.querySelector('[data-count]');
-            if (!num) return;
-            if (entry.isIntersecting) {
-              animateCount(num);
-            } else {
-              cancelAnimationFrame(num._countRaf);
-              num.textContent = '0';
-            }
-          });
-        },
-        { threshold: 0.35 }
-      );
-      statEls.forEach((s) => countObserver.observe(s));
-    }
+    demoReplay.addEventListener('click', () => {
+      demo.classList.add('reset');
+      void demo.offsetWidth; // restart the CSS animations
+      demo.classList.remove('reset');
+    });
+  } else if (demo) {
+    demo.classList.add('play');
   }
 
   // 6. Pointer-tracking glow on cards
@@ -166,24 +149,14 @@
     });
   }
 
-  // 7. Pause ambient animations when off-screen
-  if ('IntersectionObserver' in window) {
-    const pauseObserver = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          entry.target.classList.toggle('off', !entry.isIntersecting);
-        });
-      },
-      { rootMargin: '120px' }
-    );
-    $$('.frame, .final-card, .marquee').forEach((el) => pauseObserver.observe(el));
-  }
-
-  // 8. Global screenshot theme switchers (System | Light | Dark)
+  // 7. Screenshot theme switchers (System | Light | Dark). Only the shown image is loaded.
   const screenshotThemeButtons = $$('[data-screenshot-theme-btn]');
   const setScreenshotTheme = (mode) => {
     const normalized = mode === 'light' || mode === 'dark' ? mode : 'system';
     document.documentElement.setAttribute('data-screenshot-theme', normalized);
+    $$('[data-dark-source]').forEach((source) => {
+      source.media = { light: 'not all', dark: 'all', system: '(prefers-color-scheme: dark)' }[normalized];
+    });
     screenshotThemeButtons.forEach((btn) => {
       const active = btn.getAttribute('data-screenshot-theme-btn') === normalized;
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
@@ -202,7 +175,7 @@
     });
   }
 
-  // 9. Accessible tab groups + desktop OS auto-detection for Install
+  // 8. Accessible tab groups + desktop OS auto-detection for Install
   const detectDesktopOsTabId = () => {
     const platform = (
       (navigator.userAgentData && navigator.userAgentData.platform) ||
@@ -220,6 +193,25 @@
     }
     return null;
   };
+
+  // Name the visitor's system on the download buttons; phones keep the general label.
+  const osName = {
+    'tab-os-macos': 'Mac',
+    'tab-os-windows': 'Windows',
+    'tab-os-linux': 'Linux',
+  }[detectDesktopOsTabId()];
+  const isPhone =
+    /iphone|ipad|android|mobile/i.test(navigator.userAgent) ||
+    (osName === 'Mac' && navigator.maxTouchPoints > 1);
+  if (osName && !isPhone) {
+    $$('[data-download-label]').forEach((el) => {
+      el.textContent = `Download for ${osName}`;
+    });
+  }
+  const demoCommand = $('#cmd-mock');
+  if (demoCommand && osName === 'Mac') {
+    demoCommand.textContent = '/Applications/Vaultkeeper.app/Contents/MacOS/vaultkeeper --mock';
+  }
 
   $$('[data-tab-group]').forEach((group) => {
     const tabs = $$('[role="tab"]', group);
@@ -267,7 +259,7 @@
     });
   });
 
-  // 10. Resolve direct GitHub Release asset URLs and latest version tag
+  // 9. Resolve direct GitHub Release asset URLs and latest version tag
   const releaseLinks = $$('a[data-release-asset]');
   const verEl = $('#ver');
   if (releaseLinks.length > 0 || verEl) {
@@ -329,7 +321,7 @@
     }
   }
 
-  // 11. Copy-to-clipboard buttons
+  // 10. Copy-to-clipboard buttons
   const copyText = (text) => {
     if (navigator.clipboard && window.isSecureContext) {
       return navigator.clipboard.writeText(text);
@@ -383,7 +375,7 @@
     });
   });
 
-  // 12. Expandable crypto donation panel & popovers
+  // 11. Expandable crypto donation panel & popovers
   const donateToggle = $('#donate-toggle');
   const donatePanel = $('#donate-panel');
   const donateItems = $$('[data-donate-item]');
