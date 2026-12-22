@@ -16,7 +16,9 @@ submission.
 
 ### Description
 
-Vaultkeeper fills logins, passkeys and bank cards on web pages from the Vaultkeeper desktop app, a lightweight native password manager for self-hosted Vaultwarden (Bitwarden-compatible) servers, and offers to save new and changed passwords.
+IMPORTANT: This extension requires the free Vaultkeeper desktop app installed on your computer (macOS, Windows, or Linux). It will NOT work on its own without the desktop app and a self-hosted Vaultwarden server.
+
+Vaultkeeper fills logins, passkeys and bank cards on web pages from the Vaultkeeper desktop app, a lightweight native password manager for self-hosted Vaultwarden (Bitwarden-compatible) servers, and offers to save new and changed passwords. Works across Chrome, Edge, Brave, Vivaldi, Opera, Arc, Helium and Chromium.
 
 A thin client by design. The extension never holds your vault, your master password or a list of logins. Each request goes to the app on the same computer over native messaging, and every choice is made in Vaultkeeper's own windows, so web pages never touch your vault.
 
@@ -28,20 +30,20 @@ What it does
 - Sign in with passkeys and save new ones, stored the way Bitwarden stores them, so they work in the Bitwarden apps too.
 - Fill bank cards after an explicit confirmation.
 - Ask before filling a login saved for a different site. Lookalike domains are never matched.
-- On macOS, optionally require Touch ID before every fill.
+- Quick unlock with Touch ID (macOS), Windows Hello (Windows), or a PIN on every platform. On macOS, optionally require Touch ID before every fill.
 
 Requirements
-The free Vaultkeeper app, signed in to a Vaultwarden server:
+The free Vaultkeeper app, signed in to a Vaultwarden server (tested with 1.38.0, including V2/COSE account encryption):
 
-- macOS 13 or newer on Apple silicon
-- Windows 11 24H2 or newer on x64 or ARM64
-- Linux on Wayland (GNOME, KDE Plasma, Sway, Hyprland) on Ubuntu, Fedora or Arch Linux.
+- macOS 13 or newer on Apple silicon (.dmg or brew install --cask avbel/tap/vaultkeeper)
+- Windows 11 24H2 or newer on x64 or ARM64 (installer or portable .zip)
+- Linux on Wayland (GNOME, KDE Plasma, Sway, Hyprland) on x86_64 and ARM64: Ubuntu/Debian (.deb), Fedora (.rpm), Arch Linux (PKGBUILD), or Homebrew (brew install avbel/tap/vaultkeeper)
 
-Download it from https://avbel.github.io/vaultkeeper/ or with Homebrew on macOS: brew install --cask avbel/tap/vaultkeeper
-Then turn on Settings → Browsers → Browser integration in the app, open the extension's popup and confirm that the pairing code matches.
+Download it from https://avbel.github.io/vaultkeeper/ or https://github.com/avbel/vaultkeeper/releases.
+Then turn on Settings → Browsers → Browser integration (and Use with Chrome / your browser) in the app, open the extension's popup and confirm that the pairing code matches.
 
 About Vaultkeeper
-A single Rust binary with no Electron and no web view. It lives in the system tray and adds a Quick Panel with a global hotkey, auto-type, an SSH agent, scheduled encrypted backups, breach and weak-password reports, Send and a CLI for scripts and AI agents. Free and open source under GPL-3.0.
+A single Rust binary with no Electron and no web view. It lives in the system tray and adds a Quick Panel with a global hotkey, auto-type, an SSH agent, scheduled encrypted backups, breach and weak-password reports, Send, Emergency Access and a CLI for scripts and AI agents. Free and open source under GPL-3.0.
 
 Vaultkeeper is an independent project, not affiliated with, endorsed by or supported by Bitwarden Inc. or the Vaultwarden project.
 
@@ -90,12 +92,8 @@ Public, all regions. Paid features: none.
 
 ## Test instructions (for reviewers)
 
-The extension works only with the Vaultkeeper app (macOS 13+, Apple silicon) from
-https://github.com/avbel/vaultkeeper/releases, signed in to a Vaultwarden server. The app's `--mock` demo vault
-runs without the background service the extension talks to, so it cannot be used here; put a test server URL, email
-and master password in the dashboard's test credentials.
+Requires the Vaultkeeper desktop app (macOS 13+ Apple silicon, Windows 11 24H2+ x64/ARM64, or Linux Wayland) from https://github.com/avbel/vaultkeeper/releases, signed in to a Vaultwarden server. The --mock demo vault has no background service for the extension, so use a test server URL, email and password from test credentials.
 
-1. Install the app (drag it to Applications) and sign in.
-2. Settings → Browsers → turn on _Browser integration_, with _Use with Chrome_ on.
-3. Install the extension, open a login page and click the Vaultkeeper icon in the field or the toolbar popup. The app
-   asks once to pair this browser.
+1. Install the app and sign in.
+2. Settings → Browsers → turn on Browser integration and Use with Chrome.
+3. Click the Vaultkeeper icon on a login page to pair.
