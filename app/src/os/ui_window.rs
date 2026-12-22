@@ -35,13 +35,18 @@ pub const fn bring_to_front(_window: &slint::Window) -> bool {
 /// A prompt shown over another app takes the keyboard once Vaultkeeper is active. `false` until
 /// then, so the caller retries.
 #[cfg(target_os = "macos")]
-pub use super::window_stack::take_keyboard as take_keyboard_as_prompt;
+pub use super::window_stack::{
+    ACTIVATION_WAIT as PROMPT_ACTIVATION_WAIT, take_keyboard as take_keyboard_as_prompt,
+};
 
 /// Elsewhere a prompt is brought to the front like any window.
 #[cfg(not(target_os = "macos"))]
 pub const fn take_keyboard_as_prompt(_window: &slint::Window) -> bool {
     true
 }
+
+#[cfg(not(target_os = "macos"))]
+pub const PROMPT_ACTIVATION_WAIT: std::time::Duration = std::time::Duration::ZERO;
 
 #[cfg(not(target_os = "macos"))]
 pub const fn float_above_all(_window: &slint::Window) {}

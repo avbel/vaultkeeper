@@ -21,7 +21,12 @@ use slint::winit_030::{
     winit::raw_window_handle::{HasWindowHandle, RawWindowHandle},
 };
 
-/// An order no activation picked up by then belongs to an earlier request.
+/// How long a prompt waits for the activation before it gives up on the keyboard. A UI process
+/// the daemon has just started was still inactive 380 ms after entering its event loop (a running
+/// one is active by the first retry), and a prompt that gave up stayed without the keys.
+pub const ACTIVATION_WAIT: Duration = Duration::from_millis(1500);
+/// An order no activation picked up by then belongs to an earlier request. Longer than
+/// [`ACTIVATION_WAIT`], so a prompt that gets the keys late still puts the windows back.
 const HELD_FOR: Duration = Duration::from_secs(2);
 /// `NSWindowBelow`.
 const BELOW: isize = -1;
@@ -80,6 +85,8 @@ pub fn take_keyboard(window: &slint::Window) -> bool {
         return true;
     };
     if !NSApplication::sharedApplication(mtm).isActive() {
+        // A process still finishing its launch can drop the request it was started with.
+        super::appkit::activate();
         return false;
     }
     restore();

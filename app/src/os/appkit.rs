@@ -120,6 +120,11 @@ pub fn watch_reopen(on_reopen: impl Fn() + 'static) -> Option<ReopenWatch> {
 const ICON_THEME_POLL: std::time::Duration = std::time::Duration::from_secs(2);
 
 #[cfg(target_os = "macos")]
+pub(super) fn activate() {
+    macos::activate();
+}
+
+#[cfg(target_os = "macos")]
 pub struct AppKitDock;
 
 #[cfg(target_os = "macos")]

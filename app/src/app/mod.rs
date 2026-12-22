@@ -49,7 +49,7 @@ use std::{
     path::PathBuf,
     rc::{Rc, Weak},
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use slint::{ComponentHandle, Global, SharedString};
@@ -764,10 +764,12 @@ fn show<C: ComponentHandle + 'static>(component: &C, what: &str) {
 fn show_prompt<C: ComponentHandle + 'static>(component: &C, what: &str) {
     show(component, what);
     if !crate::os::ui_window::take_keyboard_as_prompt(component.window()) {
+        let attempts =
+            crate::os::ui_window::PROMPT_ACTIVATION_WAIT.as_millis() / FRONT_RETRY.as_millis();
         retry_until_front(
             component.as_weak(),
             what.to_owned(),
-            FRONT_ATTEMPTS,
+            u32::try_from(attempts).unwrap_or(FRONT_ATTEMPTS).max(1),
             crate::os::ui_window::take_keyboard_as_prompt,
         );
     }
@@ -784,6 +786,16 @@ fn retry_until_front<C: ComponentHandle + 'static>(
     attempts: u32,
     step: fn(&slint::Window) -> bool,
 ) {
+    retry_from(weak, what, attempts, step, Instant::now());
+}
+
+fn retry_from<C: ComponentHandle + 'static>(
+    weak: slint::Weak<C>,
+    what: String,
+    attempts: u32,
+    step: fn(&slint::Window) -> bool,
+    since: Instant,
+) {
     slint::Timer::single_shot(FRONT_RETRY, move || {
         let Some(component) = weak.upgrade() else {
             return;
@@ -791,12 +803,13 @@ fn retry_until_front<C: ComponentHandle + 'static>(
         if !component.window().is_visible() {
             return;
         }
+        let waited_ms = since.elapsed().as_millis();
         if step(component.window()) {
-            tracing::info!(what, attempts, "window brought to the front on a retry");
+            tracing::info!(what, waited_ms, "window brought to the front on a retry");
         } else if attempts > 1 {
-            retry_until_front(weak, what, attempts - 1, step);
+            retry_from(weak, what, attempts - 1, step, since);
         } else {
-            tracing::warn!(what, "cannot bring the window to the front");
+            tracing::warn!(what, waited_ms, "cannot bring the window to the front");
         }
     });
 }
