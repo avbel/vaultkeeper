@@ -48,7 +48,8 @@ jobs:
     # Pin macos-15 rather than macos-latest (macos-26-arm64), whose default arm64 pool regularly
     # fails hosted-runner acquisition after ~15m (actions/runner#4833).
     runs-on: macos-15
-    timeout-minutes: 60
+    # A build takes up to 30 minutes and scripts/notarize.sh gives up after about 30.
+    timeout-minutes: 75
     # The signing key lives in this environment's secrets so it can be limited to tag builds.
     environment: release
     steps:
@@ -145,22 +146,10 @@ jobs:
             echo "::error::APPLE_NOTARY_KEY / APPLE_NOTARY_KEY_ID / APPLE_NOTARY_ISSUER are not set in the release environment"
             exit 1
           fi
-          KEY="$RUNNER_TEMP/notary.p8"
-          echo "$NOTARY_KEY" | base64 --decode > "$KEY"
-          set +e
-          xcrun notarytool submit "$DMG" --key "$KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" \
-            --wait --timeout 30m --output-format json > "$RUNNER_TEMP/notary.json"
-          set -e
-          cat "$RUNNER_TEMP/notary.json"
-          STATUS=$(plutil -extract status raw "$RUNNER_TEMP/notary.json" 2>/dev/null || true)
-          if [ "$STATUS" != "Accepted" ]; then
-            ID=$(plutil -extract id raw "$RUNNER_TEMP/notary.json" 2>/dev/null || true)
-            [ -n "$ID" ] && xcrun notarytool log "$ID" --key "$KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER"
-            rm -f "$KEY"
-            echo "::error::notarization ended with status \"$STATUS\""
-            exit 1
-          fi
-          rm -f "$KEY"
+          export NOTARY_KEY_FILE="$RUNNER_TEMP/notary.p8"
+          trap 'rm -f "$NOTARY_KEY_FILE"' EXIT
+          echo "$NOTARY_KEY" | base64 --decode > "$NOTARY_KEY_FILE"
+          scripts/notarize.sh "$DMG"
           xcrun stapler staple "$DMG"
           xcrun stapler staple target/bundle/Vaultkeeper.app
           spctl --assess --type execute --verbose target/bundle/Vaultkeeper.app

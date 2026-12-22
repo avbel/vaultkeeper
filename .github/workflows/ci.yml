@@ -3,25 +3,17 @@ name: CI
 on:
   push:
     branches: [main, windows-support, linux-support]
-    paths-ignore:
-      - 'docs/index.html'
-      - 'docs/app.js'
-      - 'docs/styles.css'
-      - 'docs/USAGE.md'
-      - 'docs/.nojekyll'
-      - 'docs/vaultkeeper-*'
-      - 'docs/screenshots/**'
-      - '*.md'
+    # Docs and the website cannot break the build, and macOS runners are too scarce to spend on them.
+    # A run for them would also cancel the unfinished run of the code commit before it. Later
+    # patterns win.
+    paths: &code
+      - '**'
+      - '!docs/**'
+      - '!**/*.md'
+      # A test in app/src/os/security_requirements.rs compares this file with the code.
+      - 'docs/solutions/linux-requirements.md'
   pull_request:
-    paths-ignore:
-      - 'docs/index.html'
-      - 'docs/app.js'
-      - 'docs/styles.css'
-      - 'docs/USAGE.md'
-      - 'docs/.nojekyll'
-      - 'docs/vaultkeeper-*'
-      - 'docs/screenshots/**'
-      - '*.md'
+    paths: *code
   workflow_dispatch:
 
 permissions:

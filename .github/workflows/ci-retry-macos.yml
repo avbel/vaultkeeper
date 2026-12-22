@@ -1,12 +1,13 @@
 name: Retry dropped macOS jobs
 
-# GitHub's hosted macOS arm64 pool intermittently drops queued jobs after ~15 minutes without ever
-# assigning a runner (actions/runner#4833): the job ends `cancelled` with zero steps and no
-# `runner_name`, and the workflow ends `failure` even though every other job passed.
+# GitHub's hosted macOS arm64 pool is short of machines (actions/runner#4833, GitHub expects it to
+# recover over January-February 2027: https://github.com/orgs/community/discussions/211885). A job
+# that gets no runner within ~15 minutes ends `cancelled` with zero steps and no `runner_name`, and
+# the workflow ends `failure` even though every other job passed.
 #
-# When that exact signature occurs, wait briefly for pool capacity and rerun only the failed jobs
-# (at most twice per run). Real build/test failures and concurrency/manual cancellations are left
-# untouched.
+# When that exact signature occurs, rerun the dropped jobs, with growing pauses: a shortage can last
+# for hours, so 12 attempts cover about 6.5 hours. Real build/test failures and concurrency/manual
+# cancellations are left untouched.
 on:
   workflow_run:
     workflows: ["CI", "Cargo cache", "Release"]
@@ -15,6 +16,7 @@ on:
 permissions:
   contents: read
   actions: write
+  pull-requests: read
 
 concurrency:
   group: ci-retry-macos-${{ github.event.workflow_run.id }}
@@ -25,27 +27,54 @@ jobs:
     if: >-
       github.event.workflow_run.conclusion == 'failure' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      github.event.workflow_run.run_attempt < 3
+      github.event.workflow_run.run_attempt < 12
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 45
     steps:
       - name: Rerun if only runner-dropped jobs failed
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
           set -euo pipefail
-          jobs=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs?per_page=100" --jq '.jobs' | jq -s 'add')
-          non_ok=$(jq '[.[] | select(.conclusion != "success" and .conclusion != "skipped")] | length' <<< "$jobs")
-          dropped=$(jq '[.[] | select(.conclusion == "cancelled" and ((.steps | length) == 0) and ((.runner_name // "") == ""))] | length' <<< "$jobs")
-
+          counts=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" --jq '
+            [.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")]
+            | [length, (map(select(.conclusion == "cancelled" and (.steps | length) == 0 and (.runner_name // "") == "")) | length)]
+            | @tsv')
+          read -r non_ok dropped <<< "$counts"
           if [ "$non_ok" -eq 0 ] || [ "$non_ok" -ne "$dropped" ]; then
-            echo "run ${RUN_ID} (attempt ${RUN_ATTEMPT}): non_ok=${non_ok}, runner_dropped=${dropped} — not a pure runner-acquisition drop; skipping retry"
+            echo "run $RUN_ID (attempt $RUN_ATTEMPT): non_ok=$non_ok, runner_dropped=$dropped; not a pure runner drop, skipping"
             exit 0
           fi
 
-          delay=$((RUN_ATTEMPT * 60))
-          echo "run ${RUN_ID} (attempt ${RUN_ATTEMPT}): ${dropped} job(s) dropped before runner acquisition; waiting ${delay}s then rerunning failed jobs"
-          sleep "$delay"
-          gh run rerun "$RUN_ID" --repo "$GITHUB_REPOSITORY" --failed
+          pauses=(1 2 5 10 20)
+          pause=${pauses[RUN_ATTEMPT - 1]:-30}
+          echo "run $RUN_ID (attempt $RUN_ATTEMPT): $dropped job(s) got no runner; rerunning in $pause min"
+          sleep $((pause * 60))
+
+          # CI and Cargo cache cancel the run in progress in their concurrency group, so rerunning an
+          # outdated run would kill the newer one. Release runs share no group.
+          if [ "$WORKFLOW" != "Release" ]; then
+            newer=$(gh api -X GET "repos/$GH_REPO/actions/workflows/$WORKFLOW_ID/runs" -f branch="$HEAD_BRANCH" -F per_page=50 --jq '
+              [.workflow_runs[]
+               | select(.id > (env.RUN_ID | tonumber))
+               | select((.event == "pull_request") == (env.EVENT == "pull_request"))] | length')
+            if [ "$newer" -gt 0 ]; then
+              echo "a newer $WORKFLOW run exists for $HEAD_BRANCH; skipping"
+              exit 0
+            fi
+          fi
+          if [ "$EVENT" = "pull_request" ]; then
+            open=$(gh pr list --head "$HEAD_BRANCH" --state open --json number --jq length)
+            if [ "$open" -eq 0 ]; then
+              echo "the pull request of $HEAD_BRANCH is closed; skipping"
+              exit 0
+            fi
+          fi
+          gh run rerun "$RUN_ID" --failed
