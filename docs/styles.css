@@ -624,11 +624,6 @@ button:focus-visible,
   margin-top: 32px;
 }
 
-.hero-cmd-wrap {
-  margin-top: 20px;
-  width: min(460px, 100%);
-}
-
 .hero-facts {
   list-style: none;
   padding: 0;
@@ -2085,8 +2080,7 @@ a.store-badge:hover {
 .has-js .pill[data-hero] { transition-delay: 0.18s; }
 .has-js .hero-lede[data-hero] { transition-delay: 0.65s; }
 .has-js .hero-cta[data-hero] { transition-delay: 0.76s; }
-.has-js .hero-cmd-wrap[data-hero] { transition-delay: 0.84s; }
-.has-js .hero-facts[data-hero] { transition-delay: 0.92s; }
+.has-js .hero-facts[data-hero] { transition-delay: 0.84s; }
 .has-js .stage[data-hero] {
   transform: translateY(64px) scale(0.96);
   transition-duration: 1.2s, 1.5s;
