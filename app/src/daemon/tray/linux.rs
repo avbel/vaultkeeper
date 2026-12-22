@@ -354,7 +354,7 @@ fn menu_state(snapshot: Snapshot) -> MenuState {
         logged_in: snapshot.logged_in,
         accounts: snapshot.accounts,
         syncing: snapshot.syncing,
-        sync_label: snapshot.sync_label,
+        sync_title: snapshot.sync_title,
         backup_label: snapshot.backup_label,
         update_label: snapshot.update_label,
         ssh_forget_label: snapshot.ssh_forget_label,

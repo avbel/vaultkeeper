@@ -11,8 +11,8 @@ export component TrayIcon inherits SystemTrayIcon {
     in property <bool> logged-in: true;
     in property <[string]> accounts;
     in property <bool> syncing;
-    // "Last synced 12:04", or why the last "Sync now" failed; empty hides the line.
-    in property <string> sync-label;
+    // "Sync now (last synced 12:04)", or why the last sync failed.
+    in property <string> sync-title;
     // A stale or failed backup ("Last backup 9 days ago"); clicking it opens Settings. Empty
     // hides it.
     in property <string> backup-label;
@@ -82,23 +82,21 @@ export component TrayIcon inherits SystemTrayIcon {
             }
         }
         MenuSeparator { }
+        if root.ssh-forget-label != "" && !root.locked: MenuItem {
+            title: root.ssh-forget-label;
+            activated => { root.forget-ssh(); }
+        }
         MenuItem {
             title: root.locked ? I18n.t(I18n.rev, "tray-unlock") : I18n.t(I18n.rev, "tray-lock");
             enabled: root.logged-in;
             activated => { root.lock-toggle(); }
         }
         MenuItem {
-            title: root.syncing ? I18n.t(I18n.rev, "tray-syncing") : I18n.t(I18n.rev, "tray-sync-now");
+            title: root.syncing ? I18n.t(I18n.rev, "tray-syncing")
+                : root.sync-title != "" ? root.sync-title
+                : I18n.t(I18n.rev, "tray-sync-now");
             enabled: !root.locked && !root.syncing;
             activated => { root.sync-now(); }
-        }
-        if root.ssh-forget-label != "" && !root.locked: MenuItem {
-            title: root.ssh-forget-label;
-            activated => { root.forget-ssh(); }
-        }
-        if root.sync-label != "" && root.logged-in: MenuItem {
-            title: root.sync-label;
-            enabled: false;
         }
         if root.backup-label != "" && root.logged-in: MenuItem {
             title: root.backup-label;

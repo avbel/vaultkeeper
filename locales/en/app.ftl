@@ -920,7 +920,6 @@ sync-just-now = Synced just now
 sync-minutes-ago = Synced { $minutes } min ago
 sync-hours-ago = Synced { $hours } h ago
 sync-days-ago = Synced { $days } d ago
-sync-last-at = Last synced { $time }
 sync-failed = Sync failed: { $error }
 status-offline-cached = Offline — cached vault
 status-line = { $sync } · { $items } · { $ssh }

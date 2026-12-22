@@ -6,7 +6,7 @@ use vk_vault::{VaultService, model::SessionState};
 use super::{App, handler};
 use crate::{
     ui::{I18n, TrayIcon},
-    viewmodel::{self, host, local_time, tray_sync_label},
+    viewmodel::{self, host, local_time, tray_sync_title},
 };
 
 impl<S: VaultService> App<S> {
@@ -76,8 +76,8 @@ impl<S: VaultService> App<S> {
     fn refresh_tray_sync(&self, running: bool, failed: Option<&str>) {
         if let Some(tray) = self.tray.borrow().as_ref() {
             tray.set_syncing(running);
-            tray.set_sync_label(
-                tray_sync_label(
+            tray.set_sync_title(
+                tray_sync_title(
                     self.vault.last_sync().map(local_time),
                     chrono::Local::now().naive_local(),
                     failed,

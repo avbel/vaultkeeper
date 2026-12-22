@@ -23,7 +23,7 @@ use crate::{
     os::taskbar::{self, Glyph},
     settings::TrayIconChoice,
     ui::TrayIcon,
-    viewmodel::{host, local_time, tray_sync_label},
+    viewmodel::{host, local_time, tray_sync_title},
 };
 
 #[cfg(any(target_os = "linux", test))]
@@ -138,7 +138,7 @@ struct Snapshot {
     logged_in: bool,
     accounts: Vec<String>,
     syncing: bool,
-    sync_label: String,
+    sync_title: String,
     /// Empty unless the active account's backups need attention.
     backup_label: String,
     update_label: String,
@@ -189,7 +189,7 @@ fn snapshot(daemon: &Daemon) -> Snapshot {
         .collect();
     let sync = daemon.tray_sync();
     let last_sync = vault.last_sync();
-    let sync_label = tray_sync_label(
+    let sync_title = tray_sync_title(
         last_sync.map(local_time),
         chrono::Local::now().naive_local(),
         sync.failure(vault.active_account_id().as_deref(), last_sync),
@@ -211,7 +211,7 @@ fn snapshot(daemon: &Daemon) -> Snapshot {
         logged_in: !matches!(state, SessionState::LoggedOut),
         accounts,
         syncing: sync.running,
-        sync_label,
+        sync_title,
         backup_label,
         update_label,
         update_enabled: update.is_none_or(|status| status.tray_enabled()),
@@ -233,7 +233,7 @@ fn refresh(tray: &TrayIcon, daemon: &Daemon) {
     let labels: Vec<SharedString> = snapshot.accounts.into_iter().map(Into::into).collect();
     tray.set_accounts(ModelRc::new(VecModel::from(labels)));
     tray.set_syncing(snapshot.syncing);
-    tray.set_sync_label(snapshot.sync_label.into());
+    tray.set_sync_title(snapshot.sync_title.into());
     tray.set_backup_label(snapshot.backup_label.into());
     tray.set_update_label(snapshot.update_label.into());
     tray.set_update_enabled(snapshot.update_enabled);

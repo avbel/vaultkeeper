@@ -25,7 +25,8 @@ pub struct MenuState {
     pub logged_in: bool,
     pub accounts: Vec<String>,
     pub syncing: bool,
-    pub sync_label: String,
+    /// "Sync now (last synced 12:04)"; empty gives a plain "Sync now".
+    pub sync_title: String,
     /// A backup warning; clicking it opens Settings. Empty hides it.
     pub backup_label: String,
     /// Empty hides the update item.
@@ -81,6 +82,14 @@ pub fn build(state: &MenuState) -> Vec<Entry> {
             items: accounts,
         },
         Entry::Separator,
+    ];
+    if !state.ssh_forget_label.is_empty() && !state.locked {
+        entries.push(item(
+            &state.ssh_forget_label,
+            TrayAction::ForgetSshApprovals,
+        ));
+    }
+    entries.extend([
         Entry::Item {
             label: vk_i18n::t(if state.locked {
                 "tray-unlock"
@@ -91,24 +100,17 @@ pub fn build(state: &MenuState) -> Vec<Entry> {
             action: TrayAction::LockToggle,
         },
         Entry::Item {
-            label: vk_i18n::t(if state.syncing {
-                "tray-syncing"
+            label: if state.syncing {
+                vk_i18n::t("tray-syncing")
+            } else if state.sync_title.is_empty() {
+                vk_i18n::t("tray-sync-now")
             } else {
-                "tray-sync-now"
-            }),
+                state.sync_title.clone()
+            },
             enabled: !state.locked && !state.syncing,
             action: TrayAction::SyncNow,
         },
-    ];
-    if !state.ssh_forget_label.is_empty() && !state.locked {
-        entries.push(item(
-            &state.ssh_forget_label,
-            TrayAction::ForgetSshApprovals,
-        ));
-    }
-    if !state.sync_label.is_empty() && state.logged_in {
-        entries.push(Entry::Note(state.sync_label.clone()));
-    }
+    ]);
     if !state.backup_label.is_empty() && state.logged_in {
         entries.push(item(&state.backup_label, TrayAction::Settings));
     }
@@ -184,18 +186,16 @@ mod tests {
     }
 
     #[test]
-    fn the_forget_item_follows_the_sync_item_and_counts_keys() {
+    fn the_forget_item_comes_before_lock_and_counts_keys() {
         assert_eq!(ssh_forget_label(0), "");
         assert_eq!(ssh_forget_label(1), "Forget SSH approval (1 key)");
         let entries = build(&MenuState {
             ssh_forget_label: ssh_forget_label(3),
             ..unlocked()
         });
-        let labels = labels(&entries);
-        let sync = labels.iter().position(|label| *label == "Sync now");
         assert_eq!(
-            labels.get(sync.map_or(0, |sync| sync + 1)),
-            Some(&"Forget SSH approvals (3 keys)")
+            labels(&entries)[6..10],
+            ["-", "Forget SSH approvals (3 keys)", "Lock", "Sync now"]
         );
     }
 
@@ -315,9 +315,9 @@ mod tests {
     }
 
     #[test]
-    fn a_backup_warning_follows_the_sync_line_and_opens_settings() {
+    fn a_backup_warning_follows_the_sync_item_and_opens_settings() {
         let state = MenuState {
-            sync_label: "Last synced 12:04".to_owned(),
+            sync_title: "Sync now (last synced 12:04)".to_owned(),
             backup_label: "Last backup 9 days ago".to_owned(),
             ..unlocked()
         };
@@ -327,7 +327,7 @@ mod tests {
             .iter()
             .position(|label| *label == "Last backup 9 days ago")
             .expect("warning shown");
-        assert_eq!(shown[at - 1], "Last synced 12:04");
+        assert_eq!(shown[at - 1], "Sync now (last synced 12:04)");
         assert!(matches!(
             &entries[at],
             Entry::Item {
@@ -340,21 +340,23 @@ mod tests {
     }
 
     #[test]
-    fn tray_sync_note_needs_a_login_and_a_label() {
+    fn the_sync_item_carries_the_last_sync_and_no_separate_line() {
         let state = MenuState {
-            sync_label: "Last synced 12:04".to_owned(),
+            sync_title: "Sync now (last synced 12:04)".to_owned(),
             ..unlocked()
         };
-        assert!(build(&state).contains(&Entry::Note("Last synced 12:04".to_owned())));
-        let logged_out = MenuState {
-            logged_in: false,
+        let entries = build(&state);
+        assert!(matches!(
+            &entries[8],
+            Entry::Item { label, action: TrayAction::SyncNow, .. }
+                if label == "Sync now (last synced 12:04)"
+        ));
+        assert!(!entries.iter().any(|e| matches!(e, Entry::Note(_))));
+        let syncing = MenuState {
+            syncing: true,
             ..state
         };
-        assert!(
-            !build(&logged_out)
-                .iter()
-                .any(|e| matches!(e, Entry::Note(_)))
-        );
+        assert_eq!(labels(&build(&syncing))[8], "Syncing…");
     }
 
     #[test]

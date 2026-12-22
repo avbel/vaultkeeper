@@ -362,20 +362,20 @@ pub fn synced_text(seconds_ago: Option<u64>) -> String {
     }
 }
 
-/// The tray menu's sync line. A clock time rather than "5 min ago": the menu is only rebuilt on
-/// vault changes, so an age would go stale while it sits unchanged.
+/// The tray's "Sync now" item, with the last sync in it. A clock time rather than "5 min ago":
+/// the menu is only rebuilt on vault changes, so an age would go stale while it sits unchanged.
 #[must_use]
-pub fn tray_sync_label(
+pub fn tray_sync_title(
     last: Option<NaiveDateTime>,
     now: NaiveDateTime,
     failed: Option<&str>,
 ) -> String {
     if let Some(error) = failed {
-        return vk_i18n::t1("sync-failed", "error", error);
+        return vk_i18n::t1("tray-sync-now-failed", "error", error);
     }
     match last {
-        None => vk_i18n::t("sync-not-yet"),
-        Some(last) => vk_i18n::t1("sync-last-at", "time", short_time(last, now)),
+        None => vk_i18n::t("tray-sync-now"),
+        Some(last) => vk_i18n::t1("tray-sync-now-last", "time", short_time(last, now)),
     }
 }
 
@@ -737,24 +737,24 @@ mod tests {
     }
 
     #[test]
-    fn tray_sync_label_shows_the_clock_time_and_the_date_on_another_day() {
+    fn tray_sync_title_shows_the_clock_time_and_the_date_on_another_day() {
         let now = at("2026-11-09 18:30");
-        assert_eq!(tray_sync_label(None, now, None), "Not synced yet");
+        assert_eq!(tray_sync_title(None, now, None), "Sync now");
         assert_eq!(
-            tray_sync_label(Some(at("2026-11-09 09:05")), now, None),
-            "Last synced 09:05"
+            tray_sync_title(Some(at("2026-11-09 09:05")), now, None),
+            "Sync now (last synced 09:05)"
         );
         assert_eq!(
-            tray_sync_label(Some(at("2026-11-08 23:59")), now, None),
-            "Last synced 8 Nov, 23:59"
+            tray_sync_title(Some(at("2026-11-08 23:59")), now, None),
+            "Sync now (last synced 8 Nov, 23:59)"
         );
         assert_eq!(
-            tray_sync_label(
+            tray_sync_title(
                 Some(at("2026-11-09 09:05")),
                 now,
                 Some("Server unreachable")
             ),
-            "Sync failed: Server unreachable"
+            "Sync now (failed: Server unreachable)"
         );
     }
 
