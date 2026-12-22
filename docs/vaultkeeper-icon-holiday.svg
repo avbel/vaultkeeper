@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="190 48 800 800">
+  <defs>
+    <linearGradient id="body" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#5B9BFF"/>
+      <stop offset="0.55" stop-color="#2F6BEA"/>
+      <stop offset="1" stop-color="#1A45B8"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.52"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.04"/>
+    </linearGradient>
+    <clipPath id="shield">
+      <path d="M318 252 H706 Q744 252 744 290 V520 C744 660 640 760 512 822 C384 760 280 660 280 520 V290 Q280 252 318 252 Z"/>
+    </clipPath>
+    <linearGradient id="hat-red" x1="0.15" y1="0.05" x2="0.85" y2="0.95">
+      <stop offset="0" stop-color="#f43f5e"/>
+      <stop offset="0.48" stop-color="#dc2626"/>
+      <stop offset="1" stop-color="#991b1b"/>
+    </linearGradient>
+    <linearGradient id="hat-fur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.72" stop-color="#eef4fc"/>
+      <stop offset="1" stop-color="#cbd9eb"/>
+    </linearGradient>
+  </defs>
+  <path d="M318 252 H706 Q744 252 744 290 V520 C744 660 640 760 512 822 C384 760 280 660 280 520 V290 Q280 252 318 252 Z" fill="url(#body)"/>
+  <g clip-path="url(#shield)">
+    <ellipse cx="420" cy="250" rx="360" ry="250" fill="url(#sheen)"/>
+  </g>
+  <path d="M318 252 H706 Q744 252 744 290 V520 C744 660 640 760 512 822 C384 760 280 660 280 520 V290 Q280 252 318 252 Z" fill="none" stroke="#FFFFFF" stroke-opacity="0.38" stroke-width="10"/>
+  <path d="M512 408 A62 62 0 0 1 548 520 L572 640 H452 L476 520 A62 62 0 0 1 512 408 Z" fill="#FFFFFF" fill-opacity="0.94"/>
+  <g transform="translate(272 -38) scale(9.55) rotate(10 28.8 40.5)">
+    <path d="M9 36 C12 18, 25 6, 40 10 C49 12, 54 20, 56 31 C50 26, 44 22, 37 22 C33 22, 30 27, 42 36 Z"
+      fill="url(#hat-red)" stroke="#7f1d1d" stroke-opacity="0.28" stroke-width="1.2" stroke-linejoin="round"/>
+    <path d="M16 28 C19 18, 27 12, 37 13"
+      fill="none" stroke="#ffffff" stroke-opacity="0.34" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M6 39 C4 35, 8 31, 13 32 C17 29, 24 29, 28 32 C33 29, 40 30, 44 33 C48 32, 52 36, 49 41 C47 45, 41 46, 36 44 C31 47, 23 47, 18 44 C12 46, 7 43, 6 39 Z"
+      fill="url(#hat-fur)" stroke="#8fa6c2" stroke-opacity="0.45" stroke-width="1.1"/>
+    <circle cx="56" cy="34" r="6.4" fill="url(#hat-fur)" stroke="#8fa6c2" stroke-opacity="0.45" stroke-width="1.1"/>
+    <circle cx="54.2" cy="32" r="2" fill="#ffffff" fill-opacity="0.9"/>
+  </g>
+</svg>

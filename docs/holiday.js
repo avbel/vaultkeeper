@@ -12,6 +12,11 @@
   const root = document.documentElement;
   root.classList.add('is-newyear');
 
+  const favicon = document.querySelector('link[rel="icon"]');
+  if (favicon) {
+    favicon.setAttribute('href', 'vaultkeeper-icon-holiday.svg?v=1');
+  }
+
   const santaHatSvg = (id) => `
     <svg class="ny-santa-hat" viewBox="0 0 64 54" aria-hidden="true" focusable="false">
       <defs>
@@ -42,7 +47,7 @@
   `;
 
   const garlandSegmentSvg = (idx) => `
-    <svg class="ny-garland-seg" viewBox="0 0 180 32" aria-hidden="true" focusable="false">
+    <svg class="ny-garland-seg" viewBox="0 0 180 48" aria-hidden="true" focusable="false">
       <!-- Scalloped evergreen cord -->
       <path d="M0 3 Q45 20 90 3 Q135 20 180 3" fill="none" stroke="var(--ny-cord)" stroke-width="2.4" stroke-linecap="round"/>
       <!-- Pine sprigs along cord -->
@@ -86,44 +91,6 @@
       </g>
     </svg>
   `;
-
-  const ornamentSvg = ({ id, c1, c2, c3, cordLen, motif }) => {
-    const cy = cordLen + 26;
-    const totalH = cy + 20;
-    const motifMarkup =
-      motif === 'snowflake'
-        ? `<g transform="translate(22, ${cy})" stroke="#ffffff" stroke-opacity="0.62" stroke-width="1.3" stroke-linecap="round">
-             <line x1="0" y1="-8" x2="0" y2="8"/>
-             <line x1="-7" y1="-4" x2="7" y2="4"/>
-             <line x1="-7" y1="4" x2="7" y2="-4"/>
-             <circle cx="0" cy="0" r="2.1" fill="#ffffff" fill-opacity="0.5" stroke="none"/>
-           </g>`
-        : `<g fill="#ffffff" fill-opacity="0.58">
-             <path d="M7 ${cy - 2} Q22 ${cy + 5} 37 ${cy - 2}" fill="none" stroke="#fef3c7" stroke-opacity="0.72" stroke-width="1.5"/>
-             <circle cx="14" cy="${cy + 1}" r="1.4"/>
-             <circle cx="22" cy="${cy + 2.5}" r="1.6"/>
-             <circle cx="30" cy="${cy + 1}" r="1.4"/>
-           </g>`;
-    return `
-      <svg viewBox="0 0 44 ${totalH}" aria-hidden="true" focusable="false">
-        <defs>
-          <radialGradient id="ny-bauble-${id}" cx="0.34" cy="0.3" r="0.78">
-            <stop offset="0" stop-color="${c1}"/>
-            <stop offset="0.52" stop-color="${c2}"/>
-            <stop offset="1" stop-color="${c3}"/>
-          </radialGradient>
-        </defs>
-        <line x1="22" y1="0" x2="22" y2="${cordLen + 5}" stroke="var(--ny-thread)" stroke-width="1.35"/>
-        <circle cx="22" cy="${cordLen + 6.5}" r="2.5" fill="none" stroke="#d4a64a" stroke-width="1.4"/>
-        <rect x="17.5" y="${cordLen + 8.5}" width="9" height="4.8" rx="1.4" fill="#d4a64a"/>
-        <line x1="18.2" y1="${cordLen + 11}" x2="25.8" y2="${cordLen + 11}" stroke="#8a6318" stroke-opacity="0.45" stroke-width="1"/>
-        <circle cx="22" cy="${cy}" r="15.5" fill="url(#ny-bauble-${id})"/>
-        ${motifMarkup}
-        <ellipse cx="16.2" cy="${cy - 6.2}" rx="4.2" ry="6.2" transform="rotate(-24 16.2 ${cy - 6.2})" fill="#ffffff" fill-opacity="0.42"/>
-        <circle cx="14.2" cy="${cy - 9}" r="1.8" fill="#ffffff" fill-opacity="0.82"/>
-      </svg>
-    `;
-  };
 
   const treeSvg = (id, { detailed = true } = {}) => `
     <svg viewBox="0 0 120 156" aria-hidden="true" focusable="false">
@@ -250,7 +217,7 @@
     wrapLogoWithHat('.final-card .final-logo', 'final', 'cta');
     wrapLogoWithHat('.site-footer .footer-logo', 'footer', 'ftr');
 
-    // 2. Header snow, garland & hanging ornaments
+    // 2. Header snow & garland
     const header = document.querySelector('.site-header');
     let headerSnowTop = null;
     let headerSnowBottom = null;
@@ -264,20 +231,6 @@
         <div class="ny-header-snow-top"></div>
         <div class="ny-header-snow-bottom"></div>
         <div class="ny-garland"></div>
-        <div class="ny-header-ornaments">
-          <div class="ny-ornament ny-ornament--hl1">
-            ${ornamentSvg({ id: 'hl1', c1: '#fda4af', c2: '#e11d48', c3: '#881337', cordLen: 26, motif: 'snowflake' })}
-          </div>
-          <div class="ny-ornament ny-ornament--hl2">
-            ${ornamentSvg({ id: 'hl2', c1: '#fef08a', c2: '#d97706', c3: '#78350f', cordLen: 16, motif: 'band' })}
-          </div>
-          <div class="ny-ornament ny-ornament--hr1">
-            ${ornamentSvg({ id: 'hr1', c1: '#93c5fd', c2: '#2563eb', c3: '#1e3a8a', cordLen: 24, motif: 'snowflake' })}
-          </div>
-          <div class="ny-ornament ny-ornament--hr2">
-            ${ornamentSvg({ id: 'hr2', c1: '#86efac', c2: '#16a34a', c3: '#14532d', cordLen: 15, motif: 'band' })}
-          </div>
-        </div>
       `;
       header.insertBefore(decor, header.firstChild);
       headerSnowTop = decor.querySelector('.ny-header-snow-top');
@@ -285,24 +238,7 @@
       headerGarland = decor.querySelector('.ny-garland');
     }
 
-    // 3. Closing CTA card hanging ornaments
-    const finalCard = document.querySelector('.final-card');
-    if (finalCard) {
-      const cardDecor = document.createElement('div');
-      cardDecor.className = 'ny-decor ny-card-ornaments';
-      cardDecor.setAttribute('aria-hidden', 'true');
-      cardDecor.innerHTML = `
-        <div class="ny-ornament ny-ornament--card-l">
-          ${ornamentSvg({ id: 'cl', c1: '#fef08a', c2: '#d97706', c3: '#78350f', cordLen: 18, motif: 'band' })}
-        </div>
-        <div class="ny-ornament ny-ornament--card-r">
-          ${ornamentSvg({ id: 'cr', c1: '#fda4af', c2: '#e11d48', c3: '#881337', cordLen: 22, motif: 'snowflake' })}
-        </div>
-      `;
-      finalCard.insertBefore(cardDecor, finalCard.firstChild);
-    }
-
-    // 4. Footer snowdrift, garland & tree clusters
+    // 3. Footer snowdrift, garland & tree clusters
     const footer = document.querySelector('.site-footer');
     let footerSnowTop = null;
     let footerSnowBottom = null;
@@ -332,7 +268,7 @@
       footerSnowBottom = fDecor.querySelector('.ny-footer-snow-bottom');
     }
 
-    // 5. Subtle ambient snowfall
+    // 4. Subtle ambient snowfall
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const snowfall = document.createElement('div');
       snowfall.className = 'ny-snowfall';
@@ -392,7 +328,7 @@
   // Load holiday.css lazily only during Dec 20 – Jan 8, then mount DOM with zero flash
   const link = document.createElement('link');
   link.rel = 'stylesheet';
-  link.href = 'holiday.css?v=1';
+  link.href = 'holiday.css?v=2';
   link.onload = mountDecorations;
   document.head.appendChild(link);
 })();
