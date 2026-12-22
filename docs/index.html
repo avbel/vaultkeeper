@@ -3,26 +3,26 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Vaultkeeper - Native Password Manager for Vaultwarden &amp; Bitwarden</title>
-  <meta name="description" content="Vaultkeeper is a fast, lightweight native desktop password manager for self-hosted Vaultwarden and Bitwarden servers. Built in Rust for macOS, Windows, and Linux with no Electron, browser autofill, scheduled backups, SSH agent, and CLI.">
-  <meta name="keywords" content="password manager, Vaultwarden client, Bitwarden desktop alternative, native password manager, Rust password manager, self-hosted password manager, open source password manager, macOS password manager, Windows password manager, Linux password manager, SSH agent, password manager CLI">
+  <title>Vaultkeeper - Desktop App for Vaultwarden: Mac, Windows, Linux</title>
+  <meta name="description" content="Free desktop app for your Vaultwarden server on Mac, Windows 11 and Linux. Quick search, browser extension, automatic backup and restore. No Electron.">
+  <meta name="keywords" content="Vaultwarden desktop app, Vaultwarden client, Vaultwarden backup, Bitwarden desktop alternative, self-hosted password manager">
   <meta name="author" content="avbel">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://avbel.github.io/vaultkeeper/">
   <meta property="og:site_name" content="Vaultkeeper">
   <meta property="og:url" content="https://avbel.github.io/vaultkeeper/">
-  <meta property="og:title" content="Vaultkeeper - Native Password Manager for Vaultwarden">
-  <meta property="og:description" content="Fast, native desktop password manager for self-hosted Vaultwarden on macOS, Windows, and Linux. Browser autofill, automatic backups, SSH agent, and CLI with zero Electron.">
+  <meta property="og:title" content="Vaultkeeper - Desktop App for Vaultwarden: Mac, Windows, Linux">
+  <meta property="og:description" content="A free, fast desktop app for your own Vaultwarden server. Quick search, browser extension, automatic backup and restore.">
   <meta property="og:type" content="website">
-  <meta property="og:image" content="https://avbel.github.io/vaultkeeper/screenshots/manager-light.webp">
-  <meta property="og:image:width" content="2200">
-  <meta property="og:image:height" content="1400">
-  <meta property="og:image:alt" content="Vaultkeeper native desktop password manager showing folders, logins, and item details">
+  <meta property="og:image" content="https://avbel.github.io/vaultkeeper/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Vaultkeeper: Your passwords. Your server. One fast app.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Vaultkeeper - Native Password Manager for Vaultwarden">
-  <meta name="twitter:description" content="Fast, lightweight native desktop password manager for self-hosted Vaultwarden on macOS, Windows, and Linux. Zero Electron.">
-  <meta name="twitter:image" content="https://avbel.github.io/vaultkeeper/screenshots/manager-light.webp">
-  <meta name="twitter:image:alt" content="Vaultkeeper native desktop password manager window">
+  <meta name="twitter:title" content="Vaultkeeper - Desktop App for Vaultwarden: Mac, Windows, Linux">
+  <meta name="twitter:description" content="A free, fast desktop app for your own Vaultwarden server. Quick search, browser extension, automatic backup and restore.">
+  <meta name="twitter:image" content="https://avbel.github.io/vaultkeeper/share.jpg">
+  <meta name="twitter:image:alt" content="Vaultkeeper: Your passwords. Your server. One fast app.">
   <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -31,10 +31,10 @@
       "applicationCategory": "SecurityApplication",
       "applicationSubCategory": "Password Manager",
       "operatingSystem": "macOS 13+, Windows 11, Linux (Wayland)",
-      "description": "A fast, lightweight native desktop password manager for self-hosted Vaultwarden servers, built in Rust with zero Electron.",
+      "description": "A free desktop app for your own Vaultwarden server, with quick search, a browser extension, and automatic encrypted backup and restore.",
+      "sameAs": "https://github.com/avbel/vaultkeeper",
       "url": "https://avbel.github.io/vaultkeeper/",
       "downloadUrl": "https://github.com/avbel/vaultkeeper/releases/latest",
-      "softwareVersion": "0.4.0",
       "license": "https://www.gnu.org/licenses/gpl-3.0.html",
       "isAccessibleForFree": true,
       "screenshot": "https://avbel.github.io/vaultkeeper/screenshots/manager-light.webp",
@@ -44,15 +44,14 @@
         "priceCurrency": "USD"
       },
       "featureList": [
-        "Quick Panel with global hotkey and auto-type",
-        "Browser autofill for logins, passkeys, and bank cards",
-        "Quick share login by URL using one-time Send",
-        "Scheduled encrypted backups with attachments",
-        "Touch ID, Windows Hello, PIN, and hardware security key unlock",
-        "Breach and password health reports",
-        "Built-in SSH agent",
-        "Human and AI-agent friendly CLI",
-        "Emergency access and password history"
+        "Find any login from any app with a keyboard shortcut",
+        "Browser extension that fills logins, passkeys and bank cards",
+        "Automatic encrypted backups with attachments, and restore",
+        "Share a login through a link that works once",
+        "Unlock with Touch ID, Windows Hello or a PIN",
+        "Reports of weak, reused and leaked passwords",
+        "Password generator",
+        "Command line access and SSH agent"
       ]
     }
   </script>
@@ -60,11 +59,10 @@
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafbfe">
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#080a0f">
   <link rel="icon" type="image/svg+xml" href="vaultkeeper-icon.svg">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
   <script>document.documentElement.classList.add('has-js');(function(){var d=new Date(),m=d.getMonth()+1,day=d.getDate();if((m===12&&day>=20)||(m===1&&day<=8))document.documentElement.classList.add('is-newyear');})();</script>
-  <link rel="stylesheet" href="styles.css?v=14">
+  <link rel="stylesheet" href="styles.css?v=15">
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -84,15 +82,15 @@
 
         <nav aria-label="Primary" class="nav">
           <a href="#features">Features</a>
-          <a href="#interface">Interface</a>
+          <a href="#backups">Backups</a>
+          <a href="#compare">Compare</a>
+          <a href="#faq">FAQ</a>
           <a href="cli.html">CLI</a>
-          <a href="#install">Install</a>
-          <a href="#privacy">Privacy</a>
           <a href="#donate">Donate</a>
         </nav>
 
         <div class="header-actions">
-          <a href="cli.html" class="mobile-nav-link">CLI</a>
+          <a href="#faq" class="mobile-nav-link">FAQ</a>
           <a href="https://github.com/avbel/vaultkeeper" target="_blank" rel="noopener noreferrer" aria-label="Vaultkeeper on GitHub" class="icon-link">
             <svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M12 0.297C5.37 0.297 0 5.67 0 12.297c0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"></path>
@@ -107,53 +105,34 @@
       <!-- Hero -->
       <section class="hero">
         <div class="wrap hero-inner">
-          <h1 class="hero-title" data-split>The vault, <span class="grad">made light</span></h1>
+          <h1 class="hero-title" data-split>Your passwords. Your server. <span class="grad">One fast app.</span></h1>
 
           <p class="hero-lede" data-hero>
-            A native password manager for Vaultwarden with fast search, browser autofill, automatic backups, and a built-in CLI. One lean app, no Electron.
+            Vaultkeeper is a free desktop app for Vaultwarden, the password manager you host yourself. Find any login in seconds, fill it in your browser, and get automatic backups.
           </p>
 
           <div class="hero-cta" data-hero>
             <a href="#install" class="btn btn--primary btn--lg">
-              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                <polyline points="7 10 12 15 17 10"></polyline>
-                <line x1="12" y1="15" x2="12" y2="3"></line>
-              </svg>
-              <span>Download</span>
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+              <span data-download-label>Download free</span>
             </a>
-            <a href="cli.html" class="btn btn--ghost btn--lg">CLI &amp; AI docs</a>
+            <a href="#demo" class="btn btn--ghost btn--lg">See how it works</a>
           </div>
 
           <ul class="hero-facts" data-hero>
             <li>Free &amp; open source</li>
-            <li>macOS · Windows 11 · Linux</li>
-            <li>Chrome · Edge · Firefox</li>
+            <li>Mac · Windows 11 · Linux</li>
+            <li>Under 30 MB to download</li>
           </ul>
         </div>
 
         <div class="wrap">
           <div class="stage" data-hero>
             <figure class="frame" id="heroShot">
-              <div class="beam" aria-hidden="true"></div>
-              <div class="themed-shot">
-                <img
-                  src="screenshots/manager-light.webp"
-                  alt="Vaultkeeper Manager window in light theme showing folders, item list, and GitHub login details with Share, History, and Archive actions"
-                  width="2200"
-                  height="1400"
-                  fetchpriority="high"
-                  class="themed-shot__img themed-shot__img--light"
-                >
-                <img
-                  src="screenshots/manager-dark.webp"
-                  alt="Vaultkeeper Manager window in dark theme showing folders, item list, and GitHub login details with Share, History, and Archive actions"
-                  width="2200"
-                  height="1400"
-                  fetchpriority="high"
-                  class="themed-shot__img themed-shot__img--dark"
-                >
-              </div>
+              <picture class="themed-shot">
+                  <source data-dark-source media="(prefers-color-scheme: dark)" srcset="screenshots/manager-dark.webp">
+                  <img src="screenshots/manager-light.webp" alt="Vaultkeeper, a desktop app for Vaultwarden, showing folders, a list of logins and the details of a GitHub login" width="2200" height="1400" fetchpriority="high">
+                </picture>
             </figure>
             <div class="stage-bar">
               <div class="segmented" role="group" aria-label="Screenshot appearance">
@@ -166,217 +145,151 @@
         </div>
       </section>
 
-      <!-- Works-with Marquee -->
-      <section class="strip" aria-label="Works with">
-        <p class="strip-label">Works with</p>
-        <div class="marquee">
-          <div class="marquee-track">
-            <span>Vaultwarden</span>
-            <span>Bitwarden API</span>
-            <span>macOS</span>
-            <span>Windows 11</span>
-            <span>Linux Wayland</span>
-            <span>Firefox</span>
-            <span>Chrome &amp; Edge</span>
-            <span>Touch ID</span>
-            <span>Windows Hello</span>
-            <span>YubiKey &amp; FIDO2</span>
-            <span>SSH Agent</span>
-            <span>AI Agents &amp; CLI</span>
-            <span aria-hidden="true">Vaultwarden</span>
-            <span aria-hidden="true">Bitwarden API</span>
-            <span aria-hidden="true">macOS</span>
-            <span aria-hidden="true">Windows 11</span>
-            <span aria-hidden="true">Linux Wayland</span>
-            <span aria-hidden="true">Firefox</span>
-            <span aria-hidden="true">Chrome &amp; Edge</span>
-            <span aria-hidden="true">Touch ID</span>
-            <span aria-hidden="true">Windows Hello</span>
-            <span aria-hidden="true">YubiKey &amp; FIDO2</span>
-            <span aria-hidden="true">SSH Agent</span>
-            <span aria-hidden="true">AI Agents &amp; CLI</span>
+      <!-- Quick Panel demo: CSS only, plays once, ends on the finished state -->
+      <section id="demo" class="sec">
+        <div class="wrap demo-grid">
+          <div data-rv>
+            <p class="kicker">How it works</p>
+            <h2 class="h2">Any login in three quick steps.</h2>
+            <p class="lead">No window to hunt for and no list to scroll. Vaultkeeper waits quietly until you call it.</p>
           </div>
-        </div>
-      </section>
 
-      <!-- Proof Stats -->
-      <section class="stats" aria-label="At a glance">
-        <div class="wrap stats-row">
-          <div class="stat" data-rv>
-            <b><span data-count="1">1</span></b>
-            <span>native Rust binary — windows exit when idle to free memory</span>
+          <div class="demo" data-demo data-rv>
+            <div class="qp" role="img" aria-label="Demo: typing git in the Quick Panel finds the GitHub login, and pressing Enter copies its password.">
+              <div class="qp-search">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                <span class="qp-input"><span class="qp-ph">Search vault</span><span class="qp-typed"><i>g</i><i>i</i><i>t</i></span></span>
+                <kbd>Esc</kbd>
+              </div>
+              <div class="qp-list">
+                <div class="qp-row is-hit"><span class="qp-ic qp-ic--blue"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg></span><span class="qp-name">GitHub</span><span class="qp-sub">octocat</span></div>
+                <div class="qp-row out-3"><span class="qp-ic qp-ic--blue"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg></span><span class="qp-name">Gmail</span><span class="qp-sub">admin</span></div>
+                <div class="qp-row out-1"><span class="qp-ic qp-ic--violet"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg></span><span class="qp-name">Personal Visa</span><span class="qp-sub">Visa ····4242</span></div>
+                <div class="qp-row out-1"><span class="qp-ic qp-ic--blue"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg></span><span class="qp-name">Slack</span><span class="qp-sub">admin</span></div>
+                <div class="qp-done"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg><span><b>Copied password</b>It clears itself after 30 seconds.</span></div>
+              </div>
+              <div class="qp-keys"><span><kbd class="qp-enter">↵</kbd> password</span><span><kbd>⇧ ↵</kbd> username</span><span><kbd>Esc</kbd> close</span></div>
+            </div>
+            <button type="button" class="demo-replay" data-demo-replay hidden><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg> Play again</button>
           </div>
-          <div class="stat" data-rv>
-            <b><span data-count="0">0</span></b>
-            <span>Electron runtimes, hidden browsers, trackers, or ads</span>
-          </div>
-          <div class="stat" data-rv>
-            <b><span data-count="3">3</span></b>
-            <span>native desktop platforms: macOS, Windows 11, and Linux</span>
-          </div>
-          <div class="stat" data-rv>
-            <b><span data-count="100">100</span>%</b>
-            <span>open source, local-first, and built for your own server</span>
-          </div>
+
+          <ol class="demo-steps" data-rv>
+            <li><strong>Press the shortcut</strong> <span><kbd>⌘ ⇧ Space</kbd> on a Mac, <kbd>Ctrl Shift Space</kbd> on Windows and Linux.</span></li>
+            <li><strong>Type a few letters</strong> <span>The right login comes up as you type.</span></li>
+            <li><strong>Press Enter</strong> <span>The password is copied. Or let Vaultkeeper type it into the app for you.</span></li>
+          </ol>
         </div>
       </section>
 
       <!-- Features -->
-      <section id="features" class="sec">
+      <section id="features" class="sec sec--alt">
         <div class="wrap">
           <header class="sec-head" data-rv>
             <p class="kicker">Features</p>
-            <h2>Everything you need. Nothing you don’t.</h2>
-            <p>Fast when you need a login. Out of your way when you don’t.</p>
+            <h2>The boring password chores, done for you.</h2>
           </header>
 
           <div class="feat-grid">
             <article class="card" data-rv>
-              <div class="card-ic card-ic--warm" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="11" cy="11" r="8"></circle>
-                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                </svg>
-              </div>
-              <h3>Quick Panel &amp; Auto-Type</h3>
-              <p>Search from anywhere with a global hotkey. Copy usernames, passwords, or 2FA codes, or auto-type right into any app.</p>
+              <div class="card-ic" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg></div>
+              <h3>Fill logins in your browser</h3>
+              <p>One click fills your username and password, a passkey or a bank card. New logins are saved as you go. The browser extension works with Firefox, Chrome, Edge, Brave and more.</p>
             </article>
 
             <article class="card" data-rv>
-              <div class="card-ic" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                </svg>
-              </div>
-              <h3>Unlock Your Way</h3>
-              <p>Unlock with Touch ID, Windows Hello, or a PIN. Sign in by approving from another device, or with USB, NFC, and Bluetooth keys, YubiKey, or Duo.</p>
+              <div class="card-ic card-ic--warm" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg></div>
+              <h3>Share a password safely</h3>
+              <p>Stop pasting passwords into chat. Send a private link that can be opened once and then stops working.</p>
             </article>
 
             <article class="card" data-rv>
-              <div class="card-ic" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <line x1="22" y1="2" x2="11" y2="13"></line>
-                  <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-                </svg>
-              </div>
-              <h3>Quick share login by URL using one time Send</h3>
-              <p>Share any login in one click with a self-deleting link, or send private notes and files up to 100 MB with view limits and expiry.</p>
+              <div class="card-ic" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></div>
+              <h3>Unlock with a touch</h3>
+              <p>Use Touch ID on a Mac, Windows Hello on Windows, or a short PIN on any computer. No long master password every time.</p>
             </article>
 
             <article class="card" data-rv>
-              <div class="card-ic" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="10"></circle>
-                  <line x1="2" y1="12" x2="22" y2="12"></line>
-                  <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
-                </svg>
-              </div>
-              <h3>Browser Autofill</h3>
-              <p>Fill logins, passkeys, and bank cards with confirmation across Firefox, Chrome, and Edge. Save new accounts as you go.</p>
+              <div class="card-ic card-ic--warm" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg></div>
+              <h3>Find weak and leaked passwords</h3>
+              <p>See which passwords are weak or used twice. Turn on leak checks to learn which ones have already been stolen from a website.</p>
             </article>
+          </div>
 
-            <article class="card" data-rv>
-              <div class="card-ic" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="21 8 21 21 3 21 3 8"></polyline>
-                  <rect x="1" y="3" width="22" height="5"></rect>
-                  <line x1="10" y1="12" x2="14" y2="12"></line>
-                </svg>
-              </div>
-              <h3>Scheduled Encrypted Backups</h3>
-              <p>Back up your vault and attachments daily or weekly to iCloud, Syncthing, or a USB drive. Get a tray alert if backups fall behind.</p>
-            </article>
-
-            <article class="card" data-rv>
-              <div class="card-ic" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                  <line x1="12" y1="8" x2="12" y2="12"></line>
-                  <line x1="12" y1="16" x2="12.01" y2="16"></line>
-                </svg>
-              </div>
-              <h3>Breach &amp; Password Health</h3>
-              <p>Find weak, reused, or leaked passwords, and see if a site was breached after you last changed your password.</p>
-            </article>
-
-            <article class="card" data-rv>
-              <div class="card-ic" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path>
-                </svg>
-              </div>
-              <h3>Built-In SSH Agent</h3>
-              <p>Keep SSH keys safe inside your vault. Approve requests with a click, require biometrics, skip repeat prompts for a few minutes, or allow trusted keys without prompts.</p>
-            </article>
-
-            <article class="card" data-rv>
-              <div class="card-ic card-ic--warm" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="4 17 10 11 4 5"></polyline>
-                  <line x1="12" y1="19" x2="20" y2="19"></line>
-                </svg>
-              </div>
-              <h3>Powerful CLI (AI Agent &amp; Human Friendly)</h3>
-              <p>Pass vault secrets to commands, pipe credentials safely, or create encrypted Sends from your terminal. Only logins marked with Allow CLI access are visible.</p>
-              <a href="cli.html" class="card-link">Read CLI documentation &rarr;</a>
-            </article>
-
-            <article class="card" data-rv>
-              <div class="card-ic" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-                </svg>
-              </div>
-              <h3>Organized Vault &amp; Password History</h3>
-              <p>Stay tidy with nested folders, Archive, teams and collections, file attachments, multiple accounts, and one-click password history restore.</p>
-            </article>
-
-            <article class="card" data-rv>
-              <div class="card-ic" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                  <circle cx="9" cy="7" r="4"></circle>
-                  <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                  <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-                </svg>
-              </div>
-              <h3>Emergency Access</h3>
-              <p>Pick trusted contacts who can request view or recovery access to your vault if something happens.</p>
-            </article>
-
-            <article class="card" data-rv>
-              <div class="card-ic" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"></path>
-                </svg>
-              </div>
-              <h3>Instant Password Generator</h3>
-              <p>Create strong passwords or readable passphrases in one click from your tray icon or its own global hotkey.</p>
-            </article>
-
-            <article class="card" data-rv>
-              <div class="card-ic" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="23 4 23 10 17 10"></polyline>
-                  <polyline points="1 20 1 14 7 14"></polyline>
-                  <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
-                </svg>
-              </div>
-              <h3>Live Sync, Offline &amp; Clean Clipboard</h3>
-              <p>Changes sync in real time, your vault works offline, and copied secrets clear themselves without staying in clipboard history.</p>
-            </article>
+          <div class="more" data-rv>
+            <h3>Also included, at no cost</h3>
+            <ul>
+              <li>Strong password generator</li>
+              <li>6-digit 2FA codes</li>
+              <li>Folders and file attachments</li>
+              <li>Password history</li>
+              <li>More than one account</li>
+              <li>Works without internet</li>
+              <li>Emergency contact</li>
+              <li>Copied passwords clear themselves</li>
+              <li>Light and dark look</li>
+            </ul>
           </div>
         </div>
       </section>
 
-      <!-- Interface Showcase -->
-      <section id="interface" class="sec sec--alt">
+      <!-- Backups -->
+      <section id="backups" class="sec">
+        <div class="wrap two-col">
+          <div data-rv>
+            <p class="kicker">Automatic backup and restore</p>
+            <h2 class="h2">Server died? Your passwords didn’t.</h2>
+            <p class="lead">When you run your own Vaultwarden server, backups are your job. Vaultkeeper does that job for you.</p>
+            <ul class="ticks">
+              <li>A fresh copy every day or every week, in a folder you choose</li>
+              <li>Locked with your own backup password</li>
+              <li>Attached files are saved too</li>
+              <li>A warning if the last backup is getting old</li>
+            </ul>
+            <p class="small">Turn it on once in Settings. Backups run while your vault is unlocked.</p>
+          </div>
+
+          <ol class="flow" data-rv>
+            <li><span class="flow-ic"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="8" rx="2"></rect><rect x="2" y="13" width="20" height="8" rx="2"></rect><line x1="6" y1="7" x2="6.01" y2="7"></line><line x1="6" y1="17" x2="6.01" y2="17"></line></svg></span><div><strong>Your server</strong><span>Where your passwords live today</span></div></li>
+            <li class="is-main"><span class="flow-ic"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg></span><div><strong>Your backup folder</strong><span>A USB drive, or a cloud folder such as iCloud or OneDrive</span></div></li>
+            <li><span class="flow-ic"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg></span><div><strong>Everything back</strong><span>Restore from Settings, to the same server or a new one</span></div></li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- Comparison. Facts and versions are in the note below the table; recheck them when changing it. -->
+      <section id="compare" class="sec sec--alt">
         <div class="wrap">
           <header class="sec-head" data-rv>
-            <p class="kicker">Interface</p>
-            <h2>One keystroke away.</h2>
-            <p>Native windows that open right away and follow your system theme.</p>
+            <p class="kicker">Compare</p>
+            <h2>Why not just use Bitwarden Desktop?</h2>
+            <p>It is a good app, and it works with your server too. Vaultkeeper is a small native alternative that is quicker to reach and looks after your backups.</p>
+          </header>
+
+          <div class="table-wrap" data-rv>
+            <table class="compare">
+              <thead>
+                <tr><td></td><th scope="col">Vaultkeeper</th><th scope="col">Bitwarden Desktop</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Automatic backups</th><td class="yes">Daily or weekly</td><td>Only by hand</td></tr>
+                <tr><th scope="row">Search from any app with a shortcut</th><td class="yes">Yes</td><td>No</td></tr>
+                <tr><th scope="row">Download size on Windows</th><td class="yes">16 MB</td><td>153 MB</td></tr>
+                <tr><th scope="row">How it is built</th><td class="yes">A small native app</td><td>A web app with its own browser inside (Electron)</td></tr>
+                <tr><th scope="row">Free and open source</th><td class="yes">Yes</td><td>Yes</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="trust-note" data-rv>Checked on 22 December 2026 with Vaultkeeper 0.11.2 and Bitwarden Desktop 2026.11.2 (64-bit Windows installers). You can use both apps with the same server.</p>
+        </div>
+      </section>
+
+      <!-- Interface Showcase -->
+      <section id="interface" class="sec">
+        <div class="wrap">
+          <header class="sec-head" data-rv>
+            <p class="kicker">Screenshots</p>
+            <h2>Take a look around.</h2>
+            <p>Real windows of the app, in light and dark.</p>
           </header>
 
           <div data-tab-group="screenshots" class="tabs-container" data-rv>
@@ -397,114 +310,108 @@
 
             <div role="tabpanel" id="panel-ss-quick" aria-labelledby="tab-ss-quick" tabindex="0" class="showcase-panel">
               <div class="showcase-panel__media">
-                <div class="themed-shot">
-                  <img src="screenshots/quick-light.webp" alt="Vaultkeeper Quick Panel in light theme with fuzzy search and keyboard shortcuts" width="1120" height="724" loading="lazy" class="themed-shot__img themed-shot__img--light">
-                  <img src="screenshots/quick.webp" alt="Vaultkeeper Quick Panel in dark theme with fuzzy search and keyboard shortcuts" width="1120" height="724" loading="lazy" class="themed-shot__img themed-shot__img--dark">
-                </div>
+                <picture class="themed-shot">
+                  <source data-dark-source media="(prefers-color-scheme: dark)" srcset="screenshots/quick.webp">
+                  <img src="screenshots/quick-light.webp" alt="The Quick Panel with a search field and a list of logins" width="1120" height="724" loading="lazy">
+                </picture>
               </div>
               <div class="showcase-panel__copy">
                 <h3>Quick Panel</h3>
-                <p>Type a few letters, press Enter, and move on. Copy usernames, passwords, or 2FA codes, or auto-type without touching the clipboard.</p>
+                <p>Quick search for your vault, without leaving the app you are in. Copy a username, a password or a 2FA code from the keyboard.</p>
               </div>
             </div>
 
             <div role="tabpanel" id="panel-ss-generator" aria-labelledby="tab-ss-generator" tabindex="0" hidden class="showcase-panel">
               <div class="showcase-panel__media">
-                <div class="themed-shot">
-                  <img src="screenshots/generator-light.webp" alt="Vaultkeeper Password and Passphrase Generator in light theme" width="840" height="824" loading="lazy" class="themed-shot__img themed-shot__img--light">
-                  <img src="screenshots/generator.webp" alt="Vaultkeeper Password and Passphrase Generator in dark theme" width="840" height="824" loading="lazy" class="themed-shot__img themed-shot__img--dark">
-                </div>
+                <picture class="themed-shot">
+                  <source data-dark-source media="(prefers-color-scheme: dark)" srcset="screenshots/generator.webp">
+                  <img src="screenshots/generator-light.webp" alt="The password generator with length and character options" width="840" height="824" loading="lazy">
+                </picture>
               </div>
               <div class="showcase-panel__copy">
-                <h3>Password &amp; Passphrase Generator</h3>
-                <p>Open it straight from the tray or a hotkey. Switch between random passwords and readable passphrases with one click.</p>
+                <h3>Password generator</h3>
+                <p>Strong passwords, or a few easy words you can actually type. Open it from the tray or with a shortcut.</p>
               </div>
             </div>
 
             <div role="tabpanel" id="panel-ss-manager" aria-labelledby="tab-ss-manager" tabindex="0" hidden class="showcase-panel">
               <div class="showcase-panel__media">
-                <div class="themed-shot">
-                  <img src="screenshots/manager-light.webp" alt="Vaultkeeper Manager window in light theme" width="2200" height="1400" loading="lazy" class="themed-shot__img themed-shot__img--light">
-                  <img src="screenshots/manager-dark.webp" alt="Vaultkeeper Manager window in dark theme" width="2200" height="1400" loading="lazy" class="themed-shot__img themed-shot__img--dark">
-                </div>
+                <picture class="themed-shot">
+                  <source data-dark-source media="(prefers-color-scheme: dark)" srcset="screenshots/manager-dark.webp">
+                  <img src="screenshots/manager-light.webp" alt="The main window with folders, a list of logins and login details" width="2200" height="1400" loading="lazy">
+                </picture>
               </div>
               <div class="showcase-panel__copy">
-                <h3>Full Vault Manager</h3>
-                <p>Browse folders, organizations, reports, and Archive. Share a login with a one-time Send, restore old passwords, or attach files in one clean window.</p>
+                <h3>Your whole vault</h3>
+                <p>Logins, cards, notes and files, sorted in folders. Share a login or bring back an old password in a click.</p>
               </div>
             </div>
 
             <div role="tabpanel" id="panel-ss-settings" aria-labelledby="tab-ss-settings" tabindex="0" hidden class="showcase-panel">
               <div class="showcase-panel__media">
-                <div class="themed-shot">
-                  <img src="screenshots/settings-light.webp" alt="Vaultkeeper Settings window in light theme" width="1280" height="1280" loading="lazy" class="themed-shot__img themed-shot__img--light">
-                  <img src="screenshots/settings-dark.webp" alt="Vaultkeeper Settings window in dark theme" width="1280" height="1280" loading="lazy" class="themed-shot__img themed-shot__img--dark">
-                </div>
+                <picture class="themed-shot">
+                  <source data-dark-source media="(prefers-color-scheme: dark)" srcset="screenshots/settings-dark.webp">
+                  <img src="screenshots/settings-light.webp" alt="The Settings window with locking, unlock and leak check options" width="1280" height="1280" loading="lazy">
+                </picture>
               </div>
               <div class="showcase-panel__copy">
-                <h3>Clear, Honest Controls</h3>
-                <p>Adjust locking, biometrics, PIN unlock, scheduled backups, browser pairing, SSH agent, and CLI access. Everything is opt-in and easy to find.</p>
+                <h3>Settings you can understand</h3>
+                <p>Choose when the vault locks, how you unlock it, where backups go and which browsers may connect.</p>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- CLI Spotlight -->
-      <section id="cli" class="sec">
-        <div class="wrap cli-spotlight">
-          <div data-rv>
-            <p class="kicker">Command line &amp; AI</p>
-            <h2 class="sec-head" style="margin-bottom: 14px; font-family: var(--font-display); font-size: clamp(1.9rem, 1.15rem + 2.4vw, 2.9rem); font-weight: 800; line-height: 1.08; letter-spacing: -0.032em;">A powerful CLI for humans and AI agents.</h2>
-            <p style="color: var(--text-secondary); font-size: 1.05rem;">
-              Give scripts and coding agents access to the exact credentials they need, without storing plaintext secrets on disk.
-            </p>
-            <ul class="cli-points">
-              <li>Run any command with <code class="inline-code">vk://</code> secret references injected into its environment</li>
-              <li>Pipe credentials cleanly to stdin with explicit private-field guardrails</li>
-              <li>Create self-deleting encrypted Sends right from your shell</li>
-            </ul>
-            <div class="cli-security-note">
-              <svg class="icon cli-security-note__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-              </svg>
-              <div>
-                <strong>Not all logins are available in the CLI.</strong> Only logins where you explicitly check <strong>Allow CLI access</strong> can be read by scripts or AI agents. Everything else stays hidden.
-              </div>
-            </div>
-            <div class="action-row">
-              <a href="cli.html" class="btn btn--primary">Read CLI docs &rarr;</a>
-              <a href="https://github.com/avbel/vaultkeeper/blob/main/skills/vaultkeeper-cli/SKILL.md" target="_blank" rel="noopener noreferrer" class="btn btn--ghost">AI Agent Skill</a>
-            </div>
+      <!-- Privacy -->
+      <section id="privacy" class="sec sec--alt">
+        <div class="wrap">
+          <header class="sec-head" data-rv>
+            <p class="kicker">Private by design</p>
+            <h2>Your secrets stay yours.</h2>
+          </header>
+
+          <div class="trust-grid">
+            <article class="card" data-rv>
+              <div class="card-ic" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></div>
+              <h3>Locked by default</h3>
+              <p>Your vault is stored encrypted on your computer. A password is only opened when you copy it, fill it or look at it.</p>
+            </article>
+
+            <article class="card" data-rv>
+              <div class="card-ic" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg></div>
+              <h3>No tracking, no ads</h3>
+              <p>Your vault moves between your computer and your server. It never passes through us, and we collect nothing about you.</p>
+            </article>
+
+            <article class="card" data-rv>
+              <div class="card-ic" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg></div>
+              <h3>Open for anyone to check</h3>
+              <p>All the code is public on GitHub. Vaultkeeper has not had an independent security audit, and we would rather tell you that here.</p>
+            </article>
           </div>
 
-          <div class="terminal" data-rv>
-            <div class="terminal__bar">
-              <div class="terminal__dots" aria-hidden="true"><span></span><span></span><span></span></div>
-              <span class="terminal__title">vaultkeeper cli</span>
+          <div class="dev-card" data-rv>
+            <div class="card-ic" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg></div>
+            <div class="dev-card__copy">
+              <h3>For developers, CLI fans and AI agents</h3>
+              <p>Let AI agents and scripts use only the logins you choose. Everything else stays hidden. Your SSH keys can live in the vault too, with the built-in SSH agent.</p>
             </div>
-            <pre class="terminal__body"><code><span class="t-dim"># Inject vault secrets into a command's environment</span>
-<span class="t-cmd">$</span> vaultkeeper run <span class="t-flag">--env-file</span> .env <span class="t-flag">--allow-private</span> -- npm start
-
-<span class="t-dim"># Share a secret via a one-time expiring Send link</span>
-<span class="t-cmd">$</span> printf <span class="t-str">'staging-token'</span> | vaultkeeper send \
-    <span class="t-flag">--title</span> <span class="t-str">'Staging access'</span> <span class="t-flag">--max-views</span> 1 <span class="t-flag">--ttl</span> 1h <span class="t-flag">--send-immediately</span>
-<span class="t-str">https://vault.example.com/#/send/...</span>
-
-<span class="t-dim"># Structured JSON output for scripts &amp; AI agents</span>
-<span class="t-cmd">$</span> vaultkeeper list
-[{"key":"prod-db","title":"Production DB"}]</code></pre>
+            <div class="action-row">
+              <a href="cli.html" class="btn btn--ghost btn--sm">Command line guide</a>
+              <a href="https://github.com/avbel/vaultkeeper#linux-optional-bpf-protection" target="_blank" rel="noopener noreferrer" class="btn btn--ghost btn--sm">Extra protection on Linux</a>
+            </div>
           </div>
         </div>
       </section>
 
       <!-- Install & Browser Extensions -->
-      <section id="install" class="sec sec--alt">
+      <section id="install" class="sec">
         <div class="wrap">
           <header class="sec-head" data-rv>
             <p class="kicker">Get started</p>
             <h2>Up and running in a minute.</h2>
-            <p>Native installers for every desktop, plus verified checksums on every release.</p>
+            <p>Already use Vaultwarden? Sign in with the same server, email and master password. Your logins are already there.</p>
           </header>
 
           <div class="install-card" data-rv>
@@ -517,7 +424,14 @@
 
               <!-- macOS -->
               <div role="tabpanel" id="panel-os-macos" aria-labelledby="tab-os-macos" tabindex="0" class="install-panel">
-                <p>Requires macOS 13 or newer on Apple silicon. Install with Homebrew or grab the disk image directly.</p>
+                <p>For Macs with Apple silicon (M1 or newer), macOS 13 or later.</p>
+                <div class="action-row">
+                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="-arm64.dmg" target="_blank" rel="noopener noreferrer" class="btn btn--primary btn--sm">
+                    <svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                    <span>Download for Mac</span>
+                  </a>
+                </div>
+                <p class="small">Prefer Homebrew?</p>
                 <div class="code-bar code-bar--soft">
                   <div class="code-bar__content">
                     <span class="code-bar__prompt" aria-hidden="true">$</span>
@@ -533,45 +447,44 @@
                     </svg>
                   </button>
                 </div>
-                <div class="action-row">
-                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="-arm64.dmg" target="_blank" rel="noopener noreferrer" class="btn btn--primary btn--sm">
-                    <svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                      <polyline points="7 10 12 15 17 10"></polyline>
-                      <line x1="12" y1="15" x2="12" y2="3"></line>
-                    </svg>
-                    <span>Download .dmg (Apple silicon)</span>
-                  </a>
-                </div>
-                <p style="font-size: 0.86rem; color: var(--text-muted);">
-                  <strong>Upgrading from a version older than 0.5.4?</strong> From 0.5.5 the app is signed with an Apple Developer ID and notarized, and older copies cannot update to it by themselves. Install <a href="https://github.com/avbel/vaultkeeper/releases/tag/v0.5.4" target="_blank" rel="noopener noreferrer">0.5.4</a> first, which then updates itself to 0.5.5, or reinstall: download the latest .dmg above and replace the app in Applications. When macOS then asks for your keychain password once, choose <strong>Always Allow</strong>, not <em>Allow</em>, so later updates do not ask again.
-                </p>
               </div>
 
               <!-- Windows -->
               <div role="tabpanel" id="panel-os-windows" aria-labelledby="tab-os-windows" tabindex="0" hidden class="install-panel">
-                <p>
-                  Requires Windows 11 24H2 or newer on x64 or ARM64. Pick an installer below, or grab a portable ZIP from <a href="https://github.com/avbel/vaultkeeper/releases/latest" target="_blank" rel="noopener noreferrer" class="text-link">GitHub Releases</a>.
-                </p>
+                <p>For Windows 11, version 24H2 or later.</p>
                 <div class="action-row">
                   <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="-x64-setup.exe" target="_blank" rel="noopener noreferrer" class="btn btn--primary btn--sm">
-                    <svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                      <polyline points="7 10 12 15 17 10"></polyline>
-                      <line x1="12" y1="15" x2="12" y2="3"></line>
-                    </svg>
-                    <span>Download Installer (x64)</span>
+                    <svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                    <span>Download for Windows</span>
                   </a>
                   <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="-arm64-setup.exe" target="_blank" rel="noopener noreferrer" class="btn btn--ghost btn--sm">
-                    <span>Download Installer (ARM64)</span>
+                    <span>Windows on ARM</span>
+                  </a>
+                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="-x64.zip" target="_blank" rel="noopener noreferrer" class="btn btn--ghost btn--sm">
+                    <span>Portable ZIP</span>
                   </a>
                 </div>
               </div>
 
               <!-- Linux -->
               <div role="tabpanel" id="panel-os-linux" aria-labelledby="tab-os-linux" tabindex="0" hidden class="install-panel">
-                <p>Wayland on GNOME, KDE Plasma, Sway, and Hyprland (Ubuntu, Fedora, Arch Linux) for x86_64 and ARM64.</p>
-                <p>Optional: lock Vaultkeeper's files and memory away from other programs with the <a href="https://github.com/avbel/vaultkeeper#linux-optional-bpf-protection" target="_blank" rel="noopener noreferrer">BPF protection</a>.</p>
+                <p>For Ubuntu, Fedora and Arch Linux with GNOME, KDE Plasma, Sway or Hyprland (Wayland only).</p>
+                <div class="action-row">
+                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="_amd64.deb" target="_blank" rel="noopener noreferrer" class="btn btn--primary btn--sm">
+                    <svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                    <span>Ubuntu (.deb)</span>
+                  </a>
+                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset=".x86_64.rpm" target="_blank" rel="noopener noreferrer" class="btn btn--ghost btn--sm">
+                    <span>Fedora (.rpm)</span>
+                  </a>
+                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="PKGBUILD" target="_blank" rel="noopener noreferrer" class="btn btn--ghost btn--sm">
+                    <span>Arch Linux (PKGBUILD)</span>
+                  </a>
+                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn--ghost btn--sm">
+                    <span>ARM and other files</span>
+                  </a>
+                </div>
+                <p class="small">Prefer Homebrew?</p>
                 <div class="code-bar code-bar--soft">
                   <div class="code-bar__content">
                     <span class="code-bar__prompt" aria-hidden="true">$</span>
@@ -587,20 +500,6 @@
                     </svg>
                   </button>
                 </div>
-                <div class="action-row">
-                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="_amd64.deb" target="_blank" rel="noopener noreferrer" class="btn btn--primary btn--sm">
-                    <span>Download .deb (x86_64)</span>
-                  </a>
-                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset=".x86_64.rpm" target="_blank" rel="noopener noreferrer" class="btn btn--ghost btn--sm">
-                    <span>Download .rpm (x86_64)</span>
-                  </a>
-                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" data-release-asset="PKGBUILD" target="_blank" rel="noopener noreferrer" class="btn btn--ghost btn--sm">
-                    <span>Arch PKGBUILD</span>
-                  </a>
-                  <a href="https://github.com/avbel/vaultkeeper/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn--ghost btn--sm">
-                    <span>ARM64 &amp; .tar.gz</span>
-                  </a>
-                </div>
               </div>
             </div>
           </div>
@@ -608,9 +507,9 @@
           <!-- Browser Extension Store Badges -->
           <div class="browser-band" data-rv>
             <div class="browser-band__copy">
-              <h3>Browser Extension</h3>
-              <p>Autofill logins, passkeys, and bank cards through native Vaultkeeper windows so web pages never touch your vault.</p>
-              <p class="browser-band__note"><strong>Requires the desktop app.</strong> The extension will not work without Vaultkeeper installed.</p>
+              <h3>Then add the browser extension</h3>
+              <p>It fills your logins, passkeys and bank cards, and keeps no passwords itself.</p>
+              <p class="browser-band__note"><strong>Install the desktop app first.</strong> The extension does not work without it.</p>
             </div>
 
             <div class="browser-band__stores">
@@ -650,7 +549,7 @@
                     <circle cx="16" cy="16" r="5.1" fill="#4285F4"></circle>
                   </svg>
                   <span class="store-badge__text">
-                    <span class="store-badge__sub">Chrome &amp; Edge</span>
+                    <span class="store-badge__sub">Chrome, Edge, Brave</span>
                     <span class="store-badge__name">Chrome Web Store</span>
                   </span>
                 </a>
@@ -668,7 +567,7 @@
           <!-- Try Offline -->
           <div class="quiet-callout" data-rv>
             <p>
-              <strong>No server handy?</strong> Try the demo vault offline with <code id="cmd-mock" class="inline-code">vaultkeeper --mock</code> (password: <code class="inline-code">mock</code>).
+              <strong>No server yet?</strong> Look around in a demo vault. Install the app, then run <code id="cmd-mock" class="inline-code">vaultkeeper --mock</code> in a terminal (password: <code class="inline-code">mock</code>).
             </p>
             <button type="button" data-copy-target="cmd-mock" aria-label="Copy offline demo command" class="copy-btn">
               <svg class="icon icon--sm icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -683,66 +582,62 @@
         </div>
       </section>
 
-      <!-- Private by Design -->
-      <section id="privacy" class="sec">
-        <div class="wrap">
+      <!-- FAQ -->
+      <section id="faq" class="sec sec--alt">
+        <div class="wrap faq-grid">
           <header class="sec-head" data-rv>
-            <p class="kicker">Private by design</p>
-            <h2>Your secrets stay yours.</h2>
-            <p>No cloud lock-in, no tracking, no background noise. Just your self-hosted server and your machine.</p>
+            <p class="kicker">Questions</p>
+            <h2>Good to know before you start.</h2>
           </header>
 
-          <div class="trust-grid">
-            <article class="card" data-rv>
-              <div class="card-ic" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                </svg>
-              </div>
-              <h3>Unlocked only when you ask</h3>
-              <p>Your vault stays encrypted at rest and secrets are revealed only the moment you copy, fill, or inspect them.</p>
-            </article>
-
-            <article class="card" data-rv>
-              <div class="card-ic" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
-                  <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
-                  <line x1="6" y1="6" x2="6.01" y2="6"></line>
-                  <line x1="6" y1="18" x2="6.01" y2="18"></line>
-                </svg>
-              </div>
-              <h3>Made for self-hosting</h3>
-              <p>Connects directly to your own Vaultwarden server and stays usable offline whenever you lose connection.</p>
-            </article>
-
-            <article class="card" data-rv>
-              <div class="card-ic" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                </svg>
-              </div>
-              <h3>Optional kernel lock on Linux</h3>
-              <p>Only the Vaultkeeper build you enrolled can open its vault files or read its memory. Other programs are refused by the kernel, even when they run as you.</p>
-              <a href="https://github.com/avbel/vaultkeeper#linux-optional-bpf-protection" target="_blank" rel="noopener noreferrer" class="card-link">How it works &rarr;</a>
-            </article>
-            <article class="card card--wide" data-rv>
-              <div class="card-ic" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="16 18 22 12 16 6"></polyline>
-                  <polyline points="8 6 2 12 8 18"></polyline>
-                </svg>
-              </div>
-              <h3>Open source, start to finish</h3>
-              <p>Licensed under GPL-3.0, built in the open on GitHub, and published with verifiable checksums for every release.</p>
-            </article>
+          <div class="faq" data-rv>
+            <details>
+              <summary>Is there a desktop app for Vaultwarden?</summary>
+              <p>Vaultwarden itself is only the server, so it has no desktop app of its own. Vaultkeeper is one made for it. It runs on Mac, Windows 11 and Linux.</p>
+            </details>
+            <details>
+              <summary>Is it really free?</summary>
+              <p>Yes. There is no paid plan, no trial and no ads. Vaultkeeper is open source, made by one developer, and supported by donations.</p>
+            </details>
+            <details>
+              <summary>Do I need my own server?</summary>
+              <p>Yes. Vaultkeeper opens the vault on a <a href="https://github.com/dani-garcia/vaultwarden" target="_blank" rel="noopener noreferrer">Vaultwarden</a> server. That is a free password server that you, or someone you trust, runs at home or on a small rented computer.</p>
+            </details>
+            <details>
+              <summary>Do I have to move my passwords?</summary>
+              <p>No. Sign in and the logins on your server are there. Nothing is moved or changed, and your other apps keep working.</p>
+            </details>
+            <details>
+              <summary>Can I keep using the Bitwarden app on my phone?</summary>
+              <p>Yes. Both apps use the same server, so a password you save on the phone shows up in Vaultkeeper, and the other way round.</p>
+            </details>
+            <details>
+              <summary>Does it work with a bitwarden.com account?</summary>
+              <p>Vaultkeeper is made for Vaultwarden, and that is what we test it with. We do not promise that bitwarden.com accounts work.</p>
+            </details>
+            <details>
+              <summary>How do I back up my Vaultwarden vault?</summary>
+              <p>Open Settings in Vaultkeeper, go to Backup, pick a folder, set a backup password and turn on automatic backups. To get everything back, use Restore on the same page. It saves your own vault, so if other people share your server, back up the server too.</p>
+            </details>
+            <details>
+              <summary>What if my server is offline?</summary>
+              <p>You can still open your vault and use your logins. Vaultkeeper keeps an encrypted copy on your computer and syncs again when the server is back.</p>
+            </details>
+            <details>
+              <summary>Is it made by Bitwarden?</summary>
+              <p>No. Vaultkeeper is an independent project. It is not affiliated with Bitwarden Inc. or the Vaultwarden project.</p>
+            </details>
           </div>
-
-          <p class="trust-note" data-rv>
-            Vaultkeeper is an independent open-source project tested against Vaultwarden. It is not affiliated with Bitwarden Inc. or the Vaultwarden project, and has not had an independent security audit.
-          </p>
         </div>
+      </section>
+
+      <!-- Closing call to action -->
+      <section class="closing" data-rv>
+        <h2>Give your passwords a faster home.</h2>
+        <a href="#install" class="btn btn--primary btn--lg">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <span data-download-label>Download free</span>
+        </a>
       </section>
     </main>
 
@@ -1307,7 +1202,7 @@
     </footer>
   </div>
 
-  <script src="app.js?v=9" defer></script>
+  <script src="app.js?v=10" defer></script>
   <script src="holiday.js?v=3" defer></script>
 </body>
 </html>

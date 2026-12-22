@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Vaultkeeper CLI Documentation - Password Manager CLI for Humans &amp; AI Agents</title>
-  <meta name="description" content="Vaultkeeper password manager CLI documentation for developers and AI agents: inject vk:// secrets into commands, pipe credentials safely, and create encrypted Sends.">
+  <title>Vaultkeeper CLI - Vaultwarden Command Line for Scripts &amp; AI Agents</title>
+  <meta name="description" content="Use your Vaultwarden logins from the command line. Pass secrets to commands and AI agents, share only the logins you choose, and send one-time links.">
   <meta name="keywords" content="password manager CLI, Vaultwarden CLI, AI agent secrets CLI, vk:// secret injection, op run alternative, Bitwarden Send CLI, Vaultkeeper">
   <meta name="author" content="avbel">
   <meta name="robots" content="index, follow">
@@ -41,11 +41,10 @@
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafbfe">
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#080a0f">
   <link rel="icon" type="image/svg+xml" href="vaultkeeper-icon.svg">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
   <script>document.documentElement.classList.add('has-js');(function(){var d=new Date(),m=d.getMonth()+1,day=d.getDate();if((m===12&&day>=20)||(m===1&&day<=8))document.documentElement.classList.add('is-newyear');})();</script>
-  <link rel="stylesheet" href="styles.css?v=14">
+  <link rel="stylesheet" href="styles.css?v=15">
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -65,10 +64,11 @@
 
         <nav aria-label="Primary" class="nav">
           <a href="index.html#features">Features</a>
-          <a href="index.html#interface">Interface</a>
+          <a href="index.html#backups">Backups</a>
+          <a href="index.html#compare">Compare</a>
+          <a href="index.html#faq">FAQ</a>
           <a href="cli.html" aria-current="page">CLI</a>
-          <a href="index.html#install">Install</a>
-          <a href="index.html#privacy">Privacy</a>
+          <a href="index.html#donate">Donate</a>
         </nav>
 
         <div class="header-actions">
@@ -364,7 +364,7 @@ DB_PASSWORD=vk://prod-db/password
     </footer>
   </div>
 
-  <script src="app.js?v=9" defer></script>
+  <script src="app.js?v=10" defer></script>
   <script src="holiday.js?v=3" defer></script>
 </body>
 </html>
