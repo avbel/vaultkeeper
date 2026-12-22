@@ -80,10 +80,6 @@ html.is-newyear .site-footer {
   line-height: 0;
 }
 
-.ny-logo-wrap--final {
-  margin-inline: auto;
-}
-
 .ny-santa-hat {
   position: absolute;
   z-index: 2;
@@ -103,14 +99,6 @@ html.is-newyear .site-footer {
 
 .brand:hover .ny-logo-wrap--header .ny-santa-hat {
   transform: translateY(-1px) rotate(14deg) scale(1.05);
-}
-
-.ny-logo-wrap--final .ny-santa-hat {
-  width: 39px;
-  height: 34px;
-  top: -15px;
-  left: 5px;
-  transform: rotate(10deg);
 }
 
 .ny-logo-wrap--footer .ny-santa-hat {

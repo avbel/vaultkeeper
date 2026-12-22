@@ -212,9 +212,8 @@
   const mountDecorations = () => {
     if (document.querySelector('.ny-header-decor')) return;
 
-    // 1. Santa's hat on Vaultkeeper logos (header, closing CTA, footer)
+    // 1. Santa's hat on Vaultkeeper logos (header, footer)
     wrapLogoWithHat('.site-header .brand-logo', 'header', 'hdr');
-    wrapLogoWithHat('.final-card .final-logo', 'final', 'cta');
     wrapLogoWithHat('.site-footer .footer-logo', 'footer', 'ftr');
 
     // 2. Header snow & garland
@@ -274,22 +273,18 @@
       snowfall.className = 'ny-snowfall';
       snowfall.setAttribute('aria-hidden', 'true');
       const flakes = [
-        [4, 4, 15, -2, 18, 0.55],
-        [11, 3, 18, -9, -14, 0.45],
-        [19, 5, 13, -5, 22, 0.5],
-        [27, 3, 20, -14, -18, 0.4],
-        [35, 4, 16, -7, 16, 0.55],
-        [43, 3, 22, -11, -12, 0.35],
-        [52, 5, 14, -3, 20, 0.48],
-        [61, 3, 19, -15, -16, 0.42],
-        [69, 4, 15, -6, 15, 0.52],
-        [77, 3, 21, -12, -20, 0.4],
-        [85, 5, 13, -4, 18, 0.5],
-        [93, 4, 17, -10, -15, 0.46],
-        [15, 4, 17, -13, 14, 0.38],
-        [48, 3, 23, -16, -16, 0.34],
-        [73, 5, 16, -8, 22, 0.44],
-        [89, 3, 20, -1, -12, 0.4],
+        [5, 4, 36, -2, 16, 0.5],
+        [13, 3, 36, -17, -14, 0.42],
+        [22, 4, 36, -8, 18, 0.46],
+        [30, 3, 36, -26, -16, 0.36],
+        [39, 4, 36, -11, 15, 0.44],
+        [47, 3, 36, -29, -15, 0.38],
+        [55, 5, 36, -14, 18, 0.46],
+        [63, 3, 36, -32, -12, 0.37],
+        [72, 4, 36, -5, 16, 0.46],
+        [80, 3, 36, -20, -16, 0.4],
+        [88, 5, 36, -23, 17, 0.45],
+        [95, 3, 36, -35, -13, 0.38],
       ];
       snowfall.innerHTML = flakes
         .map(
@@ -328,7 +323,7 @@
   // Load holiday.css lazily only during Dec 20 – Jan 8, then mount DOM with zero flash
   const link = document.createElement('link');
   link.rel = 'stylesheet';
-  link.href = 'holiday.css?v=2';
+  link.href = 'holiday.css?v=3';
   link.onload = mountDecorations;
   document.head.appendChild(link);
 })();
