@@ -1376,6 +1376,19 @@ html[data-screenshot-theme="dark"] .themed-shot__img--dark {
   font-size: 0.93rem;
 }
 
+.browser-band__copy .browser-band__note {
+  margin-top: 4px;
+  padding-left: 10px;
+  border-left: 2px solid var(--warm-border);
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.browser-band__copy .browser-band__note strong {
+  color: var(--warm);
+  font-weight: 600;
+}
+
 .browser-band__stores {
   display: flex;
   flex-direction: column;
