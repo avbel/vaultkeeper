@@ -108,8 +108,9 @@ impl Inner {
                 client.key_rotation_data(&token).await
             })
             .await?;
-        // An earlier attempt that wrote nothing can't strand the account: a build blocked now (a
-        // blocker added since, an item grown too large) drops its key.
+        // An earlier attempt that wrote nothing can't strand the account: a build that fails now
+        // for a reason every retry meets (a blocker added since, an item grown too large) drops
+        // its key.
         let pending_unused = pending
             .as_ref()
             .is_some_and(|key| !upgrade::holds_rows_under(key, &sync, &rotation));
@@ -125,13 +126,11 @@ impl Inner {
         let built = match built {
             Ok(built) => built,
             Err(error) => {
-                // Only a refusal that every retry meets again. A wrong password must not drop
-                // it: an earlier attempt without an answer may not have written yet.
-                let blocked = matches!(
-                    error,
-                    Error::UnsupportedEncryption(UnsupportedEncryption::UpgradeBlocked(_))
-                );
-                if blocked && pending_unused {
+                // A wrong password is the one failure a retry doesn't meet again; dropping the
+                // key for it could lose one an earlier attempt without an answer still writes.
+                // Any other (a blocker, an unreadable device key, the KDF) would strand the
+                // account on every retry.
+                if pending_unused && !matches!(error, Error::InvalidPassword) {
                     self.save_upgrade_token(&ctx, None).await?;
                 }
                 return Err(error);

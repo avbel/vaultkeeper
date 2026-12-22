@@ -231,7 +231,8 @@ impl Vault {
             return Ok(());
         }
         let credential_id = credential_id.to_vec();
-        self.inner
+        let saved = self
+            .inner
             .edit_passkeys(
                 PasskeyTarget::Existing(item.clone()),
                 move |key, passkeys| {
@@ -251,8 +252,12 @@ impl Vault {
                     Ok(())
                 },
             )
-            .await
-            .map(drop)
+            .await;
+        if let Err(error) = saved {
+            // As above: offline, or a V2 upgrade not finished yet, must not fail the sign-in.
+            tracing::warn!(%error, "the passkey's signature counter was not saved");
+        }
+        Ok(())
     }
 }
 

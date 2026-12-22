@@ -86,6 +86,7 @@ pub enum UnsupportedEncryptionDto {
     EmergencyTakeoverV2,
     UpgradeBlocked(UpgradeBlockerDto),
     UpgradeUnfinished,
+    UpgradeSyncing,
 }
 
 /// Mirror of `vk_vault::UpgradeBlocker`.
@@ -143,6 +144,7 @@ impl From<UnsupportedEncryption> for UnsupportedEncryptionDto {
             UnsupportedEncryption::EmergencyTakeoverV2 => Self::EmergencyTakeoverV2,
             UnsupportedEncryption::UpgradeBlocked(blocker) => Self::UpgradeBlocked(blocker.into()),
             UnsupportedEncryption::UpgradeUnfinished => Self::UpgradeUnfinished,
+            UnsupportedEncryption::UpgradeSyncing => Self::UpgradeSyncing,
         }
     }
 }
@@ -164,6 +166,7 @@ impl From<UnsupportedEncryptionDto> for UnsupportedEncryption {
                 Self::UpgradeBlocked(blocker.into())
             }
             UnsupportedEncryptionDto::UpgradeUnfinished => Self::UpgradeUnfinished,
+            UnsupportedEncryptionDto::UpgradeSyncing => Self::UpgradeSyncing,
         }
     }
 }

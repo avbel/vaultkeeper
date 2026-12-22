@@ -972,6 +972,7 @@ error-security-version-newer = This account's security level (version { $version
 error-item-newer-format = This item was saved in a newer format. Edit it in the official Bitwarden app
 error-emergency-takeover-v2 = Taking over an account with the new encryption isn't supported yet. Use the official Bitwarden app
 error-upgrade-blocked = The account was not upgraded to the new encryption: { $reason }
+error-upgrade-syncing = The upgrade to the new encryption is finishing, so changes can't be saved yet. They can once the vault has synced, which happens by itself as soon as the server can be reached
 error-upgrade-unfinished = The upgrade to the new encryption didn't finish, so changes can't be saved yet. Open Settings › General and press Upgrade to finish it
 upgrade-blocked-old-attachments = an item has an attachment saved in an older format; open the item in the official Bitwarden app and save the attachment again
 upgrade-blocked-private-key = the account's private key can't be opened

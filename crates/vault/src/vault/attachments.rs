@@ -140,8 +140,8 @@ impl Inner {
             })
             .await?;
         drop(serial);
-        // The data and its cleanup carry nothing under the user key, so a V2 upgrade that started
-        // meanwhile (it refuses contexts taken before it) doesn't stop them.
+        // The data carries nothing under the user key, so a V2 upgrade that started since the row
+        // was made (it refuses contexts taken before it) doesn't stop it.
         let fresh = self
             .unlocked_ctx()
             .ok()
@@ -165,14 +165,23 @@ impl Inner {
             .await;
         if let Err(error) = sent {
             // Without its data the attachment record is useless; remove it if the server lets us.
+            // Its context is taken under the lock: an upgrade during the transfer refused older ones.
             let _serial = self.sync_lock.lock().await;
-            let cleanup = self
-                .call(ctx, |client, token| async move {
-                    client
-                        .delete_attachment(&token, item_id, attachment_id)
-                        .await
-                })
-                .await;
+            let cleanup = match self
+                .unlocked_ctx()
+                .ok()
+                .filter(|fresh| fresh.epoch == ctx.epoch)
+            {
+                Some(ctx) => {
+                    self.call(&ctx, |client, token| async move {
+                        client
+                            .delete_attachment(&token, item_id, attachment_id)
+                            .await
+                    })
+                    .await
+                }
+                None => Err(Error::Locked),
+            };
             if let Err(cleanup) = cleanup {
                 tracing::warn!(%cleanup, "could not remove a half-uploaded attachment");
             }

@@ -400,12 +400,13 @@ Full design and review corrections: `docs/solutions/v2-encryption-plan.md`.
     approvals and emergency-contact confirmations are refused (`UpgradeUnfinished`), a sync that finds the server on
     the token's key switches to it, and a retry (the button, or by itself after the next master-password unlock or
     login, flag or not) reuses that key and accepts folders, Sends, item keys, sealed items and attachment keys already
-    under it. A log out keeps an unfinished upgrade's token in `upgrades/<id>.json` for the next login. After the
+    under it. A log out keeps an unfinished upgrade's token in `upgrades/<id>.json` for the next login (if that write fails, the
+    account directory stays instead). After the
     switch the token lets a PIN or biometric unlock enrolled with the old key go on and re-enroll with the new one,
     opens generated passwords, the backup password and the refresh token still sealed under the old key. Until the
     first sync after the switch the vault in memory or in `vault.json` is the V1 one: the key ring keeps the old key
     to read it (`KeyRing::with_retired`, never carried into a rebuilt ring, so V1 rows a server sends back later stay
-    unreadable), and writes wait (`UpgradeUnfinished`; Upgrade runs the sync). The token is dropped 30 days after the switch (`upgradedAt`). Items whose sealed `data` would pass
+    unreadable), and writes wait (`UpgradeSyncing`, which also asks for a sync; Upgrade runs one too). The token is dropped 30 days after the switch (`upgradedAt`). Items whose sealed `data` would pass
     Vaultwarden's 500,000-character limit block the upgrade (`ItemNotConvertible`).
   Other Vaultkeeper devices on the account lock once and forget their PIN, as for an upgrade elsewhere.
 - **Projection** (`vault/src/blob.rs`). Personal items of a V2 account are blob ciphers: `data` holds

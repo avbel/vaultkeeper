@@ -89,6 +89,9 @@ pub enum UnsupportedEncryption {
     /// hold some data under the new key already, so nothing is written until the upgrade is
     /// finished (Settings › General › Upgrade, or a sync that finds it done).
     UpgradeUnfinished,
+    /// This device's upgrade went through, but the vault in memory is still the one from before
+    /// it: nothing is written until the next sync replaces it.
+    UpgradeSyncing,
 }
 
 /// Why a V1 account is not upgraded to V2: the cases official clients skip
@@ -174,6 +177,10 @@ impl fmt::Display for UnsupportedEncryption {
             ),
             Self::UpgradeUnfinished => f.write_str(
                 "The upgrade to the new encryption didn't finish, so changes can't be saved yet",
+            ),
+            Self::UpgradeSyncing => f.write_str(
+                "The upgrade to the new encryption is finishing; changes can be saved after the \
+                 next sync",
             ),
         }
     }

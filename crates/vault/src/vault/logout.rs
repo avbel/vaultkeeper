@@ -48,26 +48,32 @@ impl Inner {
         if let Err(error) = wiped {
             errors.push(secret_error(error));
         }
-        // 4. An unfinished upgrade's token first: the record holding it goes next, and the
-        //    server may hold rows only its key opens.
-        if let Some(token) = &unfinished_upgrade
-            && let Err(error) = self.store.keep_upgrade_token(&id, token)
-        {
-            errors.push(error);
-        }
+        // 4. An unfinished upgrade's token first: the server may hold rows only its key opens.
+        //    Not kept elsewhere, it stays in the record, and the account directory with it (the
+        //    next login reads it there).
+        let token_kept = match &unfinished_upgrade {
+            Some(token) => self
+                .store
+                .keep_upgrade_token(&id, token)
+                .map_err(|error| errors.push(error))
+                .is_ok(),
+            None => true,
+        };
         // 5. `accounts/<id>/`: cache, settings, Touch ID blob, attachment temp files.
         //    `backups/<id>.json` stays.
-        let inner = Arc::clone(self);
-        let removed_id = Arc::clone(&id);
-        match self
-            .config
-            .runtime
-            .spawn_blocking(move || inner.store.remove_account(&removed_id))
-            .await
-        {
-            Ok(Ok(())) => {}
-            Ok(Err(error)) => errors.push(error),
-            Err(error) => errors.push(Error::task(error)),
+        if token_kept {
+            let inner = Arc::clone(self);
+            let removed_id = Arc::clone(&id);
+            match self
+                .config
+                .runtime
+                .spawn_blocking(move || inner.store.remove_account(&removed_id))
+                .await
+            {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) => errors.push(error),
+                Err(error) => errors.push(Error::task(error)),
+            }
         }
         if let Err(error) = self.store.save_index(&index) {
             errors.push(error);

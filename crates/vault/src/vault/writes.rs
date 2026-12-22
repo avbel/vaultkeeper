@@ -31,8 +31,12 @@ impl Inner {
         }
         // The server may hold some rows under the upgrade's new key already: anything written
         // under the old one now could end up under neither.
-        if self.pending_upgrade_key(&ctx).is_some() || ctx.keys.holds_retired() {
+        if self.pending_upgrade_key(&ctx).is_some() {
             return Err(UnsupportedEncryption::UpgradeUnfinished.into());
+        }
+        if ctx.keys.holds_retired() {
+            self.request_sync();
+            return Err(UnsupportedEncryption::UpgradeSyncing.into());
         }
         Ok(ctx)
     }

@@ -237,7 +237,8 @@ fn prepare_request(
             return Err(Error::unsupported("Only text Sends can be edited here"));
         }
         let key = send_key(base, keys)?;
-        // Kept as the server has it, unless under a key the account no longer uses.
+        // Kept as the server has it, unless under a key the account no longer uses. A safeguard:
+        // the only such ring (one holding a retired V1 key) refuses writes before this.
         let under_user_key =
             parse(&base.key).is_ok_and(|wrapped| wrapped.decrypt(&keys.user()).is_ok());
         let wrapped = if under_user_key {

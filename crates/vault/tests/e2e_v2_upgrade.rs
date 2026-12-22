@@ -536,6 +536,17 @@ fn assert_unfinished(result: vk_vault::Result<impl std::fmt::Debug>) {
     );
 }
 
+fn assert_syncing(result: vk_vault::Result<impl std::fmt::Debug>) {
+    let error = result.unwrap_err();
+    assert!(
+        matches!(
+            error,
+            vk_vault::Error::UnsupportedEncryption(UnsupportedEncryption::UpgradeSyncing)
+        ),
+        "{error:?}"
+    );
+}
+
 fn is_v2(vault: &Vault) -> bool {
     matches!(encryption(vault), Some(AccountEncryption::V2 { .. }))
 }
@@ -568,6 +579,15 @@ async fn a_failed_upgrade_blocks_writes_and_the_retry_keeps_its_key() {
     assert_unfinished(vault.save(None, drafts::login("Other", "bob", "pw")).await);
     let pending = pending_key(&test, &account);
     assert!(pending.is_cose());
+
+    // A mistyped password on the retry keeps the key: an attempt without an answer may still
+    // be writing under it.
+    let typo = vault
+        .upgrade_encryption(Zeroizing::new("not the password".into()))
+        .await
+        .unwrap_err();
+    assert!(matches!(typo, vk_vault::Error::InvalidPassword), "{typo:?}");
+    assert_eq!(pending_key(&test, &account).to_bytes(), pending.to_bytes());
 
     // As if an earlier attempt stopped after saving the folder under the new key.
     server
@@ -768,6 +788,28 @@ async fn items_read_after_the_switch_before_any_sync_and_after_a_restart() {
     draft.folder_id = Some(Arc::clone(&folder.id));
     let item = test.vault.save(None, draft).await.unwrap();
     let before = test.vault.draft(&item).unwrap();
+    let credential = vec![0xa7; 16];
+    let passkey = test
+        .vault
+        .save_passkey(
+            PasskeyTarget::New {
+                name: "Passkey site".to_owned(),
+                username: "anne".to_owned(),
+                uri: format!("https://{RP_ID}"),
+            },
+            NewPasskey {
+                credential_id: credential.clone(),
+                key_pkcs8: Zeroizing::new(b"pkcs8 stand-in".to_vec()),
+                rp_id: RP_ID.to_owned(),
+                rp_name: "Passkey".to_owned(),
+                user_handle: b"handle".to_vec(),
+                user_name: "anne".to_owned(),
+                user_display_name: "Anne".to_owned(),
+                discoverable: true,
+            },
+        )
+        .await
+        .unwrap();
 
     proxy.fail_next_rotation(RotationFault::SucceededThenSyncsFail);
     test.vault
@@ -776,7 +818,12 @@ async fn items_read_after_the_switch_before_any_sync_and_after_a_restart() {
         .unwrap();
     assert!(is_v2(&test.vault));
     assert!(test.vault.draft(&item).unwrap() == before, "read in memory");
-    assert_unfinished(test.vault.create_folder("Later").await);
+    assert_syncing(test.vault.create_folder("Later").await);
+    // A passkey sign-in only fails to store its counter.
+    test.vault
+        .set_passkey_counter(&passkey, &credential, 7)
+        .await
+        .unwrap();
 
     test.restart();
     let vault = &test.vault;
@@ -789,7 +836,7 @@ async fn items_read_after_the_switch_before_any_sync_and_after_a_restart() {
         "read from vault.json"
     );
     assert_eq!(vault.folders().unwrap()[0].name.as_ref(), "Work");
-    assert_unfinished(vault.create_folder("Later").await);
+    assert_syncing(vault.create_folder("Later").await);
 
     // "Upgrade" again finishes it with the sync.
     proxy.refuse_syncs(false);

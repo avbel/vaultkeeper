@@ -508,6 +508,7 @@ fn unsupported_encryption_text(reason: UnsupportedEncryption) -> String {
             upgrade_blocker_text(blocker),
         ),
         UnsupportedEncryption::UpgradeUnfinished => vk_i18n::t("error-upgrade-unfinished"),
+        UnsupportedEncryption::UpgradeSyncing => vk_i18n::t("error-upgrade-syncing"),
     }
 }
 
