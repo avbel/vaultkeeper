@@ -48,7 +48,14 @@ impl Inner {
         if let Err(error) = wiped {
             errors.push(secret_error(error));
         }
-        // 4. `accounts/<id>/`: cache, settings, Touch ID blob, attachment temp files.
+        // 4. An unfinished upgrade's token first: the record holding it goes next, and the
+        //    server may hold rows only its key opens.
+        if let Some(token) = &unfinished_upgrade
+            && let Err(error) = self.store.keep_upgrade_token(&id, token)
+        {
+            errors.push(error);
+        }
+        // 5. `accounts/<id>/`: cache, settings, Touch ID blob, attachment temp files.
         //    `backups/<id>.json` stays.
         let inner = Arc::clone(self);
         let removed_id = Arc::clone(&id);
@@ -62,15 +69,10 @@ impl Inner {
             Ok(Err(error)) => errors.push(error),
             Err(error) => errors.push(Error::task(error)),
         }
-        if let Some(token) = &unfinished_upgrade
-            && let Err(error) = self.store.keep_upgrade_token(&id, token)
-        {
-            errors.push(error);
-        }
         if let Err(error) = self.store.save_index(&index) {
             errors.push(error);
         }
-        // 5. The most recently used remaining account becomes active (locked).
+        // 6. The most recently used remaining account becomes active (locked).
         if let Some(next) = index.accounts.first() {
             match locked_active(&self.store, &self.config, next) {
                 Ok(active) => {

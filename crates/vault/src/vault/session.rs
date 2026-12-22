@@ -747,8 +747,12 @@ impl Inner {
             None => empty_profile(record),
         };
         let user_key_bytes = user_key.to_bytes();
-        // `vault.json` may still be from before this device's upgrade, if no sync followed it.
-        let retired = retired_user_key(record, &user_key);
+        // `vault.json` from before this device's upgrade, when no sync followed the switch.
+        let retired = retired_user_key(record, &user_key).filter(|_| {
+            cached
+                .as_ref()
+                .is_some_and(|cached| is_v1_profile(&cached.sync.profile))
+        });
         let keys = KeyRing::build(
             user_key,
             record.private_key.as_deref(),
@@ -920,3 +924,12 @@ fn login_error(error: vk_api::Error) -> Error {
 
 #[cfg(test)]
 mod tests;
+
+/// A V1 account's private key is type 2 under the user key; a V2 account's is type 7.
+fn is_v1_profile(profile: &Profile) -> bool {
+    profile
+        .private_key
+        .as_deref()
+        .and_then(|key| parse(key).ok())
+        .is_some_and(|key| !matches!(key, vk_crypto::EncString::CoseEncrypt0 { .. }))
+}

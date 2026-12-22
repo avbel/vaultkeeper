@@ -140,6 +140,14 @@ impl Inner {
             })
             .await?;
         drop(serial);
+        // The data and its cleanup carry nothing under the user key, so a V2 upgrade that started
+        // meanwhile (it refuses contexts taken before it) doesn't stop them.
+        let fresh = self
+            .unlocked_ctx()
+            .ok()
+            .filter(|fresh| fresh.epoch == ctx.epoch)
+            .ok_or(Error::Locked)?;
+        let ctx = &fresh;
         let attachment_id = upload.attachment_id.as_str();
         let sent = self
             .call(ctx, |client, token| async move {

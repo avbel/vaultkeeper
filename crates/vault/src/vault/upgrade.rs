@@ -70,6 +70,10 @@ impl Inner {
 
     async fn upgrade_locked(self: &Arc<Self>, password: &Zeroizing<String>) -> Result<()> {
         let ctx = self.unlocked_ctx()?;
+        if ctx.keys.holds_retired() {
+            // Switched, but the vault is still the one from before: the sync finishes it.
+            return self.sync_locked(&ctx).await;
+        }
         if ctx.keys.user().is_cose() {
             return Ok(());
         }
@@ -104,7 +108,7 @@ impl Inner {
                 client.key_rotation_data(&token).await
             })
             .await?;
-        // An earlier attempt that wrote nothing can't strand the account: a build refused now (a
+        // An earlier attempt that wrote nothing can't strand the account: a build blocked now (a
         // blocker added since, an item grown too large) drops its key.
         let pending_unused = pending
             .as_ref()
@@ -121,7 +125,13 @@ impl Inner {
         let built = match built {
             Ok(built) => built,
             Err(error) => {
-                if pending_unused {
+                // Only a refusal that every retry meets again. A wrong password must not drop
+                // it: an earlier attempt without an answer may not have written yet.
+                let blocked = matches!(
+                    error,
+                    Error::UnsupportedEncryption(UnsupportedEncryption::UpgradeBlocked(_))
+                );
+                if blocked && pending_unused {
                     self.save_upgrade_token(&ctx, None).await?;
                 }
                 return Err(error);

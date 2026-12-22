@@ -754,7 +754,8 @@ async fn a_refused_upgrade_that_wrote_nothing_leaves_the_account_writable() {
 }
 
 /// The server took the upgrade but no sync followed (the network dropped): the vault in memory
-/// and on disk is still the V1 one, and it reads with the old key, also after a restart.
+/// and on disk is still the V1 one. It reads with the old key, also after a restart, and nothing
+/// is written from it (a Send's seed would go back under the old key) until a sync replaces it.
 #[tokio::test(flavor = "multi_thread")]
 async fn items_read_after_the_switch_before_any_sync_and_after_a_restart() {
     let env = env();
@@ -775,6 +776,7 @@ async fn items_read_after_the_switch_before_any_sync_and_after_a_restart() {
         .unwrap();
     assert!(is_v2(&test.vault));
     assert!(test.vault.draft(&item).unwrap() == before, "read in memory");
+    assert_unfinished(test.vault.create_folder("Later").await);
 
     test.restart();
     let vault = &test.vault;
@@ -787,9 +789,12 @@ async fn items_read_after_the_switch_before_any_sync_and_after_a_restart() {
         "read from vault.json"
     );
     assert_eq!(vault.folders().unwrap()[0].name.as_ref(), "Work");
+    assert_unfinished(vault.create_folder("Later").await);
 
+    // "Upgrade" again finishes it with the sync.
     proxy.refuse_syncs(false);
-    vault.sync().await.unwrap();
+    vault.upgrade_encryption(password(&account)).await.unwrap();
+    vault.create_folder("Later").await.unwrap();
     let synced = vault.draft(&item).unwrap();
     assert_ne!(
         synced.revision_date, before.revision_date,

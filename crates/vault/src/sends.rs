@@ -236,7 +236,16 @@ fn prepare_request(
         if base.r#type != send_type::TEXT {
             return Err(Error::unsupported("Only text Sends can be edited here"));
         }
-        (send_key(base, keys)?, base.key.clone())
+        let key = send_key(base, keys)?;
+        // Kept as the server has it, unless under a key the account no longer uses.
+        let under_user_key =
+            parse(&base.key).is_ok_and(|wrapped| wrapped.decrypt(&keys.user()).is_ok());
+        let wrapped = if under_user_key {
+            base.key.clone()
+        } else {
+            EncString::encrypt_octets(key.seed(), &keys.user())?.to_string()
+        };
+        (key, wrapped)
     } else {
         let key = SendKey::generate();
         // Type 7 (octet stream) under a V2 user key, as official clients wrap the seed.
@@ -492,6 +501,31 @@ mod tests {
             "the kept password"
         );
         assert_eq!(request.max_access_count, Some(2));
+    }
+
+    /// A Send read through the V1 key a V2 upgrade retired keeps its seed, now under the key the
+    /// account uses: written back under the old one, it would open nowhere else.
+    #[test]
+    fn an_edit_of_a_send_under_a_retired_key_wraps_its_seed_with_the_current_key() {
+        let v1 = ring();
+        let (send, key) = stored("s1", "Door code", "4711", &v1);
+        let v2 = KeyRing::build(
+            vk_crypto::SymmetricKey::generate_xaes_256_gcm(),
+            None,
+            &[],
+            None,
+        )
+        .unwrap()
+        .with_retired(Some(v1.user_key_copy().unwrap()));
+        let draft = draft(&send, &v2).unwrap();
+
+        let request = prepare(&draft, Some(&send), &v2, NOW).unwrap();
+        assert_ne!(request.key, send.key);
+        let rewrapped = parse(&request.key)
+            .unwrap()
+            .decrypt_as(&v2.user(), vk_crypto::ContentFormat::OctetStream)
+            .unwrap();
+        assert_eq!(rewrapped.as_slice(), key.seed());
     }
 
     #[test]

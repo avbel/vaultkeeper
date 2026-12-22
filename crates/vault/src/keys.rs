@@ -40,8 +40,9 @@ const SUPPORTED_SECURITY_VERSION: u64 = 2;
 const BLOB_SECURITY_VERSION: u64 = 2;
 
 const USER_SLOT: &str = "user";
-/// The V1 user key this device upgraded the account from, while data saved under it may still be
-/// in memory or in `vault.json` (until a sync replaces them).
+/// The V1 user key this device upgraded the account from, while the vault in memory is still the
+/// one from before the switch. A rebuilt ring (the next sync) drops it: kept longer, it would
+/// read V1 rows a server sends back after the upgrade (a restored database) without a warning.
 const RETIRED_SLOT: &str = "retired-user";
 
 fn org_slot(id: &str) -> String {
@@ -137,9 +138,6 @@ impl KeyRing {
             state: previous.map(|old| old.state).unwrap_or_default(),
         };
         ring.slots.put(USER_SLOT.to_owned(), user);
-        if let Some(retired) = previous.and_then(Self::retired) {
-            ring.slots.put(RETIRED_SLOT.to_owned(), copy_key(&retired)?);
-        }
         let mut rsa: Option<PrivateKey> = None;
         for org in orgs {
             if let Some(key) = previous.and_then(|old| old.org(&org.id)) {
@@ -184,6 +182,12 @@ impl KeyRing {
 
     fn retired(&self) -> Option<CipherKey<'_>> {
         self.slots.get(RETIRED_SLOT)
+    }
+
+    /// The vault this ring reads is from before this device's upgrade: nothing may be written
+    /// from it (a Send's seed or an attachment would go out under the old key).
+    pub(crate) fn holds_retired(&self) -> bool {
+        self.retired().is_some()
     }
 
     /// Opens personal data with the user key, or with the retired V1 key for data saved before
@@ -352,12 +356,10 @@ pub(crate) mod tests {
         assert!(name(&without, &keyed).is_err());
         assert!(name(&without, &keyless).is_err());
 
+        assert!(with.holds_retired() && !without.holds_retired());
         let rebuilt = KeyRing::build(copy_key(&new_key).unwrap(), None, &[], Some(&with)).unwrap();
-        assert_eq!(
-            name(&rebuilt, &keyed).unwrap().as_str(),
-            "Keyed",
-            "a sync keeps it"
-        );
+        assert!(!rebuilt.holds_retired(), "the next sync drops it");
+        assert!(name(&rebuilt, &keyed).is_err());
         let v1_ring = crate::testutil::ring().with_retired(Some(SymmetricKey::generate()));
         assert!(
             v1_ring.retired().is_none(),

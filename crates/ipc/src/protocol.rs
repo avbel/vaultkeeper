@@ -26,9 +26,10 @@ const LONG_TIMEOUT: Duration = Duration::from_mins(10);
 /// A restore creates items one request at a time and uploads every attachment; a large vault
 /// takes well over the long timeout, and the daemon goes on after the client stops waiting.
 const RESTORE_TIMEOUT: Duration = Duration::from_hours(4);
-/// The V2 upgrade runs up to four requests each allowed a sync's 10 minutes (a sync, the
-/// rotation, and the syncs that settle a failed one), plus the KDF.
-const UPGRADE_TIMEOUT: Duration = Duration::from_mins(45);
+/// The V2 upgrade runs requests each allowed a sync's 10 minutes: up to five for a failed retry
+/// (settle, sync, rotation, settle, the check for rows under its key), twice after a 409, plus
+/// the KDF. The daemon finishes it even after the client stops waiting.
+const UPGRADE_TIMEOUT: Duration = Duration::from_hours(2);
 
 /// On Linux a first copy waits for the user to answer the desktop's clipboard permission dialog;
 /// the daemon gives up on that after four minutes and must be the one to say so.
