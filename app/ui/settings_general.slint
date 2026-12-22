@@ -25,7 +25,8 @@ export component GeneralTab inherits VerticalLayout {
     in property <string> server-software;
     // "V1", or "V2 (security version 2)"; empty when the account is not known yet.
     in property <string> encryption;
-    // The account is unlocked and on V1: the encryption row offers the upgrade to V2.
+    // The account is unlocked and on V1 and its server takes the upgrade: the encryption row
+    // offers it.
     in property <bool> can-upgrade;
     in-out property <bool> upgrade-editing;
     in-out property <string> upgrade-password;

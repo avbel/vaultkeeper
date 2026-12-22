@@ -25,7 +25,10 @@ export component SettingsWindow inherits Window {
     in property <string> server;
     in property <string> server-software;
     in property <string> encryption;
-    in property <bool> can-upgrade;
+    // The account is unlocked and on V1.
+    in property <bool> upgrade-eligible;
+    // The server check named a release known to take the upgrade; false while it runs.
+    in property <bool> server-takes-upgrade;
     in-out property <bool> upgrade-editing;
     in-out property <string> upgrade-password;
     in-out property <string> upgrade-error;
@@ -286,7 +289,7 @@ export component SettingsWindow inherits Window {
                         server: root.server;
                         server-software: root.server-software;
                         encryption: root.encryption;
-                        can-upgrade: root.can-upgrade;
+                        can-upgrade: root.upgrade-eligible && root.server-takes-upgrade;
                         upgrade-editing <=> root.upgrade-editing;
                         upgrade-password <=> root.upgrade-password;
                         upgrade-error <=> root.upgrade-error;

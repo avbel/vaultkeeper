@@ -95,17 +95,25 @@ impl<S: VaultService> App<S> {
         }
     }
 
-    /// Names the server software on the General tab once the server answers.
+    /// Names the server software on the General tab once the server answers, and whether it
+    /// takes the V2 upgrade.
     fn probe_settings_server(&self, window: &SettingsWindow, server: url::Url) {
         window.set_server_software(vk_i18n::t("settings-checking").into());
+        window.set_server_takes_upgrade(false);
+        let shown = window.get_server();
         let vault = Arc::clone(&self.vault);
         let window = window.as_weak();
         self.exec.spawn(
             async move { vault.probe_server(&server).await },
             move |result| {
-                if let Some(window) = window.upgrade() {
-                    window.set_server_software(viewmodel::server_software_text(&result).into());
-                }
+                // A check started for the account shown before a switch answers too late.
+                let Some(window) = window.upgrade().filter(|w| w.get_server() == shown) else {
+                    return;
+                };
+                window.set_server_software(viewmodel::server_software_text(&result).into());
+                window.set_server_takes_upgrade(
+                    result.is_ok_and(|probe| probe.supports_v2_upgrade()),
+                );
             },
         );
     }
@@ -129,7 +137,7 @@ impl<S: VaultService> App<S> {
             self.vault.state(),
             vk_vault::model::SessionState::Unlocked { .. }
         );
-        window.set_can_upgrade(unlocked && encryption == Some(AccountEncryption::V1));
+        window.set_upgrade_eligible(unlocked && encryption == Some(AccountEncryption::V1));
         window.set_app_version(env!("CARGO_PKG_VERSION").into());
         if let Some(account) = &account {
             self.probe_settings_server(window, account.server.clone());

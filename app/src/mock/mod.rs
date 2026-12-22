@@ -49,7 +49,7 @@ pub const MOCK_DUO_AUTH_URL: &str =
     "https://api-mock.duosecurity.com/oauth/v1/authorize?client_id=mock&request=mock";
 pub const MOCK_DUO_ANSWER: &str = "mock-duo-code|mock-duo-state";
 /// What the mock's server probe reports, like Vaultwarden's `/api/version`.
-pub const MOCK_SERVER_VERSION: &str = "1.37.5";
+pub const MOCK_SERVER_VERSION: &str = "1.38.0";
 pub const MOCK_DEVICE_CODE: &str = "654321";
 /// The PIN the mock accepts once one is set; any PIN of 4 or more characters can be set.
 pub const MOCK_PIN: &str = "2468";

@@ -510,6 +510,43 @@ pub struct ServerProbe {
     pub version: Option<String>,
 }
 
+/// The first releases that take the V2 upgrade as this client sends it: Vaultwarden 1.38.0 added
+/// `rotate-user-keys` and the upgrade token; the official server had the endpoint from 2026.3.2
+/// but reads the key ids of the request only from 2026.8.1.
+const V2_UPGRADE_SINCE: [(&str, [u32; 3]); 2] =
+    [("Vaultwarden", [1, 38, 0]), ("Bitwarden", [2026, 8, 1])];
+
+impl ServerProbe {
+    /// Only a named server at a known release: an unknown software or version could refuse the
+    /// upgrade half-way, so it is not offered.
+    #[must_use]
+    pub fn supports_v2_upgrade(&self) -> bool {
+        let (Some(software), Some(version)) = (&self.software, &self.version) else {
+            return false;
+        };
+        let Some(version) = release(version) else {
+            return false;
+        };
+        V2_UPGRADE_SINCE
+            .iter()
+            .any(|(name, since)| name == software && version >= *since)
+    }
+}
+
+/// `major.minor.patch` of plain numbers; a pre-release or build suffix is not a known release.
+fn release(version: &str) -> Option<[u32; 3]> {
+    let parts = version
+        .split('.')
+        .map(|part| {
+            part.bytes()
+                .all(|byte| byte.is_ascii_digit())
+                .then(|| part.parse().ok())
+                .flatten()
+        })
+        .collect::<Option<Vec<u32>>>()?;
+    parts.try_into().ok()
+}
+
 /// Key material handed to the SSH agent after unlock/sync.
 pub struct SshKeyMaterial {
     pub cipher_id: ItemId,
@@ -589,6 +626,51 @@ impl std::fmt::Debug for SendDraft {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn probe(software: Option<&str>, version: Option<&str>) -> ServerProbe {
+        ServerProbe {
+            software: software.map(str::to_owned),
+            version: version.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn the_v2_upgrade_is_offered_from_vaultwarden_1_38_and_bitwarden_2026_8_1() {
+        let vw = |version| probe(Some("Vaultwarden"), Some(version)).supports_v2_upgrade();
+        assert!(vw("1.38.0"));
+        assert!(vw("1.38.2"));
+        assert!(vw("2.0.0"));
+        assert!(!vw("1.37.5"));
+        let bw = |version| probe(Some("Bitwarden"), Some(version)).supports_v2_upgrade();
+        assert!(bw("2026.8.1"));
+        assert!(bw("2026.11.4"));
+        assert!(!bw("2026.8.0"), "the endpoint, but no key ids yet");
+        assert!(!bw("2026.3.2"));
+    }
+
+    #[test]
+    fn an_unknown_server_or_release_is_not_offered_the_v2_upgrade() {
+        assert!(
+            !probe(None, Some("1.38.0")).supports_v2_upgrade(),
+            "Vaultwarden before 1.28"
+        );
+        assert!(!probe(Some("Vaultwarden"), None).supports_v2_upgrade());
+        assert!(!probe(None, None).supports_v2_upgrade());
+        assert!(!probe(Some("Lockbox"), Some("9.9.9")).supports_v2_upgrade());
+        for version in [
+            "1.38",
+            "1.38.0-beta",
+            "1.38 beta",
+            "1.38.0.1",
+            "v1.38.0",
+            "1.38.x",
+        ] {
+            assert!(
+                !probe(Some("Vaultwarden"), Some(version)).supports_v2_upgrade(),
+                "{version}"
+            );
+        }
+    }
 
     fn ssh_draft() -> ItemDraft {
         ItemDraft {
