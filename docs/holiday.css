@@ -1,0 +1,471 @@
+/* ── Seasonal New Year / Winter Decorations (Dec 20 – Jan 8 only) ── */
+html.is-newyear {
+  --ny-snow-top: #ffffff;
+  --ny-snow-mid: #d5e3f5;
+  --ny-snow-edge: #9eb9dc;
+  --ny-snow-line: rgba(84, 122, 174, 0.46);
+  --ny-snow-shadow: 0 3px 10px rgba(30, 58, 102, 0.16);
+  --ny-cord: #1e4233;
+  --ny-pine-1: #0f4733;
+  --ny-pine-2: #176146;
+  --ny-pine-3: #227b59;
+  --ny-pine-dark: #0b3324;
+  --ny-star-glow: rgba(245, 179, 1, 0.45);
+  --ny-flake: rgba(114, 152, 206, 0.55);
+  --ny-bulb-glow-opacity: 0.55;
+  --ny-thread: rgba(138, 108, 42, 0.65);
+  --ny-bauble-shadow: drop-shadow(0 5px 10px rgba(15, 23, 42, 0.18));
+  --ny-tree-shadow: drop-shadow(0 6px 12px rgba(15, 23, 42, 0.12));
+  --ny-hat-shadow: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.25));
+}
+
+@media (prefers-color-scheme: dark) {
+  html.is-newyear {
+    --ny-snow-top: #f2f7ff;
+    --ny-snow-mid: #cfe0f5;
+    --ny-snow-edge: #8fb0dc;
+    --ny-snow-line: rgba(215, 233, 255, 0.32);
+    --ny-snow-shadow: 0 4px 16px rgba(120, 175, 255, 0.14);
+    --ny-cord: #214f3c;
+    --ny-pine-1: #124d38;
+    --ny-pine-2: #1a694b;
+    --ny-pine-3: #288a64;
+    --ny-pine-dark: #0c3627;
+    --ny-star-glow: rgba(255, 214, 102, 0.78);
+    --ny-flake: rgba(226, 238, 255, 0.62);
+    --ny-bulb-glow-opacity: 0.92;
+    --ny-thread: rgba(244, 213, 141, 0.72);
+    --ny-bauble-shadow: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45));
+    --ny-tree-shadow: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.42));
+    --ny-hat-shadow: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.48));
+  }
+}
+
+/* Fade decorative layers in smoothly once holiday.css is loaded */
+.ny-decor,
+.ny-santa-hat,
+.ny-snowfall {
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 420ms var(--ease);
+}
+
+html.is-newyear-ready .ny-decor,
+html.is-newyear-ready .ny-santa-hat,
+html.is-newyear-ready .ny-snowfall {
+  opacity: 1;
+}
+
+/* Give breathing room for the header garland and footer snowdrift/trees */
+html.is-newyear .hero {
+  padding-top: clamp(66px, 8.2vw, 108px);
+}
+
+html.is-newyear .cli-hero {
+  padding-top: clamp(70px, 8.2vw, 104px);
+}
+
+html.is-newyear .site-footer {
+  position: relative;
+  margin-top: 94px;
+  padding-top: 48px;
+  padding-bottom: 44px;
+  border-top-color: transparent;
+}
+
+/* ── Santa's Hat on Vaultkeeper Logo ── */
+.ny-logo-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  line-height: 0;
+}
+
+.ny-logo-wrap--final {
+  margin-inline: auto;
+}
+
+.ny-santa-hat {
+  position: absolute;
+  z-index: 2;
+  display: block;
+  transform-origin: 45% 75%;
+  filter: var(--ny-hat-shadow);
+}
+
+.ny-logo-wrap--header .ny-santa-hat {
+  width: 28px;
+  height: 24px;
+  top: -11px;
+  left: 3px;
+  transform: rotate(10deg);
+  transition: opacity 420ms var(--ease), transform 0.35s var(--ease);
+}
+
+.brand:hover .ny-logo-wrap--header .ny-santa-hat {
+  transform: translateY(-1px) rotate(14deg) scale(1.05);
+}
+
+.ny-logo-wrap--final .ny-santa-hat {
+  width: 39px;
+  height: 34px;
+  top: -15px;
+  left: 5px;
+  transform: rotate(10deg);
+}
+
+.ny-logo-wrap--footer .ny-santa-hat {
+  width: 21px;
+  height: 18px;
+  top: -8px;
+  left: 2px;
+  transform: rotate(10deg);
+}
+
+/* ── Header Snow Cap, Garland & Hanging Ornaments ── */
+.site-header {
+  position: sticky;
+}
+
+.ny-header-decor {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: visible;
+}
+
+.ny-header-snow-top {
+  position: absolute;
+  top: -1px;
+  left: 0;
+  right: 0;
+  height: 15px;
+  display: flex;
+  overflow: hidden;
+  filter: drop-shadow(0 1.5px 2.5px rgba(30, 58, 102, 0.18));
+}
+
+.ny-header-snow-top svg {
+  flex: 0 0 240px;
+  width: 240px;
+  height: 15px;
+  display: block;
+}
+
+.ny-header-snow-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 11px;
+  display: flex;
+  overflow: hidden;
+  filter: var(--ny-snow-shadow);
+}
+
+.ny-header-snow-bottom svg {
+  flex: 0 0 260px;
+  width: 260px;
+  height: 11px;
+  display: block;
+}
+
+.site-header .header-row {
+  position: relative;
+  z-index: 3;
+}
+
+.ny-garland {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% - 5px);
+  height: 32px;
+  display: flex;
+  overflow: hidden;
+  z-index: 2;
+}
+
+.ny-garland-seg {
+  flex: 0 0 180px;
+  width: 180px;
+  height: 32px;
+  display: block;
+  overflow: visible;
+}
+
+.ny-garland--footer {
+  top: -2px;
+  opacity: 0.9;
+}
+
+/* Blinking garland lights (alternating chase with crisp glow) */
+.ny-bulb-glow,
+.ny-bulb-glass {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.ny-bulb-glow {
+  opacity: var(--ny-bulb-glow-opacity);
+  filter: blur(4.5px);
+}
+
+.ny-bulb--a .ny-bulb-glass { animation: nyBulbBlink 4.8s steps(1, end) infinite; }
+.ny-bulb--b .ny-bulb-glass { animation: nyBulbBlink 4.8s steps(1, end) -1.2s infinite; }
+.ny-bulb--c .ny-bulb-glass { animation: nyBulbBlink 4.8s steps(1, end) -2.4s infinite; }
+.ny-bulb--d .ny-bulb-glass { animation: nyBulbBlink 4.8s steps(1, end) -3.6s infinite; }
+
+.ny-bulb--a .ny-bulb-glow { animation: nyGlowBlink 4.8s ease-in-out infinite; }
+.ny-bulb--b .ny-bulb-glow { animation: nyGlowBlink 4.8s ease-in-out -1.2s infinite; }
+.ny-bulb--c .ny-bulb-glow { animation: nyGlowBlink 4.8s ease-in-out -2.4s infinite; }
+.ny-bulb--d .ny-bulb-glow { animation: nyGlowBlink 4.8s ease-in-out -3.6s infinite; }
+
+@keyframes nyBulbBlink {
+  0%, 48% {
+    opacity: 1;
+    filter: brightness(1.18) saturate(1.15);
+  }
+  49%, 100% {
+    opacity: 0.34;
+    filter: brightness(0.68) saturate(0.5);
+  }
+}
+
+@keyframes nyGlowBlink {
+  0%, 44% {
+    opacity: var(--ny-bulb-glow-opacity);
+    transform: scale(1.12);
+  }
+  52%, 96% {
+    opacity: 0;
+    transform: scale(0.65);
+  }
+  100% {
+    opacity: var(--ny-bulb-glow-opacity);
+    transform: scale(1.12);
+  }
+}
+
+/* Hanging baubles under the header corners */
+.ny-header-ornaments {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% - 1px);
+  height: 0;
+  overflow: visible;
+  z-index: 1;
+}
+
+.ny-ornament {
+  position: absolute;
+  top: 0;
+  transform-origin: 50% 0%;
+  filter: var(--ny-bauble-shadow);
+  animation: nySway var(--sway-dur, 5.2s) ease-in-out var(--sway-delay, 0s) infinite alternate;
+}
+
+.ny-ornament--hl1 { left: max(12px, 2.2vw); width: 34px; --sway-dur: 5.4s; --sway-delay: -0.6s; }
+.ny-ornament--hl2 { left: max(54px, calc(2.2vw + 42px)); width: 28px; --sway-dur: 4.8s; --sway-delay: -1.9s; }
+.ny-ornament--hr1 { right: max(14px, 2.4vw); width: 34px; --sway-dur: 5.8s; --sway-delay: -1.1s; }
+.ny-ornament--hr2 { right: max(56px, calc(2.4vw + 42px)); width: 27px; --sway-dur: 4.6s; --sway-delay: -2.4s; }
+
+@keyframes nySway {
+  from { transform: rotate(-3.2deg); }
+  to { transform: rotate(3.2deg); }
+}
+
+/* ── Closing CTA Card Decorations ── */
+.final-card .ny-card-ornaments {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.ny-ornament--card-l { left: 26px; width: 26px; --sway-dur: 5.5s; --sway-delay: -0.8s; }
+.ny-ornament--card-r { right: 26px; width: 26px; --sway-dur: 4.9s; --sway-delay: -2.1s; }
+
+.final-card > *:not(.ny-decor) {
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Footer Snowdrifts & Christmas Trees ── */
+.ny-footer-decor {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: visible;
+}
+
+.site-footer > .wrap {
+  position: relative;
+  z-index: 2;
+}
+
+.ny-footer-trees {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% - 6px);
+  height: 112px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.ny-footer-trees-inner {
+  position: relative;
+  width: min(1160px, 100% - clamp(24px, 5vw, 56px));
+  height: 100%;
+  margin-inline: auto;
+}
+
+.ny-footer-tree {
+  position: absolute;
+  bottom: 0;
+  filter: var(--ny-tree-shadow);
+}
+
+.ny-footer-tree--l1 { left: 6px; width: 76px; }
+.ny-footer-tree--l2 { left: 62px; width: 48px; bottom: -2px; }
+.ny-footer-tree--r1 { right: 6px; width: 86px; }
+.ny-footer-tree--r2 { right: 68px; width: 62px; bottom: -1px; }
+.ny-footer-tree--r3 { right: 116px; width: 42px; bottom: -2px; }
+
+.ny-footer-snow-top {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% - 14px);
+  height: 30px;
+  display: flex;
+  overflow: hidden;
+  z-index: 2;
+  filter: var(--ny-snow-shadow);
+}
+
+.ny-footer-snow-top svg {
+  flex: 0 0 360px;
+  width: 360px;
+  height: 30px;
+  display: block;
+}
+
+.ny-footer-snow-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 16px;
+  display: flex;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.ny-footer-snow-bottom svg {
+  flex: 0 0 320px;
+  width: 320px;
+  height: 16px;
+  display: block;
+}
+
+/* Star topper subtle glow pulse */
+.ny-tree-star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nyStarPulse 3.6s ease-in-out infinite;
+}
+
+@keyframes nyStarPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.78; transform: scale(0.92); }
+}
+
+/* ── Gentle Ambient Snowfall ── */
+.ny-snowfall {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ny-flake {
+  position: absolute;
+  top: -12px;
+  left: var(--x, 50%);
+  width: var(--s, 4px);
+  height: var(--s, 4px);
+  border-radius: 50%;
+  background: var(--ny-flake);
+  box-shadow: 0 0 4px var(--ny-flake);
+  opacity: var(--o, 0.7);
+  animation: nyFall var(--d, 14s) linear var(--delay, 0s) infinite;
+}
+
+@keyframes nyFall {
+  0% {
+    transform: translate3d(0, -16px, 0);
+  }
+  25% {
+    transform: translate3d(var(--drift, 18px), 25vh, 0);
+  }
+  50% {
+    transform: translate3d(calc(var(--drift, 18px) * -0.7), 50vh, 0);
+  }
+  75% {
+    transform: translate3d(calc(var(--drift, 18px) * 0.8), 75vh, 0);
+  }
+  100% {
+    transform: translate3d(0, calc(100vh + 20px), 0);
+  }
+}
+
+/* ── Responsive Adjustments ── */
+@media (max-width: 900px) {
+  .ny-ornament--hl2,
+  .ny-ornament--hr2 {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  html.is-newyear .hero {
+    padding-top: 76px;
+  }
+
+  .ny-ornament--hl1 { left: 6px; width: 25px; }
+  .ny-ornament--hr1 { right: 6px; width: 25px; }
+
+  .ny-ornament--card-l { left: 10px; width: 20px; }
+  .ny-ornament--card-r { right: 10px; width: 20px; }
+
+  html.is-newyear .site-footer {
+    margin-top: 76px;
+  }
+
+  .ny-footer-tree--l1 { left: 4px; width: 58px; }
+  .ny-footer-tree--l2 { display: none; }
+  .ny-footer-tree--r1 { right: 4px; width: 64px; }
+  .ny-footer-tree--r2 { right: 50px; width: 44px; }
+  .ny-footer-tree--r3 { display: none; }
+}
+
+/* ── Reduced Motion Support ── */
+@media (prefers-reduced-motion: reduce) {
+  .ny-bulb-glass,
+  .ny-bulb-glow,
+  .ny-ornament,
+  .ny-tree-star,
+  .ny-flake {
+    animation: none !important;
+  }
+
+  .ny-snowfall {
+    display: none;
+  }
+}

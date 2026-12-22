@@ -44,7 +44,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  <script>document.documentElement.classList.add('has-js');</script>
+  <script>document.documentElement.classList.add('has-js');(function(){var d=new Date(),m=d.getMonth()+1,day=d.getDate();if((m===12&&day>=20)||(m===1&&day<=8))document.documentElement.classList.add('is-newyear');})();</script>
   <link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
@@ -365,5 +365,6 @@ DB_PASSWORD=vk://prod-db/password
   </div>
 
   <script src="app.js?v=9" defer></script>
+  <script src="holiday.js?v=1" defer></script>
 </body>
 </html>
