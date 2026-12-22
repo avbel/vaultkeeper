@@ -18,7 +18,7 @@ submission.
 
 IMPORTANT: This extension requires the free Vaultkeeper desktop app installed on your computer (macOS, Windows, or Linux). It will NOT work on its own without the desktop app and a self-hosted Vaultwarden server.
 
-Vaultkeeper fills logins, passkeys and bank cards on web pages from the Vaultkeeper desktop app, a lightweight native password manager for self-hosted Vaultwarden (Bitwarden-compatible) servers, and offers to save new and changed passwords. Works across Chrome, Edge, Brave, Vivaldi, Opera, Arc, Helium and Chromium.
+Vaultkeeper fills logins, passkeys and bank cards on web pages from the Vaultkeeper desktop app, a lightweight native password manager for self-hosted Vaultwarden (Bitwarden-compatible) servers, and offers to save new and changed passwords. Works with Chrome and other Chromium-based browsers.
 
 A thin client by design. The extension never holds your vault, your master password or a list of logins. Each request goes to the app on the same computer over native messaging, and every choice is made in Vaultkeeper's own windows, so web pages never touch your vault.
 
