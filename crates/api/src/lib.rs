@@ -22,6 +22,7 @@ mod server_url;
 mod site_breaches;
 mod token;
 
+pub use client::key_rotation;
 pub use client::{
     AuthRequestLogin, BULK_LIMIT, BulkChange, Client, DeviceInfo, DuoPrompt, LoginOutcome,
     TwoFactorProvider, TwoFactorToken,

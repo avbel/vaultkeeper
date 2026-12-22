@@ -17,6 +17,7 @@ use crate::{
 
 const KEY_LEN: usize = 32;
 const SERVER_HASH_ITERATIONS: u32 = 1;
+const DERIVED_ITEM_KEY_SALT: &[u8] = b"vaultkeeper-derived-item-key";
 
 /// 32-byte key derived from the master password; never leaves the client.
 pub struct MasterKey(Zeroizing<[u8; KEY_LEN]>);
@@ -169,6 +170,24 @@ impl SymmetricKey {
         let mut mac = Zeroizing::new([0u8; KEY_LEN]);
         fill_random(&mut *enc);
         fill_random(&mut *mac);
+        Self(Inner::AesCbcHmac {
+            enc,
+            mac: Some(mac),
+        })
+    }
+
+    /// A 64-byte AES-CBC-HMAC key derived from this key and `info` with HKDF-SHA256: the same
+    /// inputs give the same key, so a retried operation can find a key it handed out before.
+    #[must_use]
+    pub fn derive_item_key(&self, info: &[u8]) -> Self {
+        let secret = self.to_bytes();
+        let hkdf = Hkdf::<Sha256>::new(Some(DERIVED_ITEM_KEY_SALT), &secret);
+        let mut enc = Zeroizing::new([0u8; KEY_LEN]);
+        let mut mac = Zeroizing::new([0u8; KEY_LEN]);
+        hkdf.expand_multi_info(&[info, b"enc"], &mut *enc)
+            .expect("32 bytes is within the HKDF-SHA256 output limit");
+        hkdf.expand_multi_info(&[info, b"mac"], &mut *mac)
+            .expect("32 bytes is within the HKDF-SHA256 output limit");
         Self(Inner::AesCbcHmac {
             enc,
             mac: Some(mac),
@@ -534,6 +553,24 @@ mod tests {
                 "{kdf:?} accepted"
             );
         }
+    }
+
+    #[test]
+    fn a_derived_item_key_depends_on_the_key_and_the_info_only() {
+        let user_key = SymmetricKey::generate_xaes_256_gcm();
+        let first = user_key.derive_item_key(b"item-1");
+        assert_eq!(
+            *first.to_bytes(),
+            *user_key.derive_item_key(b"item-1").to_bytes()
+        );
+        assert_ne!(
+            *first.to_bytes(),
+            *user_key.derive_item_key(b"item-2").to_bytes()
+        );
+        let other = SymmetricKey::generate_xaes_256_gcm().derive_item_key(b"item-1");
+        assert_ne!(*first.to_bytes(), *other.to_bytes());
+        assert_eq!(first.to_bytes().len(), 2 * KEY_LEN);
+        assert_ne!(first.enc_key(), first.mac_key().expect("a CBC-HMAC key"));
     }
 
     // sdk-internal keys/utils.rs `test_stretch_kdf_key`.

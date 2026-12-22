@@ -81,6 +81,10 @@ impl VaultService for Vault {
         self.inner.user_key()
     }
 
+    async fn upgrade_encryption(&self, password: Zeroizing<String>) -> Result<()> {
+        self.inner.upgrade_encryption(password).await
+    }
+
     async fn verify_master_password(&self, password: Zeroizing<String>) -> Result<bool> {
         self.inner.verify_master_password(password).await
     }

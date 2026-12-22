@@ -33,7 +33,7 @@ const FIELD_LINKED: u8 = 3;
 /// Typed on the request; a copy from the stored cipher would be serialized after, and win over,
 /// the typed value. A carried `data` (the server's copy of a legacy item) would also make the
 /// request look like a sealed blob.
-const REQUEST_OWNED: [&str; 4] = [
+pub(crate) const REQUEST_OWNED: [&str; 4] = [
     "lastKnownRevisionDate",
     "encryptedFor",
     "archivedDate",

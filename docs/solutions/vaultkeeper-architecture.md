@@ -375,7 +375,38 @@ Full design and review corrections: `docs/solutions/v2-encryption-plan.md`.
   key (the server's `verifyingKey` and `securityVersion` are never used). The device remembers "is V2" and the
   highest verified security version per account; a downgrade is refused as tampering until logout. A user key that no
   longer opens the private key (rotation or V1→V2 upgrade elsewhere) locks the vault and forgets the PIN. Settings ›
-  General shows the verified state as "V1" or "V2 (security version N)"; Vaultkeeper never upgrades an account.
+  General shows the verified state as "V1" or "V2 (security version N)".
+- **Upgrading to V2 here** (`vault/src/upgrade.rs`, `vault/src/vault/upgrade.rs`). Settings › General › Upgrade
+  (master password asked again), or automatically after a master-password unlock or login when the server's
+  `force-upgrade-v2-encryption` flag is on (Vaultwarden never sends it). From a fresh sync it builds upstream's
+  `rotate-user-keys` body for `UpgradeToV2`: a new XAES key, the RSA pair rewrapped, a new ML-DSA-44 signing key
+  signing the public key and security state 2, every personal item sealed as a blob (one without an item key gets
+  one, its attachment keys and names move under it via `attachments2`), folders and Send keys re-encrypted, trusted
+  devices and passkey logins rewrapped, organization data untouched, and the master-password unlock data built with
+  the server's salt and KDF. Accounts upstream skips are refused (`UpgradeBlocker`): account recovery, granted
+  emergency access, no master password, attachments without keys, unreadable private key or items, and items the
+  blob can't hold. A keyless item's new item key is derived from the new user key and the item id
+  (`SymmetricKey::derive_item_key`), so every attempt gives it the same key. The request goes out with the
+  sync's timeout, not the 30-second one. The whole run holds `sync_lock`; afterwards the session switches to the new
+  key without locking, the refresh token and backup password are re-sealed (a failed step only logs: the token still
+  opens what stayed under the old key), and any request prepared under the old key is refused (`key_generation`).
+  The device's own key-rotation log-out push asks for a sync instead of locking.
+  - **Upgrade token.** The record keeps it (each key under the other), written before the request is sent; saving it
+    also makes `call` refuse any request prepared before it. Vaultwarden saves the rotated rows one by one without a
+    transaction and answers 400 both for a refusal and for a database error part-way, so after an answered failure
+    (any 4xx, or a build refused on a retry) the token goes only when the server holds no row under its key
+    (`upgrade::holds_rows_under`). Without an answer (a timeout, a 5xx) Vaultwarden may still be writing, and it
+    stays. While the session is on the V1 key and holds a token, the upgrade is unfinished: writes, login-request
+    approvals and emergency-contact confirmations are refused (`UpgradeUnfinished`), a sync that finds the server on
+    the token's key switches to it, and a retry (the button, or by itself after the next master-password unlock or
+    login, flag or not) reuses that key and accepts folders, Sends, item keys, sealed items and attachment keys already
+    under it. A log out keeps an unfinished upgrade's token in `upgrades/<id>.json` for the next login. After the
+    switch the token lets a PIN or biometric unlock enrolled with the old key go on and re-enroll with the new one,
+    opens generated passwords, the backup password and the refresh token still sealed under the old key, and the key
+    ring keeps the old key (`KeyRing::with_retired`) for the V1 vault still in memory or in `vault.json` until a sync
+    replaces it. It is dropped 30 days after the switch (`upgradedAt`). Items whose sealed `data` would pass
+    Vaultwarden's 500,000-character limit block the upgrade (`ItemNotConvertible`).
+  Other Vaultkeeper devices on the account lock once and forget their PIN, as for an upgrade elsewhere.
 - **Projection** (`vault/src/blob.rs`). Personal items of a V2 account are blob ciphers: `data` holds
   `{"format_version":1,"wrapped_cek","envelope"}`, a DataEnvelope (A256GCM, CBOR padded to max(64, len+1)) of the
   whole item under a one-use content key wrapped type 2 by the item key. `Entry::new` projects a blob into a

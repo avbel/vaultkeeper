@@ -139,7 +139,13 @@ impl Inner {
         id: &str,
         approve: bool,
     ) -> Result<()> {
-        let ctx = self.unlocked_ctx()?;
+        // An approval hands out the user key, so it waits for an upgrade that is changing it.
+        let _serial = self.sync_lock.lock().await;
+        let ctx = if approve {
+            self.writable_ctx()?
+        } else {
+            self.unlocked_ctx()?
+        };
         let public_key = {
             let requests = lock(&self.auth_requests);
             requests
@@ -150,7 +156,7 @@ impl Inner {
                 .ok_or(Error::NotFound)?
         };
         let key = if approve {
-            let user_key = self.read_unlocked(|_, unlocked| Ok(unlocked.keys.user().to_bytes()))?;
+            let user_key = ctx.keys.user().to_bytes();
             Some(
                 PublicKey::from_spki_der(&public_key)?
                     .encrypt(&user_key)?

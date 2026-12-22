@@ -25,6 +25,7 @@ use crate::{
 
 mod bulk;
 mod emergency;
+pub mod key_rotation;
 
 pub use bulk::{BULK_LIMIT, BulkChange};
 

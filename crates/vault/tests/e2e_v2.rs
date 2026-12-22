@@ -468,6 +468,21 @@ async fn emergency_view_works_between_v1_and_v2_accounts() {
     let grant =
         approved_view_grant(&env, &v1_vault.vault, &v2_vault.vault, &v2.account.email).await;
     assert_eq!(view(&v2_vault.vault, &grant).await, ["Family bank"]);
+
+    // Like official clients, a V1 grantor is not upgraded: the grantee's key would be lost.
+    let refused = v1_vault
+        .vault
+        .upgrade_encryption(Zeroizing::new(v1.password.clone()))
+        .await;
+    assert!(
+        matches!(
+            refused,
+            Err(Error::UnsupportedEncryption(
+                UnsupportedEncryption::UpgradeBlocked(vk_vault::UpgradeBlocker::EmergencyAccess)
+            ))
+        ),
+        "{refused:?}"
+    );
 }
 
 /// A V1 account whose RSA key pair is the vector's, so that a later upgrade to the vector's V2

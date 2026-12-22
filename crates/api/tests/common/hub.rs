@@ -177,18 +177,31 @@ fn encode(value: &Value) -> Vec<u8> {
 
 /// A `ReceiveMessage` invocation shaped like Vaultwarden's `create_update` for a cipher.
 pub fn invocation(kind: u8, id: &str, context: Option<&str>) -> Vec<u8> {
+    invocation_with_reason(kind, id, context, None)
+}
+
+/// A log out as Vaultwarden 1.38 sends it, with `Payload.Reason` when it has one.
+pub fn invocation_with_reason(
+    kind: u8,
+    id: &str,
+    context: Option<&str>,
+    reason: Option<u8>,
+) -> Vec<u8> {
     let revision_date = Value::Ext(-1, 1_700_000_000_i64.to_be_bytes().to_vec());
-    let payload = Value::Map(vec![
+    let mut payload = vec![
         ("Id".into(), id.into()),
         ("UserId".into(), "user-1".into()),
         ("OrganizationId".into(), Value::Nil),
         ("CollectionIds".into(), Value::Nil),
         ("RevisionDate".into(), revision_date),
-    ]);
+    ];
+    if let Some(reason) = reason {
+        payload.push(("Reason".into(), i64::from(reason).into()));
+    }
     let argument = Value::Map(vec![
         ("ContextId".into(), context.map_or(Value::Nil, Value::from)),
         ("Type".into(), i64::from(kind).into()),
-        ("Payload".into(), payload),
+        ("Payload".into(), Value::Map(payload)),
     ]);
     encode(&Value::Array(vec![
         1.into(),

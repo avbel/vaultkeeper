@@ -14,7 +14,10 @@ use vk_api::{
 use vk_crypto::{MasterKey, SymmetricKey};
 use zeroize::Zeroizing;
 
-use super::{AccessToken, Active, Inner, Unlocked, lock, locked_active, secret_error};
+use super::{
+    AccessToken, Active, Inner, Unlocked, lock, locked_active, secret_error,
+    upgrade::{retire_old_upgrade_token, retired_user_key, upgraded_key},
+};
 use crate::{
     Error, Result, UnsupportedEncryption,
     account_state::verify_account_state,
@@ -24,6 +27,7 @@ use crate::{
     model::{AccountView, LoginRequest, LoginStep, SessionState, TwoFactorAnswer},
     secrets::{refresh_token_key, remember_token_key},
     store::{AccountRecord, IndexEntry, KdfRecord, KnownState},
+    util::unix_now,
 };
 
 /// Vaultwarden and the official server both answer a wrong master password with this text.
@@ -230,6 +234,7 @@ impl Inner {
                     client: &pending.client,
                 };
                 self.complete_login(&account, tokens, user_key).await?;
+                self.upgrade_if_requested(pending.password.clone());
                 Ok(LoginStep::Done)
             }
             Grant::Step(step) => Ok(step),
@@ -435,11 +440,19 @@ impl Inner {
             .ok_or(Error::protocol("the server sent no user key"))?;
         let sync = account.client.sync(&tokens.access).await?;
         let id = sync.profile.id.clone();
-        let (settings, pin_unlock, known) = self
-            .store
-            .load_account(&id)
-            .ok()
-            .flatten()
+        let existing = self.store.load_account(&id).ok().flatten();
+        let kept_upgrade = self.store.kept_upgrade_token(&id).unwrap_or_else(|error| {
+            tracing::warn!(%error, "the kept upgrade token can't be read");
+            None
+        });
+        let unfinished_upgrade = existing
+            .as_ref()
+            .filter(|record| record.upgraded_at.is_none())
+            .and_then(|record| record.upgrade_token.clone())
+            .into_iter()
+            .chain(kept_upgrade)
+            .find(|token| upgraded_key(&user_key, token).is_some());
+        let (settings, pin_unlock, known) = existing
             .map(|known| (known.settings, known.pin_unlock, known.verified))
             .unwrap_or_default();
         let private_key = tokens
@@ -482,11 +495,17 @@ impl Inner {
             pin_unlock,
             account_keys: sync.profile.account_keys.clone(),
             verified: known.merged(verified),
+            // Writes wait, and the upgrade retries after this login (`upgrade_if_requested`).
+            upgrade_token: unfinished_upgrade,
+            upgraded_at: None,
         };
 
         let (keys, data) = self
             .save_new_account(record.clone(), user_key, sync)
             .await?;
+        if let Err(error) = self.store.forget_upgrade_token(&id) {
+            tracing::warn!(%error, "the kept upgrade token stays on disk");
+        }
         self.store_login_secrets(&id, &tokens).await?;
         let token = AccessToken {
             value: tokens.access,
@@ -610,13 +629,15 @@ impl Inner {
         let Some((epoch, record)) = self.locked_record()? else {
             return Ok(());
         };
-        let user_key = self.derive_user_key(&record, password).await?;
+        let user_key = self.derive_user_key(&record, password.clone()).await?;
         let inner = Arc::clone(self);
         self.config
             .runtime
             .spawn_blocking(move || inner.install_unlocked(epoch, &record, user_key))
             .await
-            .map_err(Error::task)?
+            .map_err(Error::task)??;
+        self.upgrade_if_requested(password);
+        Ok(())
     }
 
     pub(crate) fn unlock_with_user_key(self: &Arc<Self>, user_key: &[u8]) -> Result<()> {
@@ -695,12 +716,30 @@ impl Inner {
     ) -> Result<()> {
         // Checked offline against the cached state: a wrong or outdated key (Touch ID, a PIN set
         // before a key rotation elsewhere) fails here instead of as undecryptable rows.
-        let verified = verify_account_state(
+        let (user_key, verified) = match verify_account_state(
             &user_key,
             record.private_key.as_deref(),
             record.account_keys.as_ref(),
             record.verified,
-        )?;
+        ) {
+            Ok(verified) => (user_key, verified),
+            Err(error @ Error::UnsupportedEncryption(UnsupportedEncryption::KeysChanged)) => {
+                // A PIN or biometric unlock enrolled before this device upgraded the account.
+                let upgraded = record
+                    .upgrade_token
+                    .as_ref()
+                    .and_then(|token| upgraded_key(&user_key, token))
+                    .ok_or(error)?;
+                let verified = verify_account_state(
+                    &upgraded,
+                    record.private_key.as_deref(),
+                    record.account_keys.as_ref(),
+                    record.verified,
+                )?;
+                (upgraded, verified)
+            }
+            Err(error) => return Err(error),
+        };
         let state = record.verified.merged(verified);
         let cached = self.store.load_vault(&record.id)?;
         let profile = match &cached {
@@ -708,13 +747,16 @@ impl Inner {
             None => empty_profile(record),
         };
         let user_key_bytes = user_key.to_bytes();
+        // `vault.json` may still be from before this device's upgrade, if no sync followed it.
+        let retired = retired_user_key(record, &user_key);
         let keys = KeyRing::build(
             user_key,
             record.private_key.as_deref(),
             &profile.organizations,
             None,
         )?
-        .with_state(state);
+        .with_state(state)
+        .with_retired(retired);
         let data = match cached {
             Some(cached) => VaultData::build(cached.sync, &keys).with_complete(cached.complete),
             None => VaultData::empty(profile),
@@ -738,10 +780,10 @@ impl Inner {
             let active = state.active.as_mut().ok_or(Error::LoggedOut)?;
             active.unlocked = Some(unlocked);
             let merged = active.record.verified.merged(verified);
-            let raised = (merged != active.record.verified).then(|| {
-                active.record.verified = merged;
-                active.record.clone()
-            });
+            let raised = merged != active.record.verified;
+            active.record.verified = merged;
+            let retired = retire_old_upgrade_token(&mut active.record, unix_now());
+            let raised = (raised || retired).then(|| active.record.clone());
             state.epoch += 1;
             (state.epoch, raised)
         };

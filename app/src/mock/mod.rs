@@ -121,6 +121,7 @@ pub enum MockCall {
         target: Option<String>,
     },
     Logout,
+    UpgradeEncryption,
     Sync,
     PasswordReport {
         exposed: bool,
@@ -173,6 +174,8 @@ struct Account {
     pin: Option<String>,
     pin_failures: u8,
     backup: vk_vault::model::BackupStatus,
+    /// Upgraded to V2 encryption from Settings.
+    upgraded: bool,
 }
 
 /// A "Log in with device" waiting for approval, and how often it was polled.
@@ -230,6 +233,7 @@ fn account(id: &str, server: &str, email: &str, logged_in: bool, data: AccountDa
         data,
         pin: None,
         pin_failures: 0,
+        upgraded: false,
         backup: vk_vault::model::BackupStatus::default(),
     }
 }

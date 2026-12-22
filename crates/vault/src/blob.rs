@@ -650,7 +650,17 @@ struct VersionedOut<'a> {
 /// that is not RFC 3339 ([`UnsupportedEncryption::ItemDateInvalid`]), or an out-of-range match
 /// rule, field type or linked field.
 pub(crate) fn seal_request(request: &mut CipherRequest, key: &SymmetricKey) -> Result<()> {
-    let blob = CipherBlobV1::from_request(request, key)?;
+    seal_request_from(request, key, key)
+}
+
+/// [`seal_request`] for a request whose fields are encrypted under `source` while the blob is
+/// sealed for the item key `key`: an item without an item key, which gets one as it is sealed.
+pub(crate) fn seal_request_from(
+    request: &mut CipherRequest,
+    source: &SymmetricKey,
+    key: &SymmetricKey,
+) -> Result<()> {
+    let blob = CipherBlobV1::from_request(request, source)?;
     let cek = ContentKey::generate();
     let envelope = DataEnvelope::seal(
         &VersionedOut {

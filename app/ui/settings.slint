@@ -25,6 +25,12 @@ export component SettingsWindow inherits Window {
     in property <string> server;
     in property <string> server-software;
     in property <string> encryption;
+    in property <bool> can-upgrade;
+    in-out property <bool> upgrade-editing;
+    in-out property <string> upgrade-password;
+    in-out property <string> upgrade-error;
+    in property <bool> upgrade-busy;
+    callback upgrade-encryption(string);
     in property <string> app-version;
     in-out property <int> theme-index;
     in-out property <int> tray-icon-index;
@@ -280,6 +286,12 @@ export component SettingsWindow inherits Window {
                         server: root.server;
                         server-software: root.server-software;
                         encryption: root.encryption;
+                        can-upgrade: root.can-upgrade;
+                        upgrade-editing <=> root.upgrade-editing;
+                        upgrade-password <=> root.upgrade-password;
+                        upgrade-error <=> root.upgrade-error;
+                        upgrade-busy: root.upgrade-busy;
+                        upgrade-encryption(a) => { root.upgrade-encryption(a); }
                         app-version: root.app-version;
                         start-at-login <=> root.start-at-login;
                         start-at-login-toggled(a) => { root.start-at-login-toggled(a); }

@@ -371,6 +371,7 @@ impl Fake {
             collections: Vec::new(),
             ciphers: items.iter().map(|item| self.cipher(item)).collect(),
             sends: Vec::new(),
+            user_decryption: None,
         })
         .unwrap();
         Mock::given(method("POST"))

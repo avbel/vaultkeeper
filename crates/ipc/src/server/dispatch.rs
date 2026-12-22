@@ -47,6 +47,7 @@ pub(super) async fn dispatch<S: VaultService>(
         | Call::SetPin(_)
         | Call::RemovePin
         | Call::VerifyMasterPassword(_)
+        | Call::UpgradeEncryption(_)
         | Call::AuthRequests
         | Call::AnswerAuthRequest { .. }) => sign_in_call(service.as_ref(), call).await,
         call @ (Call::EnrollTouchId { .. } | Call::UnlockWithTouchId { .. }) => {
@@ -195,6 +196,7 @@ async fn sign_in_call<S: VaultService>(service: &S, call: Call) -> Result<Reply,
         Call::VerifyMasterPassword(password) => {
             reply(service.verify_master_password(password).await, Reply::Bool)
         }
+        Call::UpgradeEncryption(password) => unit(service.upgrade_encryption(password).await),
         Call::StartDeviceLogin { server, email } => {
             let server = url::Url::parse(&server).map_err(crate::ConvertError::Url)?;
             reply(service.start_device_login(server, email).await, Reply::Text)
@@ -469,8 +471,12 @@ fn unlock_with_touch_id<S: VaultService>(
     if !is_active(service, account_id) {
         return Ok(Reply::TouchId(Err(TouchIdFailure::AccountChanged)));
     }
+    let enrolled_key = user_key.clone();
     match service.unlock_with_user_key(user_key) {
-        Ok(()) => Ok(Reply::TouchId(Ok(()))),
+        Ok(()) => {
+            reenroll_after_upgrade(service, backend, account_id, &enrolled_key, parent_window);
+            Ok(Reply::TouchId(Ok(())))
+        }
         Err(error) => {
             if matches!(
                 error,
@@ -482,6 +488,34 @@ fn unlock_with_touch_id<S: VaultService>(
                 backend.unenroll(account_id);
             }
             Err(WireError::from(&error))
+        }
+    }
+}
+
+/// The sealed key was the V1 key this device upgraded the account from, and the vault went on
+/// with the V2 key: the enrolment takes the V2 key. No prompt: this follows a biometric unlock, so
+/// the device key exists (Windows Hello prompts only when it creates one). A failure only logs, as
+/// the vault's upgrade token still opens the account with the old key.
+fn reenroll_after_upgrade<S: VaultService>(
+    service: &S,
+    backend: &dyn TouchIdBackend,
+    account_id: &str,
+    enrolled_key: &[u8],
+    parent_window: Option<u64>,
+) {
+    let Ok(current) = service.user_key() else {
+        return;
+    };
+    if current.as_slice() == enrolled_key {
+        return;
+    }
+    match backend.enroll(account_id, &current, parent_window) {
+        Ok(()) => tracing::info!("biometric unlock now holds the upgraded user key"),
+        Err(failure) => {
+            tracing::warn!(
+                ?failure,
+                "biometric unlock could not take the upgraded user key"
+            );
         }
     }
 }

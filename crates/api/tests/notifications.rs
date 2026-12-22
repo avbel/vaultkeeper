@@ -10,7 +10,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use common::hub::{self, Hub, Socket, close_message, complete_handshake, drain, frame, invocation};
+use common::hub::{
+    self, Hub, Socket, close_message, complete_handshake, drain, frame, invocation,
+    invocation_with_reason,
+};
 use futures_util::{SinkExt, StreamExt};
 use tokio::{
     sync::{mpsc, oneshot},
@@ -217,6 +220,39 @@ async fn notifications_caused_by_this_device_are_dropped_except_log_out() {
             id: "theirs".into()
         }
     );
+    assert_eq!(next(&mut rx).await, Notification::LogOut);
+    task.abort();
+}
+
+/// Upgrading to V2 makes the server send a log out with the key-rotation reason to every device.
+/// The upgrading device already switched keys, so only its own copy is dropped; another
+/// device's, and a plain log out of this device, still get through.
+#[tokio::test]
+async fn this_devices_own_upgrade_log_out_asks_for_a_sync_instead() {
+    const KEY_ROTATION: Option<u8> = Some(1);
+    let frames = vec![
+        invocation(0, "own-edit", Some("device-1")),
+        invocation_with_reason(11, "mine", Some("device-1"), KEY_ROTATION),
+        invocation(0, "after-mine", Some("device-2")),
+        invocation_with_reason(11, "theirs", Some("device-2"), KEY_ROTATION),
+        invocation_with_reason(11, "plain", Some("device-1"), None),
+    ];
+    let hub = hub::spawn(move |_, socket| serve_updates(socket, frames.clone())).await;
+    let options = ListenOptions {
+        own_device_id: Some("device-1".into()),
+        ..quick()
+    };
+    let (mut rx, task) = start(hub.base(), "t", options);
+
+    assert_eq!(next(&mut rx).await, Notification::Connected);
+    assert_eq!(next(&mut rx).await, Notification::VaultChanged);
+    assert_eq!(
+        next(&mut rx).await,
+        Notification::CipherChanged {
+            id: "after-mine".into()
+        }
+    );
+    assert_eq!(next(&mut rx).await, Notification::LogOut);
     assert_eq!(next(&mut rx).await, Notification::LogOut);
     task.abort();
 }

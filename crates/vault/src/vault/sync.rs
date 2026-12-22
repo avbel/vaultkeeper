@@ -29,14 +29,20 @@ impl Inner {
         if self.asleep() {
             return Ok(());
         }
+        let _serial = self.sync_lock.lock().await;
+        // Taken under the lock: a V2 upgrade that held it switched the user key meanwhile.
         let ctx = self.unlocked_ctx()?;
         if expected.is_some_and(|epoch| epoch != ctx.epoch) {
             return Ok(());
         }
-        let _serial = self.sync_lock.lock().await;
+        self.sync_locked(&ctx).await
+    }
+
+    /// [`Self::sync_now`] for a caller that holds `sync_lock`.
+    pub(crate) async fn sync_locked(self: &Arc<Self>, ctx: &Ctx) -> Result<()> {
         let response = self
             .call(
-                &ctx,
+                ctx,
                 |client, token| async move { client.sync(&token).await },
             )
             .await?;
@@ -54,11 +60,15 @@ impl Inner {
         let (keys, data) = match synced {
             Synced::Fresh(fresh) => *fresh,
             Synced::KeysChanged(profile) => {
-                self.keys_changed_elsewhere(&ctx, *profile).await?;
+                if self.finish_own_upgrade(ctx, &profile).await? {
+                    let ctx = self.unlocked_ctx()?;
+                    return Box::pin(self.sync_locked(&ctx)).await;
+                }
+                self.keys_changed_elsewhere(ctx, *profile).await?;
                 return Err(UnsupportedEncryption::KeysChanged.into());
             }
         };
-        if let Some(record) = self.install_synced(&ctx, keys, data) {
+        if let Some(record) = self.install_synced(ctx, keys, data) {
             let inner = Arc::clone(self);
             self.config
                 .runtime
@@ -66,7 +76,7 @@ impl Inner {
                 .await
                 .map_err(Error::task)??;
         }
-        self.persist_vault(&ctx).await?;
+        self.persist_vault(ctx).await?;
         self.syncs.fetch_add(1, Ordering::Relaxed);
         self.set_offline(false);
         // Catches requests the websocket did not announce (it may be down or blocked by a proxy).
@@ -187,6 +197,11 @@ impl Inner {
         F: Fn(Arc<Client>, Zeroizing<String>) -> Fut,
         Fut: Future<Output = vk_api::Result<T>>,
     {
+        if ctx.key_generation != self.key_generation.load(Ordering::SeqCst) {
+            // Encrypted under the user key this account had before its upgrade to V2; sending it
+            // would leave data no key opens any more.
+            return Err(Error::Conflict);
+        }
         let result = self.call_once_refreshed(ctx, op).await;
         if let Err(error) = &result
             && error.is_offline()
@@ -241,11 +256,14 @@ impl Inner {
 
     /// Reads the sealed refresh token. A file the current user key cannot open is discarded, and
     /// a missing key means the session is gone: both send the caller down the log-in-again path.
-    fn stored_refresh_token(&self, key: &str) -> Result<Zeroizing<Vec<u8>>> {
+    fn stored_refresh_token(&self, id: &str, key: &str) -> Result<Zeroizing<Vec<u8>>> {
         match self.secrets.get(key) {
             Ok(Some(stored)) => Ok(stored),
             Ok(None) => Err(Error::Api(vk_api::Error::Unauthorized)),
             Err(error) if error.is_undecryptable() => {
+                if let Some(stored) = self.reseal_retired_refresh_token(id, key) {
+                    return Ok(stored);
+                }
                 // The user key rotated elsewhere; nothing can read this file again.
                 self.secrets.delete(key).map_err(secret_error)?;
                 Err(Error::Api(vk_api::Error::Unauthorized))
@@ -265,12 +283,39 @@ impl Inner {
         }
     }
 
+    /// A refresh token still sealed under the V1 key this device upgraded the account from (it
+    /// stopped before re-sealing it), sealed again under the current key.
+    fn reseal_retired_refresh_token(&self, id: &str, key: &str) -> Option<Zeroizing<Vec<u8>>> {
+        let (record, current) = {
+            let state = self.read_state();
+            let active = state.active.as_ref().filter(|active| &*active.id == id)?;
+            let current = active.unlocked.as_ref()?.keys.user_key_copy().ok()?;
+            (active.record.clone(), current)
+        };
+        let retired = super::upgrade::retired_user_key(&record, &current)?;
+        let _secrets = lock(&self.refresh_secret);
+        self.secrets
+            .provide_key(id, retired.to_bytes().as_slice())
+            .ok()?;
+        let stored = self.secrets.get(key);
+        if let Err(error) = self.secrets.provide_key(id, current.to_bytes().as_slice()) {
+            tracing::error!(%error, "the sealed token store kept the old key");
+            return None;
+        }
+        let stored = stored.ok().flatten()?;
+        if let Err(error) = self.secrets.set(key, &stored) {
+            tracing::warn!(%error, "the refresh token stays sealed under the old key");
+        }
+        Some(stored)
+    }
+
     /// A refresh token the server rejects is deleted: the user has to log in again.
     async fn refresh(self: &Arc<Self>, ctx: &Ctx) -> Result<Zeroizing<String>> {
         let key: Arc<str> = Arc::from(refresh_token_key(&ctx.account_id));
         let stored = {
             let key = Arc::clone(&key);
-            self.blocking(move |inner| inner.stored_refresh_token(&key))
+            let id = Arc::clone(&ctx.account_id);
+            self.blocking(move |inner| inner.stored_refresh_token(&id, &key))
                 .await??
         };
         let refresh = std::str::from_utf8(&stored)

@@ -13,7 +13,7 @@
 use std::io;
 
 use serde::{Deserialize, Serialize, de::Error as _};
-use vk_vault::{Error, UnsupportedEncryption};
+use vk_vault::{Error, UnsupportedEncryption, UpgradeBlocker};
 
 use crate::ConvertError;
 
@@ -84,6 +84,48 @@ pub enum UnsupportedEncryptionDto {
     SecurityVersionNewer(u64),
     ItemNewerFormat,
     EmergencyTakeoverV2,
+    UpgradeBlocked(UpgradeBlockerDto),
+    UpgradeUnfinished,
+}
+
+/// Mirror of `vk_vault::UpgradeBlocker`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum UpgradeBlockerDto {
+    OldAttachments,
+    PrivateKeyUnreadable,
+    ItemsUnreadable,
+    NoMasterPassword,
+    AccountRecovery,
+    EmergencyAccess,
+    ItemNotConvertible,
+}
+
+impl From<UpgradeBlocker> for UpgradeBlockerDto {
+    fn from(blocker: UpgradeBlocker) -> Self {
+        match blocker {
+            UpgradeBlocker::OldAttachments => Self::OldAttachments,
+            UpgradeBlocker::PrivateKeyUnreadable => Self::PrivateKeyUnreadable,
+            UpgradeBlocker::ItemsUnreadable => Self::ItemsUnreadable,
+            UpgradeBlocker::NoMasterPassword => Self::NoMasterPassword,
+            UpgradeBlocker::AccountRecovery => Self::AccountRecovery,
+            UpgradeBlocker::EmergencyAccess => Self::EmergencyAccess,
+            UpgradeBlocker::ItemNotConvertible => Self::ItemNotConvertible,
+        }
+    }
+}
+
+impl From<UpgradeBlockerDto> for UpgradeBlocker {
+    fn from(blocker: UpgradeBlockerDto) -> Self {
+        match blocker {
+            UpgradeBlockerDto::OldAttachments => Self::OldAttachments,
+            UpgradeBlockerDto::PrivateKeyUnreadable => Self::PrivateKeyUnreadable,
+            UpgradeBlockerDto::ItemsUnreadable => Self::ItemsUnreadable,
+            UpgradeBlockerDto::NoMasterPassword => Self::NoMasterPassword,
+            UpgradeBlockerDto::AccountRecovery => Self::AccountRecovery,
+            UpgradeBlockerDto::EmergencyAccess => Self::EmergencyAccess,
+            UpgradeBlockerDto::ItemNotConvertible => Self::ItemNotConvertible,
+        }
+    }
 }
 
 impl From<UnsupportedEncryption> for UnsupportedEncryptionDto {
@@ -99,6 +141,8 @@ impl From<UnsupportedEncryption> for UnsupportedEncryptionDto {
             }
             UnsupportedEncryption::ItemNewerFormat => Self::ItemNewerFormat,
             UnsupportedEncryption::EmergencyTakeoverV2 => Self::EmergencyTakeoverV2,
+            UnsupportedEncryption::UpgradeBlocked(blocker) => Self::UpgradeBlocked(blocker.into()),
+            UnsupportedEncryption::UpgradeUnfinished => Self::UpgradeUnfinished,
         }
     }
 }
@@ -116,6 +160,10 @@ impl From<UnsupportedEncryptionDto> for UnsupportedEncryption {
             }
             UnsupportedEncryptionDto::ItemNewerFormat => Self::ItemNewerFormat,
             UnsupportedEncryptionDto::EmergencyTakeoverV2 => Self::EmergencyTakeoverV2,
+            UnsupportedEncryptionDto::UpgradeBlocked(blocker) => {
+                Self::UpgradeBlocked(blocker.into())
+            }
+            UnsupportedEncryptionDto::UpgradeUnfinished => Self::UpgradeUnfinished,
         }
     }
 }

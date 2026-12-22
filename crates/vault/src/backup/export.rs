@@ -159,7 +159,8 @@ pub(crate) fn build(
             id: folder.id.clone(),
             // A folder is only a label: one that won't decrypt keeps its items together under
             // its id rather than failing the whole backup.
-            name: decrypt_text(Some(&folder.name), &keys.user())
+            name: keys
+                .open_personal(|key| decrypt_text(Some(&folder.name), key))
                 .unwrap_or_else(|_| Zeroizing::new(format!("Folder {}", folder.id))),
         })
         .collect::<Vec<_>>();

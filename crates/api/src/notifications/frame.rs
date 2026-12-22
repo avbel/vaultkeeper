@@ -38,6 +38,8 @@ pub(crate) struct Update {
     pub(crate) id: Option<String>,
     /// `ContextId`: the device that caused the change.
     pub(crate) context_id: Option<String>,
+    /// `Payload.Reason` of a log out; 1 is a key rotation that upgraded the account to V2.
+    pub(crate) reason: Option<u8>,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -135,11 +137,15 @@ fn decode_invocation(items: &[Value]) -> Option<Update> {
     }
     let argument = items.get(4)?.as_array()?.first()?.as_map()?;
     let kind = u8::try_from(lookup(argument, "Type")?.as_u64()?).ok()?;
-    let id = lookup(argument, "Payload")
-        .and_then(Value::as_map)
+    let payload = lookup(argument, "Payload").and_then(Value::as_map);
+    let id = payload
         .and_then(|payload| lookup(payload, "Id"))
         .and_then(Value::as_str)
         .map(str::to_owned);
+    let reason = payload
+        .and_then(|payload| lookup(payload, "Reason"))
+        .and_then(Value::as_u64)
+        .and_then(|reason| u8::try_from(reason).ok());
     let context_id = lookup(argument, "ContextId")
         .and_then(Value::as_str)
         .map(str::to_owned);
@@ -147,6 +153,7 @@ fn decode_invocation(items: &[Value]) -> Option<Update> {
         kind,
         id,
         context_id,
+        reason,
     })
 }
 
@@ -178,6 +185,7 @@ mod tests {
             kind,
             id: id.map(str::to_owned),
             context_id: None,
+            reason: None,
         })
     }
 

@@ -985,3 +985,66 @@ async fn a_refused_bulk_call_is_a_server_error() {
         "{error:?}"
     );
 }
+
+/// `featureStates` as Vaultwarden 1.38's `/api/config` writes it: flag name to bool.
+#[tokio::test]
+async fn a_feature_flag_is_on_only_when_the_server_config_turns_it_on() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/config"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "version": "2026.11.0",
+            "featureStates": {
+                "force-upgrade-v2-encryption": true,
+                "duo-redirect": false,
+                "email-verification": "yes"
+            },
+            "object": "config"
+        })))
+        .mount(&server)
+        .await;
+    let client = client(&server);
+
+    assert!(
+        client
+            .feature_flag("force-upgrade-v2-encryption")
+            .await
+            .unwrap()
+    );
+    assert!(!client.feature_flag("duo-redirect").await.unwrap());
+    assert!(!client.feature_flag("email-verification").await.unwrap());
+    assert!(!client.feature_flag("absent-flag").await.unwrap());
+}
+
+/// Vaultwarden saves every item of a key rotation one by one, so the request may take as long as
+/// a sync rather than an ordinary call.
+#[tokio::test]
+async fn a_key_rotation_may_take_as_long_as_a_sync() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/accounts/key-management/rotate-user-keys"))
+        .respond_with(ResponseTemplate::new(200).set_delay(std::time::Duration::from_millis(1500)))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let timeouts = vk_api::HttpTimeouts {
+        request: std::time::Duration::from_millis(500),
+        read: std::time::Duration::from_millis(500),
+        sync: std::time::Duration::from_secs(10),
+        ..vk_api::HttpTimeouts::default()
+    };
+    let client = vk_api::Client::with_timeouts(
+        url::Url::parse(&server.uri()).unwrap(),
+        common::device(),
+        timeouts,
+    )
+    .unwrap();
+
+    client
+        .rotate_user_keys(
+            &access_token(),
+            &vk_api::key_rotation::RotateUserKeys::default(),
+        )
+        .await
+        .unwrap();
+}

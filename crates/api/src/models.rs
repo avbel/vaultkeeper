@@ -106,6 +106,63 @@ pub struct SyncResponse {
     pub ciphers: Vec<Cipher>,
     #[serde(default)]
     pub sends: Vec<SendItem>,
+    /// How the account unlocks, as the server holds it now; a key rotation must match its KDF
+    /// and salt.
+    /// Read leniently: only the V2 upgrade needs it, so a shape this client does not expect
+    /// turns the upgrade off instead of failing every sync.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient_user_decryption"
+    )]
+    pub user_decryption: Option<UserDecryption>,
+}
+
+/// `userDecryption` of a sync (Bitwarden's `UserDecryptionResponseModel`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UserDecryption {
+    #[serde(default)]
+    pub master_password_unlock: Option<MasterPasswordUnlock>,
+    /// The id of the current user key, when the server knows it.
+    #[serde(default)]
+    pub user_key_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MasterPasswordUnlock {
+    pub kdf: KdfParams,
+    /// The master password salt; Vaultwarden uses the lowercased email.
+    pub salt: String,
+    /// EncString: the user key under the stretched master key.
+    #[serde(default)]
+    pub master_key_wrapped_user_key: Option<String>,
+    /// The older name of the same key. Vaultwarden 1.38 writes both, so it cannot be a serde
+    /// alias (that refuses the second as a duplicate field).
+    #[serde(default, skip_serializing)]
+    pub master_key_encrypted_user_key: Option<String>,
+}
+
+impl MasterPasswordUnlock {
+    #[must_use]
+    pub fn wrapped_user_key(&self) -> Option<&str> {
+        self.master_key_wrapped_user_key
+            .as_deref()
+            .or(self.master_key_encrypted_user_key.as_deref())
+    }
+}
+
+/// A KDF as the key-management endpoints write it (`kdfType`, `iterations`, ...).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KdfParams {
+    pub kdf_type: u8,
+    pub iterations: u32,
+    #[serde(default)]
+    pub memory: Option<u32>,
+    #[serde(default)]
+    pub parallelism: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -436,6 +493,22 @@ impl std::fmt::Debug for Attachment {
     }
 }
 
+fn lenient_user_decryption<'de, D>(deserializer: D) -> Result<Option<UserDecryption>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let Some(value) = Option::<serde_json::Value>::deserialize(deserializer)? else {
+        return Ok(None);
+    };
+    match serde_json::from_value(value) {
+        Ok(decryption) => Ok(decryption),
+        Err(error) => {
+            tracing::warn!(%error, "the sync's userDecryption has an unexpected shape; ignored");
+            Ok(None)
+        }
+    }
+}
+
 fn string_or_number<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -632,6 +705,42 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    /// The sync still reads when `userDecryption` is not what this client expects; only the
+    /// upgrade, which needs it, is lost.
+    #[test]
+    fn a_sync_with_an_unexpected_user_decryption_still_reads() {
+        let mut sync: Value =
+            serde_json::from_str(include_str!("../tests/fixtures/sync_full.json")).unwrap();
+        sync["userDecryption"] = json!({ "masterPasswordUnlock": { "kdf": "argon2", "salt": 7 } });
+        let sync: SyncResponse = serde_json::from_value(sync).unwrap();
+        assert!(sync.user_decryption.is_none());
+        assert!(!sync.ciphers.is_empty());
+    }
+
+    /// Vaultwarden 1.38's `userDecryption` (src/api/user_decryption.rs) names the key twice.
+    #[test]
+    fn a_sync_naming_the_master_password_key_twice_is_read() {
+        let unlock: UserDecryption = serde_json::from_value(json!({
+            "masterPasswordUnlock": {
+                "kdf": { "kdfType": 0, "iterations": 600_000, "memory": null, "parallelism": null },
+                "masterKeyEncryptedUserKey": ENC,
+                "masterKeyWrappedUserKey": ENC,
+                "salt": "user@example.com"
+            }
+        }))
+        .unwrap();
+        let unlock = unlock.master_password_unlock.unwrap();
+        assert_eq!(unlock.wrapped_user_key(), Some(ENC));
+
+        let older: MasterPasswordUnlock = serde_json::from_value(json!({
+            "kdf": { "kdfType": 0, "iterations": 600_000 },
+            "masterKeyEncryptedUserKey": ENC,
+            "salt": "user@example.com"
+        }))
+        .unwrap();
+        assert_eq!(older.wrapped_user_key(), Some(ENC));
+    }
 
     const ENC: &str = "2.rJFLaQWX2PGFdsSxCzykOw==|UGfhV0b1hjQ4+5lKEy/aVU7cLrrBW6DR|JuVejUpq98hEXS/hpQg3L0y3+tUjJK9LpywQJ9DoMgk=";
 

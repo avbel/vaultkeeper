@@ -93,6 +93,7 @@ impl MockVault {
                 data: AccountData::default(),
                 pin: None,
                 pin_failures: 0,
+                upgraded: false,
                 backup: BackupStatus::default(),
             });
             inner.accounts.len() - 1
@@ -430,6 +431,21 @@ impl VaultService for MockVault {
         Ok(password.as_str() == MOCK_MASTER_PASSWORD)
     }
 
+    async fn upgrade_encryption(&self, password: Zeroizing<String>) -> Result<()> {
+        self.delay().await;
+        self.guard().data()?;
+        if password.as_str() != MOCK_MASTER_PASSWORD {
+            return Err(Error::InvalidPassword);
+        }
+        self.record(MockCall::UpgradeEncryption);
+        let mut inner = self.guard();
+        let index = inner.active.ok_or(Error::LoggedOut)?;
+        inner.accounts[index].upgraded = true;
+        drop(inner);
+        self.bump();
+        Ok(())
+    }
+
     fn lock(&self) {
         self.guard().unlocked = false;
         self.bump();
@@ -473,8 +489,15 @@ impl VaultService for MockVault {
                 active: inner.active == Some(index) && !inner.adding,
                 logged_in: account.logged_in,
                 pin_unlock: account.pin.is_some(),
-                encryption: (inner.active == Some(index) && !inner.adding)
-                    .then_some(AccountEncryption::V1),
+                encryption: (inner.active == Some(index) && !inner.adding).then_some(
+                    if account.upgraded {
+                        AccountEncryption::V2 {
+                            security_version: Some(2),
+                        }
+                    } else {
+                        AccountEncryption::V1
+                    },
+                ),
             })
             .collect()
     }

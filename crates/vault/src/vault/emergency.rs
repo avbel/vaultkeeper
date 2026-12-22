@@ -76,7 +76,7 @@ impl Inner {
                 )))
             }
             EmergencyRequest::Confirm { id, fingerprint } => {
-                self.emergency_confirm(&ctx, id, fingerprint).await?;
+                self.emergency_confirm(id, fingerprint).await?;
                 Ok(EmergencyReply::Done)
             }
             EmergencyRequest::Update {
@@ -183,17 +183,16 @@ impl Inner {
         Ok((grantee, key))
     }
 
-    async fn emergency_confirm(
-        self: &Arc<Self>,
-        ctx: &super::Ctx,
-        id: &str,
-        shown: &str,
-    ) -> Result<()> {
+    /// Hands the user key to the grantee, so, like a login-request approval, it waits for an
+    /// upgrade that is changing that key and is refused while one is unfinished.
+    async fn emergency_confirm(self: &Arc<Self>, id: &str, shown: &str) -> Result<()> {
+        let _serial = self.sync_lock.lock().await;
+        let ctx = &self.writable_ctx()?;
         let (user_id, key) = self.grantee_key(ctx, id).await?;
         if fingerprint_phrase(&user_id, &key) != shown {
             return Err(Error::Emergency(KEY_CHANGED.to_owned()));
         }
-        let user_key = self.read_unlocked(|_, unlocked| Ok(unlocked.keys.user().to_bytes()))?;
+        let user_key = ctx.keys.user().to_bytes();
         let wrapped = PublicKey::from_spki_der(&key)?
             .encrypt(&user_key)?
             .to_string();

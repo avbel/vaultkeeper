@@ -385,6 +385,7 @@ impl VaultData {
             collections,
             ciphers,
             sends,
+            user_decryption: _,
         } = sync;
         let mut ids = Interner::default();
 
@@ -772,10 +773,12 @@ impl Drop for VaultData {
 }
 
 fn folder_view(folder: &Folder, keys: &KeyRing, ids: &mut Interner) -> FolderView {
-    let name = decrypt_text(Some(&folder.name), &keys.user()).unwrap_or_else(|error| {
-        tracing::warn!(%error, "could not decrypt a folder name");
-        Zeroizing::new(UNDECRYPTABLE.to_owned())
-    });
+    let name = keys
+        .open_personal(|key| decrypt_text(Some(&folder.name), key))
+        .unwrap_or_else(|error| {
+            tracing::warn!(%error, "could not decrypt a folder name");
+            Zeroizing::new(UNDECRYPTABLE.to_owned())
+        });
     FolderView {
         id: ids.get(&folder.id),
         name: Arc::from(name.as_str()),

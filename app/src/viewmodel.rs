@@ -6,7 +6,7 @@ use chrono::{DateTime, Local, NaiveDateTime};
 use slint::SharedString;
 use url::Url;
 use vk_vault::{
-    Error, UnsupportedEncryption,
+    Error, UnsupportedEncryption, UpgradeBlocker,
     model::{
         AccountEncryption, AccountView, CopyField, ItemKind, ItemSummary, RecordKind, SessionState,
     },
@@ -502,7 +502,25 @@ fn unsupported_encryption_text(reason: UnsupportedEncryption) -> String {
         ),
         UnsupportedEncryption::ItemNewerFormat => vk_i18n::t("error-item-newer-format"),
         UnsupportedEncryption::EmergencyTakeoverV2 => vk_i18n::t("error-emergency-takeover-v2"),
+        UnsupportedEncryption::UpgradeBlocked(blocker) => vk_i18n::t1(
+            "error-upgrade-blocked",
+            "reason",
+            upgrade_blocker_text(blocker),
+        ),
+        UnsupportedEncryption::UpgradeUnfinished => vk_i18n::t("error-upgrade-unfinished"),
     }
+}
+
+pub(crate) fn upgrade_blocker_text(blocker: UpgradeBlocker) -> String {
+    vk_i18n::t(match blocker {
+        UpgradeBlocker::OldAttachments => "upgrade-blocked-old-attachments",
+        UpgradeBlocker::PrivateKeyUnreadable => "upgrade-blocked-private-key",
+        UpgradeBlocker::ItemsUnreadable => "upgrade-blocked-items-unreadable",
+        UpgradeBlocker::NoMasterPassword => "upgrade-blocked-no-master-password",
+        UpgradeBlocker::AccountRecovery => "upgrade-blocked-account-recovery",
+        UpgradeBlocker::EmergencyAccess => "upgrade-blocked-emergency-access",
+        UpgradeBlocker::ItemNotConvertible => "upgrade-blocked-item-not-convertible",
+    })
 }
 
 fn api_error_text(error: &vk_api::Error) -> String {

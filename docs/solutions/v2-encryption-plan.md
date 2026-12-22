@@ -6,7 +6,7 @@ Spec pin: `bitwarden/sdk-internal` commit `42c83915711d555a032d577a8f6b05f1efafd
 
 - Clients commit `d27ae4afb3` "Remove v1 master password registration" (2026-11-18) is in `web-v2026.11.5` (173 commits ahead, 0 behind) and in `desktop-v2026.11.1`. **Every account registered through Vaultwarden 1.38's bundled web vault is a V2 account.** Vaultkeeper cannot open any new Vaultwarden account today.
 - Vaultwarden refuses a V2 login from clients below 2026.10.1, or below 2026.10.2 for desktop device types (`vw:src/api/identity.rs:618-670`). Vaultkeeper sends `2025.12.0` (`/home/andrey/projects/vaultkeeper/crates/api/src/http.rs:58`), so a V2 user currently gets "Please update your app to continue using Bitwarden".
-- Existing V1 accounts are not upgraded automatically on Vaultwarden. The client-side auto-upgrade (`force-upgrade-v2-encryption`, clients `2592ccf7ad`) defaults to false and is not in Vaultwarden's `SUPPORTED_FEATURE_FLAGS` (`vw:src/config.rs:1576`). V1 accounts stay V1 unless a user rotates keys by hand in an official client.
+- Existing V1 accounts are not upgraded automatically on Vaultwarden. The client-side auto-upgrade (`force-upgrade-v2-encryption`, clients `2592ccf7ad`) defaults to false and is not in Vaultwarden's `SUPPORTED_FEATURE_FLAGS` (`vw:src/config.rs:1576`). V1 accounts stay V1 unless the user upgrades them: in an official client by rotating keys, or in Vaultkeeper with Settings › General › Upgrade.
 
 ---
 
@@ -128,7 +128,8 @@ Why blobs and not legacy writes: Vaultwarden would accept legacy writes (`vw:src
 | Situation | Behaviour |
 |---|---|
 | V2 registration | Vaultkeeper has no registration UI. Nothing to do. |
-| V1→V2 upgrade, or key rotation done elsewhere (including an admin reset) | Detected on sync (§5.6): the vault locks with "keys changed" and the next unlock uses the new key. Vaultkeeper never starts an upgrade, and `v2UpgradeToken` is ignored. |
+| V1→V2 upgrade, or key rotation done elsewhere (including an admin reset) | Detected on sync (§5.6): the vault locks with "keys changed" and the next unlock uses the new key. The server's `v2UpgradeToken` is ignored. |
+| V1→V2 upgrade started in Vaultkeeper | Added after Release B (2026-12-21): Settings › General › Upgrade, or after a master-password unlock or login when the server turns on `force-upgrade-v2-encryption` (Vaultwarden never does). Same request and skip rules as the official clients' `V2KeyRotationMigration`; see the architecture doc, "Upgrading to V2 here". |
 | Password or KDF change | Vaultkeeper does not offer it. Unchanged. |
 | TDE or Key Connector V2 | Already unsupported. Unchanged. |
 | Server-side PIN (`PasswordProtectedKeyEnvelope`) | Not used. Our PIN is local (`/home/andrey/projects/vaultkeeper/crates/vault/src/vault/pin.rs:32-40`). |

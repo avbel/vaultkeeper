@@ -17,7 +17,7 @@ use crate::dto::{
     SendSummaryDto, SessionStateDto, TotpCodeDto, TwoFactorAnswerDto, WireError,
 };
 
-pub const PROTOCOL_VERSION: u32 = 39;
+pub const PROTOCOL_VERSION: u32 = 40;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Login waits on the KDF and the server, sync and attachments on transfers, a Touch ID unlock
@@ -26,6 +26,9 @@ const LONG_TIMEOUT: Duration = Duration::from_mins(10);
 /// A restore creates items one request at a time and uploads every attachment; a large vault
 /// takes well over the long timeout, and the daemon goes on after the client stops waiting.
 const RESTORE_TIMEOUT: Duration = Duration::from_hours(4);
+/// The V2 upgrade runs up to four requests each allowed a sync's 10 minutes (a sync, the
+/// rotation, and the syncs that settle a failed one), plus the KDF.
+const UPGRADE_TIMEOUT: Duration = Duration::from_mins(45);
 
 /// On Linux a first copy waits for the user to answer the desktop's clipboard permission dialog;
 /// the daemon gives up on that after four minutes and must be the one to say so.
@@ -565,6 +568,8 @@ pub enum Call {
         parent_window: Option<u64>,
     },
     VerifyMasterPassword(Zeroizing<String>),
+    /// Upgrades the active account to V2 encryption with its master password.
+    UpgradeEncryption(Zeroizing<String>),
     Lock,
     Logout,
     Accounts,
@@ -713,6 +718,7 @@ impl Call {
             | Self::EmptyTrash
             | Self::Batch { .. } => LONG_TIMEOUT,
             Self::RestoreBackup { .. } => RESTORE_TIMEOUT,
+            Self::UpgradeEncryption(_) => UPGRADE_TIMEOUT,
             Self::CopyToClipboard { .. } => CLIPBOARD_TIMEOUT,
             _ => DEFAULT_TIMEOUT,
         }

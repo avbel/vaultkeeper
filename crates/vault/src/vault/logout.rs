@@ -1,6 +1,7 @@
 //! Log out wipes everything the account left on this machine except its backup state (the backup
 //! password, encrypted with the user key, and the last run's result), so signing back in resumes
-//! the scheduled backups. Every step runs even when an earlier one failed; the failures are
+//! the scheduled backups, and the token of an unfinished V2 upgrade, so signing back in can finish
+//! it. Every step runs even when an earlier one failed; the failures are
 //! collected and reported together.
 
 use std::sync::Arc;
@@ -18,6 +19,11 @@ impl Inner {
             (previous, state.index.clone())
         };
         let id = Arc::clone(&previous.id);
+        let unfinished_upgrade = previous
+            .record
+            .upgrade_token
+            .clone()
+            .filter(|_| previous.record.upgraded_at.is_none());
 
         // 1. Background work stops before anything is deleted, so nothing writes into the
         //    account directory afterwards (later writes never recreate it).
@@ -55,6 +61,11 @@ impl Inner {
             Ok(Ok(())) => {}
             Ok(Err(error)) => errors.push(error),
             Err(error) => errors.push(Error::task(error)),
+        }
+        if let Some(token) = &unfinished_upgrade
+            && let Err(error) = self.store.keep_upgrade_token(&id, token)
+        {
+            errors.push(error);
         }
         if let Err(error) = self.store.save_index(&index) {
             errors.push(error);

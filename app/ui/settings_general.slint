@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { I18n } from "i18n.slint";
-import { Divider, SectionLabel, Toggle } from "kit.slint";
+import { Btn, BtnKind, Divider, Field, SectionLabel, Toggle } from "kit.slint";
 import { SettingRow } from "setting_row.slint";
 
 // A label with a muted, read-only value on the right.
@@ -25,6 +25,13 @@ export component GeneralTab inherits VerticalLayout {
     in property <string> server-software;
     // "V1", or "V2 (security version 2)"; empty when the account is not known yet.
     in property <string> encryption;
+    // The account is unlocked and on V1: the encryption row offers the upgrade to V2.
+    in property <bool> can-upgrade;
+    in-out property <bool> upgrade-editing;
+    in-out property <string> upgrade-password;
+    in-out property <string> upgrade-error;
+    in property <bool> upgrade-busy;
+    callback upgrade-encryption(string);
     in property <string> app-version;
     in-out property <bool> start-at-login;
     callback start-at-login-toggled(bool);
@@ -40,7 +47,73 @@ export component GeneralTab inherits VerticalLayout {
     SectionLabel { text: I18n.t(I18n.rev, "settings-general-account"); }
     ValueRow { text: I18n.t(I18n.rev, "settings-general-server"); value: root.server; }
     if root.server != "": ValueRow { text: I18n.t(I18n.rev, "settings-general-server-software"); value: root.server-software; }
-    if root.encryption != "": ValueRow { text: I18n.t(I18n.rev, "settings-general-encryption"); value: root.encryption; }
+    if root.encryption != "": ValueRow {
+        text: I18n.t(I18n.rev, "settings-general-encryption");
+        value: root.encryption;
+        if root.can-upgrade && !root.upgrade-editing: Btn {
+            tooltip: I18n.t(I18n.rev, "settings-general-upgrade-tooltip");
+            text: I18n.t(I18n.rev, "settings-general-upgrade");
+            label: I18n.t(I18n.rev, "settings-general-upgrade-label");
+            clicked => {
+                root.upgrade-password = "";
+                root.upgrade-error = "";
+                root.upgrade-editing = true;
+            }
+        }
+    }
+    if root.can-upgrade && root.upgrade-editing: VerticalLayout {
+        spacing: Theme.s1;
+        Text {
+            text: I18n.t(I18n.rev, "settings-general-upgrade-explain");
+            color: Theme.text-muted;
+            font-size: Theme.font-hint;
+            wrap: word-wrap;
+        }
+        Field {
+            placeholder: I18n.t(I18n.rev, "common-master-password");
+            label: I18n.t(I18n.rev, "common-master-password");
+            password: true;
+            text <=> root.upgrade-password;
+            init => { self.focus-input(); }
+            accepted => {
+                if !root.upgrade-busy {
+                    root.upgrade-encryption(root.upgrade-password);
+                }
+            }
+        }
+        if root.upgrade-error != "": Text {
+            text: root.upgrade-error;
+            color: Theme.danger;
+            font-size: Theme.font-hint;
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.text;
+            accessible-label: I18n.t(I18n.rev, "settings-general-upgrade-error-label");
+            accessible-value: self.text;
+        }
+        HorizontalLayout {
+            spacing: Theme.gap;
+            alignment: end;
+            Btn {
+                tooltip: I18n.t(I18n.rev, "common-cancel");
+                text: I18n.t(I18n.rev, "common-cancel");
+                kind: BtnKind.ghost;
+                enabled: !root.upgrade-busy;
+                clicked => {
+                    root.upgrade-editing = false;
+                    root.upgrade-password = "";
+                    root.upgrade-error = "";
+                }
+            }
+            Btn {
+                tooltip: I18n.t(I18n.rev, "settings-general-upgrade-tooltip");
+                text: root.upgrade-busy ? I18n.t(I18n.rev, "settings-general-upgrading") : I18n.t(I18n.rev, "settings-general-upgrade");
+                label: I18n.t(I18n.rev, "settings-general-upgrade-label");
+                kind: BtnKind.primary;
+                enabled: !root.upgrade-busy;
+                clicked => { root.upgrade-encryption(root.upgrade-password); }
+            }
+        }
+    }
     Divider { }
     SectionLabel { text: I18n.t(I18n.rev, "settings-general-startup"); }
     Toggle { text: I18n.t(I18n.rev, "settings-general-start-at-login"); checked <=> root.start-at-login; toggled(v) => { root.start-at-login-toggled(v); } }

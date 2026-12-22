@@ -164,7 +164,16 @@ impl Vault {
             if &*active.id != account {
                 return Err(crate::Error::Locked);
             }
-            Ok(crate::keys::parse(sealed)?.decrypt(&unlocked.keys.user())?)
+            let sealed = crate::keys::parse(sealed)?;
+            let user_key = unlocked.keys.user();
+            match sealed.decrypt(&user_key) {
+                Ok(opened) => Ok(opened),
+                // Sealed before this device upgraded the account to V2.
+                Err(error) => match super::upgrade::retired_user_key(&active.record, &user_key) {
+                    Some(retired) => Ok(sealed.decrypt(&retired)?),
+                    None => Err(error.into()),
+                },
+            }
         })
     }
 

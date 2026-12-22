@@ -9,8 +9,8 @@ use std::{path::PathBuf, sync::Arc};
 
 use common::{
     Daemon, EMAIL, FakeTouchId, FakeVault, OTHER_EMAIL, OTHER_SERVER, PASSWORD, RawClient,
-    SEND_LINK, SERVER, USER_KEY, accounts, attachment, collections, draft, folders, locked,
-    organizations, secret, send_draft, send_summary, unlocked, url,
+    SEND_LINK, SERVER, UPGRADED_USER_KEY, USER_KEY, accounts, attachment, collections, draft,
+    folders, locked, organizations, secret, send_draft, send_summary, unlocked, url,
 };
 use vk_ipc::{
     ServeOptions, TouchIdBackend, TouchIdFailure,
@@ -321,6 +321,67 @@ async fn unlock_lock_and_account_calls_update_the_cache_before_returning() {
             "begin_add_account",
             "logout",
         ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_encryption_upgrade_reaches_the_daemon_and_its_refusal_comes_back() {
+    let (daemon, vault) = unlocked_pair().await;
+    let refused = vault
+        .upgrade_encryption(secret("x"))
+        .await
+        .expect_err("wrong password");
+    assert!(matches!(refused, Error::InvalidPassword), "{refused:?}");
+    vault
+        .upgrade_encryption(secret(PASSWORD))
+        .await
+        .expect("upgrade");
+    assert_eq!(
+        daemon.fake.log().last().map(String::as_str),
+        Some("upgrade_encryption")
+    );
+}
+
+/// Touch ID or Windows Hello enrolled before the upgrade unlocks with the old key; the daemon
+/// then seals the new one, without a second unlock prompt.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn biometric_unlock_enrolled_before_the_upgrade_takes_the_new_key() {
+    let touch_id = Arc::new(FakeTouchId::default());
+    let options = ServeOptions::new()
+        .expect("options")
+        .with_touch_id(Arc::clone(&touch_id) as Arc<dyn TouchIdBackend>);
+    let daemon = Daemon::start_with(FakeVault::new(locked(), 0), options).await;
+    let (vault, _events) = daemon.connect().await;
+    vault
+        .unlock_with_password(secret(PASSWORD))
+        .await
+        .expect("unlock");
+    assert_eq!(vault.enroll_touch_id("user-1", None).expect("call"), Ok(()));
+    vault
+        .upgrade_encryption(secret(PASSWORD))
+        .await
+        .expect("upgrade");
+    vault.lock();
+
+    assert_eq!(
+        vault.unlock_with_touch_id("user-1", None).expect("call"),
+        Ok(())
+    );
+    assert_eq!(
+        touch_id.sealed(),
+        Some(("user-1".to_owned(), UPGRADED_USER_KEY.to_vec()))
+    );
+    assert_eq!(touch_id.unlocks().len(), 1, "re-enrolling showed no prompt");
+
+    vault.lock();
+    assert_eq!(
+        vault.unlock_with_touch_id("user-1", None).expect("call"),
+        Ok(())
+    );
+    assert_eq!(
+        touch_id.parents().len(),
+        4,
+        "no re-enrolment once it holds the new key"
     );
 }
 

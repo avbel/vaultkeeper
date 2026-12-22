@@ -188,6 +188,7 @@ impl Fake {
             collections: Vec::new(),
             ciphers,
             sends: Vec::new(),
+            user_decryption: None,
         })
         .unwrap()
     }

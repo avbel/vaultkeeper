@@ -513,6 +513,7 @@ fn cli_test_vault(dir: &DataDir) -> SymmetricKey {
             .collect(),
         collections: Vec::new(),
         sends: Vec::new(),
+        user_decryption: None,
     };
     std::fs::write(
         account.join("vault.json"),

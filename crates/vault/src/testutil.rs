@@ -306,5 +306,6 @@ pub(crate) fn sync(ciphers: Vec<Cipher>, folders: Vec<Folder>) -> SyncResponse {
         collections: Vec::new(),
         ciphers,
         sends: Vec::new(),
+        user_decryption: None,
     }
 }

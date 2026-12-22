@@ -57,6 +57,7 @@ pub(crate) const LABEL_OBJECT_NAMESPACE: i64 = -80002;
 
 const CONTENT_TYPE_UTF8: &str = "application/x.bitwarden.utf8-padded";
 const CONTENT_TYPE_LEGACY_KEY: &str = "application/x.bitwarden.legacy-key";
+const CONTENT_TYPE_SPKI_PUBLIC_KEY: &str = "application/x.bitwarden.spki-public-key";
 pub(crate) const CONTENT_TYPE_PADDED_CBOR: &str = "application/x.bitwarden.cbor-padded";
 
 /// Text is padded to the next multiple of this before encryption, to hide its exact length.
@@ -85,6 +86,9 @@ pub enum ContentFormat {
     Pkcs8,
     /// An unpadded COSE_Key.
     CoseKey,
+    /// A SubjectPublicKeyInfo DER public key, such as the one a login passkey or a trusted device
+    /// keeps under the user key.
+    SpkiPublicKey,
 }
 
 impl ContentFormat {
@@ -95,6 +99,7 @@ impl ContentFormat {
             Self::OctetStream => ContentType::Assigned(CoapContentFormat::OctetStream),
             Self::Pkcs8 => ContentType::Assigned(CoapContentFormat::Pkcs8),
             Self::CoseKey => ContentType::Assigned(CoapContentFormat::CoseKey),
+            Self::SpkiPublicKey => ContentType::Text(CONTENT_TYPE_SPKI_PUBLIC_KEY.to_owned()),
         }
     }
 
@@ -103,6 +108,9 @@ impl ContentFormat {
             None => Err(Error::ContentFormatRequired),
             Some(ContentType::Text(text)) if text == CONTENT_TYPE_UTF8 => Ok(Self::Utf8),
             Some(ContentType::Text(text)) if text == CONTENT_TYPE_LEGACY_KEY => Ok(Self::LegacyKey),
+            Some(ContentType::Text(text)) if text == CONTENT_TYPE_SPKI_PUBLIC_KEY => {
+                Ok(Self::SpkiPublicKey)
+            }
             Some(ContentType::Assigned(CoapContentFormat::OctetStream)) => Ok(Self::OctetStream),
             Some(ContentType::Assigned(CoapContentFormat::Pkcs8)) => Ok(Self::Pkcs8),
             Some(ContentType::Assigned(CoapContentFormat::CoseKey)) => Ok(Self::CoseKey),

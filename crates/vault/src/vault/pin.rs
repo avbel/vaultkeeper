@@ -108,16 +108,19 @@ impl Inner {
         let opened = self
             .config
             .runtime
-            .spawn_blocking(move || -> Result<Option<SymmetricKey>> {
+            .spawn_blocking(move || -> Result<(SymmetricKey, Option<SymmetricKey>)> {
                 let pin_key = stretched_pin_key(&pin, &email, kdf)?;
                 match parse(&key)?.decrypt(&pin_key) {
-                    Ok(bytes) => Ok(Some(SymmetricKey::from_bytes(&bytes)?)),
-                    Err(vk_crypto::Error::MacMismatch | vk_crypto::Error::Decrypt) => Ok(None),
+                    Ok(bytes) => Ok((pin_key, Some(SymmetricKey::from_bytes(&bytes)?))),
+                    Err(vk_crypto::Error::MacMismatch | vk_crypto::Error::Decrypt) => {
+                        Ok((pin_key, None))
+                    }
                     Err(other) => Err(other.into()),
                 }
             })
             .await
             .map_err(Error::task)??;
+        let (pin_key, opened) = opened;
         let Some(user_key) = opened else {
             envelope.failures = envelope.failures.saturating_add(1);
             if envelope.failures >= MAX_PIN_ATTEMPTS {
@@ -132,6 +135,7 @@ impl Inner {
             envelope.failures = 0;
             self.write_pin(&record.id, &envelope).await?;
         }
+        let enrolled_key = user_key.to_bytes();
         let inner = Arc::clone(self);
         let install_record = record.clone();
         let installed = self
@@ -140,6 +144,10 @@ impl Inner {
             .spawn_blocking(move || inner.install_unlocked(epoch, &install_record, user_key))
             .await
             .map_err(Error::task)?;
+        if installed.is_ok() {
+            self.reenroll_pin_after_upgrade(&record.id, envelope, &pin_key, &enrolled_key)
+                .await;
+        }
         match installed {
             // The account key changed since the PIN was set (a rotation or an upgrade to the
             // newer encryption elsewhere): this PIN can never open the vault again.
@@ -152,6 +160,36 @@ impl Inner {
                 Err(error)
             }
             other => other,
+        }
+    }
+
+    /// The PIN opened the V1 key this device upgraded the account from, and the unlock went on
+    /// with the V2 key: the envelope takes the V2 key, so the old one is needed no more. A failure
+    /// only logs, as the upgrade token still opens the account the next time.
+    async fn reenroll_pin_after_upgrade(
+        self: &Arc<Self>,
+        id: &str,
+        envelope: PinEnvelope,
+        pin_key: &SymmetricKey,
+        enrolled_key: &[u8],
+    ) {
+        let Ok(current) = self.user_key() else {
+            return;
+        };
+        if current.as_slice() == enrolled_key {
+            return;
+        }
+        let rewrapped = EncString::encrypt(&current, pin_key).map(|key| PinEnvelope {
+            key: key.to_string(),
+            ..envelope
+        });
+        let result = match rewrapped {
+            Ok(envelope) => self.write_pin(id, &envelope).await,
+            Err(error) => Err(error.into()),
+        };
+        match result {
+            Ok(()) => tracing::info!("the PIN now holds the upgraded user key"),
+            Err(error) => tracing::warn!(%error, "the PIN could not take the upgraded user key"),
         }
     }
 

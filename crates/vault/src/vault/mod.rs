@@ -30,6 +30,7 @@ mod session;
 mod site_breaches;
 mod ssh_approval;
 mod sync;
+mod upgrade;
 mod writes;
 
 use std::{
@@ -116,6 +117,11 @@ pub(crate) struct Inner {
     /// The epoch and moment of the last master password this process checked itself. Lets the
     /// daemon rely on a check its UI ran without trusting the UI's word for it.
     password_verified: Mutex<Option<(u64, Instant)>>,
+    /// Bumped when this device switches the account to a new user key (its V2 upgrade), so a
+    /// request prepared under the old key is refused instead of sent.
+    key_generation: AtomicU64,
+    /// Set while an automatic V2 upgrade runs, so unlocks in a row start one at a time.
+    auto_upgrade: AtomicBool,
 }
 
 pub(crate) struct State {
@@ -170,6 +176,7 @@ pub(crate) struct Ctx {
     account_id: Arc<str>,
     client: Arc<Client>,
     keys: Arc<KeyRing>,
+    key_generation: u64,
 }
 
 impl Vault {
@@ -215,6 +222,8 @@ impl Vault {
             pin_lock: tokio::sync::Mutex::new(()),
             backup_lock: tokio::sync::Mutex::new(()),
             password_verified: Mutex::new(None),
+            key_generation: AtomicU64::new(0),
+            auto_upgrade: AtomicBool::new(false),
             config,
         };
         Ok(Self {
@@ -389,6 +398,7 @@ impl Inner {
             account_id: Arc::clone(&active.id),
             client: Arc::clone(&active.client),
             keys: Arc::clone(&unlocked.keys),
+            key_generation: self.key_generation.load(Ordering::SeqCst),
         })
     }
 

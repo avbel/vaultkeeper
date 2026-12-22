@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use slint::{CloseRequestResponse, ComponentHandle, ModelRc, SharedString, VecModel};
-use vk_vault::VaultService;
+use vk_vault::{VaultService, model::AccountEncryption};
 
 use super::{App, handler, hide, retire, show};
 use crate::{
@@ -123,9 +123,13 @@ impl<S: VaultService> App<S> {
                 .map_or_else(String::new, |account| host(&account.server))
                 .into(),
         );
-        window.set_encryption(
-            viewmodel::account_encryption_text(account.as_ref().and_then(|a| a.encryption)).into(),
+        let encryption = account.as_ref().and_then(|a| a.encryption);
+        window.set_encryption(viewmodel::account_encryption_text(encryption).into());
+        let unlocked = matches!(
+            self.vault.state(),
+            vk_vault::model::SessionState::Unlocked { .. }
         );
+        window.set_can_upgrade(unlocked && encryption == Some(AccountEncryption::V1));
         window.set_app_version(env!("CARGO_PKG_VERSION").into());
         if let Some(account) = &account {
             self.probe_settings_server(window, account.server.clone());
@@ -325,6 +329,9 @@ impl<S: VaultService> App<S> {
         window.on_biometric_remove(handler!(self, |app| app.remove_touch_id()));
         window.on_pin_set(handler!(self, |app, pin, repeat| app.set_pin(&pin, &repeat)));
         window.on_pin_remove(handler!(self, |app| app.remove_pin()));
+        window.on_upgrade_encryption(handler!(self, |app, password| {
+            app.upgrade_encryption(&password);
+        }));
         self.bind_ssh_settings(window);
         self.bind_cli_settings(window);
         window.on_biometric_right_away_toggled(handler!(self, |app, enabled| {
@@ -504,6 +511,53 @@ impl<S: VaultService> App<S> {
             async move { vault.remove_pin().await },
             handler!(self, |app, result| app.pin_changed(&result, false)),
         );
+    }
+
+    fn upgrade_encryption(&self, password: &str) {
+        let Some(window) = self
+            .settings_window
+            .borrow()
+            .as_ref()
+            .map(ComponentHandle::clone_strong)
+        else {
+            return;
+        };
+        if password.is_empty() {
+            window.set_upgrade_error(vk_i18n::t("error-invalid-password").into());
+            return;
+        }
+        window.set_upgrade_error(SharedString::new());
+        window.set_upgrade_busy(true);
+        let password = zeroize::Zeroizing::new(password.to_owned());
+        let vault = Arc::clone(&self.vault);
+        self.exec.spawn(
+            async move { vault.upgrade_encryption(password).await },
+            handler!(self, |app, result| app.encryption_upgraded(&result)),
+        );
+    }
+
+    fn encryption_upgraded(&self, result: &vk_vault::Result<()>) {
+        let window = self
+            .settings_window
+            .borrow()
+            .as_ref()
+            .map(ComponentHandle::clone_strong);
+        if let Some(window) = &window {
+            window.set_upgrade_busy(false);
+            match result {
+                Ok(()) => {
+                    window.set_upgrade_editing(false);
+                    window.set_upgrade_password(SharedString::new());
+                    self.fill_settings(window);
+                }
+                Err(error) => {
+                    window.set_upgrade_error(crate::viewmodel::error_text(error).into());
+                }
+            }
+        }
+        if result.is_ok() {
+            self.toast(&vk_i18n::t("settings-general-upgraded"), false);
+        }
     }
 
     fn pin_changed(&self, result: &vk_vault::Result<()>, set: bool) {

@@ -31,8 +31,11 @@ use super::{
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 const MAX_WS_MESSAGE_BYTES: usize = 1 << 20;
-/// `UpdateType::LogOut`: never suppressed, even when this device caused it.
+/// `UpdateType::LogOut`: a sync request instead for this device when it upgraded the account
+/// itself.
 const LOG_OUT: u8 = 11;
+/// `LogOutReason::KeyRotation`: a V1 to V2 upgrade, after which sessions sync instead of ending.
+const LOG_OUT_KEY_ROTATION: u8 = 1;
 
 /// [`listen_with`] using the default timings.
 pub async fn listen(
@@ -215,10 +218,15 @@ async fn dispatch(
             Incoming::Ping | Incoming::Ignored => {}
             Incoming::Close(error) => return Err(ListenError::ServerClose(error)),
             Incoming::Update(update) => {
-                if is_own_change(&update, options) {
+                let notification = if is_own_upgrade(&update, options) {
+                    // A sync finishes the switch to the new key if the reply to the upgrade
+                    // request never arrived.
+                    Notification::VaultChanged
+                } else if is_own_change(&update, options) {
                     continue;
-                }
-                let notification = Notification::from_update(update.kind, update.id);
+                } else {
+                    Notification::from_update(update.kind, update.id)
+                };
                 if tx.send(notification).await.is_err() {
                     return Ok(Flow::Stop);
                 }
@@ -228,10 +236,22 @@ async fn dispatch(
     Ok(Flow::Continue)
 }
 
+/// The server tells every device about a change, the one that made it included. This device
+/// already applied its own. A log out is never its own change.
 fn is_own_change(update: &frame::Update, options: &ListenOptions) -> bool {
-    update.kind != LOG_OUT
-        && options.own_device_id.is_some()
-        && update.context_id == options.own_device_id
+    is_from_this_device(update, options) && update.kind != LOG_OUT
+}
+
+/// This device's own upgrade to V2, which the server reports as a log out with the key-rotation
+/// reason: the session stays and syncs instead.
+fn is_own_upgrade(update: &frame::Update, options: &ListenOptions) -> bool {
+    is_from_this_device(update, options)
+        && update.kind == LOG_OUT
+        && update.reason == Some(LOG_OUT_KEY_ROTATION)
+}
+
+fn is_from_this_device(update: &frame::Update, options: &ListenOptions) -> bool {
+    options.own_device_id.is_some() && update.context_id == options.own_device_id
 }
 
 /// A blocked write means the peer stopped reading, which is the same failure as silence.

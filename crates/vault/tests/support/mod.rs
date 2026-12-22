@@ -7,6 +7,7 @@
 #![allow(dead_code, clippy::unwrap_used, clippy::missing_panics_doc)]
 
 pub mod proxy;
+pub mod server_proxy;
 
 use std::{
     future::Future,

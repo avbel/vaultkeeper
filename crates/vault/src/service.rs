@@ -79,6 +79,14 @@ pub trait VaultService: Send + Sync + 'static {
     /// For Touch ID enrolment. Fails when locked.
     fn user_key(&self) -> Result<Zeroizing<Vec<u8>>>;
 
+    /// Upgrades the active, unlocked V1 account to V2 encryption with its master password, as
+    /// official clients do. The session stays unlocked on the new key; PIN and biometric unlock
+    /// keep working. Refused with [`crate::UpgradeBlocker`] for the accounts upstream skips.
+    fn upgrade_encryption(
+        &self,
+        password: Zeroizing<String>,
+    ) -> impl Future<Output = Result<()>> + Send;
+
     /// Re-prompt check for items with `reprompt`; does not change the session.
     fn verify_master_password(
         &self,

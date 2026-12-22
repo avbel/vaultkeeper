@@ -144,6 +144,13 @@ impl VaultService for RemoteVault {
         }
     }
 
+    async fn upgrade_encryption(&self, password: Zeroizing<String>) -> Result<()> {
+        match self.call(Call::UpgradeEncryption(password)).await? {
+            Reply::Unit => Ok(()),
+            _ => Err(unexpected()),
+        }
+    }
+
     /// Waits for the daemon so that `state()` reads `Locked` right after; a dead daemon is
     /// logged, as the trait gives no way to report it.
     fn lock(&self) {

@@ -40,6 +40,9 @@ const SUPPORTED_SECURITY_VERSION: u64 = 2;
 const BLOB_SECURITY_VERSION: u64 = 2;
 
 const USER_SLOT: &str = "user";
+/// The V1 user key this device upgraded the account from, while data saved under it may still be
+/// in memory or in `vault.json` (until a sync replaces them).
+const RETIRED_SLOT: &str = "retired-user";
 
 fn org_slot(id: &str) -> String {
     format!("org:{id}")
@@ -134,6 +137,9 @@ impl KeyRing {
             state: previous.map(|old| old.state).unwrap_or_default(),
         };
         ring.slots.put(USER_SLOT.to_owned(), user);
+        if let Some(retired) = previous.and_then(Self::retired) {
+            ring.slots.put(RETIRED_SLOT.to_owned(), copy_key(&retired)?);
+        }
         let mut rsa: Option<PrivateKey> = None;
         for org in orgs {
             if let Some(key) = previous.and_then(|old| old.org(&org.id)) {
@@ -165,6 +171,28 @@ impl KeyRing {
         self.slots
             .get(USER_SLOT)
             .unwrap_or_else(|| fail_closed("the user key is missing"))
+    }
+
+    /// Keeps `retired` to read personal data still under it; ignored unless this is a V2 ring.
+    #[must_use]
+    pub(crate) fn with_retired(mut self, retired: Option<SymmetricKey>) -> Self {
+        if let Some(retired) = retired.filter(|key| self.cose_user_key && !key.is_cose()) {
+            self.slots.put(RETIRED_SLOT.to_owned(), retired);
+        }
+        self
+    }
+
+    fn retired(&self) -> Option<CipherKey<'_>> {
+        self.slots.get(RETIRED_SLOT)
+    }
+
+    /// Opens personal data with the user key, or with the retired V1 key for data saved before
+    /// this device upgraded the account and not synced since.
+    pub(crate) fn open_personal<T>(&self, open: impl Fn(&SymmetricKey) -> Result<T>) -> Result<T> {
+        open(&self.user()).or_else(|error| match self.retired() {
+            Some(retired) => open(&retired),
+            None => Err(error),
+        })
     }
 
     pub(crate) fn org(&self, id: &str) -> Option<CipherKey<'_>> {
@@ -219,11 +247,20 @@ impl KeyRing {
     /// The item key: wrapped by the user or org key (type 2, or type 7 under a V2 user key),
     /// or the user or org key itself for legacy items without one.
     pub(crate) fn cipher_key(&self, cipher: &Cipher) -> Result<CipherKey<'_>> {
+        let personal = cipher.organization_id.is_none();
         let base = self.base_key(cipher.organization_id.as_deref())?;
         match cipher.key.as_deref() {
             Some(wrapped) if !wrapped.is_empty() => {
-                Ok(CipherKey::Own(parse(wrapped)?.unwrap_key(&base)?))
+                let wrapped = parse(wrapped)?;
+                if personal {
+                    return Ok(CipherKey::Own(
+                        self.open_personal(|key| Ok(wrapped.unwrap_key(key)?))?,
+                    ));
+                }
+                Ok(CipherKey::Own(wrapped.unwrap_key(&base)?))
             }
+            // The upgrade gives every personal item a key, so one without is from before it.
+            _ if personal => Ok(self.retired().unwrap_or(base)),
             _ => Ok(base),
         }
     }
@@ -285,6 +322,48 @@ pub(crate) mod tests {
     pub(crate) const ORG_KEY: &[u8] = include_bytes!("../tests/fixtures/org_key.bin");
     /// `ORG_KEY` wrapped with OpenSSL (`pkeyutl -encrypt`, OAEP, SHA-1) under the fixture key.
     pub(crate) const ORG_KEY_RSA: &str = include_str!("../tests/fixtures/org_key_rsa.txt");
+
+    /// After this device's upgrade, until a sync brings the V2 vault, memory and `vault.json`
+    /// hold the V1 rows: they open with the retired key, and nothing else does.
+    #[test]
+    fn a_v2_ring_opens_rows_still_under_the_retired_v1_key() {
+        let v1 = crate::testutil::ring();
+        let (keyed, _) = crate::testutil::keyed("keyed", 2, "Keyed", &v1);
+        let keyless = crate::testutil::legacy_login("legacy", "Legacy", "pw", &v1);
+        let folder = crate::testutil::folder("folder-1", "Work", &v1);
+        let new_key = SymmetricKey::generate_xaes_256_gcm();
+        let without = KeyRing::build(copy_key(&new_key).unwrap(), None, &[], None).unwrap();
+        let with = KeyRing::build(copy_key(&new_key).unwrap(), None, &[], None)
+            .unwrap()
+            .with_retired(Some(v1.user_key_copy().unwrap()));
+
+        let name = |ring: &KeyRing, cipher: &Cipher| -> Result<Zeroizing<String>> {
+            let key = ring.cipher_key(cipher)?;
+            decrypt_text(cipher.name.as_deref(), &key)
+        };
+        assert_eq!(name(&with, &keyed).unwrap().as_str(), "Keyed");
+        assert_eq!(name(&with, &keyless).unwrap().as_str(), "Legacy");
+        assert_eq!(
+            with.open_personal(|key| decrypt_text(Some(&folder.name), key))
+                .unwrap()
+                .as_str(),
+            "Work"
+        );
+        assert!(name(&without, &keyed).is_err());
+        assert!(name(&without, &keyless).is_err());
+
+        let rebuilt = KeyRing::build(copy_key(&new_key).unwrap(), None, &[], Some(&with)).unwrap();
+        assert_eq!(
+            name(&rebuilt, &keyed).unwrap().as_str(),
+            "Keyed",
+            "a sync keeps it"
+        );
+        let v1_ring = crate::testutil::ring().with_retired(Some(SymmetricKey::generate()));
+        assert!(
+            v1_ring.retired().is_none(),
+            "a V1 ring has nothing to retire"
+        );
+    }
 
     #[cfg(target_os = "linux")]
     #[test]

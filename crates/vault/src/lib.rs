@@ -31,6 +31,7 @@ mod site_breaches;
 mod store;
 #[cfg(test)]
 mod testutil;
+mod upgrade;
 pub mod uri_match;
 mod util;
 mod vault;
@@ -38,7 +39,7 @@ mod vault;
 pub use config::{Timings, VaultConfig};
 pub use error::{
     CONFLICT_MESSAGE, Error, KDF_DOWNGRADE_MESSAGE, LogoutErrors, OFFLINE_MESSAGE, Result,
-    UnsupportedEncryption,
+    UnsupportedEncryption, UpgradeBlocker,
 };
 pub use index::NEWER_FORMAT_NAME;
 pub use sealed_store::{BlobWrapper, SealedFileStore};

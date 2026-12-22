@@ -456,7 +456,7 @@ fn type7_decrypt_errors_are_typed() {
     let mut message = cose_body(&name);
     message.protected.original_data = None;
     message.protected.header.content_type = Some(coset::ContentType::Text(
-        "application/x.bitwarden.spki-public-key".to_owned(),
+        "application/x.bitwarden.not-a-format".to_owned(),
     ));
     assert!(matches!(
         type7(message).decrypt(&key),
@@ -796,6 +796,85 @@ fn security_state_and_signed_public_key_verify() {
             b64(text(&user, "/rawCryptographicState/publicKey"))
         );
     }
+}
+
+/// Upstream's wrapped signing key, re-wrapped by us, holds the same COSE_Key bytes.
+#[test]
+fn a_signing_key_wraps_to_upstreams_cose_key() {
+    for path in V2_USERS {
+        let user = load(path);
+        let user_key = user_key(&user);
+        let upstream = enc(text(
+            &user,
+            "/account/accountCryptographicState/V2/signing_key",
+        ));
+        let rewrapped = SigningKey::unwrap(&upstream, &user_key)
+            .expect("unwraps")
+            .wrap(&user_key)
+            .expect("wraps");
+        assert_eq!(
+            rewrapped
+                .decrypt_as(&user_key, ContentFormat::CoseKey)
+                .expect("cose-key content"),
+            upstream
+                .decrypt_as(&user_key, ContentFormat::CoseKey)
+                .expect("cose-key content"),
+            "{path}"
+        );
+    }
+}
+
+/// A V1 account upgraded to V2 gets a new signing key that signs its public key and the initial
+/// security state; both verify, and carry the protected header layout of upstream's objects.
+#[test]
+fn a_new_signing_key_signs_what_upstream_verifies() {
+    let user = load(V2_USERS[0]);
+    let user_key = user_key(&user);
+    let public = private_key(&user, &user_key).public_key();
+    let signing = SigningKey::generate();
+    let unwrapped =
+        SigningKey::unwrap(&signing.wrap(&user_key).expect("wraps"), &user_key).expect("unwraps");
+    assert_eq!(unwrapped.key_id(), signing.key_id());
+    let verifying = unwrapped.verifying_key();
+    assert_eq!(verifying, signing.verifying_key());
+
+    let signed_public = SignedPublicKey::sign(&public, &signing).expect("signs");
+    assert_eq!(
+        SignedPublicKey::verify(&signed_public, &verifying).expect("verifies"),
+        public
+    );
+    let signed_state = SecurityState::sign_initial(&signing).expect("signs");
+    let state = SecurityState::verify(&signed_state, &verifying).expect("verifies");
+    assert_eq!(
+        Some(state.version()),
+        user["account"]["securityVersion"].as_u64()
+    );
+
+    for (ours, field) in [
+        (signed_public, "signed_public_key"),
+        (signed_state, "security_state"),
+    ] {
+        let ours = CoseSign1::from_slice(&b64(&ours)).expect("COSE_Sign1");
+        let upstream = sign1(&user, field);
+        assert_eq!(ours.protected.header.alg, upstream.protected.header.alg);
+        assert_eq!(
+            ours.protected.header.content_type,
+            upstream.protected.header.content_type
+        );
+        assert_eq!(
+            ours.protected.header.rest, upstream.protected.header.rest,
+            "{field}"
+        );
+        assert_eq!(ours.protected.header.key_id, signing.key_id().as_bytes());
+        assert_eq!(ours.payload.is_some(), upstream.payload.is_some());
+    }
+    assert_eq!(
+        CoseSign1::from_slice(&b64(&SecurityState::sign_initial(&signing).expect("signs")))
+            .expect("COSE_Sign1")
+            .payload,
+        sign1(&user, "security_state").payload,
+        "the CBOR of the initial state is upstream's"
+    );
 }
 
 fn sign1(user: &Json, field: &str) -> CoseSign1 {

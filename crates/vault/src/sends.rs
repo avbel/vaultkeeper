@@ -121,8 +121,9 @@ pub(crate) const fn kind_of(raw: u8) -> SendKind {
 
 /// Sends are always the owner's, so the seed is wrapped by the user key, never an org key.
 pub(crate) fn send_key(send: &SendItem, keys: &KeyRing) -> Result<SendKey> {
-    let wrapped_seed =
-        parse(&send.key)?.decrypt_as(&keys.user(), vk_crypto::ContentFormat::OctetStream)?;
+    let wrapped = parse(&send.key)?;
+    let wrapped_seed = keys
+        .open_personal(|key| Ok(wrapped.decrypt_as(key, vk_crypto::ContentFormat::OctetStream)?))?;
     Ok(SendKey::from_seed(&wrapped_seed)?)
 }
 

@@ -1,7 +1,7 @@
 //! On-disk cache: `accounts.json` (MRU order) and per account `accounts/<user_id>/account.json`
 //! (server, email, KDF, protected keys, settings) plus `vault.json` (the sync response, still
 //! encrypted). `backups/<user_id>.json` sits outside the account directory so that a log out keeps
-//! it. Files are written atomically (temp file + rename) with mode 0600, directories 0700.
+//! it, and so does `upgrades/<user_id>.json`, the token of an unfinished V2 upgrade. Files are written atomically (temp file + rename) with mode 0600, directories 0700.
 
 use std::{
     fs::{self, File, OpenOptions},
@@ -12,7 +12,10 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use url::Url;
-use vk_api::models::{AccountKeys, PreloginResponse, SyncResponse};
+use vk_api::{
+    key_rotation::V2UpgradeToken,
+    models::{AccountKeys, PreloginResponse, SyncResponse},
+};
 use vk_crypto::Kdf;
 
 use crate::{Error, Result, backup::state::BackupState};
@@ -23,6 +26,7 @@ const ACCOUNT_FILE: &str = "account.json";
 const VAULT_FILE: &str = "vault.json";
 const TEMP_DIR: &str = "tmp";
 const BACKUPS_DIR: &str = "backups";
+const UPGRADES_DIR: &str = "upgrades";
 /// Where versions before `BACKUPS_DIR` kept the backup state, wiped with the account.
 const LEGACY_BACKUP_FILE: &str = "backup.json";
 /// `vault.json` layout version, stored as `cacheFormat`. 2: ciphers keep the properties the
@@ -93,6 +97,15 @@ pub(crate) struct AccountRecord {
     /// What this device has verified before; only logging out forgets it.
     #[serde(default)]
     pub verified: KnownState,
+    /// Written before this device upgrades the account to V2 and kept after it: the V2 key under
+    /// the V1 key, so a PIN or biometric unlock enrolled with the V1 key still opens the account,
+    /// and the V1 key under the V2 key, for what was sealed under the V1 key before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upgrade_token: Option<V2UpgradeToken>,
+    /// Unix time the session switched to the upgraded key; `None` while the upgrade is not
+    /// settled. The token goes some time after it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upgraded_at: Option<u64>,
 }
 
 /// The newest account state verified on this device. Account state only moves forward, so an
@@ -314,6 +327,36 @@ impl Store {
         }
     }
 
+    /// Keeps an unfinished upgrade's token (its new key under the user key) past a log out: the
+    /// server may hold rows under that key, and only this copy opens them.
+    pub(crate) fn keep_upgrade_token(&self, id: &str, token: &V2UpgradeToken) -> Result<()> {
+        let path = self.upgrade_file(id)?;
+        let bytes = serde_json::to_vec(token)?;
+        let _writes = self.lock_writes();
+        create_private_dir(&self.root.join(UPGRADES_DIR))?;
+        write_atomic(&path, &bytes)?;
+        Ok(())
+    }
+
+    pub(crate) fn kept_upgrade_token(&self, id: &str) -> Result<Option<V2UpgradeToken>> {
+        read_json(&self.upgrade_file(id)?)
+    }
+
+    /// Once the account record holds the token again, or it opens nothing.
+    pub(crate) fn forget_upgrade_token(&self, id: &str) -> Result<()> {
+        let path = self.upgrade_file(id)?;
+        let _writes = self.lock_writes();
+        match fs::remove_file(&path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),
+            _ => Ok(()),
+        }
+    }
+
+    fn upgrade_file(&self, id: &str) -> Result<PathBuf> {
+        self.account_dir(id)?;
+        Ok(self.root.join(UPGRADES_DIR).join(format!("{id}.json")))
+    }
+
     fn backup_file(&self, id: &str) -> Result<PathBuf> {
         self.account_dir(id)?;
         Ok(self.root.join(BACKUPS_DIR).join(format!("{id}.json")))
@@ -448,6 +491,8 @@ pub(crate) mod tests {
             pin_unlock: false,
             account_keys: None,
             verified: KnownState::default(),
+            upgrade_token: None,
+            upgraded_at: None,
         }
     }
 

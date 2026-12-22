@@ -83,6 +83,54 @@ pub enum UnsupportedEncryption {
     ItemNewerFormat,
     /// Emergency takeover of a V2 grantor is not supported yet.
     EmergencyTakeoverV2,
+    /// The account can't be upgraded to the new encryption; nothing was changed.
+    UpgradeBlocked(UpgradeBlocker),
+    /// This device's upgrade to the new encryption was sent but not confirmed: the server may
+    /// hold some data under the new key already, so nothing is written until the upgrade is
+    /// finished (Settings › General › Upgrade, or a sync that finds it done).
+    UpgradeUnfinished,
+}
+
+/// Why a V1 account is not upgraded to V2: the cases official clients skip
+/// (`V2KeyRotationMigration`), and items the new format can't hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpgradeBlocker {
+    /// A personal item has an attachment from before attachment keys.
+    OldAttachments,
+    /// The account's private key is missing or doesn't open.
+    PrivateKeyUnreadable,
+    /// An item doesn't decrypt.
+    ItemsUnreadable,
+    /// The account unlocks without a master password.
+    NoMasterPassword,
+    /// The account is enrolled in an organization's account recovery.
+    AccountRecovery,
+    /// The account granted emergency access to someone.
+    EmergencyAccess,
+    /// A personal item holds something the new item format can't store.
+    ItemNotConvertible,
+}
+
+impl fmt::Display for UpgradeBlocker {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::OldAttachments => {
+                "an item has an attachment saved in an older format; open the item in the \
+                 official Bitwarden app and save the attachment again"
+            }
+            Self::PrivateKeyUnreadable => "the account's private key can't be opened",
+            Self::ItemsUnreadable => "some items can't be decrypted",
+            Self::NoMasterPassword => "the account has no master password",
+            Self::AccountRecovery => {
+                "the account is enrolled in an organization's account recovery"
+            }
+            Self::EmergencyAccess => "the account gives emergency access to someone",
+            Self::ItemNotConvertible => {
+                "an item holds data the new item format can't store, such as a date in an \
+                 unusual form"
+            }
+        })
+    }
 }
 
 impl fmt::Display for UnsupportedEncryption {
@@ -119,6 +167,13 @@ impl fmt::Display for UnsupportedEncryption {
             Self::EmergencyTakeoverV2 => f.write_str(
                 "Taking over an account with the new encryption isn't supported yet. Use the \
                  official Bitwarden app",
+            ),
+            Self::UpgradeBlocked(blocker) => write!(
+                f,
+                "The account was not upgraded to the new encryption: {blocker}"
+            ),
+            Self::UpgradeUnfinished => f.write_str(
+                "The upgrade to the new encryption didn't finish, so changes can't be saved yet",
             ),
         }
     }

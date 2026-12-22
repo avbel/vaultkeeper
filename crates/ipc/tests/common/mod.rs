@@ -55,6 +55,8 @@ pub const SLOW_PASSWORD: &str = "slow";
 pub const SLOW_SAVE: &str = "slow save";
 const SLOW_SAVE_LIMIT: Duration = Duration::from_secs(30);
 pub const USER_KEY: [u8; 64] = [7; 64];
+/// The user key after [`FakeVault`]'s upgrade to V2.
+pub const UPGRADED_USER_KEY: [u8; 80] = [9; 80];
 pub const PIN: &str = "2468";
 pub const FINGERPRINT: &str = "turban-deftly-anime-chatroom-unselfish";
 pub const SSH_PEM: &str = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEA\n-----END OPENSSH PRIVATE KEY-----\n";
@@ -264,6 +266,9 @@ pub struct FakeVault {
     slow_save_gate: tokio::sync::Notify,
     hold_reports: AtomicBool,
     report_gate: tokio::sync::Semaphore,
+    /// After the upgrade the key is [`UPGRADED_USER_KEY`], and [`USER_KEY`] still unlocks, as
+    /// the real vault's upgrade token lets it.
+    upgraded: AtomicBool,
 }
 
 impl FakeVault {
@@ -284,6 +289,7 @@ impl FakeVault {
             slow_save_gate: tokio::sync::Notify::new(),
             hold_reports: AtomicBool::new(false),
             report_gate: tokio::sync::Semaphore::new(0),
+            upgraded: AtomicBool::new(false),
         })
     }
 
@@ -540,7 +546,10 @@ impl VaultService for FakeVault {
 
     fn unlock_with_user_key(&self, user_key: Zeroizing<Vec<u8>>) -> Result<()> {
         self.record(format!("unlock_with_user_key {} bytes", user_key.len()));
-        if user_key.as_slice() != USER_KEY {
+        let upgraded = self.upgraded.load(Ordering::SeqCst);
+        if user_key.as_slice() != USER_KEY
+            && !(upgraded && user_key.as_slice() == UPGRADED_USER_KEY)
+        {
             return Err(Error::InvalidPassword);
         }
         self.set_state(unlocked());
@@ -549,6 +558,9 @@ impl VaultService for FakeVault {
 
     fn user_key(&self) -> Result<Zeroizing<Vec<u8>>> {
         self.require_unlocked()?;
+        if self.upgraded.load(Ordering::SeqCst) {
+            return Ok(Zeroizing::new(UPGRADED_USER_KEY.to_vec()));
+        }
         Ok(Zeroizing::new(USER_KEY.to_vec()))
     }
 
@@ -558,6 +570,16 @@ impl VaultService for FakeVault {
             return Ok(true);
         }
         Ok(password.as_str() == PASSWORD)
+    }
+
+    async fn upgrade_encryption(&self, password: Zeroizing<String>) -> Result<()> {
+        self.require_unlocked()?;
+        if password.as_str() != PASSWORD {
+            return Err(Error::InvalidPassword);
+        }
+        self.record("upgrade_encryption".to_owned());
+        self.upgraded.store(true, Ordering::SeqCst);
+        Ok(())
     }
 
     fn lock(&self) {

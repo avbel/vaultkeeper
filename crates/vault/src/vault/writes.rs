@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use super::{Ctx, Inner};
 use crate::{
-    Error, Result, encrypt,
+    Error, Result, UnsupportedEncryption, encrypt,
     keys::encrypt_text,
     model::{FolderView, ItemDraft, ItemId},
     util::now_rfc3339,
@@ -28,6 +28,11 @@ impl Inner {
         let ctx = self.unlocked_ctx()?;
         if self.is_offline() {
             return Err(Error::Offline);
+        }
+        // The server may hold some rows under the upgrade's new key already: anything written
+        // under the old one now could end up under neither.
+        if self.pending_upgrade_key(&ctx).is_some() {
+            return Err(UnsupportedEncryption::UpgradeUnfinished.into());
         }
         Ok(ctx)
     }

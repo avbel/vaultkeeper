@@ -10,17 +10,20 @@ use std::fmt;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use ciborium::Value;
 use coset::{
-    AsCborValue, CborSerializable, CoseKeyBuilder, CoseSign1, MlDsaVariant, RegisteredLabel,
-    iana::{CoapContentFormat, KeyOperation},
+    AsCborValue, CborSerializable, CoseKeyBuilder, CoseSign1, CoseSign1Builder, HeaderBuilder,
+    MlDsaVariant, RegisteredLabel,
+    iana::{Algorithm, CoapContentFormat, KeyOperation},
 };
 use ml_dsa::{EncodedVerifyingKey, Keypair, MlDsa44, Seed, Signature, Verifier};
-use serde::{Deserialize, Deserializer, de::DeserializeOwned};
+use rand::rngs::SysRng;
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de::DeserializeOwned};
 use zeroize::Zeroizing;
 
 use crate::{
     EncString, Error, KeyId, PublicKey, Result, SymmetricKey,
     cose::{self, ContentFormat, KeyMap},
     details,
+    primitives::fill_random,
 };
 
 const SEED_LEN: usize = 32;
@@ -59,10 +62,95 @@ impl SigningKey {
         Ok(Self { id, seed })
     }
 
+    /// A fresh ML-DSA-44 signing key with a new key id, as upstream makes one when an account is
+    /// created or upgraded to V2.
+    #[must_use]
+    pub fn generate() -> Self {
+        let mut seed = Zeroizing::new([0u8; SEED_LEN]);
+        fill_random(&mut *seed);
+        Self {
+            id: KeyId::generate(),
+            seed,
+        }
+    }
+
     /// Decrypts the account's wrapped signing key (`signatureKeyPair.wrappedSigningKey`), a
     /// type-7 EncString with content type cose-key under the user key.
     pub fn unwrap(wrapped: &EncString, user_key: &SymmetricKey) -> Result<Self> {
         Self::from_cose(&wrapped.decrypt_as(user_key, ContentFormat::CoseKey)?)
+    }
+
+    /// Encrypts the key under the user key as `signatureKeyPair.wrappedSigningKey`: type 7 with
+    /// content type cose-key.
+    pub fn wrap(&self, user_key: &SymmetricKey) -> Result<EncString> {
+        EncString::encrypt_as(&self.to_cose()?, user_key, ContentFormat::CoseKey)
+    }
+
+    /// The COSE_Key upstream writes (`signing_key.rs` `to_cose`): the public key, the key id, the
+    /// seed as the private key and the sign operation.
+    fn to_cose(&self) -> Result<Zeroizing<Vec<u8>>> {
+        let expanded = self.expanded();
+        CoseKeyBuilder::new_mldsa_pub_key(
+            MlDsaVariant::MlDsa44,
+            expanded.verifying_key().encode().to_vec(),
+        )
+        .key_id(self.id.as_bytes().to_vec())
+        .param(cose::LABEL_AKP_PRIV, Value::Bytes(self.seed.to_vec()))
+        .add_key_op(KeyOperation::Sign)
+        .build()
+        .to_vec()
+        .map(Zeroizing::new)
+        .map_err(|_| Error::MalformedCose(details::COSE_ENCODE))
+    }
+
+    fn expanded(&self) -> ml_dsa::SigningKey<MlDsa44> {
+        let mut seed = Zeroizing::new(Seed::default());
+        seed.copy_from_slice(&*self.seed);
+        ml_dsa::SigningKey::<MlDsa44>::from_seed(&seed)
+    }
+
+    /// Signs `message` as upstream does (`signed_object.rs` `sign_bytes`): a COSE_Sign1 whose
+    /// protected header holds ML-DSA-44, the key id, content type CBOR and `namespace`, over the
+    /// CBOR encoding of `message`, with a hedged (randomized) signature and an empty context, as
+    /// upstream's `ml_dsa_44.rs`. Returned in base64, as the server stores it.
+    fn sign<T: Serialize>(&self, message: &T, namespace: SigningNamespace) -> Result<String> {
+        let mut payload = Vec::new();
+        ciborium::ser::into_writer(message, &mut payload)
+            .map_err(|_| Error::MalformedCose(details::COSE_ENCODE))?;
+        let expanded = self.expanded();
+        let mut failed = false;
+        let signed = CoseSign1Builder::new()
+            .protected(
+                HeaderBuilder::new()
+                    .algorithm(Algorithm::ML_DSA_44)
+                    .key_id(self.id.as_bytes().to_vec())
+                    .content_format(CoapContentFormat::Cbor)
+                    .value(
+                        cose::LABEL_SIGNING_NAMESPACE,
+                        Value::Integer((namespace as i64).into()),
+                    )
+                    .build(),
+            )
+            .payload(payload)
+            .create_signature(&[], |data| {
+                let signed = expanded
+                    .expanded_key()
+                    .sign_randomized(data, &[], &mut SysRng);
+                if let Ok(signature) = signed {
+                    signature.encode().to_vec()
+                } else {
+                    failed = true;
+                    Vec::new()
+                }
+            })
+            .build();
+        if failed {
+            return Err(Error::InvalidSignature);
+        }
+        let bytes = signed
+            .to_vec()
+            .map_err(|_| Error::MalformedCose(details::COSE_ENCODE))?;
+        Ok(STANDARD.encode(bytes))
     }
 
     #[must_use]
@@ -73,12 +161,9 @@ impl SigningKey {
     /// The matching verifying key. The expanded signing key exists only during this call.
     #[must_use]
     pub fn verifying_key(&self) -> VerifyingKey {
-        let mut seed = Zeroizing::new(Seed::default());
-        seed.copy_from_slice(&*self.seed);
-        let signing_key = ml_dsa::SigningKey::<MlDsa44>::from_seed(&seed);
         VerifyingKey {
             id: self.id,
-            key: Box::new(signing_key.verifying_key()),
+            key: Box::new(self.expanded().verifying_key()),
         }
     }
 }
@@ -204,7 +289,7 @@ fn decode_b64(text: &str) -> Result<Vec<u8>> {
 /// (`publicKeyEncryptionKeyPair.signedPublicKey`, sdk-internal `signed_public_key.rs`).
 pub struct SignedPublicKey;
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SignedPublicKeyMessage {
     algorithm: u8,
@@ -233,17 +318,39 @@ impl SignedPublicKey {
         }
         PublicKey::from_spki_der(&message.public_key.0)
     }
+
+    /// Signs `public_key` (SPKI DER, RSA-OAEP-SHA1) in namespace 1, as upstream's
+    /// `make_signed_public_key`.
+    pub fn sign(public_key: &PublicKey, key: &SigningKey) -> Result<String> {
+        let message = SignedPublicKeyMessage {
+            algorithm: PUBLIC_KEY_ALGORITHM_RSA_OAEP_SHA1,
+            content_format: PUBLIC_KEY_FORMAT_SPKI,
+            public_key: ByteString(public_key.to_spki_der()?),
+        };
+        key.sign(&message, SigningNamespace::SignedPublicKey)
+    }
 }
 
 /// The signed security state of a V2 account (`accountKeys.securityState.securityState`,
 /// sdk-internal `key_management/security_state.rs`). Its version only ever grows; version 2
 /// turns on blob items and URI checksums.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SecurityState {
     version: u64,
 }
 
 impl SecurityState {
+    /// The version upstream's `SecurityState::new` starts a V2 account at.
+    pub const INITIAL_VERSION: u64 = 2;
+
+    /// Signs the initial state of a new or upgraded V2 account in namespace 2.
+    pub fn sign_initial(key: &SigningKey) -> Result<String> {
+        let state = Self {
+            version: Self::INITIAL_VERSION,
+        };
+        key.sign(&state, SigningNamespace::SecurityState)
+    }
+
     /// Verifies the base64 COSE_Sign1 in namespace 2 and returns the state.
     pub fn verify(signed_b64: &str, key: &VerifyingKey) -> Result<Self> {
         verify_signed(
@@ -261,6 +368,12 @@ impl SecurityState {
 
 /// A CBOR byte string.
 struct ByteString(Vec<u8>);
+
+impl Serialize for ByteString {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_bytes(&self.0)
+    }
+}
 
 impl<'de> Deserialize<'de> for ByteString {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {

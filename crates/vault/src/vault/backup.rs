@@ -261,7 +261,24 @@ impl Inner {
     /// The stored backup password, if one is set and still opens with the user key.
     pub(super) fn stored_backup_password(&self, ctx: &Ctx) -> Option<Zeroizing<String>> {
         let state = self.store.load_backup(&ctx.account_id).ok()?;
-        decrypt_text(Some(state.password.as_deref()?), &ctx.keys.user()).ok()
+        self.open_backup_password(ctx, state.password.as_deref()?)
+            .ok()
+    }
+
+    /// The backup password under the user key, or under the V1 key this device upgraded the
+    /// account from, when a backup saved its state over the re-sealed one during the upgrade.
+    fn open_backup_password(&self, ctx: &Ctx, sealed: &str) -> Result<Zeroizing<String>> {
+        let user_key = ctx.keys.user();
+        decrypt_text(Some(sealed), &user_key).or_else(|error| {
+            let record = self
+                .read_state()
+                .active
+                .as_ref()
+                .map(|active| active.record.clone());
+            record
+                .and_then(|record| super::upgrade::retired_user_key(&record, &user_key))
+                .map_or(Err(error), |retired| decrypt_text(Some(sealed), &retired))
+        })
     }
 
     /// The password and the rules of this run: the stored password for a scheduled backup, the
@@ -277,7 +294,8 @@ impl Inner {
                     .password
                     .as_deref()
                     .ok_or_else(|| Error::Backup(NO_PASSWORD.to_owned()))?;
-                let password = decrypt_text(Some(stored), &ctx.keys.user())
+                let password = self
+                    .open_backup_password(ctx, stored)
                     .map_err(|_| Error::Backup(UNREADABLE_PASSWORD.to_owned()))?;
                 Ok(Plan {
                     password,
