@@ -367,7 +367,7 @@ export component SendEditForm inherits Rectangle {
             HorizontalLayout {
                 alignment: start;
                 Field {
-                    width: 120px;
+                    width: 120px * Theme.scale;
                     label: I18n.t(I18n.rev, "send-max-views");
                     placeholder: I18n.t(I18n.rev, "send-no-limit");
                     text <=> root.max-views;

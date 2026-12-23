@@ -9,6 +9,7 @@ use super::{
     rows::{BpfKind, SandboxKind, bpf_kind, creds_mechanism, creds_why, sandbox_kind, why},
 };
 use crate::os::{
+    reasons::reason_message,
     security_gate::Distro,
     tray_way::{session_desktop, tray_way},
 };
@@ -113,7 +114,7 @@ pub fn remedy(chain: &ChainDto, level: Level, distro: Distro) -> Remedy {
             notes: chain
                 .fix
                 .as_deref()
-                .map(|fix| format!("{}.", capitalised(fix)))
+                .map(|fix| format!("{}.", capitalised(&reason_message(fix).to_string())))
                 .into_iter()
                 .collect(),
             ..Remedy::default()

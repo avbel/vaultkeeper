@@ -172,6 +172,7 @@ export component SshPrompt inherits Window {
                         hint: I18n.t(I18n.rev, "common-return");
                         label: I18n.t(I18n.rev, "common-approve");
                         kind: BtnKind.primary;
+                        elides: true;
                         enabled: !root.busy;
                         clicked => {
                             if root.reprompt {

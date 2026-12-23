@@ -41,7 +41,14 @@ macro_rules! locale {
 }
 
 /// Every shipped language. English comes first: it is the fallback for a missing message.
-pub const LOCALES: &[Locale] = &[locale!("en", "English")];
+pub const LOCALES: &[Locale] = &[
+    locale!("en", "English"),
+    locale!("de", "Deutsch"),
+    locale!("es", "Español"),
+    locale!("fr", "Français"),
+    locale!("pt", "Português"),
+    locale!("ru", "Русский"),
+];
 
 /// English with accented letters inside `[!! … ~~ !!]`: shows untranslated text and layouts too
 /// tight for longer languages. Offered in debug builds only.
@@ -214,7 +221,8 @@ pub fn active_code() -> &'static str {
 }
 
 /// The first preferred language that is shipped: the exact tag, else the same language in another
-/// region ("pt-PT" gets "pt-BR") as long as the script does not differ.
+/// region ("pt-BR" and "pt-PT" get "pt") as long as the script does not differ. The POSIX locales
+/// "C" and "POSIX" ask for English, not for the next preference.
 fn match_locale(preferred: impl IntoIterator<Item = String>, shipped: &[Locale]) -> usize {
     let tags: Vec<LanguageIdentifier> = shipped
         .iter()
@@ -222,7 +230,10 @@ fn match_locale(preferred: impl IntoIterator<Item = String>, shipped: &[Locale])
         .collect();
     preferred
         .into_iter()
-        .filter_map(|tag| tag.parse::<LanguageIdentifier>().ok())
+        .filter_map(|tag| match tag.as_str() {
+            "C" | "POSIX" => LOCALES[ENGLISH].code.parse().ok(),
+            tag => tag.parse::<LanguageIdentifier>().ok(),
+        })
         .find_map(|wanted| {
             let related = |tag: &LanguageIdentifier| {
                 tag.language == wanted.language

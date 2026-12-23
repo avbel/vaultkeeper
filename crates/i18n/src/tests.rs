@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use fluent_syntax::ast::{
     Entry, Expression, InlineExpression, Pattern, PatternElement, VariantKey,
@@ -111,13 +111,84 @@ fn the_system_language_matches_exactly_then_by_language_then_english() {
     assert_eq!(matched(&["en-GB", "de-DE"]), "en");
     assert_eq!(matched(&["sr-Cyrl-RS"]), "en", "another script");
     assert_eq!(matched(&["ja-JP"]), "en");
-    assert_eq!(matched(&["C", "", "not a tag"]), "en");
+    assert_eq!(matched(&["", "not a tag", "de-DE"]), "de");
+    assert_eq!(matched(&["C", "de-DE"]), "en", "LC_ALL=C asks for English");
+    assert_eq!(matched(&["POSIX", "de-DE"]), "en");
     assert_eq!(matched(&[]), "en");
 }
 
-type Variables = BTreeMap<String, BTreeSet<String>>;
+#[test]
+fn regional_system_languages_get_the_shipped_one() {
+    let shipped = |tag: &str| LOCALES[match_locale([tag.to_owned()], LOCALES)].code;
+    for (system, code) in [
+        ("en-GB", "en"),
+        ("de-AT", "de"),
+        ("es-419", "es"),
+        ("fr-CA", "fr"),
+        ("pt-BR", "pt"),
+        ("pt-PT", "pt"),
+        ("ru-UA", "ru"),
+    ] {
+        assert_eq!(shipped(system), code, "{system}");
+    }
+}
 
-fn pattern_variables(pattern: &Pattern<&str>, out: &mut BTreeSet<String>) {
+fn in_language(
+    code: &str,
+    key: &str,
+    name: &str,
+    value: impl Into<FluentValue<'static>>,
+) -> String {
+    let index = index_of(code).expect("a shipped language");
+    let mut args = FluentArgs::new();
+    args.set(name.to_owned(), value);
+    resolve_in(index, key, Some(&args))
+}
+
+#[test]
+fn shipped_plurals_follow_their_language() {
+    for (code, count, text) in [
+        ("de", 0, "0 Einträge"),
+        ("de", 1, "1 Eintrag"),
+        ("es", 0, "0 elementos"),
+        ("es", 1, "1 elemento"),
+        ("fr", 0, "0 élément"),
+        ("fr", 2, "2 éléments"),
+        ("pt", 0, "0 item"),
+        ("pt", 2, "2 itens"),
+        ("ru", 0, "0 записей"),
+        ("ru", 1, "1 запись"),
+        ("ru", 2, "2 записи"),
+        ("ru", 5, "5 записей"),
+        ("ru", 21, "21 запись"),
+    ] {
+        assert_eq!(
+            in_language(code, "list-bar-item-count", "count", count),
+            text,
+            "{code}"
+        );
+    }
+}
+
+/// The Linux notification shows only the paragraph after the first blank line, so the reason and
+/// the advice have to be in it.
+#[test]
+fn the_startup_refusal_keeps_its_paragraphs_in_every_language() {
+    for locale in LOCALES {
+        let text = in_language(locale.code, "os-startup-refusal-linux", "refusal", "REASON");
+        let paragraphs: Vec<&str> = text.split("\n\n").collect();
+        assert_eq!(paragraphs.len(), 2, "{}: {text}", locale.code);
+        let mut lines = paragraphs[1].lines();
+        assert_eq!(lines.next(), Some("REASON"), "{}", locale.code);
+        assert!(lines.next().is_some(), "{}: {text}", locale.code);
+    }
+}
+
+/// The variables of each message, sorted: every use, or each name once when the message selects,
+/// because languages have different numbers of plural forms.
+type Variables = BTreeMap<String, Vec<String>>;
+
+fn pattern_variables(pattern: &Pattern<&str>, out: &mut Vec<String>) {
     for element in &pattern.elements {
         if let PatternElement::Placeable { expression } = element {
             let (Expression::Inline(inline)
@@ -125,7 +196,7 @@ fn pattern_variables(pattern: &Pattern<&str>, out: &mut BTreeSet<String>) {
                 selector: inline, ..
             }) = expression;
             if let InlineExpression::VariableReference { id } = inline {
-                out.insert(id.name.to_owned());
+                out.push(id.name.to_owned());
             }
             if let Expression::Select { variants, .. } = expression {
                 for variant in variants {
@@ -134,6 +205,17 @@ fn pattern_variables(pattern: &Pattern<&str>, out: &mut BTreeSet<String>) {
             }
         }
     }
+}
+
+fn selects(pattern: &Pattern<&str>) -> bool {
+    pattern.elements.iter().any(|element| {
+        matches!(
+            element,
+            PatternElement::Placeable {
+                expression: Expression::Select { .. }
+            }
+        )
+    })
 }
 
 /// "[one] 1 item" is wrong wherever the "one" form also covers 21, so a translation has to
@@ -167,9 +249,13 @@ fn catalog(locale: &Locale, problems: &mut Vec<String>) -> Variables {
                 continue;
             };
             let id = message.id.name.to_owned();
-            let mut variables = BTreeSet::new();
+            let mut variables = Vec::new();
             if let Some(pattern) = &message.value {
                 pattern_variables(pattern, &mut variables);
+                variables.sort();
+                if selects(pattern) {
+                    variables.dedup();
+                }
                 if locale.code != "en" && has_fixed_one(pattern) {
                     problems.push(format!("{}: `{id}` writes a fixed 1", locale.code));
                 }
@@ -218,16 +304,17 @@ fn every_catalog_matches_english() {
 #[test]
 fn the_catalog_check_finds_what_a_translation_gets_wrong() {
     let english = Locale {
-        app: "a = A { $x }\nb = B\nn = { $count ->\n    [one] 1 item\n   *[other] { $count } items\n}\n",
+        app: "a = A { $x }\nb = B\nr = { $x }\nn = { $count ->\n    [one] 1 item\n   *[other] { $count } items\n}\n",
         ..shipped("en")
     };
     let translated = Locale {
-        app: "a = A { $y }\nc = C\nn = { $count ->\n    [one] 1 запись\n   *[other] { $count } записей\n}\n",
+        app: "a = A { $y }\nc = C\nr = { $x }\n\n    { $x } left over\nn = { $count ->\n    [one] 1 запись\n   *[other] { $count } записей\n}\n",
         ..shipped("ru")
     };
     let problems = check_against_english(&english, &translated).join("\n");
     for expected in [
         "`a` uses",
+        "`r` uses",
         "missing `b`",
         "unknown `c`",
         "`n` writes a fixed 1",
