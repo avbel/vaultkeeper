@@ -26,7 +26,6 @@ fn main() -> ExitCode {
 }
 
 fn run() -> anyhow::Result<()> {
-    vk_i18n::init_from_env();
     let (mut raw_args, skip) = take_skip_flag(std::env::args().skip(1).collect());
     security_gate::set_skip(skip);
     // Before the usual hardening: the command `run` starts would inherit most of it.
@@ -84,6 +83,8 @@ fn run() -> anyhow::Result<()> {
     if args.quit {
         return quit_daemon();
     }
+    // Not earlier: what the commands above print stays English.
+    vk_i18n::init();
     if is_ui {
         vaultkeeper::os::early_log::note("arguments parsed");
     }
@@ -107,6 +108,9 @@ fn run() -> anyhow::Result<()> {
         Mode::Ui { .. } | Mode::Refusal(_) => Some("ui"),
         Mode::Mock => None,
     });
+    if !matches!(mode, Mode::Mock) {
+        use_saved_language();
+    }
     match mode {
         Mode::Mock => run_mock(args),
         Mode::Refusal(report) => vaultkeeper::refusal::run(&report),
@@ -119,6 +123,14 @@ fn run() -> anyhow::Result<()> {
             ran
         }
         Mode::Daemon(launch) => vaultkeeper::daemon::run(launch, args.wait_for),
+    }
+}
+
+/// A refused start tells its reasons before anything else reads the settings.
+fn use_saved_language() {
+    if let Ok(data_dir) = vaultkeeper::os::layout::data_dir() {
+        let language = vaultkeeper::refusal::saved_language(&data_dir);
+        vk_i18n::set_language(language.as_deref());
     }
 }
 
@@ -446,13 +458,13 @@ fn send_demo_ssh_request(
         tokio::time::sleep(Duration::from_secs(3)).await;
         let (reply, answer) = oneshot::channel();
         let request = SshApprovalRequest {
-            process: "git".to_owned(),
+            process: "git".into(),
             pid: Some(48_213),
-            key_name: "github-signing".to_owned(),
+            key_name: "github-signing".into(),
             fingerprint: "SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8".to_owned(),
             cipher_id: "demo-ssh-key".to_owned(),
             reprompt: false,
-            purpose: Some("git commit signing".to_owned()),
+            purpose: Some("git commit signing".into()),
             return_to: None,
             reply,
         };

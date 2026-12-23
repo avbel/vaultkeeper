@@ -37,7 +37,7 @@ impl FakeDaemon {
 impl SecurityStatus for FakeDaemon {
     fn report(&self) -> HookFuture<SecurityReportDto> {
         if self.failing.load(std::sync::atomic::Ordering::SeqCst) {
-            return Box::pin(async { Err(HookError::Failed("the daemon is gone".to_owned())) });
+            return Box::pin(async { Err(HookError::Failed("the daemon is gone".into())) });
         }
         let mut reports = self.reports.lock().unwrap_or_else(PoisonError::into_inner);
         let next = if reports.len() > 1 {

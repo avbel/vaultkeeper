@@ -47,9 +47,7 @@ pub fn span(seconds: i64) -> String {
 #[must_use]
 pub fn local_date(unix: i64) -> String {
     DateTime::from_timestamp(unix, 0).map_or_else(String::new, |date| {
-        date.with_timezone(&Local)
-            .format("%-d %b %Y, %H:%M")
-            .to_string()
+        crate::dates::full(date.with_timezone(&Local).naive_local())
     })
 }
 
@@ -250,12 +248,15 @@ pub struct SendForm {
 
 /// Checks the form and builds the draft to save. `base` is the draft being edited; what the form
 /// does not show (expiration, disabled) is carried over from it.
-pub fn build_draft(form: SendForm, base: Option<&SendDraft>) -> Result<SendDraft, String> {
+pub fn build_draft(
+    form: SendForm,
+    base: Option<&SendDraft>,
+) -> Result<SendDraft, vk_i18n::Message> {
     if form.name.trim().is_empty() {
-        return Err(vk_i18n::t("send-err-name-required"));
+        return Err(vk_i18n::msg("send-err-name-required"));
     }
     if !form.is_file && form.text.is_empty() {
-        return Err(vk_i18n::t("send-err-text-required"));
+        return Err(vk_i18n::msg("send-err-text-required"));
     }
     let max_access_count = parse_max_views(&form.max_views)?;
     let password = Some(form.password).filter(|password| !password.is_empty());
@@ -275,13 +276,13 @@ pub fn build_draft(form: SendForm, base: Option<&SendDraft>) -> Result<SendDraft
 }
 
 /// Empty means no limit.
-pub fn parse_max_views(text: &str) -> Result<Option<u32>, String> {
+pub fn parse_max_views(text: &str) -> Result<Option<u32>, vk_i18n::Message> {
     let text = text.trim();
     if text.is_empty() {
         return Ok(None);
     }
     match text.parse::<u32>() {
-        Ok(0) | Err(_) => Err(vk_i18n::t("send-err-max-views")),
+        Ok(0) | Err(_) => Err(vk_i18n::msg("send-err-max-views")),
         Ok(count) => Ok(Some(count)),
     }
 }

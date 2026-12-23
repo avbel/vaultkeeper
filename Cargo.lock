@@ -8194,6 +8194,8 @@ version = "0.11.2"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
+ "serde",
+ "sys-locale",
  "unic-langid",
 ]
 
@@ -8220,6 +8222,7 @@ dependencies = [
  "vk-api",
  "vk-crypto",
  "vk-gen",
+ "vk-i18n",
  "vk-linux",
  "vk-vault",
  "vk-win",

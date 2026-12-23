@@ -10,7 +10,7 @@ use vk_gen::fingerprint_phrase;
 
 use super::Inner;
 use crate::{
-    Error, Result, UnsupportedEncryption, blob,
+    EmergencyProblem, Error, Result, UnsupportedEncryption, blob,
     emergency::{
         EmergencyAccessType, EmergencyGrant, EmergencyItem, EmergencyOverview, EmergencyReply,
         EmergencyRequest, EmergencyStatus, EmergencyVault,
@@ -19,15 +19,6 @@ use crate::{
     model::ItemId,
     reveal,
 };
-
-const NO_PRIVATE_KEY: &str =
-    "This account has no encryption key pair, so it cannot use emergency access";
-const KEY_CHANGED: &str =
-    "The contact's key is not the one you compared. Nothing was sent; open the contact again";
-const NOT_APPROVED: &str = "Recovery has not been approved yet";
-const VIEW_ONLY: &str = "This contact may only view the vault, not take it over";
-const TAKEOVER_ONLY: &str = "This contact may only take over the account, not view the vault";
-const NO_KEY_FROM_SERVER: &str = "The server did not send the vault key";
 
 impl Inner {
     pub(crate) async fn emergency(
@@ -179,7 +170,7 @@ impl Inner {
             .await?;
         let key = STANDARD
             .decode(encoded.trim())
-            .map_err(|_| Error::Emergency("The server sent an unreadable public key".to_owned()))?;
+            .map_err(|_| Error::Emergency(EmergencyProblem::UnreadablePublicKey))?;
         Ok((grantee, key))
     }
 
@@ -190,7 +181,7 @@ impl Inner {
         let ctx = &self.writable_ctx()?;
         let (user_id, key) = self.grantee_key(ctx, id).await?;
         if fingerprint_phrase(&user_id, &key) != shown {
-            return Err(Error::Emergency(KEY_CHANGED.to_owned()));
+            return Err(Error::Emergency(EmergencyProblem::KeyChanged));
         }
         let user_key = ctx.keys.user().to_bytes();
         let wrapped = PublicKey::from_spki_der(&key)?
@@ -210,7 +201,7 @@ impl Inner {
                 .record
                 .private_key
                 .as_deref()
-                .ok_or_else(|| Error::Emergency(NO_PRIVATE_KEY.to_owned()))?;
+                .ok_or_else(|| Error::Emergency(EmergencyProblem::NoPrivateKey))?;
             decrypt_private_key(wrapped, &unlocked.keys.user())
         })
     }
@@ -218,7 +209,7 @@ impl Inner {
     fn grantor_key(&self, wrapped: Option<&str>) -> Result<SymmetricKey> {
         let wrapped = wrapped
             .filter(|text| !text.is_empty())
-            .ok_or_else(|| Error::Emergency(NO_KEY_FROM_SERVER.to_owned()))?;
+            .ok_or_else(|| Error::Emergency(EmergencyProblem::NoKeyFromServer))?;
         let bytes = parse(wrapped)?.decrypt_with_private_key(&self.own_private_key()?)?;
         Ok(SymmetricKey::from_bytes(&bytes)?)
     }
@@ -242,14 +233,14 @@ impl Inner {
             .ok_or(Error::NotFound)?;
         if grant.r#type != wanted {
             let reason = if wanted == access_type::VIEW {
-                TAKEOVER_ONLY
+                EmergencyProblem::TakeoverOnly
             } else {
-                VIEW_ONLY
+                EmergencyProblem::ViewOnly
             };
-            return Err(Error::Emergency(reason.to_owned()));
+            return Err(Error::Emergency(reason));
         }
         if grant.status != status::RECOVERY_APPROVED {
-            return Err(Error::Emergency(NOT_APPROVED.to_owned()));
+            return Err(Error::Emergency(EmergencyProblem::NotApproved));
         }
         Ok(grant)
     }
@@ -298,9 +289,9 @@ impl Inner {
         new_password: zeroize::Zeroizing<String>,
     ) -> Result<()> {
         let grant = self.approved_grant(ctx, id, access_type::TAKEOVER).await?;
-        let grantor_email = grant.email.ok_or_else(|| {
-            Error::Emergency("The server did not send the account's email".to_owned())
-        })?;
+        let grantor_email = grant
+            .email
+            .ok_or_else(|| Error::Emergency(EmergencyProblem::NoEmailFromServer))?;
 
         let takeover = self
             .call(ctx, |client, token| async move {

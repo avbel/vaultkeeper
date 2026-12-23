@@ -90,8 +90,7 @@ fn a_failed_ssh_agent_turns_the_setting_off_and_says_why() {
         },
         ..Setup::default()
     });
-    h.app
-        .handle(UiCommand::SshAgentFailed(PIPE_TAKEN.to_owned()));
+    h.app.handle(UiCommand::SshAgentFailed(PIPE_TAKEN.into()));
     assert!(!h.settings.load().ssh_agent);
 
     h.app.open_settings();

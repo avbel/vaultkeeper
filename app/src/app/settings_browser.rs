@@ -144,7 +144,11 @@ impl<S: VaultService> App<S> {
             .map(|entry| {
                 let (used, hint) = usage_line(&entry, usage.as_ref(), unix_secs(now), format);
                 PairedBrowserRow {
-                    name: entry.browser.display_name().into(),
+                    name: crate::viewmodel::browser_name(
+                        entry.browser.display_name(),
+                        "browser-unverified",
+                    )
+                    .into(),
                     fingerprint: entry.fingerprint.into(),
                     key: entry.public_key.into(),
                     used: used.into(),

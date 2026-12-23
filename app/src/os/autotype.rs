@@ -80,13 +80,28 @@ pub fn step(phase: Phase, target: i32, total: usize, seen: Observed) -> (Phase, 
     }
 }
 
+/// The app's name in a message; it is empty when the system does not tell it.
+fn app_name(target: &TypingTarget) -> vk_i18n::Message {
+    if !target.name.is_empty() {
+        target.name.as_str().into()
+    } else if cfg!(target_os = "linux") {
+        vk_i18n::msg("name-previous-window")
+    } else {
+        vk_i18n::msg("name-some-app")
+    }
+}
+
 /// The user-facing message for an abort `reason` from [`step`].
 #[must_use]
 pub fn stopped(target: &TypingTarget, reason: &str) -> HookError {
     if reason == NOT_ACTIVATED {
-        HookError::Failed(format!("Auto-type stopped: {} {reason}", target.name))
+        HookError::Failed(vk_i18n::msg("autotype-not-activated").with("app", app_name(target)))
     } else {
-        HookError::Failed(format!("Auto-type stopped: {reason}"))
+        HookError::Failed(vk_i18n::msg(if reason == KEYS_HELD {
+            "autotype-modifiers-held"
+        } else {
+            "autotype-front-changed"
+        }))
     }
 }
 
@@ -169,7 +184,7 @@ impl AutoType for SystemAutoType {
         }
     }
 
-    fn not_trusted_text(&self) -> Option<&'static str> {
+    fn not_trusted_text(&self) -> Option<vk_i18n::Message> {
         #[cfg(target_os = "linux")]
         {
             linux::session_problem()
@@ -181,7 +196,11 @@ impl AutoType for SystemAutoType {
     }
 
     #[cfg(target_os = "linux")]
-    fn before_focus_leaves(&self, focused: &slint::Window, strokes: &[Stroke]) -> Option<String> {
+    fn before_focus_leaves(
+        &self,
+        focused: &slint::Window,
+        strokes: &[Stroke],
+    ) -> Option<vk_i18n::Message> {
         linux::read_keyboard(focused, strokes)
     }
 
@@ -195,7 +214,7 @@ impl AutoType for SystemAutoType {
         #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
         {
             drop((target, strokes));
-            done(Err(HookError::Unavailable("Auto-type")));
+            done(Err(HookError::Unavailable("feature-auto-type")));
         }
     }
 
@@ -233,7 +252,9 @@ mod macos {
         CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGKeyCode,
     };
 
-    use super::{HookError, Observed, Phase, Step, Stroke, TICK, TypingTarget, step, stopped};
+    use super::{
+        HookError, Observed, Phase, Step, Stroke, TICK, TypingTarget, app_name, step, stopped,
+    };
     use crate::hooks::{AutoTypeDone, HookResult};
 
     /// kVK_Tab (HIToolbox `Events.h`).
@@ -300,27 +321,25 @@ mod macos {
         let pid = app.processIdentifier();
         let name = app
             .localizedName()
-            .map_or_else(|| "The app".to_owned(), |name| name.to_string());
+            .map_or_else(String::new, |name| name.to_string());
         Some(TypingTarget { pid, name })
     }
 
     pub(super) fn start(target: TypingTarget, strokes: Vec<Stroke>, done: AutoTypeDone) {
         let Some(mtm) = MainThreadMarker::new() else {
-            done(Err(HookError::Failed(
-                "Auto-type must start on the main thread".to_owned(),
-            )));
+            done(Err(HookError::Failed(vk_i18n::msg("autotype-main-thread"))));
             return;
         };
         if SESSION.with_borrow(Option::is_some) {
-            done(Err(HookError::Failed(
-                "Auto-type is already running".to_owned(),
-            )));
+            done(Err(HookError::Failed(vk_i18n::msg(
+                "autotype-already-running",
+            ))));
             return;
         }
         let Some(source) = CGEventSource::new(CGEventSourceStateID::Private) else {
-            done(Err(HookError::Failed(
-                "Cannot create key events".to_owned(),
-            )));
+            done(Err(HookError::Failed(vk_i18n::msg(
+                "autotype-no-key-events",
+            ))));
             return;
         };
         if let Err(error) = activate(mtm, &target) {
@@ -344,7 +363,9 @@ mod macos {
 
     fn activate(mtm: MainThreadMarker, target: &TypingTarget) -> HookResult<()> {
         let app = NSRunningApplication::runningApplicationWithProcessIdentifier(target.pid)
-            .ok_or_else(|| HookError::Failed(format!("Auto-type stopped: {} quit", target.name)))?;
+            .ok_or_else(|| {
+                HookError::Failed(vk_i18n::msg("autotype-app-quit").with("app", app_name(target)))
+            })?;
         let me = NSApplication::sharedApplication(mtm);
         // macOS 14+ only activates another app that the active one yielded to.
         if me.respondsToSelector(sel!(yieldActivationToApplication:)) {
@@ -419,9 +440,9 @@ mod macos {
                     if post(&session.source, &session.strokes[index]) {
                         return None;
                     }
-                    Err(HookError::Failed(
-                        "Auto-type stopped: cannot create key events".to_owned(),
-                    ))
+                    Err(HookError::Failed(vk_i18n::msg(
+                        "autotype-stopped-no-key-events",
+                    )))
                 }
                 Step::Done => Ok(()),
                 Step::Abort(reason) => Err(stopped(&session.target, reason)),

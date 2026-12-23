@@ -161,6 +161,10 @@ impl WindowGeometry {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// Code of the chosen language; `None` follows the system. A plain string, so a language
+    /// this build does not know falls back to the system's instead of failing the whole file.
+    #[serde(deserialize_with = "lenient_string")]
+    pub language: Option<String>,
     pub theme: ThemeChoice,
     /// Tray icon style (see [`TrayIconChoice`]).
     pub tray_icon: TrayIconChoice,
@@ -267,6 +271,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            language: None,
             theme: ThemeChoice::System,
             tray_icon: TrayIconChoice::default(),
             text_scale: TextScale::Default,
@@ -908,8 +913,20 @@ mod tests {
     }
 
     #[test]
+    fn a_damaged_language_means_system_and_an_unknown_one_is_kept() {
+        for damaged in [r#"{"theme":"dark","language":7}"#, r#"{"theme":"dark"}"#] {
+            let settings: Settings = serde_json::from_str(damaged).expect(damaged);
+            assert_eq!(settings.language, None);
+            assert_eq!(settings.theme, ThemeChoice::Dark);
+        }
+        let newer: Settings = serde_json::from_str(r#"{"language":"uk"}"#).expect("json");
+        assert_eq!(newer.language.as_deref(), Some("uk"));
+    }
+
+    #[test]
     fn json_round_trips_every_field() {
         let settings = Settings {
+            language: Some("en".to_owned()),
             theme: ThemeChoice::Dark,
             tray_icon: TrayIconChoice::White,
             text_scale: TextScale::Larger,

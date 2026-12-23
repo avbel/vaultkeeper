@@ -151,7 +151,7 @@ impl<S: VaultService> App<S> {
         match result {
             Ok(()) => {
                 self.toast(
-                    &vk_i18n::t(if approve {
+                    vk_i18n::msg(if approve {
                         "login-request-confirmed"
                     } else {
                         "login-request-denied"
@@ -162,7 +162,12 @@ impl<S: VaultService> App<S> {
             }
             Err(error) => {
                 if let Some(window) = &window {
-                    window.set_error_text(crate::viewmodel::error_text(error).into());
+                    self.show_text(
+                        window,
+                        LoginRequestPrompt::get_error_text,
+                        LoginRequestPrompt::set_error_text,
+                        crate::viewmodel::error_text(error),
+                    );
                 }
             }
         }

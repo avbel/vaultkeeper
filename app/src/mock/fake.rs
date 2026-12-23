@@ -115,7 +115,7 @@ impl PasswordGenerator for MockGenerator {
         .collect();
         if sets.is_empty() {
             return Err(HookError::Failed(
-                "Select at least one character set".to_owned(),
+                "Select at least one character set".into(),
             ));
         }
         let length = usize::from(options.length.clamp(5, 128));

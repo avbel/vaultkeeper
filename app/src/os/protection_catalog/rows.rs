@@ -5,7 +5,10 @@ use vk_ipc::ChainDto;
 use vk_platform::creds::{Backend, FAILING_WHY_PREFIX, UNREACHABLE_BY_HAND_WHY, UNREACHABLE_WHY};
 
 use super::{Group, Level, landlock_abi_label};
-use crate::os::self_protection::{NO_LANDLOCK, NOT_REQUESTED};
+use crate::os::{
+    reasons::reason_message,
+    self_protection::{NO_LANDLOCK, NOT_REQUESTED},
+};
 
 pub struct RowText {
     pub group: Group,
@@ -86,13 +89,13 @@ fn with_why(sentence: &str, why: &str) -> String {
     if why.is_empty() {
         sentence.to_owned()
     } else {
-        format!("{sentence} {why}")
+        format!("{sentence} {}", reason_message(why))
     }
 }
 
 /// A sentence that ends the reason with a full stop, for "Not in effect: {why}.".
 fn stopped(sentence: &str, why: &str) -> String {
-    format!("{sentence} {}.", why.trim_end_matches('.'))
+    format!("{sentence} {}.", reason_message(why.trim_end_matches('.')))
 }
 
 fn row(group: Group, title: &str, protects: &str, detail: String, technical: &str) -> RowText {

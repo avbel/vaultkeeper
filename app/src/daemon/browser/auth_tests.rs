@@ -209,7 +209,7 @@ async fn an_unverified_browser_pairs_under_its_own_name_and_identity() {
     let key = SigningKey::from_bytes((&[12_u8; 32]).into()).expect("key");
     let (paired, _, prompts) = chromium_handshake(&store, &key, None).await;
     assert!(paired);
-    assert_eq!(prompts, ["an unverified browser"]);
+    assert_eq!(prompts, ["Unverified browser"]);
     assert_eq!(
         store.lock().await.paired[0].browser,
         KnownBrowser::UnverifiedChromium

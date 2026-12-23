@@ -41,14 +41,17 @@ impl<S: VaultService> App<S> {
         let link = match link {
             Ok(link) => link,
             Err(error) => {
-                self.toast(&viewmodel::error_text(&error), true);
+                self.toast(viewmodel::error_text(&error), true);
                 return;
             }
         };
         // The link is what the recipient needs, so it is not cleared like a password.
-        if self.copy_text_clearing(&vk_i18n::t("share-copy-label-link"), &link, None) {
+        if self.copy_text_clearing(vk_i18n::msg("share-copy-label-link"), &link, None) {
             let shown = share::short_link(&link);
-            self.toast(&vk_i18n::t1("share-copied-toast", "shown", shown), false);
+            self.toast(
+                vk_i18n::msg("share-copied-toast").with("shown", shown),
+                false,
+            );
         }
     }
 

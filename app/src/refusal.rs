@@ -10,12 +10,57 @@ use std::{
 
 use anyhow::Context as _;
 use slint::ComponentHandle as _;
+use vk_i18n::Message;
 
-use crate::os::security_gate::SKIP_FLAG;
+use crate::os::{
+    layout::SETTINGS_FILE, reasons::reason_message, security_gate::SKIP_FLAG,
+    settings_file::SettingsFile,
+};
 
 const RECORD: &str = "last-refusal.txt";
+/// The copy of the chosen language. In the log folder: the daemon and its UI may write there under
+/// Landlock too, and the BPF protection leaves it open.
+const LANGUAGE: &str = "language";
 /// The record is ours, but the window still reads no more than a report can need.
 const MAX_REPORT: u64 = 64 * 1024;
+const MAX_LANGUAGE: u64 = 64;
+
+/// Why a start is refused, line by line. `Display` is English, for the terminal and the logs.
+#[derive(Debug)]
+pub struct Refusal(Vec<Message>);
+
+impl Refusal {
+    #[must_use]
+    pub const fn new(lines: Vec<Message>) -> Self {
+        Self(lines)
+    }
+
+    /// The text in the current language.
+    #[must_use]
+    pub fn on_screen(&self) -> String {
+        let lines: Vec<String> = self.0.iter().map(ToString::to_string).collect();
+        lines.join("\n") + "\n"
+    }
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0
+            .iter()
+            .try_for_each(|line| writeln!(f, "{}", line.english()))
+    }
+}
+
+impl std::error::Error for Refusal {}
+
+/// What to show for an error that stopped the start.
+#[must_use]
+pub fn on_screen(error: &anyhow::Error) -> String {
+    error.downcast_ref::<Refusal>().map_or_else(
+        || reason_message(&error.to_string()).to_string(),
+        Refusal::on_screen,
+    )
+}
 
 /// `$XDG_STATE_HOME/vaultkeeper/last-refusal.txt` on Linux; next to the data elsewhere, where no
 /// start is refused today.
@@ -26,6 +71,56 @@ pub fn record_path(data_dir: &Path) -> PathBuf {
         return state.join("vaultkeeper").join(RECORD);
     }
     data_dir.join(RECORD)
+}
+
+/// The chosen language. When the BPF protection keeps this build out of the data folder, the copy
+/// made by [`remember_language`] answers, so the refusal still speaks the user's language.
+#[must_use]
+pub fn saved_language(data_dir: &Path) -> Option<String> {
+    language_from(&data_dir.join(SETTINGS_FILE), language_copy().as_deref())
+}
+
+/// Only Linux can lose access to the data folder.
+fn language_copy() -> Option<PathBuf> {
+    crate::os::log_file::log_dir()
+        .filter(|_| cfg!(target_os = "linux"))
+        .map(|dir| dir.join(LANGUAGE))
+}
+
+fn language_from(settings: &Path, copy: Option<&Path>) -> Option<String> {
+    SettingsFile::read_language(settings).unwrap_or_else(|_| {
+        let mut code = String::new();
+        std::fs::File::open(copy?)
+            .and_then(|file| file.take(MAX_LANGUAGE).read_to_string(&mut code))
+            .ok()?;
+        Some(code)
+    })
+}
+
+/// Copies the chosen language out of the data folder.
+pub fn remember_language(data_dir: &Path) {
+    let Some(copy) = language_copy() else {
+        return;
+    };
+    if let Err(error) = copy_language(&data_dir.join(SETTINGS_FILE), &copy) {
+        tracing::warn!(%error, path = %copy.display(), "cannot copy the chosen language");
+    }
+}
+
+fn copy_language(settings: &Path, copy: &Path) -> std::io::Result<()> {
+    let Some(language) = SettingsFile::read_language(settings)? else {
+        return match std::fs::remove_file(copy) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        };
+    };
+    if std::fs::read(copy).is_ok_and(|saved| saved == language.as_bytes()) {
+        return Ok(());
+    }
+    if let Some(dir) = copy.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    crate::os::fs::write_private(copy, language.as_bytes())
 }
 
 /// Daemon side: records `text` and tells the user however this session allows.
@@ -232,6 +327,35 @@ mod tests {
             "Kernel: SO_PEERPIDFD missing — boot a kernel 6.13 or newer\n\
              Wayland session: no WAYLAND_DISPLAY — log in to a Wayland session"
         );
+    }
+
+    #[test]
+    fn the_language_survives_a_closed_data_folder() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let settings = dir.path().join("settings.json");
+        let copy = dir.path().join("state/vaultkeeper").join(LANGUAGE);
+        std::fs::write(&settings, r#"{"language":"uk"}"#).expect("write");
+        copy_language(&settings, &copy).expect("copy");
+        // A folder in its place cannot be read as a file, like one behind the protection.
+        let closed = dir.path();
+        assert_eq!(language_from(closed, Some(&copy)).as_deref(), Some("uk"));
+
+        std::fs::write(&settings, r#"{"language":"en"}"#).expect("write");
+        assert_eq!(
+            language_from(&settings, Some(&copy)).as_deref(),
+            Some("en"),
+            "readable settings win over an old copy"
+        );
+        assert_eq!(
+            language_from(&settings, None).as_deref(),
+            Some("en"),
+            "a system without a copy"
+        );
+
+        std::fs::write(&settings, "{}").expect("write");
+        copy_language(&settings, &copy).expect("back to the system language");
+        copy_language(&settings, &copy).expect("nothing left to remove");
+        assert_eq!(language_from(closed, Some(&copy)), None);
     }
 
     #[test]

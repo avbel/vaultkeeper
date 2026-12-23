@@ -123,11 +123,12 @@ fn touch_and_sign(
         .iter()
         .any(|credential| credential.id.0 == MOCK_KEY_ID)
     {
-        return Err(HookError::Failed(
-            "This security key is not registered for this account".to_owned(),
-        ));
+        return Err(HookError::Failed(vk_i18n::msg(
+            "os-security-key-not-registered",
+        )));
     }
-    let key = PasskeyKey::generate().map_err(|error| HookError::Failed(error.to_string()))?;
+    let key =
+        PasskeyKey::generate().map_err(|error| HookError::Failed(error.to_string().into()))?;
     let client_data = ClientDataJson::new(Ceremony::Get, &options.challenge.0, origin);
     Ok(vk_webauthn::get_assertion(
         &key,

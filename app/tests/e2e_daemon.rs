@@ -676,7 +676,7 @@ async fn sleep_and_screen_lock_lock_only_when_the_setting_says_so() {
 struct FakeClipboard(std::sync::Mutex<Option<String>>);
 
 impl vk_ipc::ClipboardHost for FakeClipboard {
-    fn copy(&self, text: &str, _clear_after: Option<Duration>) -> Result<(), String> {
+    fn copy(&self, text: &str, _clear_after: Option<Duration>) -> Result<(), vk_i18n::Message> {
         *self.0.lock().unwrap() = Some(text.to_owned());
         Ok(())
     }
@@ -693,7 +693,7 @@ impl vaultkeeper::os::ClipboardKeeper for FakeClipboard {
 /// One short-lived UI process copies and disconnects.
 async fn copy_and_leave(sandbox: &Sandbox, text: &str) {
     let (client, events) = sandbox.connect().await;
-    client.copy_to_clipboard(text, None).unwrap();
+    client.copy_to_clipboard(text, None).unwrap().unwrap();
     drop((client, events));
 }
 

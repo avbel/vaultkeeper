@@ -5,14 +5,19 @@ use std::{borrow::Cow, time::SystemTime};
 use chrono::{DateTime, Local, NaiveDateTime};
 use slint::SharedString;
 use url::Url;
+use vk_i18n::Message;
 use vk_vault::{
-    Error, UnsupportedEncryption, UpgradeBlocker,
+    BackupProblem, DeviceLoginProblem, EmergencyProblem, Error, RestoreStop, UnsupportedEncryption,
+    UpgradeBlocker,
     model::{
         AccountEncryption, AccountView, CopyField, ItemKind, ItemSummary, RecordKind, SessionState,
     },
 };
 
-use crate::ui::{AccountRow, RowData};
+use crate::{
+    dates,
+    ui::{AccountRow, RowData},
+};
 
 /// Order of the "+ New" menu in `manager.slint`, which lists "Send" after them.
 pub const NEW_KINDS: [ItemKind; 8] = [
@@ -196,7 +201,7 @@ pub fn record_display_value<'a>(
 }
 
 #[must_use]
-pub fn copy_label(field: CopyField) -> Cow<'static, str> {
+pub fn copy_label(field: CopyField) -> Message {
     let key = match field {
         CopyField::Username => "copy-label-username",
         CopyField::Password => "copy-label-password",
@@ -211,24 +216,49 @@ pub fn copy_label(field: CopyField) -> Cow<'static, str> {
         CopyField::SshPrivateKey => "copy-label-private-key",
         CopyField::Custom(_) => "copy-label-field",
         CopyField::Record(kind, index) => {
-            return kind.fields().get(index).map_or_else(
-                || Cow::Owned(vk_i18n::t("copy-label-field")),
-                |field| Cow::Owned(in_sentence(record_field_label(field))),
-            );
+            return kind
+                .fields()
+                .get(index)
+                .map_or_else(|| vk_i18n::msg("copy-label-field"), record_copy_label);
         }
     };
-    Cow::Owned(vk_i18n::t(key))
+    vk_i18n::msg(key)
 }
 
-/// "Account number" → "account number"; an acronym such as "IBAN" or "PIN" keeps its case.
-fn in_sentence(label: String) -> String {
-    let first_word = label.split(' ').next().unwrap_or_default();
-    if first_word.chars().all(|c| c.is_ascii_uppercase()) {
-        return label;
-    }
-    let mut chars = label.chars();
-    chars.next().map_or(label.clone(), |first| {
-        first.to_lowercase().chain(chars).collect()
+/// A record field's name inside "… copied". Its own strings: how a word changes inside a sentence
+/// differs per language.
+fn record_copy_label(field: &vk_vault::model::RecordField) -> Message {
+    vk_i18n::msg(match field.key {
+        "bankName" => "copy-label-record-bank-name",
+        "nameOnAccount" => "copy-label-record-name-on-account",
+        "accountType" => "copy-label-record-account-type",
+        "accountNumber" => "copy-label-record-account-number",
+        "routingNumber" => "copy-label-record-routing-number",
+        "branchNumber" => "copy-label-record-branch-number",
+        "pin" => "copy-label-record-pin",
+        "swiftCode" => "copy-label-record-swift-code",
+        "iban" => "copy-label-record-iban",
+        "bankContactPhone" => "copy-label-record-bank-contact-phone",
+        "firstName" => "copy-label-record-first-name",
+        "middleName" => "copy-label-record-middle-name",
+        "lastName" => "copy-label-record-last-name",
+        "licenseNumber" => "copy-label-record-license-number",
+        "dateOfBirth" => "copy-label-record-date-of-birth",
+        "issuingCountry" => "copy-label-record-issuing-country",
+        "issuingState" => "copy-label-record-issuing-state",
+        "issuingAuthority" => "copy-label-record-issuing-authority",
+        "issueDate" => "copy-label-record-issue-date",
+        "expirationDate" => "copy-label-record-expiration-date",
+        "licenseClass" => "copy-label-record-license-class",
+        "givenName" => "copy-label-record-given-name",
+        "surname" => "copy-label-record-surname",
+        "sex" => "copy-label-record-sex",
+        "birthPlace" => "copy-label-record-birth-place",
+        "nationality" => "copy-label-record-nationality",
+        "passportNumber" => "copy-label-record-passport-number",
+        "passportType" => "copy-label-record-passport-type",
+        "nationalIdentificationNumber" => "copy-label-record-national-id",
+        _ => return field.label.into(),
     })
 }
 
@@ -270,7 +300,10 @@ fn button(field: Option<CopyField>) -> (i32, SharedString) {
         let label = copy_label(field);
         (
             copy_code(field),
-            vk_i18n::t1("copy-button-label", "label", label.as_ref()).into(),
+            vk_i18n::msg("copy-button-label")
+                .with("label", label)
+                .to_string()
+                .into(),
         )
     })
 }
@@ -368,10 +401,12 @@ pub fn synced_text(seconds_ago: Option<u64>) -> String {
 pub fn tray_sync_title(
     last: Option<NaiveDateTime>,
     now: NaiveDateTime,
-    failed: Option<&str>,
+    failed: Option<&Message>,
 ) -> String {
     if let Some(error) = failed {
-        return vk_i18n::t1("tray-sync-now-failed", "error", error);
+        return vk_i18n::msg("tray-sync-now-failed")
+            .with("error", error.clone())
+            .to_string();
     }
     match last {
         None => vk_i18n::t("tray-sync-now"),
@@ -384,11 +419,11 @@ pub fn tray_sync_title(
 #[must_use]
 pub fn short_time(time: NaiveDateTime, now: NaiveDateTime) -> String {
     if time.date() == now.date() {
-        time.format("%H:%M").to_string()
+        dates::clock(time)
     } else if now.signed_duration_since(time).num_days() < 365 {
-        time.format("%-d %b, %H:%M").to_string()
+        dates::day_month_time(time)
     } else {
-        time.format("%-d %b %Y, %H:%M").to_string()
+        dates::full(time)
     }
 }
 
@@ -433,87 +468,177 @@ pub fn status_line(
     )
 }
 
+/// A browser's name for the screen; `unverified` is the message for the one without a brand.
 #[must_use]
-pub fn error_text(error: &Error) -> String {
+pub fn browser_name(name: &str, unverified: &'static str) -> String {
+    if name == vk_ipc::browser::protocol::UNVERIFIED_BROWSER {
+        vk_i18n::t(unverified)
+    } else {
+        name.to_owned()
+    }
+}
+
+#[must_use]
+pub fn error_text(error: &Error) -> Message {
     match error {
-        Error::Locked => vk_i18n::t("error-locked"),
-        Error::LoggedOut => vk_i18n::t("error-logged-out"),
-        Error::InvalidPassword => vk_i18n::t("error-invalid-password"),
-        Error::NotFound => vk_i18n::t("error-not-found"),
-        Error::NoSuchField => vk_i18n::t("error-no-such-field"),
-        Error::ReadOnly => vk_i18n::t("error-read-only"),
+        Error::Locked => vk_i18n::msg("error-locked"),
+        Error::LoggedOut => vk_i18n::msg("error-logged-out"),
+        Error::InvalidPassword => vk_i18n::msg("error-invalid-password"),
+        Error::NotFound => vk_i18n::msg("error-not-found"),
+        Error::NoSuchField => vk_i18n::msg("error-no-such-field"),
+        Error::ReadOnly => vk_i18n::msg("error-read-only"),
         Error::Api(api) => api_error_text(api),
-        Error::Crypto(_) => vk_i18n::t("error-decryption-failed"),
-        Error::Gen(error) => error.to_string(),
-        Error::Io(error) => vk_i18n::t1("error-storage", "error", error.to_string()),
-        Error::Cache(_) => vk_i18n::t("error-cache-damaged"),
-        Error::Offline => vk_i18n::t("error-offline"),
-        Error::Conflict => vk_i18n::t("error-conflict"),
-        Error::KdfDowngrade => vk_i18n::t("error-kdf-downgrade"),
-        Error::PinUnavailable => vk_i18n::t("error-pin-unavailable"),
+        Error::Crypto(_) => vk_i18n::msg("error-decryption-failed"),
+        Error::Gen(error) => gen_error_text(error),
+        Error::Io(error) => vk_i18n::msg("error-storage").with(
+            "error",
+            crate::os::reasons::reason_message(&error.to_string()),
+        ),
+        Error::Cache(_) => vk_i18n::msg("error-cache-damaged"),
+        Error::Offline => vk_i18n::msg("error-offline"),
+        Error::Conflict => vk_i18n::msg("error-conflict"),
+        Error::KdfDowngrade => vk_i18n::msg("error-kdf-downgrade"),
+        Error::PinUnavailable => vk_i18n::msg("error-pin-unavailable"),
         Error::UnsupportedEncryption(reason) => unsupported_encryption_text(*reason),
-        Error::InvalidPin { .. }
-        | Error::DeviceLogin(_)
-        | Error::Emergency(_)
-        | Error::Backup(_) => error.to_string(),
+        Error::InvalidPin { attempts_left } => {
+            vk_i18n::msg("error-invalid-pin").with("left", i64::from(*attempts_left))
+        }
+        Error::DeviceLogin(problem) => device_login_problem_text(*problem),
+        Error::Emergency(problem) => emergency_problem_text(*problem),
+        Error::Backup(problem) => backup_problem_text(problem),
         Error::Logout(errors) => match errors.0.as_slice() {
-            [only] => vk_i18n::t1("error-logout-single", "error", error_text(only)),
-            steps => vk_i18n::tn(
-                "error-logout-multiple",
-                "count",
-                i64::try_from(steps.len()).unwrap_or(i64::MAX),
-            ),
+            [only] => vk_i18n::msg("error-logout-single").with("error", error_text(only)),
+            steps => vk_i18n::msg("error-logout-multiple")
+                .with("count", i64::try_from(steps.len()).unwrap_or(i64::MAX)),
         },
+    }
+}
+
+/// Why the generator or a TOTP key was refused. The reason crosses the IPC as text, so an unknown
+/// one from another version shows as it came.
+#[must_use]
+pub fn gen_error_text(error: &vk_gen::Error) -> Message {
+    let (vk_gen::Error::InvalidTotp(reason) | vk_gen::Error::InvalidOptions(reason)) = error;
+    vk_i18n::msg(match *reason {
+        "password length must be 5..=128" => "error-gen-length",
+        "minimum counts must be 0..=9" => "error-gen-minimums",
+        "at least one character set must be enabled" => "error-gen-no-set",
+        "required characters exceed the password length" => "error-gen-too-short",
+        "passphrase must have 3..=20 words" => "error-gen-words",
+        "only otpauth://totp URIs are supported" => "error-gen-totp-uri",
+        "missing secret parameter" => "error-gen-totp-no-secret",
+        "unsupported algorithm" => "error-gen-totp-algorithm",
+        "digits must be 1..=10" => "error-gen-totp-digits",
+        "period must be a positive number of seconds" => "error-gen-totp-period",
+        "empty secret" => "error-gen-totp-empty",
+        "secret is not valid base32" => "error-gen-totp-base32",
+        _ => return error.to_string().into(),
+    })
+}
+
+#[must_use]
+pub fn backup_problem_text(problem: &BackupProblem) -> Message {
+    match problem {
+        BackupProblem::AlreadyRunning => vk_i18n::msg("error-backup-already-running"),
+        BackupProblem::NoPassword => vk_i18n::msg("error-backup-no-password"),
+        BackupProblem::EmptyPassword => vk_i18n::msg("error-backup-empty-password"),
+        BackupProblem::UnreadablePassword => vk_i18n::msg("error-backup-unreadable-password"),
+        BackupProblem::FolderUnavailable(detail) => {
+            vk_i18n::msg("error-backup-folder-unavailable").with("detail", detail.as_str())
+        }
+        BackupProblem::ReadBackDiffers => vk_i18n::msg("error-backup-read-back-differs"),
+        BackupProblem::NotPasswordProtected => vk_i18n::msg("error-backup-not-password-protected"),
+        BackupProblem::NotAFile => vk_i18n::msg("error-backup-not-afile"),
+        BackupProblem::NotAnExport => vk_i18n::msg("error-backup-not-an-export"),
+        BackupProblem::TooLarge => vk_i18n::msg("error-backup-too-large"),
+        BackupProblem::OwnZip => vk_i18n::msg("error-backup-own-zip"),
+        BackupProblem::UnreadableFile => vk_i18n::msg("error-backup-unreadable-file"),
+        BackupProblem::OtherKey => vk_i18n::msg("error-backup-other-key"),
+        BackupProblem::ZipCompression => vk_i18n::msg("error-backup-zip-compression"),
+        BackupProblem::ZipUnreadable(detail) => {
+            vk_i18n::msg("error-backup-zip-unreadable").with("detail", detail.as_str())
+        }
+    }
+}
+
+#[must_use]
+pub fn restore_stop_text(problem: RestoreStop) -> Message {
+    match problem {
+        RestoreStop::Locked => vk_i18n::msg("error-restore-stop-locked"),
+        RestoreStop::Offline => vk_i18n::msg("error-restore-stop-offline"),
+        RestoreStop::SessionEnded => vk_i18n::msg("error-restore-stop-session-ended"),
+        RestoreStop::RateLimited => vk_i18n::msg("error-restore-stop-rate-limited"),
+    }
+}
+
+fn device_login_problem_text(problem: DeviceLoginProblem) -> Message {
+    match problem {
+        DeviceLoginProblem::UnknownDevice => vk_i18n::msg("error-device-login-unknown-device"),
+        DeviceLoginProblem::Denied => vk_i18n::msg("error-device-login-denied"),
+        DeviceLoginProblem::Expired => vk_i18n::msg("error-device-login-expired"),
+        DeviceLoginProblem::OldApprover => vk_i18n::msg("error-device-login-old-approver"),
+    }
+}
+
+fn emergency_problem_text(problem: EmergencyProblem) -> Message {
+    match problem {
+        EmergencyProblem::NoPrivateKey => vk_i18n::msg("error-emergency-no-private-key"),
+        EmergencyProblem::KeyChanged => vk_i18n::msg("error-emergency-key-changed"),
+        EmergencyProblem::NotApproved => vk_i18n::msg("error-emergency-not-approved"),
+        EmergencyProblem::ViewOnly => vk_i18n::msg("error-emergency-view-only"),
+        EmergencyProblem::TakeoverOnly => vk_i18n::msg("error-emergency-takeover-only"),
+        EmergencyProblem::NoKeyFromServer => vk_i18n::msg("error-emergency-no-key-from-server"),
+        EmergencyProblem::UnreadablePublicKey => {
+            vk_i18n::msg("error-emergency-unreadable-public-key")
+        }
+        EmergencyProblem::NoEmailFromServer => vk_i18n::msg("error-emergency-no-email-from-server"),
     }
 }
 
 /// Error text for opening a file the user chose. Under the Landlock sandbox the kernel refuses
 /// files outside its folders with a bare EACCES, which says nothing about why.
 #[must_use]
-pub fn file_error_text(error: &Error) -> String {
+pub fn file_error_text(error: &Error) -> Message {
     sandboxed_file_error_text(
         error,
         cfg!(target_os = "linux") && vk_platform::sandbox::requested(),
     )
 }
 
-fn sandboxed_file_error_text(error: &Error, sandboxed: bool) -> String {
+fn sandboxed_file_error_text(error: &Error, sandboxed: bool) -> Message {
     match error {
         Error::Io(io) if sandboxed && io.kind() == std::io::ErrorKind::PermissionDenied => {
-            vk_i18n::t("error-sandbox-file-refused")
+            vk_i18n::msg("error-sandbox-file-refused")
         }
         _ => error_text(error),
     }
 }
 
-fn unsupported_encryption_text(reason: UnsupportedEncryption) -> String {
+fn unsupported_encryption_text(reason: UnsupportedEncryption) -> Message {
     match reason {
-        UnsupportedEncryption::ClientOutdated => vk_i18n::t("error-account-v2-unsupported"),
+        UnsupportedEncryption::ClientOutdated => vk_i18n::msg("error-account-v2-unsupported"),
         UnsupportedEncryption::KeyAlgorithm(alg) => {
-            vk_i18n::t1("error-key-algorithm-unsupported", "alg", alg)
+            vk_i18n::msg("error-key-algorithm-unsupported").with("alg", alg)
         }
-        UnsupportedEncryption::KeysTampered => vk_i18n::t("error-account-keys-tampered"),
-        UnsupportedEncryption::KeysChanged => vk_i18n::t("error-account-keys-changed"),
-        UnsupportedEncryption::ItemDateInvalid => vk_i18n::t("error-item-date-invalid"),
-        UnsupportedEncryption::SecurityVersionNewer(version) => vk_i18n::t1(
-            "error-security-version-newer",
-            "version",
-            i64::try_from(version).unwrap_or(i64::MAX),
-        ),
-        UnsupportedEncryption::ItemNewerFormat => vk_i18n::t("error-item-newer-format"),
-        UnsupportedEncryption::EmergencyTakeoverV2 => vk_i18n::t("error-emergency-takeover-v2"),
-        UnsupportedEncryption::UpgradeBlocked(blocker) => vk_i18n::t1(
-            "error-upgrade-blocked",
-            "reason",
-            upgrade_blocker_text(blocker),
-        ),
-        UnsupportedEncryption::UpgradeUnfinished => vk_i18n::t("error-upgrade-unfinished"),
-        UnsupportedEncryption::UpgradeSyncing => vk_i18n::t("error-upgrade-syncing"),
+        UnsupportedEncryption::KeysTampered => vk_i18n::msg("error-account-keys-tampered"),
+        UnsupportedEncryption::KeysChanged => vk_i18n::msg("error-account-keys-changed"),
+        UnsupportedEncryption::ItemDateInvalid => vk_i18n::msg("error-item-date-invalid"),
+        UnsupportedEncryption::SecurityVersionNewer(version) => {
+            vk_i18n::msg("error-security-version-newer")
+                .with("version", i64::try_from(version).unwrap_or(i64::MAX))
+        }
+        UnsupportedEncryption::ItemNewerFormat => vk_i18n::msg("error-item-newer-format"),
+        UnsupportedEncryption::EmergencyTakeoverV2 => vk_i18n::msg("error-emergency-takeover-v2"),
+        UnsupportedEncryption::UpgradeBlocked(blocker) => {
+            vk_i18n::msg("error-upgrade-blocked").with("reason", upgrade_blocker_text(blocker))
+        }
+        UnsupportedEncryption::UpgradeUnfinished => vk_i18n::msg("error-upgrade-unfinished"),
+        UnsupportedEncryption::UpgradeSyncing => vk_i18n::msg("error-upgrade-syncing"),
     }
 }
 
-pub(crate) fn upgrade_blocker_text(blocker: UpgradeBlocker) -> String {
-    vk_i18n::t(match blocker {
+pub(crate) fn upgrade_blocker_text(blocker: UpgradeBlocker) -> Message {
+    vk_i18n::msg(match blocker {
         UpgradeBlocker::OldAttachments => "upgrade-blocked-old-attachments",
         UpgradeBlocker::PrivateKeyUnreadable => "upgrade-blocked-private-key",
         UpgradeBlocker::ItemsUnreadable => "upgrade-blocked-items-unreadable",
@@ -524,29 +649,29 @@ pub(crate) fn upgrade_blocker_text(blocker: UpgradeBlocker) -> String {
     })
 }
 
-fn api_error_text(error: &vk_api::Error) -> String {
+fn api_error_text(error: &vk_api::Error) -> Message {
     if error.is_offline() && !matches!(error, vk_api::Error::Server { .. }) {
-        return vk_i18n::t("error-cant-reach-server");
+        return vk_i18n::msg("error-cant-reach-server");
     }
     match error {
-        vk_api::Error::Http(_) | vk_api::Error::Io(_) => vk_i18n::t("error-cant-reach-server"),
+        vk_api::Error::Http(_) | vk_api::Error::Io(_) => vk_i18n::msg("error-cant-reach-server"),
         vk_api::Error::UntrustedUrl(host) => {
-            vk_i18n::t1("error-untrusted-host", "host", host.as_str())
+            vk_i18n::msg("error-untrusted-host").with("host", host.as_str())
         }
         vk_api::Error::Tls(detail) => tls_text(detail),
-        vk_api::Error::Decode(_) => vk_i18n::t("error-not-compatible-server"),
-        vk_api::Error::Url(_) => vk_i18n::t("error-invalid-server-url"),
+        vk_api::Error::Decode(_) => vk_i18n::msg("error-not-compatible-server"),
+        vk_api::Error::Url(_) => vk_i18n::msg("error-invalid-server-url"),
         vk_api::Error::InvalidServerUrl(reason) => {
-            vk_i18n::t1("error-server-url-refused", "reason", *reason)
+            vk_i18n::msg("error-server-url-refused").with("reason", *reason)
         }
-        vk_api::Error::Server { message, .. } => message.clone(),
-        vk_api::Error::ClientOutdated { .. } => vk_i18n::t("error-account-v2-unsupported"),
-        vk_api::Error::Unauthorized => vk_i18n::t("error-session-expired"),
+        vk_api::Error::Server { message, .. } => message.as_str().into(),
+        vk_api::Error::ClientOutdated { .. } => vk_i18n::msg("error-account-v2-unsupported"),
+        vk_api::Error::Unauthorized => vk_i18n::msg("error-session-expired"),
     }
 }
 
-fn tls_text(detail: &str) -> String {
-    vk_i18n::t1("error-tls-failed", "detail", detail)
+fn tls_text(detail: &str) -> Message {
+    vk_i18n::msg("error-tls-failed").with("detail", detail)
 }
 
 pub const CANT_REACH: &str = "Can't reach server";
@@ -555,42 +680,44 @@ pub const NOT_COMPATIBLE: &str = "Not a Bitwarden-compatible server";
 /// Where a login failure is shown: under the server field or as the form's general error.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LoginError {
-    Server(String),
-    General(String),
+    Server(Message),
+    General(Message),
 }
 
 #[must_use]
 pub fn login_error(error: &Error) -> LoginError {
     if error.is_offline() {
-        return LoginError::Server(vk_i18n::t("error-cant-reach-server"));
+        return LoginError::Server(vk_i18n::msg("error-cant-reach-server"));
     }
     match error {
         Error::Api(vk_api::Error::Http(_) | vk_api::Error::Io(_)) => {
-            LoginError::Server(vk_i18n::t("error-cant-reach-server"))
+            LoginError::Server(vk_i18n::msg("error-cant-reach-server"))
         }
         Error::Api(
             vk_api::Error::Decode(_)
             | vk_api::Error::Server {
                 status: 404 | 405, ..
             },
-        ) => LoginError::Server(vk_i18n::t("error-not-compatible-server")),
-        Error::Api(vk_api::Error::Url(_)) => LoginError::Server(vk_i18n::t("error-not-valid-url")),
+        ) => LoginError::Server(vk_i18n::msg("error-not-compatible-server")),
+        Error::Api(vk_api::Error::Url(_)) => {
+            LoginError::Server(vk_i18n::msg("error-not-valid-url"))
+        }
         Error::Api(vk_api::Error::Tls(detail)) => LoginError::Server(tls_text(detail)),
-        Error::InvalidPassword => LoginError::General(vk_i18n::t("error-wrong-credentials")),
+        Error::InvalidPassword => LoginError::General(vk_i18n::msg("error-wrong-credentials")),
         other => LoginError::General(error_text(other)),
     }
 }
 
 /// The login screen's line under the server URL, and whether it is good news.
 #[must_use]
-pub fn probe_text(result: &vk_vault::Result<vk_vault::model::ServerProbe>) -> (String, bool) {
+pub fn probe_text(result: &vk_vault::Result<vk_vault::model::ServerProbe>) -> (Message, bool) {
     match result {
         Ok(probe) => match server_software(probe) {
             Some(software) => (
-                vk_i18n::t1("probe-reachable-software", "software", software),
+                vk_i18n::msg("probe-reachable-software").with("software", software),
                 true,
             ),
-            None => (vk_i18n::t("probe-reachable"), true),
+            None => (vk_i18n::msg("probe-reachable"), true),
         },
         Err(error) => (probe_error(error), false),
     }
@@ -598,11 +725,10 @@ pub fn probe_text(result: &vk_vault::Result<vk_vault::model::ServerProbe>) -> (S
 
 /// The Settings line naming the account's server software, or why it is unknown.
 #[must_use]
-pub fn server_software_text(result: &vk_vault::Result<vk_vault::model::ServerProbe>) -> String {
+pub fn server_software_text(result: &vk_vault::Result<vk_vault::model::ServerProbe>) -> Message {
     match result {
-        Ok(probe) => {
-            server_software(probe).unwrap_or_else(|| vk_i18n::t("server-software-unknown"))
-        }
+        Ok(probe) => server_software(probe)
+            .map_or_else(|| vk_i18n::msg("server-software-unknown"), Message::from),
         Err(error) => probe_error(error),
     }
 }
@@ -618,7 +744,7 @@ fn server_software(probe: &vk_vault::model::ServerProbe) -> Option<String> {
     }
 }
 
-fn probe_error(error: &Error) -> String {
+fn probe_error(error: &Error) -> Message {
     match login_error(error) {
         LoginError::Server(text) | LoginError::General(text) => text,
     }
@@ -752,7 +878,7 @@ mod tests {
             tray_sync_title(
                 Some(at("2026-11-09 09:05")),
                 now,
-                Some("Server unreachable")
+                Some(&"Server unreachable".into())
             ),
             "Sync now (failed: Server unreachable)"
         );
@@ -810,6 +936,82 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_token_store_explains_itself_in_the_chosen_language() {
+        let refused = vk_vault::SecretStoreError::other("keychain error: locked");
+        let text = error_text(&Error::Io(std::io::Error::other(refused)));
+        assert_eq!(
+            text.english(),
+            "Storage error: secret store: keychain error: locked"
+        );
+        let inner = vk_i18n::msg("why-keychain").with("a", Message::from("locked"));
+        let store = vk_i18n::msg("why-secret-store").with("a", inner);
+        assert_eq!(text, vk_i18n::msg("error-storage").with("error", store));
+    }
+
+    /// The reasons are matched by their English text; both sides must keep the same words.
+    #[test]
+    fn every_generator_and_totp_error_has_a_translation() {
+        use vk_gen::generator::{
+            PassphraseOptions, PasswordOptions, generate_passphrase, generate_password,
+        };
+        use vk_gen::totp::Totp;
+        let options = PasswordOptions::default;
+        let mut errors: Vec<vk_gen::Error> = [
+            PasswordOptions {
+                length: 1,
+                ..options()
+            },
+            PasswordOptions {
+                min_numbers: 10,
+                ..options()
+            },
+            PasswordOptions {
+                uppercase: false,
+                lowercase: false,
+                numbers: false,
+                special: false,
+                ..options()
+            },
+            PasswordOptions {
+                length: 5,
+                numbers: true,
+                special: true,
+                min_numbers: 9,
+                min_special: 9,
+                ..options()
+            },
+        ]
+        .iter()
+        .map(|options| generate_password(options).expect_err("refused"))
+        .collect();
+        errors.push(
+            generate_passphrase(&PassphraseOptions {
+                words: 1,
+                ..PassphraseOptions::default()
+            })
+            .expect_err("refused"),
+        );
+        errors.extend(
+            [
+                "otpauth://hotp/a?secret=JBSWY3DP",
+                "otpauth://totp/a",
+                "otpauth://totp/a?secret=JBSWY3DP&algorithm=MD5",
+                "otpauth://totp/a?secret=JBSWY3DP&digits=11",
+                "otpauth://totp/a?secret=JBSWY3DP&period=0",
+                "",
+                "1!",
+            ]
+            .map(|input| Totp::parse(input).expect_err("refused")),
+        );
+        let translated: std::collections::HashSet<Message> = errors
+            .iter()
+            .map(gen_error_text)
+            .filter(|message| matches!(message, Message::Key { .. }))
+            .collect();
+        assert_eq!(translated.len(), errors.len(), "{errors:?}");
+    }
+
+    #[test]
     fn record_copy_labels_read_as_a_sentence() {
         let bank = RecordKind::BankAccount;
         let label = |key| {
@@ -818,9 +1020,9 @@ mod tests {
                 bank.index_of(key).expect("a field"),
             ))
         };
-        assert_eq!(label("accountNumber"), "account number");
-        assert_eq!(label("iban"), "IBAN");
-        assert_eq!(label("swiftCode"), "SWIFT code");
+        assert_eq!(label("accountNumber").to_string(), "account number");
+        assert_eq!(label("iban").to_string(), "IBAN");
+        assert_eq!(label("swiftCode").to_string(), "SWIFT code");
     }
 
     #[test]
@@ -941,48 +1143,61 @@ mod tests {
         );
     }
 
+    fn rendered((text, ok): (Message, bool)) -> (String, bool) {
+        (text.to_string(), ok)
+    }
+
     #[test]
     fn error_messages() {
-        assert_eq!(error_text(&Error::InvalidPassword), "Wrong master password");
-        assert_eq!(error_text(&Error::ReadOnly), "This item is read-only");
+        assert_eq!(
+            error_text(&Error::InvalidPassword).to_string(),
+            "Wrong master password"
+        );
+        assert_eq!(
+            error_text(&Error::ReadOnly).to_string(),
+            "This item is read-only"
+        );
         let server = Error::Api(vk_api::Error::Server {
             status: 400,
             message: "Two-step token is invalid".to_owned(),
         });
-        assert_eq!(error_text(&server), "Two-step token is invalid");
+        assert_eq!(error_text(&server).to_string(), "Two-step token is invalid");
         let tls = Error::Api(vk_api::Error::Tls(
             "the server's certificate has expired".to_owned(),
         ));
         let expected = "Secure connection failed: the server's certificate has expired";
-        assert_eq!(error_text(&tls), expected);
-        assert_eq!(login_error(&tls), LoginError::Server(expected.into()));
-        assert_eq!(
-            login_error(&server),
-            LoginError::General("Two-step token is invalid".into())
+        assert_eq!(error_text(&tls).to_string(), expected);
+        assert!(
+            matches!(login_error(&tls), LoginError::Server(text) if text.to_string() == expected)
+        );
+        assert!(
+            matches!(login_error(&server), LoginError::General(text) if text.to_string() == "Two-step token is invalid")
         );
         let not_found = Error::Api(vk_api::Error::Server {
             status: 404,
             message: "Not Found".to_owned(),
         });
-        assert_eq!(
-            login_error(&not_found),
-            LoginError::Server(NOT_COMPATIBLE.into())
+        assert!(
+            matches!(login_error(&not_found), LoginError::Server(text) if text.to_string() == NOT_COMPATIBLE)
         );
-        assert_eq!(
-            login_error(&Error::InvalidPassword),
-            LoginError::General("Wrong email or master password".into())
+        assert!(
+            matches!(login_error(&Error::InvalidPassword), LoginError::General(text) if text.to_string() == "Wrong email or master password")
         );
         let gateway = Error::Api(vk_api::Error::Server {
             status: 503,
             message: "Service Unavailable".to_owned(),
         });
-        assert_eq!(login_error(&gateway), LoginError::Server(CANT_REACH.into()));
-        assert_eq!(error_text(&gateway), "Service Unavailable");
-        assert_eq!(
-            login_error(&Error::Offline),
-            LoginError::Server(CANT_REACH.into())
+        assert!(
+            matches!(login_error(&gateway), LoginError::Server(text) if text.to_string() == CANT_REACH)
         );
-        assert_eq!(error_text(&Error::Offline), vk_vault::OFFLINE_MESSAGE);
+        assert_eq!(error_text(&gateway).to_string(), "Service Unavailable");
+        assert!(
+            matches!(login_error(&Error::Offline), LoginError::Server(text) if text.to_string() == CANT_REACH)
+        );
+        assert_eq!(
+            error_text(&Error::Offline).to_string(),
+            vk_vault::OFFLINE_MESSAGE
+        );
     }
 
     #[test]
@@ -992,7 +1207,7 @@ mod tests {
             version: Some("1.37.5".to_owned()),
         });
         assert_eq!(
-            probe_text(&found),
+            rendered(probe_text(&found)),
             ("Reachable · Vaultwarden 1.37.5".to_owned(), true)
         );
         let bitwarden = Ok(vk_vault::model::ServerProbe {
@@ -1000,7 +1215,7 @@ mod tests {
             version: Some("2025.11.1".to_owned()),
         });
         assert_eq!(
-            probe_text(&bitwarden),
+            rendered(probe_text(&bitwarden)),
             ("Reachable · Bitwarden 2025.11.1".to_owned(), true)
         );
         let old = Ok(vk_vault::model::ServerProbe {
@@ -1008,16 +1223,19 @@ mod tests {
             version: Some("1.25.0".to_owned()),
         });
         assert_eq!(
-            probe_text(&old),
+            rendered(probe_text(&old)),
             ("Reachable · Vaultwarden 1.25.0".to_owned(), true)
         );
         let bare = Ok(vk_vault::model::ServerProbe {
             software: None,
             version: None,
         });
-        assert_eq!(probe_text(&bare), ("Reachable".to_owned(), true));
-        assert_eq!(server_software_text(&bitwarden), "Bitwarden 2025.11.1");
-        assert_eq!(server_software_text(&bare), "Unknown");
+        assert_eq!(rendered(probe_text(&bare)), ("Reachable".to_owned(), true));
+        assert_eq!(
+            server_software_text(&bitwarden).to_string(),
+            "Bitwarden 2025.11.1"
+        );
+        assert_eq!(server_software_text(&bare).to_string(), "Unknown");
         assert_eq!(account_encryption_text(None), "");
         assert_eq!(account_encryption_text(Some(AccountEncryption::V1)), "V1");
         assert_eq!(
@@ -1032,23 +1250,29 @@ mod tests {
             })),
             "V2"
         );
-        assert_eq!(server_software_text(&Err(Error::Offline)), CANT_REACH);
         assert_eq!(
-            probe_text(&Err(Error::Offline)),
+            server_software_text(&Err(Error::Offline)).to_string(),
+            CANT_REACH
+        );
+        assert_eq!(
+            rendered(probe_text(&Err(Error::Offline))),
             (CANT_REACH.to_owned(), false)
         );
         let not_found = Err(Error::Api(vk_api::Error::Server {
             status: 404,
             message: "Not Found".to_owned(),
         }));
-        assert_eq!(probe_text(&not_found), (NOT_COMPATIBLE.to_owned(), false));
+        assert_eq!(
+            rendered(probe_text(&not_found)),
+            (NOT_COMPATIBLE.to_owned(), false)
+        );
     }
 
     #[test]
     fn a_refused_file_under_the_sandbox_names_the_sandbox() {
         let denied = || Error::Io(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
         assert_eq!(
-            sandboxed_file_error_text(&denied(), true),
+            sandboxed_file_error_text(&denied(), true).to_string(),
             "Vaultkeeper's sandbox (VAULTKEEPER_LANDLOCK) can't read files outside its own folders: move the file to ~/.cache or restart without the sandbox"
         );
         assert_eq!(
@@ -1065,11 +1289,14 @@ mod tests {
             std::io::Error::other("keychain locked"),
         )]));
         assert_eq!(
-            error_text(&one),
+            error_text(&one).to_string(),
             "Logged out, but one step failed: Storage error: keychain locked"
         );
         let two = Error::Logout(vk_vault::LogoutErrors(vec![Error::NotFound, Error::Locked]));
-        assert_eq!(error_text(&two), "Logged out, but 2 steps failed");
+        assert_eq!(
+            error_text(&two).to_string(),
+            "Logged out, but 2 steps failed"
+        );
     }
 
     #[test]

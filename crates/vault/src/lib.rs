@@ -20,6 +20,7 @@ mod index;
 mod keys;
 pub mod model;
 mod passthrough;
+mod problem;
 mod record;
 mod report;
 mod reveal;
@@ -42,6 +43,7 @@ pub use error::{
     UnsupportedEncryption, UpgradeBlocker,
 };
 pub use index::NEWER_FORMAT_NAME;
+pub use problem::{BackupProblem, DeviceLoginProblem, EmergencyProblem, RestoreStop};
 pub use sealed_store::{BlobWrapper, SealedFileStore};
 pub use secrets::{MemorySecretStore, SecretStore, SecretStoreError, SecretStoreErrorKind};
 pub use sends::MAX_SEND_FILE_BYTES;

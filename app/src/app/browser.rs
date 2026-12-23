@@ -107,11 +107,7 @@ impl<S: VaultService> App<S> {
             self.show_browser_save(queued);
             return;
         }
-        let BrowserPrompt::Pair {
-            browser,
-            fingerprint,
-        } = &queued.request.prompt
-        else {
+        let BrowserPrompt::Pair { fingerprint, .. } = &queued.request.prompt else {
             // No password or login data is released for prompt kinds without a window.
             let _ = queued.request.reply.send(BrowserReply::Dismissed);
             self.show_next_browser_prompt();
@@ -127,7 +123,7 @@ impl<S: VaultService> App<S> {
             }
         };
         self.apply_theme(&window);
-        window.set_browser(browser.as_str().into());
+        window.set_browser(browser_label(&queued.request.prompt));
         window.set_fingerprint(fingerprint.as_str().into());
         let id = queued.id;
         window.on_approve(handler!(self, |app| app
@@ -150,23 +146,21 @@ impl<S: VaultService> App<S> {
     }
 
     fn show_browser_picker(&self, queued: Queued) {
-        let (card_mode, browser, host, insecure, initial, touch_id) = match &queued.request.prompt {
+        let (card_mode, host, insecure, initial, touch_id) = match &queued.request.prompt {
             BrowserPrompt::Fill {
-                browser,
                 host,
                 insecure,
                 matches,
                 touch_id,
                 ..
-            } => (false, browser, host, *insecure, matches, *touch_id),
+            } => (false, host, *insecure, matches, *touch_id),
             BrowserPrompt::FillCard {
-                browser,
                 host,
                 insecure,
                 cards,
                 touch_id,
                 ..
-            } => (true, browser, host, *insecure, cards, *touch_id),
+            } => (true, host, *insecure, cards, *touch_id),
             _ => return,
         };
         let window = match BrowserPicker::new() {
@@ -180,7 +174,7 @@ impl<S: VaultService> App<S> {
         };
         self.apply_theme(&window);
         window.set_card_mode(card_mode);
-        window.set_browser(browser.as_str().into());
+        window.set_browser(browser_label(&queued.request.prompt));
         window.set_host(host.as_str().into());
         window.set_insecure(insecure);
         window.set_biometric(touch_id);
@@ -423,29 +417,31 @@ impl<S: VaultService> App<S> {
                 .primary_uri
                 .as_deref()
                 .and_then(|uri| url::Url::parse(uri).ok())
-                .and_then(|url| url.host_str().map(str::to_owned))
-                .unwrap_or_else(|| vk_i18n::t("browser-another-site"));
+                .and_then(|url| url.host_str().map(vk_i18n::Message::from))
+                .unwrap_or_else(|| vk_i18n::msg("browser-another-site"));
             let page_host = self
                 .browser_picker
                 .borrow()
                 .as_ref()
                 .map_or_else(String::new, |window| window.get_host().to_string());
-            Some(vk_i18n::t3(
-                "browser-confirm-other-site",
-                "item",
-                item.name.as_ref(),
-                "savedHost",
-                host.as_str(),
-                "pageHost",
-                page_host.as_str(),
-            ))
+            Some(
+                vk_i18n::msg("browser-confirm-other-site")
+                    .with("item", item.name.as_ref())
+                    .with("savedHost", host)
+                    .with("pageHost", page_host),
+            )
         } else {
             None
         };
         self.browser.borrow_mut().selected = Some((item, other));
         if let Some(text) = confirmation {
             if let Some(window) = self.browser_picker.borrow().as_ref() {
-                window.set_confirm_text(text.into());
+                self.show_text(
+                    window,
+                    BrowserPicker::get_confirm_text,
+                    BrowserPicker::set_confirm_text,
+                    text,
+                );
                 window.set_confirm_other(true);
             }
         } else {
@@ -558,42 +554,54 @@ impl<S: VaultService> App<S> {
                     app.finish_browser(id, reply);
                 } else if let Some(window) = app.browser_picker.borrow().as_ref() {
                     window.set_password("".into());
-                    window.set_password_error(vk_i18n::t("browser-wrong-password").into());
+                    app.show_text(
+                        window,
+                        BrowserPicker::get_password_error,
+                        BrowserPicker::set_password_error,
+                        vk_i18n::msg("browser-wrong-password"),
+                    );
                 }
             }),
         );
     }
 
+    /// The browser's name and "New login" in an open prompt; the choice made stays.
+    pub(super) fn label_browser_prompt(&self) {
+        let queue = self.browser.borrow();
+        let Some(prompt) = queue
+            .current
+            .as_ref()
+            .map(|current| &current.request.prompt)
+        else {
+            return;
+        };
+        if let Some(window) = self.browser_pair_prompt.borrow().as_ref() {
+            window.set_browser(browser_label(prompt));
+        }
+        if let Some(window) = self.browser_picker.borrow().as_ref() {
+            window.set_browser(browser_label(prompt));
+        }
+        if let Some(window) = self.browser_save_prompt.borrow().as_ref() {
+            window.set_browser(browser_label(prompt));
+            let index = window.get_choice_index();
+            window.set_choices(choice_labels(prompt));
+            window.set_choice_index(index);
+        }
+    }
+
     fn show_browser_save(&self, queued: Queued) {
         let mut passkey = None;
-        let (browser, host, username, update, labels, item_name): (
-            _,
-            _,
-            _,
-            _,
-            Vec<SharedString>,
-            _,
-        ) = match &queued.request.prompt {
+        let (host, username, update, item_name) = match &queued.request.prompt {
             BrowserPrompt::Passkey {
-                browser,
                 host,
                 save,
                 user_name,
-                choices,
                 ..
             } => {
                 passkey = Some(*save);
-                (
-                    browser,
-                    host,
-                    sanitize_prompt_text(user_name),
-                    false,
-                    passkey_choices(choices, *save),
-                    None,
-                )
+                (host, sanitize_prompt_text(user_name), false, None)
             }
             BrowserPrompt::Save {
-                browser,
                 host,
                 username,
                 update_of,
@@ -601,25 +609,14 @@ impl<S: VaultService> App<S> {
                 allow_new,
                 ..
             } => (
-                browser,
                 host,
                 sanitize_prompt_text(username),
                 update_of.is_some() || (!choices.is_empty() && !allow_new),
-                save_choices(choices, *allow_new),
                 None,
             ),
-            BrowserPrompt::AddAddress {
-                browser,
-                host,
-                item,
-            } => (
-                browser,
-                host,
-                String::new(),
-                false,
-                Vec::new(),
-                Some(item.name.to_string()),
-            ),
+            BrowserPrompt::AddAddress { host, item, .. } => {
+                (host, String::new(), false, Some(item.name.to_string()))
+            }
             _ => return,
         };
         let window = match BrowserSavePrompt::new() {
@@ -632,7 +629,7 @@ impl<S: VaultService> App<S> {
             }
         };
         self.apply_theme(&window);
-        window.set_browser(browser.as_str().into());
+        window.set_browser(browser_label(&queued.request.prompt));
         window.set_host(host.as_str().into());
         window.set_username(username.into());
         window.set_update(update);
@@ -642,7 +639,7 @@ impl<S: VaultService> App<S> {
         window.set_passkey_save(passkey == Some(true));
         window.set_passkey_sign_in(passkey == Some(false));
         window.set_item_name(item_name.unwrap_or_default().into());
-        window.set_choices(ModelRc::new(VecModel::from(labels)));
+        window.set_choices(choice_labels(&queued.request.prompt));
         if let Some(index) = passkey_default_choice(&queued.request.prompt) {
             window.set_choice_index(index);
         }
@@ -818,11 +815,11 @@ impl<S: VaultService> App<S> {
                 match result {
                     Ok(true) => app.finish_browser(id, BrowserReply::Save { target }),
                     Ok(false) => {
-                        app.set_passkey_password_error(&vk_i18n::t("browser-wrong-password"));
+                        app.set_passkey_password_error(vk_i18n::msg("browser-wrong-password"));
                     }
                     Err(error) => {
                         tracing::warn!(%error, "master password check for a passkey failed");
-                        app.set_passkey_password_error(&vk_i18n::t(
+                        app.set_passkey_password_error(vk_i18n::msg(
                             "browser-password-check-failed",
                         ));
                     }
@@ -831,10 +828,15 @@ impl<S: VaultService> App<S> {
         );
     }
 
-    fn set_passkey_password_error(&self, text: &str) {
+    fn set_passkey_password_error(&self, text: vk_i18n::Message) {
         if let Some(window) = self.browser_save_prompt.borrow().as_ref() {
             window.set_password("".into());
-            window.set_password_error(text.into());
+            self.show_text(
+                window,
+                BrowserSavePrompt::get_password_error,
+                BrowserSavePrompt::set_password_error,
+                text,
+            );
         }
     }
 
@@ -1074,6 +1076,28 @@ fn passkey_default_choice(prompt: &BrowserPrompt) -> Option<i32> {
         .position(|item| item.subtitle.as_ref() == user_name)
         .unwrap_or(choices.len());
     i32::try_from(index).ok()
+}
+
+fn browser_label(prompt: &BrowserPrompt) -> SharedString {
+    let (browser, unverified) = match prompt {
+        BrowserPrompt::Pair { browser, .. } => (browser, "daemon-browser-unverified"),
+        BrowserPrompt::Fill { browser, .. }
+        | BrowserPrompt::FillCard { browser, .. }
+        | BrowserPrompt::Save { browser, .. }
+        | BrowserPrompt::AddAddress { browser, .. }
+        | BrowserPrompt::Passkey { browser, .. } => (browser, "browser-unverified"),
+    };
+    crate::viewmodel::browser_name(browser, unverified).into()
+}
+
+fn choice_labels(prompt: &BrowserPrompt) -> ModelRc<SharedString> {
+    ModelRc::new(VecModel::from(match prompt {
+        BrowserPrompt::Passkey { choices, save, .. } => passkey_choices(choices, *save),
+        BrowserPrompt::Save {
+            choices, allow_new, ..
+        } => save_choices(choices, *allow_new),
+        _ => Vec::new(),
+    }))
 }
 
 /// Sign-in lists the passkeys by login and account; saving lists the logins, then a new one.

@@ -8,6 +8,7 @@
 //! KWin is the exception: it resolves a keysym in any layout of the session, and even builds a
 //! key for a character no layout has, so there the layout never refuses a text ([`Desktop`]).
 
+use vk_i18n::Message;
 use zeroize::Zeroizing;
 
 use super::xkb::{Keymap, layout_name};
@@ -70,26 +71,18 @@ pub(super) enum Refusal {
 impl Refusal {
     /// Kept short: the Quick Panel's toast wraps, but a few lines is all it should take, and what
     /// to do must be in them. Names no character: the text goes to the log.
-    pub(super) fn reason(&self) -> String {
+    pub(super) fn reason(&self) -> Message {
         match self {
             Self::Unchecked(why) => {
-                format!("cannot check the keyboard layout; copy instead ({why})")
+                vk_i18n::msg("autotype-layout-unchecked").with("reason", why.as_str())
             }
-            Self::Missing => {
-                "the active keyboard layout lacks some characters; switch it or copy".to_owned()
-            }
+            Self::Missing => vk_i18n::msg("autotype-layout-missing"),
             Self::SwitchTo(name) => {
-                format!("switch the keyboard layout to {name} to type this login, or copy it")
+                vk_i18n::msg("autotype-layout-switch").with("layout", name.as_str())
             }
-            Self::LayoutUnknown => {
-                "not every keyboard layout has all the characters; copy instead".to_owned()
-            }
-            Self::LayoutPerWindow => {
-                "with per-window layouts every layout must have all characters; copy".to_owned()
-            }
-            Self::LockedModifier => {
-                "a locked modifier such as Caps Lock would change the text; turn it off".to_owned()
-            }
+            Self::LayoutUnknown => vk_i18n::msg("autotype-layout-unknown"),
+            Self::LayoutPerWindow => vk_i18n::msg("autotype-layout-per-window"),
+            Self::LockedModifier => vk_i18n::msg("autotype-locked-modifier"),
         }
     }
 }
@@ -344,7 +337,7 @@ mod tests {
         let refusal = refused(&seen(RU_US, Some(0), 0), &latin);
         assert_eq!(refusal, Refusal::SwitchTo("English (US)".to_owned()));
         assert_eq!(
-            refusal.reason(),
+            refusal.reason().to_string(),
             "switch the keyboard layout to English (US) to type this login, or copy it"
         );
         assert_eq!(
@@ -480,15 +473,17 @@ mod tests {
         ] {
             let reason = refusal.reason();
             if !matches!(refusal, Refusal::SwitchTo(_)) {
-                assert!(reason.chars().count() <= 70, "{reason}");
+                assert!(reason.to_string().chars().count() <= 70, "{reason}");
             }
             assert!(
-                reason.contains("copy") || reason.contains("turn it off"),
+                reason.to_string().contains("copy") || reason.to_string().contains("turn it off"),
                 "{reason}"
             );
         }
         assert_eq!(
-            Refusal::Unchecked("no keyboard".to_owned()).reason(),
+            Refusal::Unchecked("no keyboard".to_owned())
+                .reason()
+                .to_string(),
             "cannot check the keyboard layout; copy instead (no keyboard)"
         );
     }

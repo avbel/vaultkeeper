@@ -46,6 +46,22 @@ impl SettingsFile {
         })
     }
 
+    /// The saved language alone. Changes nothing on disk, unlike [`Self::read`], so it may run
+    /// before the checks of the data folder. An error means the file cannot be opened.
+    pub fn read_language(path: &Path) -> io::Result<Option<String>> {
+        #[derive(serde::Deserialize)]
+        struct Saved {
+            language: Option<String>,
+        }
+        match std::fs::read(path) {
+            Ok(bytes) => Ok(serde_json::from_slice::<Saved>(&bytes)
+                .ok()
+                .and_then(|saved| saved.language)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
     /// Like [`Self::read`], but a file that exists and cannot be read is an error, so a
     /// read-modify-write never replaces it with defaults.
     fn try_read(path: &Path) -> io::Result<Settings> {
@@ -110,11 +126,7 @@ impl SettingsStore for SettingsFile {
 
     fn try_load(&self) -> HookResult<Settings> {
         Self::try_read(&self.path).map_err(|error| {
-            HookError::Failed(vk_i18n::t1(
-                "os-settings-not-read",
-                "error",
-                error.to_string(),
-            ))
+            HookError::Failed(vk_i18n::msg("os-settings-not-read").with("error", error.to_string()))
         })
     }
 
@@ -131,11 +143,9 @@ impl SettingsStore for SettingsFile {
 
     fn save(&self, settings: &Settings) -> HookResult<()> {
         Self::write(&self.path, settings).map_err(|error| {
-            HookError::Failed(vk_i18n::t1(
-                "os-settings-not-saved",
-                "error",
-                error.to_string(),
-            ))
+            HookError::Failed(
+                vk_i18n::msg("os-settings-not-saved").with("error", error.to_string()),
+            )
         })?;
         if let Some(after_save) = &self.after_save {
             after_save();
@@ -150,6 +160,25 @@ mod tests {
 
     use super::*;
     use crate::settings::{LockTimeout, ThemeChoice};
+
+    #[test]
+    fn reading_the_language_leaves_a_corrupt_file_in_place() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("settings.json");
+        assert_eq!(
+            SettingsFile::read_language(&path).expect("missing file"),
+            None
+        );
+        std::fs::write(&path, r#"{"theme":"unknown","language":"uk"}"#).expect("write");
+        assert_eq!(
+            SettingsFile::read_language(&path).expect("read").as_deref(),
+            Some("uk")
+        );
+        std::fs::write(&path, "{broken").expect("write");
+        assert_eq!(SettingsFile::read_language(&path).expect("read"), None);
+        assert_eq!(std::fs::read(&path).expect("still there"), b"{broken");
+        assert!(!broken_path(&path).exists());
+    }
 
     #[test]
     fn a_saved_file_loads_back_and_notifies() {

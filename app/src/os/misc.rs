@@ -22,8 +22,12 @@ pub struct LaunchAgent;
 
 impl Autostart for LaunchAgent {
     fn set_enabled(&self, enabled: bool) -> HookResult<()> {
-        vk_platform::autostart::set_enabled(enabled)
-            .map_err(|error| HookError::Failed(error.to_string()))
+        vk_platform::autostart::set_enabled(enabled).map_err(|error| {
+            HookError::Failed(
+                vk_i18n::msg("os-autostart-failed")
+                    .with("error", super::reasons::platform_message(&error)),
+            )
+        })
     }
 
     fn is_enabled(&self) -> Option<bool> {
@@ -40,11 +44,34 @@ pub struct Generator;
 
 impl PasswordGenerator for Generator {
     fn password(&self, options: &PasswordOptions) -> HookResult<Zeroizing<String>> {
-        generate_password(options).map_err(|error| HookError::Failed(error.to_string()))
+        generate_password(options)
+            .map_err(|error| HookError::Failed(crate::viewmodel::gen_error_text(&error)))
     }
 
     fn passphrase(&self, options: &PassphraseOptions) -> HookResult<Zeroizing<String>> {
-        generate_passphrase(options).map_err(|error| HookError::Failed(error.to_string()))
+        generate_passphrase(options)
+            .map_err(|error| HookError::Failed(crate::viewmodel::gen_error_text(&error)))
+    }
+}
+
+fn import_problem(error: &anyhow::Error) -> vk_i18n::Message {
+    use vk_ssh::ImportError;
+    match error.downcast_ref::<ImportError>() {
+        Some(ImportError::NotAPrivateKey) => vk_i18n::msg("ssh-import-not-a-key"),
+        Some(ImportError::UnsupportedFormat(format)) => {
+            vk_i18n::msg("ssh-import-format").with("format", format.as_str())
+        }
+        Some(ImportError::UnsupportedAlgorithm(algorithm)) => {
+            vk_i18n::msg("ssh-import-algorithm").with("algorithm", algorithm.as_str())
+        }
+        Some(ImportError::PassphraseRequired) => vk_i18n::msg("ssh-import-passphrase"),
+        Some(ImportError::WrongPassphrase) => vk_i18n::msg("ssh-import-wrong-passphrase"),
+        Some(ImportError::EncryptedPemUnsupported) => vk_i18n::msg("ssh-import-encrypted-pem")
+            .with("command", "`ssh-keygen -p -N '' -f <key>`"),
+        Some(ImportError::Malformed(kind)) => {
+            vk_i18n::msg("ssh-import-malformed").with("kind", *kind)
+        }
+        Some(ImportError::Encode(_)) | None => error.to_string().into(),
     }
 }
 
@@ -52,13 +79,21 @@ pub struct SshKeys;
 
 impl SshKeyTool for SshKeys {
     fn generate(&self) -> HookResult<(Zeroizing<String>, String, String)> {
-        vk_ssh::generate_ed25519().map_err(|error| HookError::Failed(error.to_string()))
+        vk_ssh::generate_ed25519().map_err(|error| {
+            HookError::Failed(
+                vk_i18n::msg("os-ssh-key-not-generated").with("error", error.to_string()),
+            )
+        })
     }
 
     fn import(&self, private_key: &str) -> HookResult<Option<(Zeroizing<String>, String, String)>> {
         vk_ssh::import_key(private_key, None)
             .map(Some)
-            .map_err(|error| HookError::Failed(format!("Not a usable private key: {error}")))
+            .map_err(|error| {
+                HookError::Failed(
+                    vk_i18n::msg("os-private-key-unusable").with("error", import_problem(&error)),
+                )
+            })
     }
 }
 
@@ -68,14 +103,13 @@ pub struct BrowserOpener;
 
 pub fn web_url(text: &str) -> HookResult<url::Url> {
     let url = url::Url::parse(text.trim())
-        .map_err(|_| HookError::Failed(format!("Not a web address: {text}")))?;
+        .map_err(|_| HookError::Failed(vk_i18n::msg("os-not-web-address").with("text", text)))?;
     if matches!(url.scheme(), "http" | "https") && url.host().is_some() {
         Ok(url)
     } else {
-        Err(HookError::Failed(format!(
-            "Only http and https links open: {}",
-            url.scheme()
-        )))
+        Err(HookError::Failed(
+            vk_i18n::msg("os-link-scheme").with("scheme", url.scheme()),
+        ))
     }
 }
 
@@ -91,7 +125,9 @@ pub fn open_in_browser(url: &url::Url) -> HookResult<()> {
     let mut child = Command::new("/usr/bin/open")
         .arg(url.as_str())
         .spawn()
-        .map_err(|error| HookError::Failed(format!("Cannot open the link: {error}")))?;
+        .map_err(|error| {
+            HookError::Failed(vk_i18n::msg("os-link-not-opened").with("error", error.to_string()))
+        })?;
     // Reaped off the UI thread; `open` returns as soon as it handed the URL over.
     std::thread::spawn(move || {
         if let Err(error) = child.wait() {
@@ -121,10 +157,10 @@ pub fn open_in_browser(url: &url::Url) -> HookResult<()> {
         )
     };
     if result as usize <= 32 {
-        return Err(HookError::Failed(format!(
-            "Cannot open the link: ShellExecuteW failed with {}",
-            result as usize
-        )));
+        return Err(HookError::Failed(
+            vk_i18n::msg("os-open-link-failed")
+                .with("error", format!("ShellExecuteW: {}", result as usize)),
+        ));
     }
     Ok(())
 }
@@ -137,7 +173,7 @@ pub fn open_in_browser(url: &url::Url) -> HookResult<()> {
 #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 pub fn open_in_browser(url: &url::Url) -> HookResult<()> {
     let _ = url;
-    Err(HookError::Unavailable("Opening links"))
+    Err(HookError::Unavailable("feature-opening-links"))
 }
 
 /// Native open/save panels (rfd; the FileChooser portal on Linux). They run modally on the main
@@ -218,7 +254,9 @@ impl GlobalHotkey for HotkeyBinding {
     fn register(&self, accelerator: &str) -> HookResult<()> {
         global_hotkey::hotkey::HotKey::from_str(accelerator)
             .map(drop)
-            .map_err(|error| HookError::Failed(format!("Not a shortcut: {error}")))
+            .map_err(|error| {
+                HookError::Failed(vk_i18n::msg("os-not-shortcut").with("error", error.to_string()))
+            })
     }
 
     fn pause(&self, recording: bool) {

@@ -16,8 +16,8 @@ pub enum ServerUrlError {
 
 impl ServerUrlError {
     #[must_use]
-    pub fn message(&self) -> String {
-        vk_i18n::t(match self {
+    pub fn message(&self) -> vk_i18n::Message {
+        vk_i18n::msg(match self {
             Self::Empty => "server-url-err-empty",
             Self::Invalid => "server-url-err-invalid",
             Self::InsecurePublic => "server-url-err-insecure-public",
@@ -35,8 +35,9 @@ pub struct ServerUrl {
 
 impl ServerUrl {
     #[must_use]
-    pub fn warning_text(&self) -> Option<String> {
-        self.warning.map(|_| vk_i18n::t("server-url-http-warning"))
+    pub fn warning_text(&self) -> Option<vk_i18n::Message> {
+        self.warning
+            .map(|_| vk_i18n::msg("server-url-http-warning"))
     }
 }
 

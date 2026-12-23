@@ -146,18 +146,18 @@ impl<S: VaultService> App<S> {
                 match result {
                     Ok(()) => {
                         app.close_assign();
-                        let done = vk_i18n::t(if fixed {
+                        let done = vk_i18n::msg(if fixed {
                             "manager-collections-saved"
                         } else {
                             "manager-moved-to-org"
                         });
-                        app.toast(&done, false);
+                        app.toast(done, false);
                     }
                     Err(error) => {
                         if let Some(manager) = app.manager.borrow().as_ref() {
                             manager.window.set_assign_busy(false);
                         }
-                        app.toast(&viewmodel::error_text(&error), true);
+                        app.toast(viewmodel::error_text(&error), true);
                     }
                 }
                 app.on_vault_changed();

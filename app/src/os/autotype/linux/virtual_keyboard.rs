@@ -33,7 +33,6 @@ const ROUNDTRIP_TIMEOUT: Duration = Duration::from_secs(5);
 const XKB_V1: u32 = 1;
 const KEY_RELEASED: u32 = 0;
 const KEY_PRESSED: u32 = 1;
-const NO_COMPOSITOR_SUPPORT: &str = "the compositor has no virtual keyboard (zwp_virtual_keyboard_v1 is served by wlroots-based compositors such as Sway and Hyprland)";
 
 struct State;
 
@@ -80,23 +79,28 @@ pub(super) fn type_keysyms(keysyms: &[u32], cancel: &AtomicBool) -> Result<(), F
 
 fn connect() -> Result<Keyboard, Failure> {
     let connection = Connection::connect_to_env().map_err(|error| {
-        Failure::Unavailable(format!("no Wayland connection to type through ({error})"))
+        Failure::Unavailable(
+            vk_i18n::msg("autotype-why-no-wayland").with("error", error.to_string()),
+        )
     })?;
     let (globals, mut queue) = bounded(&connection, || {
-        registry_queue_init::<State>(&connection)
-            .map_err(|error| Failure::Unavailable(format!("the Wayland registry failed ({error})")))
+        registry_queue_init::<State>(&connection).map_err(|error| {
+            Failure::Unavailable(
+                vk_i18n::msg("autotype-why-registry").with("error", error.to_string()),
+            )
+        })
     })?;
     let qh = queue.handle();
     let manager = bind::<ZwpVirtualKeyboardManagerV1>(&globals, &qh, 1..=1)
-        .ok_or_else(|| Failure::Unavailable(NO_COMPOSITOR_SUPPORT.to_owned()))?;
+        .ok_or_else(|| Failure::Unavailable(vk_i18n::msg("autotype-why-no-virtual-keyboard")))?;
     let seat = bind::<WlSeat>(&globals, &qh, 1..=1)
-        .ok_or_else(|| Failure::Unavailable("the compositor offers no seat".to_owned()))?;
+        .ok_or_else(|| Failure::Unavailable(vk_i18n::msg("autotype-why-no-seat")))?;
     let device = manager.create_virtual_keyboard(&seat, &qh, ());
     bounded(&connection, || {
         queue.roundtrip(&mut State).map_err(|error| {
-            Failure::Stopped(format!(
-                "the compositor refused the virtual keyboard ({error})"
-            ))
+            Failure::Stopped(
+                vk_i18n::msg("autotype-why-keyboard-refused").with("error", error.to_string()),
+            )
         })
     })?;
     Ok(Keyboard {
@@ -131,9 +135,9 @@ fn bounded<T>(
         outcome
     });
     if expired.load(Ordering::Acquire) {
-        return Err(Failure::Stopped(
-            "the compositor did not answer in time".to_owned(),
-        ));
+        return Err(Failure::Stopped(vk_i18n::msg(
+            "autotype-why-compositor-silent",
+        )));
     }
     outcome
 }
@@ -156,7 +160,7 @@ impl Keyboard {
         // The protocol counts the terminating NUL; wlroots hands the mapping to
         // `xkb_keymap_new_from_string`.
         let size = u32::try_from(chunk.keymap.len() + 1)
-            .map_err(|_| Failure::Stopped("the keymap is too large".to_owned()))?;
+            .map_err(|_| Failure::Stopped(vk_i18n::msg("autotype-why-keymap-large")))?;
         self.device.keymap(XKB_V1, file.as_fd(), size);
         self.device.modifiers(0, 0, 0, 0);
         self.roundtrip()
@@ -167,9 +171,11 @@ impl Keyboard {
             let millis = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
             self.device.key(millis, key, state);
         }
-        self.connection
-            .flush()
-            .map_err(|error| Failure::Stopped(format!("the compositor connection broke ({error})")))
+        self.connection.flush().map_err(|error| {
+            Failure::Stopped(
+                vk_i18n::msg("autotype-why-connection-broke").with("error", error.to_string()),
+            )
+        })
     }
 
     fn finish(mut self) -> Result<(), Failure> {
@@ -183,7 +189,9 @@ impl Keyboard {
         } = self;
         bounded(connection, || {
             queue.roundtrip(&mut State).map(drop).map_err(|error| {
-                Failure::Stopped(format!("the compositor connection broke ({error})"))
+                Failure::Stopped(
+                    vk_i18n::msg("autotype-why-connection-broke").with("error", error.to_string()),
+                )
             })
         })
     }
@@ -193,7 +201,11 @@ impl Keyboard {
 /// the next round trip has finished.
 fn keymap_file(keymap: &str) -> Result<File, Failure> {
     let failed = |what: &str, error: std::io::Error| {
-        Failure::Stopped(format!("cannot share the keymap ({what}: {error})"))
+        Failure::Stopped(
+            vk_i18n::msg("autotype-why-keymap-share")
+                .with("what", what)
+                .with("error", error.to_string()),
+        )
     };
     // SAFETY: the name is a valid NUL-terminated string and the flags are valid; the call only
     // creates a descriptor.

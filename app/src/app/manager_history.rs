@@ -95,7 +95,7 @@ where
 {
     DateTime::parse_from_rfc3339(rfc3339).map_or_else(
         |_| rfc3339.to_owned(),
-        |time| time.with_timezone(zone).format("%-d %b %Y").to_string(),
+        |time| crate::dates::day_month_year(time.with_timezone(zone).date_naive()),
     )
 }
 
@@ -222,7 +222,7 @@ impl<S: VaultService> App<S> {
             return false;
         }
         self.history_password(index).is_some_and(|password| {
-            self.copy_text(&vk_i18n::t("history-copy-label-old-password"), &password)
+            self.copy_text(vk_i18n::msg("history-copy-label-old-password"), &password)
         })
     }
 
@@ -248,8 +248,8 @@ impl<S: VaultService> App<S> {
             return;
         }
         self.save_item(Some(id), draft, |app, result| match result {
-            Ok(_) => app.toast(&vk_i18n::t("history-password-restored"), false),
-            Err(error) => app.toast(&viewmodel::error_text(error), true),
+            Ok(_) => app.toast(vk_i18n::msg("history-password-restored"), false),
+            Err(error) => app.toast(viewmodel::error_text(error), true),
         });
     }
 }

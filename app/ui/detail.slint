@@ -702,6 +702,7 @@ export component DetailView inherits Rectangle {
                     text: root.header.collections != "" ? I18n.t(I18n.rev, "detail-change-ellipsis") : I18n.t(I18n.rev, "detail-move-to-org-ellipsis");
                     label: root.header.collections != "" ? I18n.t(I18n.rev, "detail-change-collections") : I18n.t(I18n.rev, "detail-move-to-org");
                     kind: BtnKind.ghost;
+                    elides: true;
                     enabled: root.online;
                     clicked => { root.assign-open(); }
                 }
@@ -756,7 +757,8 @@ export component DetailView inherits Rectangle {
                 attach => { root.attach-file(); }
             }
             Divider { }
-            if !root.confirm-delete: HorizontalLayout {
+            // Wraps: the buttons of a longer language need a second row in a narrow pane.
+            if !root.confirm-delete: FlexboxLayout {
                 spacing: Theme.s2;
                 alignment: start;
                 if !root.header.deleted && root.header.editable: Btn {
@@ -996,7 +998,7 @@ export component EditForm inherits Rectangle {
                     clicked => { root.add-uri(); }
                 }
             }
-            HorizontalLayout {
+            FlexboxLayout {
                 alignment: start;
                 spacing: Theme.s1;
                 Btn {

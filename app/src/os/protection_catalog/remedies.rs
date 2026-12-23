@@ -206,7 +206,9 @@ fn sandbox(chain: &ChainDto) -> Remedy {
             let note = if reason.is_empty() {
                 vk_i18n::t("remedy-sandbox-failed")
             } else {
-                vk_i18n::t1("remedy-sandbox-failed-why", "why", reason.as_str())
+                vk_i18n::msg("remedy-sandbox-failed-why")
+                    .with("why", crate::os::reasons::reason_message(&reason))
+                    .to_string()
             };
             Remedy {
                 title: vk_i18n::t("remedy-title-fix"),

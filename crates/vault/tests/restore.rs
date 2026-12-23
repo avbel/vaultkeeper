@@ -168,8 +168,5 @@ async fn a_server_that_goes_down_stops_the_run_instead_of_skipping_items() {
         .unwrap();
     assert_eq!(outcome.restored, 0);
     assert_eq!(outcome.skipped_items, 0, "nothing is counted as unreadable");
-    assert_eq!(
-        outcome.stopped.as_deref(),
-        Some("the server could not be reached")
-    );
+    assert_eq!(outcome.stopped, Some(vk_vault::RestoreStop::Offline));
 }

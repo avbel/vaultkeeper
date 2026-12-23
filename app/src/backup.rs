@@ -95,6 +95,13 @@ fn open_failure(status: &BackupStatus) -> Option<&vk_vault::model::BackupFailure
     })
 }
 
+fn failure_text(failure: &vk_vault::model::BackupFailure) -> String {
+    failure.problem.as_ref().map_or_else(
+        || failure.message.clone(),
+        |problem| crate::viewmodel::backup_problem_text(problem).to_string(),
+    )
+}
+
 /// How long until the next scheduled run is due; zero when it is due now.
 #[must_use]
 pub fn due_in(settings: &BackupSettings, status: &BackupStatus, now: SystemTime) -> Duration {
@@ -125,7 +132,7 @@ pub fn tray_warning(
         return Some(vk_i18n::t1(
             "backup-tray-failed",
             "error",
-            failure.message.as_str(),
+            failure_text(failure),
         ));
     }
     let Some(success) = status.last_success else {
@@ -156,11 +163,11 @@ pub const MIN_PASSWORD_CHARS: usize = 8;
 
 /// Why a new backup or export password can't be used, if it can't.
 #[must_use]
-pub fn password_problem(password: &str, repeat: &str) -> Option<String> {
+pub fn password_problem(password: &str, repeat: &str) -> Option<vk_i18n::Message> {
     if password != repeat {
-        Some(vk_i18n::t("backup-password-mismatch"))
+        Some(vk_i18n::msg("backup-password-mismatch"))
     } else if password.chars().count() < MIN_PASSWORD_CHARS {
-        Some(vk_i18n::t("backup-password-too-short"))
+        Some(vk_i18n::msg("backup-password-too-short"))
     } else {
         None
     }
@@ -171,7 +178,7 @@ pub fn password_problem(password: &str, repeat: &str) -> Option<String> {
 pub fn status_text(status: &BackupStatus, now: chrono::NaiveDateTime) -> (String, bool) {
     if let Some(failure) = open_failure(status) {
         return (
-            vk_i18n::t1("backup-status-failed", "error", failure.message.as_str()),
+            vk_i18n::t1("backup-status-failed", "error", failure_text(failure)),
             true,
         );
     }
@@ -181,19 +188,11 @@ pub fn status_text(status: &BackupStatus, now: chrono::NaiveDateTime) -> (String
     match status.last_success.map(crate::viewmodel::local_time) {
         None => (vk_i18n::t("backup-status-none-yet"), false),
         Some(last) if last.date() == now.date() => (
-            vk_i18n::t1(
-                "backup-status-today",
-                "time",
-                last.format("%H:%M").to_string(),
-            ),
+            vk_i18n::t1("backup-status-today", "time", crate::dates::clock(last)),
             false,
         ),
         Some(last) => (
-            vk_i18n::t1(
-                "backup-status-at",
-                "time",
-                last.format("%-d %b %Y, %H:%M").to_string(),
-            ),
+            vk_i18n::t1("backup-status-at", "time", crate::dates::full(last)),
             false,
         ),
     }
@@ -224,6 +223,7 @@ mod tests {
             last_success: success.map(at),
             last_error: failure.map(|hours| BackupFailure {
                 message: "The backup folder /Volumes/USB is not available".to_owned(),
+                problem: None,
                 at: at(hours),
             }),
             skipped: 0,
@@ -314,11 +314,15 @@ mod tests {
     fn passwords_must_match_and_be_long_enough() {
         assert_eq!(password_problem("abcdefgh", "abcdefgh"), None);
         assert_eq!(
-            password_problem("abcdefgh", "abcdefgx").as_deref(),
+            password_problem("abcdefgh", "abcdefgx")
+                .map(|text| text.to_string())
+                .as_deref(),
             Some("The two passwords differ")
         );
         assert_eq!(
-            password_problem("short", "short").as_deref(),
+            password_problem("short", "short")
+                .map(|text| text.to_string())
+                .as_deref(),
             Some("Use at least 8 characters")
         );
         assert_eq!(

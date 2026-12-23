@@ -801,7 +801,9 @@ pub struct BackupStatus {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BackupFailure {
+    /// English; shown when `problem` is not known.
     pub message: String,
+    pub problem: Option<crate::BackupProblem>,
     pub at: SystemTime,
 }
 
@@ -846,7 +848,7 @@ pub struct RestoreOutcome {
     /// A Vaultkeeper backup whose attachments zip was not next to it.
     pub attachments_missing: bool,
     /// Why the run ended early; running it again continues, as restored items are found.
-    pub stopped: Option<String>,
+    pub stopped: Option<crate::RestoreStop>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

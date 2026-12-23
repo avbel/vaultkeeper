@@ -40,11 +40,16 @@ impl DaemonClipboard {
     }
 }
 
+fn copy_with(daemon: &RemoteVault, text: &str, clear_after: Option<Duration>) -> HookResult<()> {
+    daemon
+        .copy_to_clipboard(text, clear_after)
+        .map_err(|error| HookError::Failed(crate::viewmodel::error_text(&error)))?
+        .map_err(HookError::Failed)
+}
+
 impl Clipboard for DaemonClipboard {
     fn copy(&self, text: &str, clear_after: Option<Duration>) -> HookResult<()> {
-        self.daemon
-            .copy_to_clipboard(text, clear_after)
-            .map_err(|error| HookError::Failed(error.to_string()))
+        copy_with(&self.daemon, text, clear_after)
     }
 
     #[cfg(target_os = "linux")]
@@ -55,13 +60,10 @@ impl Clipboard for DaemonClipboard {
         let worker = std::thread::Builder::new()
             .name("vk-copy".into())
             .spawn(move || {
-                let copied = daemon
-                    .copy_to_clipboard(&text, clear_after)
-                    .map_err(|error| HookError::Failed(error.to_string()));
-                drop(done.send(copied));
+                drop(done.send(copy_with(&daemon, &text, clear_after)));
             });
         if let Err(error) = worker {
-            return CopyStart::Done(Err(HookError::Failed(error.to_string())));
+            return CopyStart::Done(Err(HookError::Failed(error.to_string().into())));
         }
         match outcome.recv_timeout(DIALOG_PATIENCE) {
             Ok(copied) => CopyStart::Done(copied),
@@ -70,7 +72,7 @@ impl Clipboard for DaemonClipboard {
                 permission_dialog: on_gnome(),
             },
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                CopyStart::Done(Err(HookError::Failed("the copy was abandoned".to_owned())))
+                CopyStart::Done(Err(HookError::Failed(vk_i18n::msg("copy-abandoned"))))
             }
         }
     }
@@ -137,10 +139,10 @@ impl<B: ClipboardBackend> Keeper<B> {
 }
 
 impl<B: ClipboardBackend> ClipboardHost for Keeper<B> {
-    fn copy(&self, text: &str, clear_after: Option<Duration>) -> Result<(), String> {
+    fn copy(&self, text: &str, clear_after: Option<Duration>) -> Result<(), vk_i18n::Message> {
         self.inner
             .copy(text, clear_after)
-            .map_err(|error| error.to_string())
+            .map_err(|error| super::reasons::platform_message(&error))
     }
 
     fn clear_if_ours(&self) {
@@ -159,8 +161,8 @@ impl<B: ClipboardBackend> ClipboardKeeper for Keeper<B> {
 pub struct NoClipboard;
 
 impl ClipboardHost for NoClipboard {
-    fn copy(&self, _text: &str, _clear_after: Option<Duration>) -> Result<(), String> {
-        Err("the clipboard is not available".to_owned())
+    fn copy(&self, _text: &str, _clear_after: Option<Duration>) -> Result<(), vk_i18n::Message> {
+        Err(vk_i18n::msg("copy-no-clipboard"))
     }
 
     fn clear_if_ours(&self) {}
@@ -216,6 +218,6 @@ mod tests {
     #[test]
     fn without_a_pasteboard_copies_fail_with_a_message() {
         let error = ClipboardHost::copy(&NoClipboard, "hunter2", None).expect_err("refused");
-        assert_eq!(error, "the clipboard is not available");
+        assert_eq!(error.english(), "the clipboard is not available");
     }
 }

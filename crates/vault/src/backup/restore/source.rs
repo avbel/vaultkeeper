@@ -17,7 +17,7 @@ use zip::{ZipArchive, result::ZipError};
 
 use super::document::{DocItem, Document, Text, filled};
 use crate::{
-    Error, Result,
+    BackupProblem, Error, Result,
     backup::{
         envelope,
         export::{
@@ -38,13 +38,6 @@ pub(crate) const MAX_ATTACHMENT_BYTES: u64 = 500 << 20;
 const ZIP_MAGIC: &[u8; 4] = b"PK\x03\x04";
 const BITWARDEN_DATA: &str = "data.json";
 const BITWARDEN_ATTACHMENTS: &str = "attachments/";
-
-const NOT_A_FILE: &str = "Choose a backup file";
-const NOT_AN_EXPORT: &str = "This file is not a Bitwarden or Vaultkeeper backup";
-const TOO_LARGE: &str = "This backup is too large to restore";
-const OWN_ZIP: &str = "This zip is not a Bitwarden export. For a Vaultkeeper backup choose its .json file: the attachments zip is found next to it";
-const UNREADABLE: &str = "Vaultkeeper can't read this file. With the app sandbox on (Linux), choose a file in the backup folder";
-const OTHER_KEY: &str = "This encrypted export can't be opened by this account: it was made by another account or an organization, or before this account's encryption key changed. Export it again as password protected";
 
 pub(crate) enum ZipKind {
     /// A Vaultkeeper attachments zip: AES entries named `<item id>/<file name>`.
@@ -90,7 +83,7 @@ pub(crate) struct Passwords<'a> {
 pub(crate) fn open(path: &Path, passwords: &Passwords<'_>, keys: &KeyRing) -> Result<Opened> {
     let meta = fs::metadata(path).map_err(unreadable)?;
     if !meta.is_file() {
-        return Err(Error::Backup(NOT_A_FILE.to_owned()));
+        return Err(Error::Backup(BackupProblem::NotAFile));
     }
     let mut file = File::open(path).map_err(unreadable)?;
     let mut magic = [0u8; 4];
@@ -190,7 +183,7 @@ fn decode_restricted(text: &str, keys: &KeyRing) -> Result<Decoded> {
     let restricted: Restricted = serde_json::from_str(text).map_err(|_| not_an_export())?;
     parse(&restricted.validation)?
         .decrypt(&keys.user())
-        .map_err(|_| Error::Backup(OTHER_KEY.to_owned()))?;
+        .map_err(|_| Error::Backup(BackupProblem::OtherKey))?;
     let ciphers = restricted
         .items
         .into_iter()
@@ -293,7 +286,7 @@ fn open_bitwarden_zip(path: &Path, passwords: &Passwords<'_>, keys: &KeyRing) ->
     let data = match archive.by_name(BITWARDEN_DATA) {
         Ok(data) if !data.encrypted() => read_capped(data, MAX_JSON_BYTES)?,
         Ok(_) | Err(ZipError::FileNotFound | ZipError::UnsupportedArchive(_)) => {
-            return Err(Error::Backup(OWN_ZIP.to_owned()));
+            return Err(Error::Backup(BackupProblem::OwnZip));
         }
         Err(error) => return Err(zip_error(&error)),
     };
@@ -321,7 +314,7 @@ fn open_zip(path: &Path) -> Result<ZipArchive<BufReader<File>>> {
     let file = File::open(path).map_err(unreadable)?;
     let archive = ZipArchive::new(BufReader::new(file)).map_err(|error| zip_error(&error))?;
     if archive.len() > MAX_ZIP_ENTRIES {
-        return Err(Error::Backup(TOO_LARGE.to_owned()));
+        return Err(Error::Backup(BackupProblem::TooLarge));
     }
     Ok(archive)
 }
@@ -388,7 +381,7 @@ impl<R: Read> Read for Capped<R> {
         let read = self.inner.read(buf)?;
         let read_len = u64::try_from(read).unwrap_or(u64::MAX);
         if read_len > self.left {
-            return Err(io::Error::other(TOO_LARGE));
+            return Err(io::Error::other(BackupProblem::TooLarge));
         }
         self.left -= read_len;
         Ok(read)
@@ -402,7 +395,7 @@ fn read_capped(reader: impl Read, cap: u64) -> Result<Zeroizing<String>> {
         .read_to_end(&mut bytes)
         .map_err(unreadable)?;
     if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > cap {
-        return Err(Error::Backup(TOO_LARGE.to_owned()));
+        return Err(Error::Backup(BackupProblem::TooLarge));
     }
     String::from_utf8(std::mem::take(&mut *bytes))
         .map(Zeroizing::new)
@@ -414,27 +407,24 @@ fn read_capped(reader: impl Read, cap: u64) -> Result<Zeroizing<String>> {
 
 fn unreadable(error: io::Error) -> Error {
     if error.kind() == io::ErrorKind::PermissionDenied {
-        Error::Backup(UNREADABLE.to_owned())
+        Error::Backup(BackupProblem::UnreadableFile)
     } else {
         Error::Io(error)
     }
 }
 
 fn not_an_export() -> Error {
-    Error::Backup(NOT_AN_EXPORT.to_owned())
+    Error::Backup(BackupProblem::NotAnExport)
 }
 
 pub(crate) fn zip_error(error: &ZipError) -> Error {
     match error {
         ZipError::Io(io) if io.kind() == io::ErrorKind::PermissionDenied => {
-            Error::Backup(UNREADABLE.to_owned())
+            Error::Backup(BackupProblem::UnreadableFile)
         }
         ZipError::CompressionMethodNotSupported(_) | ZipError::UnsupportedArchive(_) => {
-            Error::Backup(
-                "The zip uses compression Vaultkeeper can't read; use the zip as Bitwarden or Vaultkeeper wrote it"
-                    .to_owned(),
-            )
+            Error::Backup(BackupProblem::ZipCompression)
         }
-        other => Error::Backup(format!("The zip can't be read: {other}")),
+        other => Error::Backup(BackupProblem::ZipUnreadable(other.to_string())),
     }
 }

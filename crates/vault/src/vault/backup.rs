@@ -17,7 +17,7 @@ use zeroize::Zeroizing;
 
 use super::{Ctx, Inner};
 use crate::{
-    Error, Result,
+    BackupProblem, Error, Result,
     backup::{
         archive::{self, Archive},
         envelope,
@@ -30,11 +30,6 @@ use crate::{
     store::create_private_file,
     util::{TempFile, unix_now},
 };
-
-pub(super) const ALREADY_RUNNING: &str = "A backup or restore is already running";
-const NO_PASSWORD: &str = "Set a backup password in Settings first";
-const EMPTY_PASSWORD: &str = "The backup password can't be empty";
-const UNREADABLE_PASSWORD: &str = "The stored backup password can't be read any more (the account key changed); set it again in Settings";
 
 struct Plan {
     password: Zeroizing<String>,
@@ -86,7 +81,7 @@ impl Inner {
             .as_ref()
             .is_some_and(|password| password.is_empty())
         {
-            return Err(Error::Backup(EMPTY_PASSWORD.to_owned()));
+            return Err(Error::Backup(BackupProblem::EmptyPassword));
         }
         if !self.verify_master_password(master_password).await? {
             return Err(Error::InvalidPassword);
@@ -97,7 +92,7 @@ impl Inner {
             .transpose()?;
         // A restore holds the lock for as long as it runs.
         let Ok(_running) = self.backup_lock.try_lock() else {
-            return Err(Error::Backup(ALREADY_RUNNING.to_owned()));
+            return Err(Error::Backup(BackupProblem::AlreadyRunning));
         };
         let mut state = self.store.load_backup(&ctx.account_id)?;
         state.password = encrypted;
@@ -113,7 +108,7 @@ impl Inner {
 
     pub(crate) async fn backup(self: &Arc<Self>, request: BackupRequest) -> Result<BackupOutcome> {
         let Ok(_running) = self.backup_lock.try_lock() else {
-            return Err(Error::Backup(ALREADY_RUNNING.to_owned()));
+            return Err(Error::Backup(BackupProblem::AlreadyRunning));
         };
         let ctx = self.unlocked_ctx()?;
         let scheduled = matches!(request.mode, BackupMode::Scheduled { .. });
@@ -149,6 +144,10 @@ impl Inner {
                     Err(error) => {
                         state.last_error = Some(StoredFailure {
                             message: error.to_string(),
+                            problem: match error {
+                                Error::Backup(problem) => Some(problem.clone()),
+                                _ => None,
+                            },
                             at: unix_now(),
                         });
                     }
@@ -170,9 +169,8 @@ impl Inner {
             previous,
         } = self.plan(ctx, mode).await?;
         if !fs::metadata(&folder).is_ok_and(|meta| meta.is_dir()) {
-            return Err(Error::Backup(format!(
-                "The backup folder {} is not available",
-                folder.display()
+            return Err(Error::Backup(BackupProblem::FolderUnavailable(
+                folder.display().to_string(),
             )));
         }
         let (contents, kdf, tag) = self.read_unlocked(|active, unlocked| {
@@ -293,10 +291,10 @@ impl Inner {
                 let stored = state
                     .password
                     .as_deref()
-                    .ok_or_else(|| Error::Backup(NO_PASSWORD.to_owned()))?;
+                    .ok_or_else(|| Error::Backup(BackupProblem::NoPassword))?;
                 let password = self
                     .open_backup_password(ctx, stored)
-                    .map_err(|_| Error::Backup(UNREADABLE_PASSWORD.to_owned()))?;
+                    .map_err(|_| Error::Backup(BackupProblem::UnreadablePassword))?;
                 Ok(Plan {
                     password,
                     kind: Kind::Scheduled,
@@ -309,7 +307,7 @@ impl Inner {
                 password,
             } => {
                 if password.is_empty() {
-                    return Err(Error::Backup(EMPTY_PASSWORD.to_owned()));
+                    return Err(Error::Backup(BackupProblem::EmptyPassword));
                 }
                 if !self.verify_master_password(master_password).await? {
                     return Err(Error::InvalidPassword);
@@ -355,9 +353,7 @@ impl Inner {
                 let written = fs::read_to_string(&path)?;
                 let reopened = envelope::open(&written, &password)?;
                 if *reopened != *export.json {
-                    return Err(Error::Backup(
-                        "The written backup did not read back the same".to_owned(),
-                    ));
+                    return Err(Error::Backup(BackupProblem::ReadBackDiffers));
                 }
                 Ok((export.items, export.skipped))
             })

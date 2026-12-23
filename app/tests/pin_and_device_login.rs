@@ -200,7 +200,7 @@ fn back_stops_the_device_login_and_an_unknown_device_is_explained() {
     type_into(&login, "Email", "unknown@example.com");
     click(&login, "Log in with device");
     assert_eq!(login.get_step(), 0);
-    assert!(value_of(&login, "Login error").contains("device it knows"));
+    assert!(value_of(&login, "Login error").contains("from a device that has logged in"));
 }
 
 fn request(id: &str, device: &str) -> AuthRequestView {

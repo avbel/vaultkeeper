@@ -1,6 +1,7 @@
 //! Manager list pane: select mode and the batch actions on the checked items.
 
 use std::sync::Arc;
+use vk_i18n::Message;
 
 use slint::SharedString;
 use vk_vault::{
@@ -175,7 +176,7 @@ impl<S: VaultService> App<S> {
             _ => None,
         };
         let status = status_text(&action, ids.len(), folder.as_deref());
-        self.set_batch_busy(true, &status);
+        self.set_batch_busy(true, status);
         let vault = Arc::clone(&self.vault);
         let wanted = ids.len();
         self.exec.spawn(
@@ -186,10 +187,10 @@ impl<S: VaultService> App<S> {
             handler!(self, |app, outcome| {
                 let (action, result) = outcome;
                 match result {
-                    Ok(changed) => app.toast(&done_text(&action, changed, wanted), false),
-                    Err(error) => app.toast(&viewmodel::error_text(&error), true),
+                    Ok(changed) => app.toast(done_text(&action, changed, wanted), false),
+                    Err(error) => app.toast(viewmodel::error_text(&error), true),
                 }
-                app.set_batch_busy(false, "");
+                app.set_batch_busy(false, "".into());
                 app.stop_selecting();
                 app.on_vault_changed();
             }),
@@ -209,10 +210,15 @@ impl<S: VaultService> App<S> {
         (!ids.is_empty() && self.require_online()).then_some(ids)
     }
 
-    pub(super) fn set_batch_busy(&self, busy: bool, status: &str) {
+    pub(super) fn set_batch_busy(&self, busy: bool, status: Message) {
         if let Some(manager) = self.manager.borrow_mut().as_mut() {
             manager.batch_busy = busy;
-            manager.window.set_batch_status(status.into());
+            self.show_text(
+                &manager.window,
+                ManagerWindow::get_batch_status,
+                ManagerWindow::set_batch_status,
+                status,
+            );
             manager.window.set_batch_busy(busy);
         }
     }
@@ -298,22 +304,24 @@ const fn action_of(code: BatchCode) -> BatchAction {
 }
 
 /// The line under the spinner while a batch runs; `folder` names a move's destination.
-pub(super) fn status_text(action: &BatchAction, count: usize, folder: Option<&str>) -> String {
+pub(super) fn status_text(action: &BatchAction, count: usize, folder: Option<&str>) -> Message {
     let count = i64::try_from(count).unwrap_or(i64::MAX);
     match (action, folder) {
-        (BatchAction::Move(Some(_)), Some(folder)) => {
-            vk_i18n::t2("batch-moving-to", "count", count, "folder", folder)
+        (BatchAction::Move(Some(_)), Some(folder)) => vk_i18n::msg("batch-moving-to")
+            .with("count", count)
+            .with("folder", folder),
+        (BatchAction::Move(_), _) => {
+            vk_i18n::msg("batch-removing-from-folders").with("count", count)
         }
-        (BatchAction::Move(_), _) => vk_i18n::tn("batch-removing-from-folders", "count", count),
-        (BatchAction::Trash, _) => vk_i18n::tn("batch-trashing", "count", count),
-        (BatchAction::Restore, _) => vk_i18n::tn("batch-restoring", "count", count),
-        (BatchAction::Archive, _) => vk_i18n::tn("batch-archiving", "count", count),
-        (BatchAction::Unarchive, _) => vk_i18n::tn("batch-unarchiving", "count", count),
-        (BatchAction::DeletePermanently, _) => vk_i18n::tn("batch-deleting", "count", count),
+        (BatchAction::Trash, _) => vk_i18n::msg("batch-trashing").with("count", count),
+        (BatchAction::Restore, _) => vk_i18n::msg("batch-restoring").with("count", count),
+        (BatchAction::Archive, _) => vk_i18n::msg("batch-archiving").with("count", count),
+        (BatchAction::Unarchive, _) => vk_i18n::msg("batch-unarchiving").with("count", count),
+        (BatchAction::DeletePermanently, _) => vk_i18n::msg("batch-deleting").with("count", count),
     }
 }
 
-fn done_text(action: &BatchAction, changed: usize, wanted: usize) -> String {
+fn done_text(action: &BatchAction, changed: usize, wanted: usize) -> Message {
     let count = i64::try_from(changed).unwrap_or(i64::MAX);
     if changed == wanted {
         let key = match action {
@@ -324,7 +332,7 @@ fn done_text(action: &BatchAction, changed: usize, wanted: usize) -> String {
             BatchAction::Unarchive => "batch-done-unarchived",
             BatchAction::DeletePermanently => "batch-done-deleted",
         };
-        vk_i18n::tn(key, "count", count)
+        vk_i18n::msg(key).with("count", count)
     } else {
         let left = i64::try_from(wanted - changed.min(wanted)).unwrap_or(i64::MAX);
         let key = match action {
@@ -335,7 +343,7 @@ fn done_text(action: &BatchAction, changed: usize, wanted: usize) -> String {
             BatchAction::Unarchive => "batch-done-partial-unarchived",
             BatchAction::DeletePermanently => "batch-done-partial-deleted",
         };
-        vk_i18n::t2(key, "count", count, "left", left)
+        vk_i18n::msg(key).with("count", count).with("left", left)
     }
 }
 
@@ -347,28 +355,31 @@ mod tests {
     fn the_progress_line_names_the_action_and_the_destination() {
         let travel = BatchAction::Move(Some("f-travel".into()));
         assert_eq!(
-            status_text(&travel, 2, Some("Travel")),
+            status_text(&travel, 2, Some("Travel")).to_string(),
             "Moving 2 items to Travel…"
         );
         assert_eq!(
-            status_text(&BatchAction::Move(None), 1, None),
+            status_text(&BatchAction::Move(None), 1, None).to_string(),
             "Taking 1 item out of their folders…"
         );
         assert_eq!(
-            status_text(&BatchAction::DeletePermanently, 3, None),
+            status_text(&BatchAction::DeletePermanently, 3, None).to_string(),
             "Deleting 3 items permanently…"
         );
     }
 
     #[test]
     fn the_toast_says_how_many_changed_and_why_some_did_not() {
-        assert_eq!(done_text(&BatchAction::Archive, 3, 3), "Archived 3 items");
         assert_eq!(
-            done_text(&BatchAction::Trash, 1, 1),
+            done_text(&BatchAction::Archive, 3, 3).to_string(),
+            "Archived 3 items"
+        );
+        assert_eq!(
+            done_text(&BatchAction::Trash, 1, 1).to_string(),
             "Moved to the trash: 1 item"
         );
         assert_eq!(
-            done_text(&BatchAction::Move(None), 4, 5),
+            done_text(&BatchAction::Move(None), 4, 5).to_string(),
             "Moved 4 items; 1 changed elsewhere or already done"
         );
     }

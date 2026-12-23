@@ -11,6 +11,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant, SystemTime},
 };
+use vk_i18n::Message;
 
 use tokio::sync::{Notify, mpsc, watch};
 use vk_ipc::{SshRemember, SshRememberedKey, transport::Endpoint};
@@ -60,21 +61,19 @@ pub const fn key_action(state: &SessionState) -> KeyAction {
 /// e.g. "git commit signing"; `None` for a plain local `ssh` login. A forwarded request always
 /// says so: the data a remote host asks to sign can look like a git signature.
 #[must_use]
-pub fn purpose(namespace: Option<&str>, is_forwarding: bool) -> Option<String> {
+pub fn purpose(namespace: Option<&str>, is_forwarding: bool) -> Option<Message> {
     let signing = match namespace {
-        Some("git") => Some(vk_i18n::t("daemon-ssh-purpose-git")),
-        Some("file") => Some(vk_i18n::t("daemon-ssh-purpose-file")),
-        Some(_) => Some(vk_i18n::t("daemon-ssh-purpose-generic")),
+        Some("git") => Some(vk_i18n::msg("daemon-ssh-purpose-git")),
+        Some("file") => Some(vk_i18n::msg("daemon-ssh-purpose-file")),
+        Some(_) => Some(vk_i18n::msg("daemon-ssh-purpose-generic")),
         None => None,
     };
     match (signing, is_forwarding) {
-        (Some(signing), true) => Some(vk_i18n::t1(
-            "daemon-ssh-purpose-forwarded",
-            "signing",
-            signing,
-        )),
+        (Some(signing), true) => {
+            Some(vk_i18n::msg("daemon-ssh-purpose-forwarded").with("signing", signing))
+        }
         (Some(signing), false) => Some(signing),
-        (None, true) => Some(vk_i18n::t("daemon-ssh-purpose-agent-forwarding")),
+        (None, true) => Some(vk_i18n::msg("daemon-ssh-purpose-agent-forwarding")),
         (None, false) => None,
     }
 }
@@ -88,11 +87,37 @@ pub struct KeyLabel {
 
 /// What the user sees when the agent cannot start: a typed failure carries its own advice.
 #[must_use]
-pub fn start_failure_message(error: &anyhow::Error) -> String {
+pub fn start_failure_message(error: &anyhow::Error) -> Message {
     error.downcast_ref::<AgentError>().map_or_else(
-        || vk_i18n::t1("daemon-ssh-start-failed", "error", format!("{error:#}")),
-        ToString::to_string,
+        || vk_i18n::msg("daemon-ssh-start-failed").with("error", format!("{error:#}")),
+        agent_error_message,
     )
+}
+
+fn agent_error_message(error: &AgentError) -> Message {
+    match error {
+        AgentError::AlreadyRunning(path) => {
+            vk_i18n::msg("daemon-ssh-already-running").with("path", path.display().to_string())
+        }
+        AgentError::NotASocket(path) => {
+            vk_i18n::msg("daemon-ssh-not-a-socket").with("path", path.display().to_string())
+        }
+        AgentError::Io { path, source } => vk_i18n::msg("daemon-ssh-cannot-prepare")
+            .with("path", path.display().to_string())
+            .with("error", source.to_string()),
+        AgentError::PipeTaken {
+            service_running: true,
+        } => vk_i18n::msg("daemon-ssh-pipe-service").with(
+            "commands",
+            "Stop-Service ssh-agent; Set-Service ssh-agent -StartupType Disabled",
+        ),
+        AgentError::PipeTaken {
+            service_running: false,
+        } => vk_i18n::msg("daemon-ssh-pipe-other").with("pipe", r"\\.\pipe\openssh-ssh-agent"),
+        AgentError::NoRuntime | AgentError::NotRunning => {
+            vk_i18n::msg("daemon-ssh-start-failed").with("error", error.to_string())
+        }
+    }
 }
 
 /// How often the watchdog looks whether a wanted agent still listens, when nothing woke it.
@@ -566,9 +591,10 @@ impl SshControl {
         let mut keys: Vec<SshRememberedKey> = live
             .into_iter()
             .map(|(cipher_id, forwarding, until)| SshRememberedKey {
-                name: labels
-                    .get(&cipher_id)
-                    .map_or_else(|| "SSH key".to_owned(), |label| label.name.clone()),
+                name: labels.get(&cipher_id).map_or_else(
+                    || vk_i18n::msg("name-ssh-key"),
+                    |label| label.name.as_str().into(),
+                ),
                 until_unix: until.and_then(|until| {
                     until
                         .duration_since(SystemTime::UNIX_EPOCH)
@@ -581,7 +607,8 @@ impl SshControl {
             .collect();
         keys.sort_by(|a, b| {
             a.name
-                .cmp(&b.name)
+                .english()
+                .cmp(&b.name.english())
                 .then_with(|| a.cipher_id.cmp(&b.cipher_id))
         });
         keys
@@ -669,7 +696,33 @@ mod tests {
             service_running: true,
         });
 
-        assert!(start_failure_message(&error).contains("Stop-Service ssh-agent"));
+        assert!(
+            start_failure_message(&error)
+                .to_string()
+                .contains("Stop-Service ssh-agent")
+        );
+    }
+
+    #[test]
+    fn an_agent_failure_reads_the_same_as_in_the_logs_and_can_be_translated() {
+        for error in [
+            AgentError::AlreadyRunning(PathBuf::from("/run/a.sock")),
+            AgentError::NotASocket(PathBuf::from("/run/a.sock")),
+            AgentError::Io {
+                path: PathBuf::from("/run/a.sock"),
+                source: std::io::Error::other("disk full"),
+            },
+            AgentError::PipeTaken {
+                service_running: true,
+            },
+            AgentError::PipeTaken {
+                service_running: false,
+            },
+        ] {
+            let message = agent_error_message(&error);
+            assert!(matches!(message, Message::Key { .. }));
+            assert_eq!(message.english(), error.to_string());
+        }
     }
 
     #[test]
@@ -677,7 +730,7 @@ mod tests {
         let error = anyhow::anyhow!("socket directory is read-only");
 
         assert_eq!(
-            start_failure_message(&error),
+            start_failure_message(&error).to_string(),
             "The SSH agent could not start: socket directory is read-only"
         );
     }
@@ -947,25 +1000,26 @@ mod tests {
 
     #[test]
     fn purposes_name_what_the_signature_is_for() {
-        assert_eq!(
-            purpose(Some("git"), false).as_deref(),
-            Some("git commit signing")
-        );
-        assert_eq!(
-            purpose(Some("file"), false).as_deref(),
-            Some("file signing")
-        );
-        assert_eq!(purpose(Some("other"), false).as_deref(), Some("signing"));
-        assert_eq!(
-            purpose(Some("git"), true).as_deref(),
-            Some("git commit signing through agent forwarding")
-        );
-        assert_eq!(
-            purpose(Some("other"), true).as_deref(),
-            Some("signing through agent forwarding")
-        );
-        assert_eq!(purpose(None, true).as_deref(), Some("agent forwarding"));
-        assert_eq!(purpose(None, false), None);
+        for (namespace, is_forwarding, expected) in [
+            (Some("git"), false, Some("git commit signing")),
+            (Some("file"), false, Some("file signing")),
+            (Some("other"), false, Some("signing")),
+            (
+                Some("git"),
+                true,
+                Some("git commit signing through agent forwarding"),
+            ),
+            (
+                Some("other"),
+                true,
+                Some("signing through agent forwarding"),
+            ),
+            (None, true, Some("agent forwarding")),
+            (None, false, None),
+        ] {
+            let shown = purpose(namespace, is_forwarding).map(|purpose| purpose.to_string());
+            assert_eq!(shown.as_deref(), expected);
+        }
     }
 
     #[test]
@@ -1020,13 +1074,13 @@ mod tests {
             [
                 SshRememberedKey {
                     cipher_id: "b".to_owned(),
-                    name: "deploy".to_owned(),
+                    name: "deploy".into(),
                     until_unix: Some(1_000_000 + 600),
                     forwarding: false,
                 },
                 SshRememberedKey {
                     cipher_id: "a".to_owned(),
-                    name: "work".to_owned(),
+                    name: "work".into(),
                     until_unix: None,
                     forwarding: true,
                 },

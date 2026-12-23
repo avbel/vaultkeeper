@@ -7,7 +7,10 @@ use std::{
     time::Duration,
 };
 
+use vk_i18n::Message;
 use vk_linux::bpf::{BUS_NAME, HELPER_PATH, INTERFACE, OBJECT_PATH};
+
+use crate::{os::reasons::reason_message, refusal::Refusal};
 
 /// Enrolment waits for the user in the polkit dialog.
 const ENROLL_BUDGET: Duration = Duration::from_secs(300);
@@ -132,17 +135,21 @@ pub fn helper(command: &str) -> Option<PathBuf> {
 }
 
 /// The message when the protection keeps this build out of its own folder.
-fn locked_out_text(enroll_error: Option<&anyhow::Error>) -> String {
-    let exe = own_binary().map_or_else(
-        |_| "<path of vaultkeeper>".to_owned(),
+fn locked_out(enroll_error: Option<Message>) -> Refusal {
+    let binary = own_binary().map_or_else(
+        |_| vk_i18n::msg("refusal-bpf-binary").english(),
         |exe| exe.display().to_string(),
     );
-    let failed = enroll_error
-        .map(|error| format!("Enrolling it did not work: {error}\n"))
-        .unwrap_or_default();
-    format!(
-        "This Vaultkeeper build is not enrolled for the BPF protection, which keeps unknown programs out of Vaultkeeper's folder.\n{failed}Enrol it with:  vaultkeeper security enroll\nor, without a password dialog:  sudo {HELPER_PATH} enroll {exe}\n"
-    )
+    let mut lines = vec![vk_i18n::msg("refusal-bpf-not-enrolled")];
+    lines.extend(
+        enroll_error.map(|error| vk_i18n::msg("refusal-bpf-enroll-failed").with("error", error)),
+    );
+    lines.push(vk_i18n::msg("refusal-bpf-enroll").with("command", "vaultkeeper security enroll"));
+    lines.push(
+        vk_i18n::msg("refusal-bpf-enroll-sudo")
+            .with("command", format!("sudo {HELPER_PATH} enroll {binary}")),
+    );
+    Refusal::new(lines)
 }
 
 /// Before anything reads the data folder: when the protection refuses this build (it is not
@@ -159,14 +166,12 @@ pub fn ensure_access(data_dir: &Path, interactive: bool) -> anyhow::Result<()> {
         return Ok(());
     }
     if vk_linux::bpf_probe::own_build_enrolled() {
-        anyhow::bail!(
-            "The BPF protection refuses this Vaultkeeper although it is enrolled: it was started under a debugger, strace or a seccomp supervisor. Start it normally.\n"
-        );
+        return Err(Refusal::new(vec![vk_i18n::msg("refusal-bpf-traced")]).into());
     }
     // One dialog per build and login session: a launch that only forwards a command (a
     // shortcut, a second click) after a cancelled dialog gets the text instead.
     if !interactive || !first_ask() {
-        anyhow::bail!(locked_out_text(None));
+        return Err(locked_out(None).into());
     }
     tracing::warn!("the BPF protection refuses this build; asking to enrol it");
     let enrolled = own_binary().and_then(|exe| block_on(enroll(exe)));
@@ -175,10 +180,8 @@ pub fn ensure_access(data_dir: &Path, interactive: bool) -> anyhow::Result<()> {
             tracing::info!(%digest, "this build is enrolled");
             Ok(())
         }
-        Ok(_) => anyhow::bail!(locked_out_text(Some(&anyhow::anyhow!(
-            "the folder is still refused after enrolment"
-        )))),
-        Err(error) => anyhow::bail!(locked_out_text(Some(&error))),
+        Ok(_) => Err(locked_out(Some(vk_i18n::msg("refusal-bpf-still-refused"))).into()),
+        Err(error) => Err(locked_out(Some(reason_message(&error.to_string()))).into()),
     }
 }
 

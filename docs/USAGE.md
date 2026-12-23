@@ -678,6 +678,15 @@ downloaded update waits for *Install Vaultkeeper X and Restart*.
 - When the running copy was started at login (by launchd), it exits with status 75 so that launchd
   starts the new one; otherwise it opens the new one itself.
 
+## Language
+
+Settings → Appearance → Language: *System (default)* follows the system's language when Vaultkeeper has it and is
+English otherwise; or pick a language from the list. The change shows at once in every open window and in the tray
+menu, and an open form keeps what you typed. Dates follow the chosen language; times are always 24-hour.
+
+Some texts stay as they are: messages your server writes, dialogs the system draws, the operating system's own error
+text inside a message, the command line and the logs (English). The browser extension follows the browser's own language instead.
+
 ## Themes
 
 Settings → Appearance → Theme: *System* (follows macOS live), *Light*, or *Dark*. Text size is there too.

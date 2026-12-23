@@ -61,6 +61,9 @@ pub enum KnownBrowser {
     UnverifiedFirefox,
 }
 
+/// The one browser name that is not a brand, so the screen translates it.
+pub const UNVERIFIED_BROWSER: &str = "Unverified browser";
+
 impl KnownBrowser {
     #[must_use]
     pub const fn display_name(self) -> &'static str {
@@ -79,7 +82,7 @@ impl KnownBrowser {
             Self::Zen => "Zen Browser",
             Self::Floorp => "Floorp",
             Self::IceCat => "GNU IceCat",
-            Self::UnverifiedChromium | Self::UnverifiedFirefox => "Unverified browser",
+            Self::UnverifiedChromium | Self::UnverifiedFirefox => UNVERIFIED_BROWSER,
         }
     }
 

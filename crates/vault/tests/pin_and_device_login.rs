@@ -12,7 +12,8 @@ use serde_json::{Value, json};
 use vk_crypto::{EncString, PrivateKey, PublicKey};
 use vk_gen::fingerprint_phrase;
 use vk_vault::{
-    Error, SealedFileStore, SecretStore, VaultService, model::LoginStep, model::SessionState,
+    DeviceLoginProblem, Error, SealedFileStore, SecretStore, VaultService, model::LoginStep,
+    model::SessionState,
 };
 use wiremock::{
     Mock, ResponseTemplate,
@@ -287,7 +288,10 @@ async fn an_unknown_device_or_a_denied_request_is_explained() {
     let vault = &harness.vault;
     let refused = vault.start_device_login(fake.url(), EMAIL.to_owned()).await;
     assert!(
-        matches!(&refused, Err(Error::DeviceLogin(message)) if message.contains("logged in to this account before")),
+        matches!(
+            &refused,
+            Err(Error::DeviceLogin(DeviceLoginProblem::UnknownDevice))
+        ),
         "{refused:?}"
     );
 
@@ -310,12 +314,12 @@ async fn an_unknown_device_or_a_denied_request_is_explained() {
         .unwrap();
     assert!(matches!(
         vault.device_login(None, None).await,
-        Err(Error::DeviceLogin(message)) if message.contains("denied")
+        Err(Error::DeviceLogin(DeviceLoginProblem::Denied))
     ));
     // The request is gone with the denial: polling again needs a new one.
     assert!(matches!(
         vault.device_login(None, None).await,
-        Err(Error::DeviceLogin(message)) if message.contains("expired")
+        Err(Error::DeviceLogin(DeviceLoginProblem::Expired))
     ));
 }
 
@@ -477,7 +481,7 @@ async fn a_request_answered_with_false_reads_as_denied() {
         .await;
     assert!(matches!(
         vault.device_login(None, None).await,
-        Err(Error::DeviceLogin(message)) if message.contains("denied")
+        Err(Error::DeviceLogin(DeviceLoginProblem::Denied))
     ));
 }
 
@@ -566,7 +570,7 @@ async fn a_rejected_grant_without_an_answer_ends_the_device_login() {
 
     let first = vault.device_login(None, None).await;
     assert!(
-        matches!(&first, Err(Error::DeviceLogin(message)) if message.contains("expired")),
+        matches!(&first, Err(Error::DeviceLogin(DeviceLoginProblem::Expired))),
         "{first:?}"
     );
     assert_eq!(fake.requests_to("/identity/connect/token").await.len(), 1);

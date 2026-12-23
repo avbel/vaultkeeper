@@ -9,7 +9,10 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{BackupFailure, BackupStatus};
+use crate::{
+    BackupProblem,
+    model::{BackupFailure, BackupStatus},
+};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -38,6 +41,9 @@ pub(crate) struct BackupState {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct StoredFailure {
     pub message: String,
+    /// Absent in older files; a reason another version wrote falls back to `message`.
+    #[serde(default, deserialize_with = "known_problem")]
+    pub problem: Option<BackupProblem>,
     pub at: u64,
 }
 
@@ -49,10 +55,18 @@ impl BackupState {
             skipped: self.last_skipped,
             last_error: self.last_error.as_ref().map(|failure| BackupFailure {
                 message: failure.message.clone(),
+                problem: failure.problem.clone(),
                 at: from_unix(failure.at),
             }),
         }
     }
+}
+
+fn known_problem<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<BackupProblem>, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).ok())
 }
 
 fn from_unix(seconds: u64) -> SystemTime {
@@ -76,5 +90,24 @@ mod tests {
             status.last_success,
             Some(UNIX_EPOCH + Duration::from_mins(1))
         );
+    }
+
+    #[test]
+    fn a_failure_keeps_its_reason_and_an_unknown_reason_keeps_its_text() {
+        let failure = StoredFailure {
+            message: "text".to_owned(),
+            problem: Some(BackupProblem::FolderUnavailable("/mnt/usb".to_owned())),
+            at: 60,
+        };
+        let json = serde_json::to_string(&failure).expect("serialize");
+        let read: StoredFailure = serde_json::from_str(&json).expect("parse");
+        assert_eq!(read.problem, failure.problem);
+        for json in [
+            r#"{"message":"text","at":60}"#,
+            r#"{"message":"text","at":60,"problem":"FromTheFuture"}"#,
+        ] {
+            let read: StoredFailure = serde_json::from_str(json).expect("parse");
+            assert_eq!((read.message.as_str(), read.problem), ("text", None));
+        }
     }
 }

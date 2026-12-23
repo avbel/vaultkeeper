@@ -35,6 +35,9 @@ export component SettingsWindow inherits Window {
     in property <bool> upgrade-busy;
     callback upgrade-encryption(string);
     in property <string> app-version;
+    in property <[string]> language-options;
+    in-out property <int> language-index;
+    callback language-selected(int);
     in-out property <int> theme-index;
     in-out property <int> tray-icon-index;
     // "Tray icon" on Windows, "Menu bar icon" on macOS.
@@ -306,6 +309,9 @@ export component SettingsWindow inherits Window {
                         ask-unlock-toggled(a) => { root.ask-unlock-toggled(a); }
                     }
                     if root.tab == 1: AppearanceTab {
+                        language-options: root.language-options;
+                        language-index <=> root.language-index;
+                        language-selected(a) => { root.language-selected(a); }
                         theme-index <=> root.theme-index;
                         theme-selected(a) => { root.theme-selected(a); }
                         tray-icon-label: root.tray-icon-label;

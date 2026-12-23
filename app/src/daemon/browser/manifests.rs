@@ -631,11 +631,8 @@ pub fn unwanted(enabled: &[ManifestBrowser]) -> Vec<ManifestBrowser> {
 }
 
 #[must_use]
-pub fn restored_toast(browser: ManifestBrowser) -> String {
-    format!(
-        "The browser connection file for {} was changed and has been restored",
-        browser.display_name()
-    )
+pub fn restored_toast(browser: ManifestBrowser) -> vk_i18n::Message {
+    vk_i18n::msg("daemon-browser-file-restored").with("browser", browser.display_name())
 }
 
 pub(crate) enum Existing {
@@ -1256,7 +1253,7 @@ mod tests {
     #[test]
     fn toast_text_names_the_browser() {
         assert_eq!(
-            restored_toast(ManifestBrowser::Firefox),
+            restored_toast(ManifestBrowser::Firefox).to_string(),
             "The browser connection file for Firefox was changed and has been restored"
         );
     }

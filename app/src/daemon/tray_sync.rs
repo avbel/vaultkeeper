@@ -4,12 +4,13 @@
 use std::{sync::Arc, time::SystemTime};
 
 use tokio::sync::watch;
+use vk_i18n::Message;
 
 use crate::viewmodel;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failure {
-    pub message: String,
+    pub message: Message,
     pub at: SystemTime,
     /// The account that was active when it failed; another one shows nothing.
     pub account: Option<Arc<str>>,
@@ -25,12 +26,12 @@ impl TraySync {
     /// The failure still worth showing: it was `active`'s and no sync of any kind has
     /// succeeded since.
     #[must_use]
-    pub fn failure(&self, active: Option<&str>, last_sync: Option<SystemTime>) -> Option<&str> {
+    pub fn failure(&self, active: Option<&str>, last_sync: Option<SystemTime>) -> Option<&Message> {
         self.failed
             .as_ref()
             .filter(|failure| failure.account.as_deref() == active)
             .filter(|failure| last_sync.is_none_or(|last| last < failure.at))
-            .map(|failure| failure.message.as_str())
+            .map(|failure| &failure.message)
     }
 }
 
@@ -53,7 +54,7 @@ pub(super) fn finish(
     status: &watch::Sender<TraySync>,
     account: Option<Arc<str>>,
     result: &vk_vault::Result<()>,
-) -> Option<String> {
+) -> Option<Message> {
     let message = result.as_ref().err().map(viewmodel::error_text);
     status.send_replace(TraySync {
         running: false,
@@ -99,10 +100,10 @@ mod tests {
             .map(|failure| failure.at)
             .expect("failed");
         let alice = Some("alice");
-        assert_eq!(current.failure(alice, None), message.as_deref());
+        assert_eq!(current.failure(alice, None), message.as_ref());
         assert_eq!(
             current.failure(alice, Some(at - Duration::from_secs(60))),
-            message.as_deref()
+            message.as_ref()
         );
         assert_eq!(
             current.failure(alice, Some(at + Duration::from_secs(1))),

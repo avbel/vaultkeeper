@@ -205,7 +205,7 @@ impl<S: VaultService> App<S> {
         show(&window, "manager");
         self.hooks.dock.set_visible(true);
         if self.vault.is_offline() {
-            self.toast(&vk_i18n::t("toast-offline"), false);
+            self.toast(vk_i18n::msg("toast-offline"), false);
         }
     }
 
@@ -408,7 +408,7 @@ impl<S: VaultService> App<S> {
             }
             Err(error) => {
                 drop(guard);
-                self.toast(&viewmodel::error_text(&error), true);
+                self.toast(viewmodel::error_text(&error), true);
                 return;
             }
         }
@@ -705,7 +705,7 @@ impl<S: VaultService> App<S> {
         if let Some(uri) = uri
             && let Err(error) = self.hooks.opener.open(&uri)
         {
-            self.toast(&error.to_string(), true);
+            self.toast(error.message(), true);
         }
     }
 

@@ -291,7 +291,7 @@ fn another_provider_cancels_the_key_and_a_retry_fetches_a_fresh_challenge() {
     );
 
     key.send(KeyEvent::Done(Err(HookError::Failed(
-        "No registered security key answered in time".to_owned(),
+        "No registered security key answered in time".into(),
     ))));
     assert_eq!(
         value_of(&login, "Login error"),

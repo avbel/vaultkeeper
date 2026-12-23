@@ -229,7 +229,7 @@ fn a_view_grant_offers_the_vault_and_a_takeover_grant_the_takeover() {
     pump();
     assert_eq!(
         manager.get_toast_text(),
-        "Takeover is not available for this contact"
+        "This contact may only view the vault, not take it over"
     );
     assert_eq!(
         state.get_takeover_password(),

@@ -4,7 +4,9 @@
 //! one and deletes it once checked. So the key starts at once on a fresh challenge, and every
 //! retry first logs in again without an answer to get a new one.
 
+use crate::ui::LoginWindow;
 use slint::{ComponentHandle, SharedString};
+use vk_i18n::Message;
 use vk_vault::{TwoFactorProvider, VaultService, model::TwoFactorAnswer};
 use vk_webauthn::RequestOptions;
 use zeroize::Zeroizing;
@@ -17,16 +19,16 @@ pub(super) fn key_label() -> String {
 }
 
 /// Windows draws the PIN and touch prompts itself.
-fn key_prompt() -> String {
-    vk_i18n::t(if cfg!(windows) {
+fn key_prompt() -> Message {
+    vk_i18n::msg(if cfg!(windows) {
         "security-key-prompt-windows"
     } else {
         "security-key-prompt-other"
     })
 }
 
-fn bluetooth_prompt() -> String {
-    vk_i18n::t("security-key-prompt-bluetooth")
+fn bluetooth_prompt() -> Message {
+    vk_i18n::msg("security-key-prompt-bluetooth")
 }
 
 /// The security-key part of the login state.
@@ -129,12 +131,22 @@ impl<S: VaultService> App<S> {
         let pin = Zeroizing::new(window.get_key_pin().to_string());
         window.set_key_pin(SharedString::new());
         if pin.is_empty() {
-            window.set_error_text(vk_i18n::t("security-key-enter-pin").into());
+            self.show_text(
+                &window,
+                LoginWindow::get_error_text,
+                LoginWindow::set_error_text,
+                vk_i18n::msg("security-key-enter-pin"),
+            );
             return;
         }
         window.set_error_text(SharedString::new());
         window.set_key_pin_needed(false);
-        window.set_key_status(vk_i18n::t("security-key-checking-pin").into());
+        self.show_text(
+            &window,
+            LoginWindow::get_key_status,
+            LoginWindow::set_key_status,
+            vk_i18n::msg("security-key-checking-pin"),
+        );
         if let Some(running) = self
             .login
             .borrow()
@@ -155,7 +167,12 @@ impl<S: VaultService> App<S> {
             Some((options, vk_webauthn::origin_of(server)))
         });
         let Some((options, origin)) = request else {
-            window.set_error_text(vk_i18n::t("security-key-no-challenge").into());
+            self.show_text(
+                &window,
+                LoginWindow::get_error_text,
+                LoginWindow::set_error_text,
+                vk_i18n::msg("security-key-no-challenge"),
+            );
             return;
         };
         let (events, receiver) = tokio::sync::mpsc::unbounded_channel();
@@ -169,13 +186,16 @@ impl<S: VaultService> App<S> {
         };
         window.set_error_text(SharedString::new());
         window.set_key_waiting(true);
-        window.set_key_status(
-            if bluetooth {
-                bluetooth_prompt()
-            } else {
-                key_prompt()
-            }
-            .into(),
+        let prompt = if bluetooth {
+            bluetooth_prompt()
+        } else {
+            key_prompt()
+        };
+        self.show_text(
+            &window,
+            LoginWindow::get_key_status,
+            LoginWindow::set_key_status,
+            prompt,
         );
         match self.hooks.security_keys.sign(
             options,
@@ -191,7 +211,12 @@ impl<S: VaultService> App<S> {
             }
             Err(error) => {
                 self.reset_key_prompt();
-                window.set_error_text(key_error_text(&error).into());
+                self.show_text(
+                    &window,
+                    LoginWindow::get_error_text,
+                    LoginWindow::set_error_text,
+                    key_error_text(&error),
+                );
                 return;
             }
         }
@@ -213,23 +238,38 @@ impl<S: VaultService> App<S> {
         match event {
             KeyEvent::Touch => {
                 window.set_key_pin_needed(false);
-                window.set_key_status(vk_i18n::t("security-key-touch").into());
+                self.show_text(
+                    &window,
+                    LoginWindow::get_key_status,
+                    LoginWindow::set_key_status,
+                    vk_i18n::msg("security-key-touch"),
+                );
             }
             KeyEvent::ChooseKey => {
-                window.set_key_status(vk_i18n::t("security-key-choose-key").into());
+                self.show_text(
+                    &window,
+                    LoginWindow::get_key_status,
+                    LoginWindow::set_key_status,
+                    vk_i18n::msg("security-key-choose-key"),
+                );
             }
             KeyEvent::Pin {
                 wrong,
                 attempts_left,
             } => {
                 let status = match (wrong, attempts_left) {
-                    (false, _) => vk_i18n::t("security-key-enter-your-pin"),
+                    (false, _) => vk_i18n::msg("security-key-enter-your-pin"),
                     (true, Some(left)) => {
-                        vk_i18n::t1("security-key-wrong-pin-left", "left", i64::from(left))
+                        vk_i18n::msg("security-key-wrong-pin-left").with("left", i64::from(left))
                     }
-                    (true, None) => vk_i18n::t("security-key-wrong-pin-retry"),
+                    (true, None) => vk_i18n::msg("security-key-wrong-pin-retry"),
                 };
-                window.set_key_status(status.into());
+                self.show_text(
+                    &window,
+                    LoginWindow::get_key_status,
+                    LoginWindow::set_key_status,
+                    status,
+                );
                 window.set_key_pin_needed(true);
             }
             KeyEvent::Done(result) => {
@@ -248,7 +288,12 @@ impl<S: VaultService> App<S> {
                         self.run_login(Some(answer), None);
                     }
                     Err(HookError::Cancelled) => {}
-                    Err(error) => window.set_error_text(key_error_text(&error).into()),
+                    Err(error) => self.show_text(
+                        &window,
+                        LoginWindow::get_error_text,
+                        LoginWindow::set_error_text,
+                        key_error_text(&error),
+                    ),
                 }
             }
         }
@@ -264,16 +309,16 @@ impl<S: VaultService> App<S> {
     }
 }
 
-fn key_error_text(error: &HookError) -> String {
+fn key_error_text(error: &HookError) -> Message {
     match error {
-        HookError::Unavailable(_) => vk_i18n::t(if cfg!(target_os = "macos") {
+        HookError::Unavailable(_) => vk_i18n::msg(if cfg!(target_os = "macos") {
             "security-key-unavailable-mac"
         } else if cfg!(windows) {
             "security-key-unavailable-pc"
         } else {
             "security-key-unavailable-computer"
         }),
-        HookError::Cancelled => String::new(),
-        HookError::Failed(text) => text.clone(),
+        HookError::Cancelled => String::new().into(),
+        HookError::Failed(message) => message.clone(),
     }
 }

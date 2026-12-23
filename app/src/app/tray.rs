@@ -67,13 +67,13 @@ impl<S: VaultService> App<S> {
             async move { vault.sync().await },
             handler!(self, |app, result| {
                 let error = result.as_ref().err().map(viewmodel::error_text);
-                app.refresh_tray_sync(false, error.as_deref());
-                app.sync_finished(error.as_deref());
+                app.refresh_tray_sync(false, error.as_ref());
+                app.sync_finished(error);
             }),
         );
     }
 
-    fn refresh_tray_sync(&self, running: bool, failed: Option<&str>) {
+    fn refresh_tray_sync(&self, running: bool, failed: Option<&vk_i18n::Message>) {
         if let Some(tray) = self.tray.borrow().as_ref() {
             tray.set_syncing(running);
             tray.set_sync_title(

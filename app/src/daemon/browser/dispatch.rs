@@ -1125,7 +1125,11 @@ async fn run_fill_card<H: BrowserHost, F: FillFlow>(
         }
     }
     let touch_id = host.browser_touch_id();
-    let reason = vk_i18n::t1("daemon-browser-reason-fill-card", "browser", browser);
+    let reason = vk_i18n::t1(
+        "daemon-browser-reason-fill-card",
+        "browser",
+        crate::viewmodel::browser_name(browser, "daemon-browser-unverified"),
+    );
     fills
         .run_card(
             CardFillRequest {
@@ -1227,7 +1231,11 @@ async fn run_passkey<H: BrowserHost, F: FillFlow>(
         return Err(ErrorCode::Fallback);
     }
     let return_to = host.return_to().await;
-    let reason = vk_i18n::t1("daemon-browser-reason-passkey", "browser", task.browser);
+    let reason = vk_i18n::t1(
+        "daemon-browser-reason-passkey",
+        "browser",
+        crate::viewmodel::browser_name(task.browser, "daemon-browser-unverified"),
+    );
     let kind = task.kind;
     // Taken before the prompt opens, so a check typed into it can only be newer.
     let started = tokio::time::Instant::now();
@@ -1326,7 +1334,11 @@ async fn run_fill_inner<H: BrowserHost, F: FillFlow>(
     } = input;
     let touch_id = host.browser_touch_id();
     let fill_single = host.browser_fill_single() && kind.is_verified() && approved;
-    let reason = vk_i18n::t1("daemon-browser-reason-fill-login", "browser", browser);
+    let reason = vk_i18n::t1(
+        "daemon-browser-reason-fill-login",
+        "browser",
+        crate::viewmodel::browser_name(browser, "daemon-browser-unverified"),
+    );
     fills
         .run(
             FillRequest {

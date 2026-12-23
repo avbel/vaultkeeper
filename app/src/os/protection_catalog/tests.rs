@@ -519,3 +519,39 @@ fn the_bpf_reasons_match_the_probe() {
             .starts_with(rows::BPF_NO_LSM_WHY)
     );
 }
+
+/// Both sides must keep the same words: a reworded reason would fall back to English.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_probes_reasons_have_a_translation_with_the_same_english_text() {
+    use vk_i18n::Message;
+    use vk_linux::bpf_probe::Protection;
+
+    let mut reasons = vec![
+        Protection::NoBpfLsm("landlock,yama".to_owned()).reason(),
+        Protection::Stopped.reason(),
+        Protection::Incompatible { helper_abi: 7 }.reason(),
+        Protection::CanaryFailed("cat did not finish within a second".to_owned()).reason(),
+        "/run/user/1000 is owned by uid 0, not 1000".to_owned(),
+        "/run/user/1000 has mode 755, not 700".to_owned(),
+        "process 42 is tracing Vaultkeeper".to_owned(),
+    ];
+    for creds in [
+        vk_platform::creds::Detection::probe(None).backend().clone(),
+        Backend::Failing("systemd-creds cannot encrypt: exit status 1".to_owned()),
+    ] {
+        let (Probe::Unavailable(why) | Probe::Degraded(why)) = creds.probe() else {
+            panic!("expected a reason");
+        };
+        reasons.push(why);
+    }
+    for reason in reasons {
+        let message = crate::os::reasons::reason_message(&reason);
+        assert!(matches!(message, Message::Key { .. }), "{reason}");
+        assert_eq!(message.english(), reason);
+    }
+    assert_eq!(
+        crate::os::reasons::reason_message("Permission denied (os error 13)"),
+        Message::from("Permission denied (os error 13)")
+    );
+}

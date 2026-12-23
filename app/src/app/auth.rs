@@ -1,9 +1,11 @@
 //! Lock screen, login (with 2FA and new-device steps) and account switching.
 
+use crate::ui::QuickPanel;
 use std::{sync::Arc, time::Duration};
 
 use slint::{CloseRequestResponse, ComponentHandle, ModelRc, SharedString, Timer, VecModel};
 use url::Url;
+use vk_i18n::Message;
 use vk_vault::{
     DuoPrompt, TwoFactorProvider, VaultService,
     model::{AccountView, LoginRequest, LoginStep, SessionState, TwoFactorAnswer},
@@ -266,24 +268,34 @@ impl<S: VaultService> App<S> {
         self.failed_unlocks.set(attempts);
         let text = match &error {
             vk_vault::Error::InvalidPin { attempts_left } => {
-                vk_i18n::tn("auth-wrong-pin", "count", i64::from(*attempts_left))
+                vk_i18n::msg("auth-wrong-pin").with("count", i64::from(*attempts_left))
             }
             other => viewmodel::error_text(other),
         };
         if matches!(error, vk_vault::Error::PinUnavailable) {
             self.apply_pin_mode(false);
         }
-        self.show_unlock_error(&text, attempts);
+        self.show_unlock_error(text, attempts);
     }
 
-    fn show_unlock_error(&self, text: &str, attempts: i32) {
+    fn show_unlock_error(&self, message: Message, attempts: i32) {
         if let Some(window) = self.lock_window.borrow().as_ref() {
-            window.set_error_text(text.into());
+            self.show_text(
+                window,
+                LockWindow::get_error_text,
+                LockWindow::set_error_text,
+                message.clone(),
+            );
             window.set_failed_attempts(attempts);
             window.set_password(SharedString::new());
         }
         if let Some(quick) = self.quick.borrow().as_ref() {
-            quick.window.set_unlock_error(text.into());
+            self.show_text(
+                &quick.window,
+                QuickPanel::get_unlock_error,
+                QuickPanel::set_unlock_error,
+                message,
+            );
             quick.window.set_password(SharedString::new());
         }
     }
@@ -306,14 +318,11 @@ impl<S: VaultService> App<S> {
             let attempts = self.failed_unlocks.get() + 1;
             self.failed_unlocks.set(attempts);
             let text = match error {
-                vk_vault::Error::InvalidPassword => vk_i18n::t1(
-                    "auth-wrong-password-attempt",
-                    "attempts",
-                    i64::from(attempts),
-                ),
+                vk_vault::Error::InvalidPassword => vk_i18n::msg("auth-wrong-password-attempt")
+                    .with("attempts", i64::from(attempts)),
                 other => viewmodel::error_text(&other),
             };
-            self.show_unlock_error(&text, attempts);
+            self.show_unlock_error(text, attempts);
             return;
         }
         self.on_vault_changed();
@@ -367,13 +376,9 @@ impl<S: VaultService> App<S> {
     pub(super) fn show_touch_id_error(&self, error: &crate::hooks::HookError) {
         let attempts = self.failed_unlocks.get();
         self.show_unlock_error(
-            &vk_i18n::t2(
-                "auth-biometric-failed",
-                "biometric",
-                crate::os::BIOMETRIC_LABEL,
-                "error",
-                error.to_string(),
-            ),
+            vk_i18n::msg("auth-biometric-failed")
+                .with("biometric", vk_i18n::msg(crate::os::BIOMETRIC_LABEL))
+                .with("error", error.message()),
             attempts,
         );
     }
@@ -384,7 +389,7 @@ impl<S: VaultService> App<S> {
             async move { vault.logout().await },
             handler!(self, |app, result| {
                 if let Err(error) = result {
-                    app.toast(&viewmodel::error_text(&error), true);
+                    app.toast(viewmodel::error_text(&error), true);
                 }
                 app.on_vault_changed();
             }),
@@ -409,7 +414,7 @@ impl<S: VaultService> App<S> {
             return;
         }
         if let Err(error) = self.vault.switch_account(account_id) {
-            self.toast(&viewmodel::error_text(&error), true);
+            self.toast(viewmodel::error_text(&error), true);
             return;
         }
         self.on_vault_changed();
@@ -488,7 +493,7 @@ impl<S: VaultService> App<S> {
         window.set_server_suggestions(ModelRc::new(VecModel::from(suggestions)));
         let prefilled = server.and_then(|server| {
             window.set_server(server.into());
-            validate_server(&window, server)
+            self.validate_server(&window, server)
         });
         window.set_can_cancel(previous.is_some());
         self.bind_login(&window);
@@ -516,7 +521,7 @@ impl<S: VaultService> App<S> {
         let Some(window) = self.login_window() else {
             return;
         };
-        let url = validate_server(&window, text);
+        let url = self.validate_server(&window, text);
         window.set_server_probe(SharedString::new());
         let guard = self.login.borrow();
         let Some(login) = guard.as_ref() else {
@@ -553,7 +558,12 @@ impl<S: VaultService> App<S> {
             return;
         }
         let (text, ok) = viewmodel::probe_text(result);
-        window.set_server_probe(text.into());
+        self.show_text(
+            &window,
+            LoginWindow::get_server_probe,
+            LoginWindow::set_server_probe,
+            text,
+        );
         window.set_server_probe_ok(ok);
     }
 
@@ -612,14 +622,24 @@ impl<S: VaultService> App<S> {
         let server = match server_url::normalize(&window.get_server()) {
             Ok(server) => server.url,
             Err(error) => {
-                window.set_server_error(error.message().into());
+                self.show_text(
+                    &window,
+                    LoginWindow::get_server_error,
+                    LoginWindow::set_server_error,
+                    error.message(),
+                );
                 return;
             }
         };
         let email = window.get_email().trim().to_owned();
         let password = Zeroizing::new(window.get_password().to_string());
         if email.is_empty() || password.is_empty() {
-            window.set_error_text(vk_i18n::t("auth-enter-credentials").into());
+            self.show_text(
+                &window,
+                LoginWindow::get_error_text,
+                LoginWindow::set_error_text,
+                vk_i18n::msg("auth-enter-credentials"),
+            );
             return;
         }
         window.set_password(SharedString::new());
@@ -636,7 +656,12 @@ impl<S: VaultService> App<S> {
         };
         let code = window.get_code().trim().to_owned();
         if code.is_empty() {
-            window.set_error_text(vk_i18n::t("auth-enter-code").into());
+            self.show_text(
+                &window,
+                LoginWindow::get_error_text,
+                LoginWindow::set_error_text,
+                vk_i18n::msg("auth-enter-code"),
+            );
             return;
         }
         if two_factor {
@@ -650,7 +675,12 @@ impl<S: VaultService> App<S> {
             };
             let code = if duo::is_duo(provider) {
                 let Some(token) = duo::answer_token(&code) else {
-                    window.set_error_text(vk_i18n::t("auth-paste-duo-url").into());
+                    self.show_text(
+                        &window,
+                        LoginWindow::get_error_text,
+                        LoginWindow::set_error_text,
+                        vk_i18n::msg("auth-paste-duo-url"),
+                    );
                     return;
                 };
                 token
@@ -753,7 +783,7 @@ impl<S: VaultService> App<S> {
                 window.set_step(2);
             }
             Err(error) => {
-                show_login_error(&window, &error);
+                self.show_login_error(&window, &error);
                 // What was asked of the failed round must not happen on a later one.
                 if let Some(login) = self.login.borrow_mut().as_mut() {
                     login.open_duo_on_next_round = false;
@@ -796,15 +826,15 @@ impl<S: VaultService> App<S> {
             .collect();
         supported.sort_by_key(|provider| *provider != TwoFactorProvider::WebAuthn);
         if supported.is_empty() {
-            window.set_error_text(vk_i18n::t("auth-unsupported-2fa").into());
+            self.show_text(
+                window,
+                LoginWindow::get_error_text,
+                LoginWindow::set_error_text,
+                vk_i18n::msg("auth-unsupported-2fa"),
+            );
             window.set_step(0);
             return;
         }
-        let labels: Vec<SharedString> = supported
-            .iter()
-            .filter_map(|provider| provider_label(*provider))
-            .map(SharedString::from)
-            .collect();
         let kept = if first_round {
             None
         } else {
@@ -814,7 +844,7 @@ impl<S: VaultService> App<S> {
                 supported.iter().position(|provider| provider == previous)
             })
         };
-        window.set_providers(ModelRc::new(VecModel::from(labels)));
+        window.set_providers(provider_labels(&supported));
         window.set_provider_index(
             kept.and_then(|index| i32::try_from(index).ok())
                 .unwrap_or(0),
@@ -828,6 +858,53 @@ impl<S: VaultService> App<S> {
         self.update_provider_hint();
         self.key_challenge_received(webauthn, first_round);
         self.duo_round_received();
+    }
+
+    /// Inline validation while typing; returns the normalized URL when valid.
+    fn validate_server(&self, window: &LoginWindow, text: &str) -> Option<Url> {
+        window.set_server_error(SharedString::new());
+        window.set_server_warning(SharedString::new());
+        match server_url::normalize(text) {
+            Ok(server) => {
+                if let Some(warning) = server.warning_text() {
+                    self.show_text(
+                        window,
+                        LoginWindow::get_server_warning,
+                        LoginWindow::set_server_warning,
+                        warning,
+                    );
+                }
+                Some(server.url)
+            }
+            Err(server_url::ServerUrlError::Empty) => None,
+            Err(error) => {
+                self.show_text(
+                    window,
+                    LoginWindow::get_server_error,
+                    LoginWindow::set_server_error,
+                    error.message(),
+                );
+                None
+            }
+        }
+    }
+
+    pub(super) fn relocalize_login(&self) {
+        let guard = self.login.borrow();
+        let Some(login) = guard.as_ref() else {
+            return;
+        };
+        let index = login.window.get_provider_index();
+        login
+            .window
+            .set_providers(provider_labels(&login.providers));
+        login.window.set_provider_index(index);
+        let selected = usize::try_from(index)
+            .ok()
+            .and_then(|index| login.providers.get(index).copied());
+        login
+            .window
+            .set_provider_hint(selected.map_or_else(String::new, provider_hint).into());
     }
 
     fn update_provider_hint(&self) {
@@ -857,7 +934,12 @@ impl<S: VaultService> App<S> {
             async move { vault.send_email_code().await },
             handler!(self, |app, result| {
                 if let (Err(error), Some(window)) = (result, app.login_window()) {
-                    window.set_error_text(viewmodel::error_text(&error).into());
+                    app.show_text(
+                        &window,
+                        LoginWindow::get_error_text,
+                        LoginWindow::set_error_text,
+                        viewmodel::error_text(&error),
+                    );
                 }
             }),
         );
@@ -881,29 +963,30 @@ impl<S: VaultService> App<S> {
     }
 }
 
-pub(super) fn show_login_error(window: &LoginWindow, error: &vk_vault::Error) {
-    match viewmodel::login_error(error) {
-        LoginError::Server(text) => window.set_server_error(text.into()),
-        LoginError::General(text) => window.set_error_text(text.into()),
+impl<S: VaultService> App<S> {
+    pub(super) fn show_login_error(&self, window: &LoginWindow, error: &vk_vault::Error) {
+        match viewmodel::login_error(error) {
+            LoginError::Server(message) => self.show_text(
+                window,
+                LoginWindow::get_server_error,
+                LoginWindow::set_server_error,
+                message,
+            ),
+            LoginError::General(message) => self.show_text(
+                window,
+                LoginWindow::get_error_text,
+                LoginWindow::set_error_text,
+                message,
+            ),
+        }
     }
 }
 
-/// Inline validation while typing; returns the normalized URL when valid.
-fn validate_server(window: &LoginWindow, text: &str) -> Option<Url> {
-    match server_url::normalize(text) {
-        Ok(server) => {
-            window.set_server_error(SharedString::new());
-            window.set_server_warning(server.warning_text().unwrap_or_default().into());
-            Some(server.url)
-        }
-        Err(server_url::ServerUrlError::Empty) => {
-            window.set_server_error(SharedString::new());
-            window.set_server_warning(SharedString::new());
-            None
-        }
-        Err(error) => {
-            window.set_server_error(error.message().into());
-            None
-        }
-    }
+fn provider_labels(providers: &[TwoFactorProvider]) -> ModelRc<SharedString> {
+    let labels: Vec<SharedString> = providers
+        .iter()
+        .filter_map(|provider| provider_label(*provider))
+        .map(SharedString::from)
+        .collect();
+    ModelRc::new(VecModel::from(labels))
 }

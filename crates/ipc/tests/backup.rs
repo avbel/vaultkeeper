@@ -116,7 +116,7 @@ async fn a_restore_crosses_the_socket_with_its_path_and_password() {
             skipped_items: 0,
             skipped_attachments: 1,
             attachments_missing: false,
-            stopped: Some("the vault was locked".to_owned()),
+            stopped: Some(vk_vault::RestoreStop::Locked),
         }
     );
     vault

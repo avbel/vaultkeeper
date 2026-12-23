@@ -398,6 +398,8 @@ settings-general-about = ABOUT
 settings-general-app-version = { -app-name } version
 
 ## Settings — Appearance
+settings-appearance-language = Language
+settings-appearance-language-system = System (default)
 settings-appearance-theme = Theme
 settings-appearance-theme-system = System
 settings-appearance-theme-light = Light
@@ -1418,6 +1420,8 @@ settings-backup-saved-both = Saved { $file } and { $attachments }
 settings-backup-saved-one = Saved { $file }
 settings-backup-left-out = { $saved }. Left out: { $items } items and { $attachments } attachments that could not be read
 settings-backup-restored = Restored { $items } items, { $folders } folders and { $attachments } attachments
+# Two sentences of one restore result.
+settings-backup-sentences = { $first }. { $second }
 settings-backup-already-present = Already in the vault: { $count }
 settings-backup-in-trash = In the trash: { $count } (restore them from there)
 settings-backup-restore-left-out = Left out: { $items } items and { $attachments } attachments that could not be read or matched
@@ -1781,3 +1785,322 @@ record-account-type-loc = Line of credit
 record-account-type-investment = Investment / brokerage
 record-account-type-money-market = Money market
 record-account-type-other = Other
+
+## Backup, login with device and emergency access problems
+error-backup-already-running = A backup or restore is already running
+error-backup-no-password = Set a backup password in Settings first
+error-backup-empty-password = The backup password can't be empty
+error-backup-unreadable-password = The stored backup password can't be read any more (the account key changed); set it again in Settings
+error-backup-folder-unavailable = The backup folder { $detail } is not available
+error-backup-read-back-differs = The written backup did not read back the same
+error-backup-not-password-protected = This is not a password-protected export
+error-backup-not-afile = Choose a backup file
+error-backup-not-an-export = This file is not a Bitwarden or { -app-name } backup
+error-backup-too-large = This backup is too large to restore
+error-backup-own-zip = This zip is not a Bitwarden export. For a { -app-name } backup choose its .json file: the attachments zip is found next to it
+error-backup-unreadable-file = { -app-name } can't read this file. With the app sandbox on (Linux), choose a file in the backup folder
+error-backup-other-key = This encrypted export can't be opened by this account: it was made by another account or an organization, or before this account's encryption key changed. Export it again as password protected
+error-backup-zip-compression = The zip uses compression { -app-name } can't read; use the zip as Bitwarden or { -app-name } wrote it
+error-backup-zip-unreadable = The zip can't be read: { $detail }
+error-restore-stop-locked = the vault was locked
+error-restore-stop-offline = the server could not be reached
+error-restore-stop-session-ended = the server ended the session
+error-restore-stop-rate-limited = the server is refusing more requests for now
+error-device-login-unknown-device = The server did not accept a login request from this device. It allows one only from a device that has logged in to this account before: log in with your master password once, and check the email address
+error-device-login-denied = The login request was denied or has expired. Start a new one
+error-device-login-expired = The login request has expired. Start a new one
+error-device-login-old-approver = The request was approved by an app too old for this login. Approve it from an up-to-date Bitwarden app or web vault
+error-emergency-no-private-key = This account has no encryption key pair, so it cannot use emergency access
+error-emergency-key-changed = The contact's key is not the one you compared. Nothing was sent; open the contact again
+error-emergency-not-approved = Recovery has not been approved yet
+error-emergency-view-only = This contact may only view the vault, not take it over
+error-emergency-takeover-only = This contact may only take over the account, not view the vault
+error-emergency-no-key-from-server = The server did not send the vault key
+error-emergency-unreadable-public-key = The server sent an unreadable public key
+error-emergency-no-email-from-server = The server did not send the account's email
+
+## Auto-type and system errors
+autotype-layout-missing = the active keyboard layout lacks some characters; switch it or copy
+autotype-layout-switch = switch the keyboard layout to { $layout } to type this login, or copy it
+autotype-layout-unknown = not every keyboard layout has all the characters; copy instead
+autotype-layout-per-window = with per-window layouts every layout must have all characters; copy
+autotype-locked-modifier = a locked modifier such as Caps Lock would change the text; turn it off
+autotype-layout-unchecked = cannot check the keyboard layout; copy instead ({ $reason })
+autotype-unavailable = Auto-type is unavailable: { $reason }
+autotype-stopped = Auto-type stopped: { $reason }
+autotype-dialog-dismissed = Auto-type stopped: the keyboard permission dialog was dismissed
+autotype-already-running = Auto-type is already running
+autotype-untypable = Auto-type stopped: the text has a character that cannot be typed
+autotype-cannot-start = Auto-type stopped: cannot start typing
+autotype-main-thread = Auto-type must start on the main thread
+autotype-no-key-events = Cannot create key events
+autotype-app-quit = Auto-type stopped: { $app } quit
+autotype-stopped-no-key-events = Auto-type stopped: cannot create key events
+os-private-key-unusable = Not a usable private key: { $error }
+os-not-web-address = Not a web address: { $text }
+os-link-scheme = Only http and https links open: { $scheme }
+os-link-not-opened = Cannot open the link: { $error }
+os-not-shortcut = Not a shortcut: { $error }
+os-link-portal-refused = Not a link the portal accepts: { $error }
+os-paired-browsers-not-saved = Cannot update the paired browsers
+copy-abandoned = the copy was abandoned
+os-security-key-no-host = The server address has no host
+os-security-key-other-site = The server asked the security key to sign in to another site, not { $host }
+os-security-key-foreign-appid = The server sent a security key AppID that does not belong to { $host }
+hook-unavailable = { $what } is not available
+hook-cancelled = cancelled
+autotype-not-activated = Auto-type stopped: { $app } did not come to the front
+autotype-front-changed = Auto-type stopped: another app came to the front
+autotype-modifiers-held = Auto-type stopped: modifier keys were held down
+os-link-no-portal = no portal: open { $url } yourself
+
+## Why auto-type could not type; shown inside autotype-stopped and autotype-unavailable
+autotype-why-portal-runtime = cannot start the portal runtime ({ $error })
+autotype-why-no-portal = no RemoteDesktop portal ({ $error })
+autotype-why-portal-silent = the RemoteDesktop portal did not answer in time
+autotype-why-portal-no-keyboard = the RemoteDesktop portal offers no keyboard
+autotype-why-not-granted = the keyboard permission was not granted ({ $error })
+autotype-why-no-keyboard-access = the session was started without keyboard access
+autotype-why-keysym = a keysym is out of range
+autotype-why-no-answer = { $what } did not answer in time
+autotype-why-call-failed = { $what } failed ({ $error })
+autotype-why-no-wayland = no Wayland connection to type through ({ $error })
+autotype-why-registry = the Wayland registry failed ({ $error })
+autotype-why-no-seat = the compositor offers no seat
+autotype-why-keyboard-refused = the compositor refused the virtual keyboard ({ $error })
+autotype-why-compositor-silent = the compositor did not answer in time
+autotype-why-keymap-large = the keymap is too large
+autotype-why-connection-broke = the compositor connection broke ({ $error })
+autotype-why-keymap-share = cannot share the keymap ({ $what }: { $error })
+autotype-why-no-virtual-keyboard = the compositor has no virtual keyboard (zwp_virtual_keyboard_v1 is served by wlroots-based compositors such as Sway and Hyprland)
+autotype-why-both = { $first }; { $second }
+autotype-why-thread = the typing thread ended unexpectedly
+autotype-why-no-data-dir = no data directory ({ $error })
+
+## Record field names inside "… copied"
+copy-label-record-bank-name = bank name
+copy-label-record-name-on-account = name on account
+copy-label-record-account-type = account type
+copy-label-record-account-number = account number
+copy-label-record-routing-number = routing number
+copy-label-record-branch-number = branch number
+copy-label-record-pin = PIN
+copy-label-record-swift-code = SWIFT code
+copy-label-record-iban = IBAN
+copy-label-record-bank-contact-phone = bank contact phone
+copy-label-record-first-name = first name
+copy-label-record-middle-name = middle name
+copy-label-record-last-name = last name
+copy-label-record-license-number = license number
+copy-label-record-date-of-birth = date of birth
+copy-label-record-issuing-country = issuing country
+copy-label-record-issuing-state = issuing state
+copy-label-record-issuing-authority = issuing authority
+copy-label-record-issue-date = issue date
+copy-label-record-expiration-date = expiration date
+copy-label-record-license-class = license class
+copy-label-record-given-name = given name
+copy-label-record-surname = surname
+copy-label-record-sex = sex
+copy-label-record-birth-place = place of birth
+copy-label-record-nationality = nationality
+copy-label-record-passport-number = passport number
+copy-label-record-passport-type = passport type
+copy-label-record-national-id = national ID number
+
+## Dates. The month is the form used next to a day; { $year } and { $day } are plain digits
+date-month-1 = Jan
+date-month-2 = Feb
+date-month-3 = Mar
+date-month-4 = Apr
+date-month-5 = May
+date-month-6 = Jun
+date-month-7 = Jul
+date-month-8 = Aug
+date-month-9 = Sep
+date-month-10 = Oct
+date-month-11 = Nov
+date-month-12 = Dec
+date-day-month = { $day } { $month }
+date-day-month-year = { $day } { $month } { $year }
+date-with-time = { $date }, { $time }
+
+## Notices from the daemon about browsers
+daemon-browser-file-restored = The browser connection file for { $browser } was changed and has been restored
+daemon-browser-save-failed = Could not save the login: { $error }
+daemon-browser-never-save-failed = Could not remember this choice
+
+## Refused PINs, generator options and TOTP keys
+error-invalid-pin = Wrong PIN ({ $left } attempts left)
+error-gen-length = The password length must be between 5 and 128
+error-gen-minimums = The minimum counts must be between 0 and 9
+error-gen-no-set = Turn on at least one kind of character
+error-gen-too-short = The minimum counts add up to more than the password length
+error-gen-words = A passphrase needs between 3 and 20 words
+error-gen-totp-uri = The authenticator key must be a plain key or an otpauth://totp address
+error-gen-totp-no-secret = The otpauth address has no secret
+error-gen-totp-algorithm = The authenticator key uses an unsupported algorithm
+error-gen-totp-digits = The authenticator code must have between 1 and 10 digits
+error-gen-totp-period = The authenticator period must be a positive number of seconds
+error-gen-totp-empty = The authenticator key is empty
+error-gen-totp-base32 = The authenticator key has characters that do not belong in one
+
+## Names used when the system gives none
+name-previous-window = the previous window
+name-ssh-key = SSH key
+name-unknown-process = an unknown process
+name-some-app = The app
+autotype-windows-blocked = Windows blocked the keystrokes; the app may be running as administrator
+autotype-needs-wayland = Auto-type needs a Wayland session; it cannot type in X11 sessions
+
+## Security key PIN errors
+os-security-key-pin-blocked = The security key's PIN is blocked: reset the key to use it again
+os-security-key-pin-replug = Too many wrong PINs: unplug the key and plug it in again
+os-security-key-fingerprint-blocked = Fingerprint checks are blocked on this key: use its PIN
+os-security-key-pin-short = That PIN is too short
+os-security-key-pin-long = That PIN is too long
+os-security-key-pin-refused = The security key refused the PIN
+os-open-link-failed = Cannot open the link ({ $error })
+
+## Why a protection is not in effect; the English text is what the probe reports
+prot-why-creds-stopped = systemd-creds stopped working since Vaultkeeper started: { $a }
+prot-why-creds-not-installed = systemd-creds is not installed
+prot-why-creds-version-failed = systemd-creds --version failed: { $a }
+prot-why-creds-too-old = systemd { $a } is too old for systemd-creds --user (needs { $b })
+prot-why-creds-encrypt = systemd-creds cannot encrypt: { $a }
+prot-why-creds-decrypt = systemd-creds cannot decrypt: { $a }
+prot-why-creds-round-trip = systemd-creds round trip returned different data
+prot-why-creds-null-key = systemd-creds used the null key, which protects nothing
+prot-why-creds-timeout = systemd-creds did not finish in time
+prot-why-creds-signal = systemd-creds failed (terminated by a signal)
+prot-why-creds-exit-status = systemd-creds failed (exit status { $a })
+prot-why-bpf-no-lsm = the kernel's LSM list lacks bpf ({ $a })
+prot-why-bpf-stopped = the vaultkeeper-bpf service is stopped
+prot-why-bpf-abi = the installed helper speaks ABI { $a }, this build { $b }; run its update
+prot-why-bpf-self-test = the self-test failed: { $a }
+prot-why-bpf-not-tested = not self-tested since Vaultkeeper started; restart it
+prot-why-bpf-status-file = unreadable status file: { $a }
+prot-why-bpf-measure = cannot measure this build: { $a }
+prot-why-bpf-cat-timeout = cat did not finish within a second
+prot-why-dumpable = the process is dumpable
+prot-why-traced = process { $a } is tracing Vaultkeeper
+prot-why-unknown-paths = the home directory or the path of the vaultkeeper binary is unknown
+prot-why-not-applied = not applied at startup
+prot-why-apply-failed = failed to apply: { $a }
+prot-why-no-portal-clipboard = the app did not provide the portal clipboard
+prot-why-no-runtime-dir = XDG_RUNTIME_DIR is not set
+prot-why-no-wayland-display = WAYLAND_DISPLAY is not set
+prot-why-cannot-connect = cannot connect to { $a }: { $b }
+prot-why-wrong-owner = { $a } is owned by uid { $b }, not { $c }
+prot-why-wrong-mode = { $a } has mode { $b }, not 700
+prot-why-not-tmpfs = { $a } is not on tmpfs
+prot-why-not-directory = { $a } is not a directory
+
+## Names inside "Copied …"
+copy-label-name = name
+copy-label-company = company
+copy-label-address = address
+copy-label-ssn = SSN
+copy-label-cardholder = cardholder name
+copy-label-brand = brand
+copy-label-expires = expiration date
+copy-label-fingerprint = fingerprint
+
+## SSH agent and keys
+daemon-ssh-already-running = another SSH agent is already serving { $path }
+daemon-ssh-not-a-socket = { $path } exists and is not a socket
+daemon-ssh-cannot-prepare = cannot prepare { $path }: { $error }
+daemon-ssh-pipe-service = Windows' OpenSSH Authentication Agent is already running and owns the SSH agent pipe. To use { -app-name }'s agent, run in an administrator PowerShell: { $commands } — then turn the SSH agent on again.
+daemon-ssh-pipe-other = Another program already serves the Windows SSH agent pipe ({ $pipe }). Close it, then turn the SSH agent on again.
+os-ssh-key-not-generated = The SSH key could not be generated: { $error }
+ssh-import-not-a-key = the input is not a private key
+ssh-import-format = unsupported key format: { $format }
+ssh-import-algorithm = unsupported key algorithm: { $algorithm }
+ssh-import-passphrase = the key is encrypted, a passphrase is required
+ssh-import-wrong-passphrase = wrong passphrase
+ssh-import-encrypted-pem = encrypted PEM and PKCS#8 keys are not supported; remove the passphrase first, for example with { $command }
+ssh-import-malformed = malformed or unsupported { $kind } private key
+
+## Biometrics and autostart
+os-biometrics-account-changed = the active account changed
+os-biometrics-bad-account = unexpected account id { $id }
+os-biometrics-no-data = this account has no local data yet; log in first
+os-biometrics-not-removed = The { $biometric } enrolment could not be removed: { $error }
+os-autostart-failed = Starting at login could not be changed: { $error }
+
+## Reasons and fixes from the probes and the system
+why-bpf-cat-failed = cat failed otherwise: { $a }
+why-cannot-write = cannot write { $a }: { $b }
+why-bpf-cat-not-run = cannot run /bin/cat: { $a }
+why-traced-at-start = process { $a } is tracing Vaultkeeper and could read its memory; close that program or debugger and start Vaultkeeper again
+why-memory-unconfirmed = Vaultkeeper could not confirm that other programs cannot read its memory: { $a }
+fix-kernel-omarchy = boot linux-omarchy, linux or linux-lts (6.13 or newer): sudo omarchy kernel set linux-omarchy
+fix-kernel-stock = boot the distribution's stock kernel (6.13 or newer)
+fix-kernel = boot a kernel 6.13 or newer
+fix-runtime-dir = log in through a session manager (logind) or export XDG_RUNTIME_DIR=/run/user/$(id -u)
+fix-wayland-ubuntu = log in to the "Ubuntu" (Wayland) session
+fix-wayland-omarchy = start Hyprland through UWSM (the Omarchy default)
+fix-wayland = log in to a Wayland session; X11 is not supported
+why-clipboard-portal-stopped = the clipboard portal worker stopped
+why-clipboard-portal-silent = the clipboard portal did not answer
+why-clipboard-owner-silent = the clipboard owner did not answer
+why-clipboard-refused-recently = the clipboard portal permission was refused recently
+why-clipboard-dialog-dismissed = the clipboard permission dialog was dismissed
+why-clipboard-no-portal = no RemoteDesktop portal: { $a }
+why-clipboard-portal-old = RemoteDesktop portal version { $a } has no clipboard support
+why-clipboard-not-granted = the permission was not granted: { $a }
+why-clipboard-no-access = the session was started without clipboard access
+why-path-not-text = executable path is not UTF-8: { $a }
+why-no-config-home = neither XDG_CONFIG_HOME nor HOME is set
+why-no-executable = cannot locate the running executable
+why-enroll-not-installed = the BPF protection is not installed; install it with: sudo "$(command -v vaultkeeper)" security install
+why-enroll-path = the binary's path is not text
+why-enroll-silent = no answer to the enrolment request
+why-enroll-not-authorized = not authorized for { $a }
+why-folder-reparse-point = { $a } is a reparse point
+why-folder-owner = { $a } is owned by uid { $b }, not by this user
+why-folder-owner-windows = { $a } is owned by { $b }, not the user or Administrators
+why-folder-foreign-access = { $a } grants access to { $b }
+why-folder-symlink = { $a } is a symbolic link
+why-folder-unchecked = cannot check { $a }: { $b }
+why-no-answer-in-time = { $a } did not answer in time
+why-failed = { $a } failed: { $b }
+why-secret-store = secret store: { $a }
+why-keychain = keychain error: { $a }
+why-creds-not-started = cannot start systemd-creds: { $a }
+why-creds-io = systemd-creds io error: { $a }
+why-creds-too-large = data exceeds the { $a } byte limit for systemd-creds
+why-creds-token-wrapped = the token is wrapped by systemd-creds, which is not available
+why-secret-no-key = no key is loaded for this account
+why-secret-undecryptable = the stored secret cannot be decrypted; log in again
+why-random-failed = the OS random number generator failed: { $a }
+
+## A refused start
+refusal-heading = { -app-name } will not start: a required protection is missing.
+refusal-item = { $name }: { $seen } — { $fix }
+refusal-item-no-fix = { $name }: { $seen }
+refusal-not-available = not available
+refusal-ways = Start anyway once with { $skip }, or accept these issues for every start with { $accept }.
+refusal-bpf-not-enrolled = This { -app-name } build is not enrolled for the BPF protection, which keeps unknown programs out of { -app-name }'s folder.
+refusal-bpf-enroll-failed = Enrolling it did not work: { $error }
+refusal-bpf-enroll = Enrol it with:  { $command }
+refusal-bpf-enroll-sudo = or, without a password dialog:  { $command }
+refusal-bpf-binary = <path of vaultkeeper>
+refusal-bpf-traced = The BPF protection refuses this { -app-name } although it is enrolled: it was started under a debugger, strace or a seccomp supervisor. Start it normally.
+refusal-bpf-still-refused = the folder is still refused after enrolment
+chain-name-kernel = Kernel
+chain-name-runtime-dir = Runtime directory
+chain-name-wayland = Wayland session
+chain-name-key-memory = Keys in memory
+
+## Feature names in "… is not available"
+feature-auto-type = Auto-type
+feature-opening-links = Opening links
+feature-security-key = Security key
+feature-security-key-access = Security key access
+feature-touch-id = Touch ID
+feature-touch-id-enrolment = Touch ID enrolment
+feature-windows-hello = Windows Hello
+
+browser-unverified = Unverified browser
+copy-no-clipboard = the clipboard is not available

@@ -26,7 +26,7 @@ use super::{
     session::{Grant, NewAccount},
 };
 use crate::{
-    Error, Result,
+    DeviceLoginProblem, Error, Result,
     keys::parse,
     model::{LoginStep, TwoFactorAnswer},
     store::KdfRecord,
@@ -35,14 +35,6 @@ use crate::{
 /// The server forgets a request after 15 minutes.
 const DEVICE_LOGIN_TTL: Duration = Duration::from_mins(15);
 const ACCESS_CODE_LEN: u8 = 25;
-
-const UNKNOWN_DEVICE: &str = "The server did not accept a login request from this device. It \
-     allows one only from a device that has logged in to this account before: log in with your \
-     master password once, and check the email address";
-const DENIED: &str = "The login request was denied or has expired. Start a new one";
-const EXPIRED: &str = "The login request has expired. Start a new one";
-const OLD_APPROVER: &str = "The request was approved by an app too old for this login. Approve \
-     it from an up-to-date Bitwarden app or web vault";
 
 pub(crate) struct PendingDeviceLogin {
     server: Url,
@@ -105,7 +97,7 @@ impl Inner {
             .await
             .map_err(|error| match error {
                 vk_api::Error::Server { status: 400, .. } => {
-                    Error::DeviceLogin(UNKNOWN_DEVICE.to_owned())
+                    Error::DeviceLogin(DeviceLoginProblem::UnknownDevice)
                 }
                 other => Error::Api(other),
             })?;
@@ -134,7 +126,7 @@ impl Inner {
     ) -> Result<LoginStep> {
         let pending = self
             .live_device_login()
-            .ok_or(Error::DeviceLogin(EXPIRED.to_owned()))?;
+            .ok_or(Error::DeviceLogin(DeviceLoginProblem::Expired))?;
         let step = self
             .device_round(&pending, two_factor, new_device_otp)
             .await;
@@ -190,7 +182,7 @@ impl Inner {
                     status: 400,
                     message,
                 } if !answered || message.to_ascii_lowercase().contains("access code") => {
-                    Error::DeviceLogin(EXPIRED.to_owned())
+                    Error::DeviceLogin(DeviceLoginProblem::Expired)
                 }
                 vk_api::Error::ClientOutdated { .. } => {
                     crate::UnsupportedEncryption::ClientOutdated.into()
@@ -230,7 +222,7 @@ impl Inner {
             .map_err(|error| match error {
                 vk_api::Error::Server {
                     status: 400 | 404, ..
-                } => Error::DeviceLogin(DENIED.to_owned()),
+                } => Error::DeviceLogin(DeviceLoginProblem::Denied),
                 other => Error::Api(other),
             })?;
         if answer.is_pending() {
@@ -238,10 +230,10 @@ impl Inner {
         }
         if answer.request_approved != Some(true) {
             // The official server keeps a denied request and answers it with `false`.
-            return Err(Error::DeviceLogin(DENIED.to_owned()));
+            return Err(Error::DeviceLogin(DeviceLoginProblem::Denied));
         }
         if answer.master_password_hash.is_some() {
-            return Err(Error::DeviceLogin(OLD_APPROVER.to_owned()));
+            return Err(Error::DeviceLogin(DeviceLoginProblem::OldApprover));
         }
         let key = answer
             .key

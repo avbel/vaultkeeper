@@ -130,6 +130,8 @@ export component Btn inherits Rectangle {
     in property <string> label: text;
     // Short hover hint saying what the button does.
     in property <string> tooltip;
+    // In a row that cannot wrap: the text shortens when the row is too narrow for it.
+    in property <bool> elides: false;
     callback clicked();
 
     property <color> fg: kind == BtnKind.primary ? Theme.accent-fg
@@ -190,6 +192,7 @@ export component Btn inherits Rectangle {
             font-size: Theme.font-body;
             font-weight: 500;
             vertical-alignment: center;
+            overflow: root.elides ? elide : clip;
         }
         if root.hint != "" && root.text != "" && Theme.show-shortcuts: Text {
             text: root.hint;

@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use vk_vault::{
-    Error, Result,
+    EmergencyProblem, Error, Result,
     model::{
         EmergencyAccessType, EmergencyGrant, EmergencyItem, EmergencyOverview, EmergencyReply,
         EmergencyRequest, EmergencyStatus, EmergencyVault, ItemData, ItemDraft, ItemId,
@@ -40,10 +40,6 @@ fn grant(
         access,
         wait_time_days,
     }
-}
-
-fn refusal(message: &str) -> Error {
-    Error::Emergency(message.to_owned())
 }
 
 fn demo_items() -> Vec<EmergencyItem> {
@@ -159,12 +155,10 @@ impl MockEmergency {
     fn view(&mut self, id: &str) -> Result<EmergencyReply> {
         let grant = self.find(id)?;
         if grant.status != EmergencyStatus::RecoveryApproved {
-            return Err(refusal("Recovery has not been approved yet"));
+            return Err(Error::Emergency(EmergencyProblem::NotApproved));
         }
         if grant.access != EmergencyAccessType::View {
-            return Err(refusal(
-                "This contact may only take over the account, not view the vault",
-            ));
+            return Err(Error::Emergency(EmergencyProblem::TakeoverOnly));
         }
         Ok(EmergencyReply::Vault(EmergencyVault {
             items: demo_items(),
@@ -229,7 +223,7 @@ impl MockEmergency {
             }
             EmergencyRequest::Confirm { id, fingerprint } => {
                 if fingerprint != MOCK_EMERGENCY_FINGERPRINT {
-                    return Err(refusal("The contact's key changed since you looked at it"));
+                    return Err(Error::Emergency(EmergencyProblem::KeyChanged));
                 }
                 self.set_status(&id, EmergencyStatus::Confirmed)
             }
@@ -267,7 +261,7 @@ impl MockEmergency {
                 if grant.status != EmergencyStatus::RecoveryApproved
                     || grant.access != EmergencyAccessType::Takeover
                 {
-                    return Err(refusal("Takeover is not available for this contact"));
+                    return Err(Error::Emergency(EmergencyProblem::ViewOnly));
                 }
                 grant.status = EmergencyStatus::Confirmed;
                 Ok(EmergencyReply::Done)

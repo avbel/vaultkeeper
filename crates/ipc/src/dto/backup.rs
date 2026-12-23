@@ -11,7 +11,7 @@ pub struct BackupStatusDto {
     pub password_set: bool,
     /// Unix seconds.
     pub last_success: Option<u64>,
-    pub last_error: Option<(String, u64)>,
+    pub last_error: Option<(String, Option<vk_vault::BackupProblem>, u64)>,
     pub skipped: u64,
 }
 
@@ -47,7 +47,7 @@ pub struct RestoreOutcomeDto {
     pub skipped_items: u64,
     pub skipped_attachments: u64,
     pub attachments_missing: bool,
-    pub stopped: Option<String>,
+    pub stopped: Option<vk_vault::RestoreStop>,
 }
 
 fn count_to_wire(value: usize) -> u64 {
@@ -106,7 +106,7 @@ impl From<BackupStatus> for BackupStatusDto {
             last_success: status.last_success.map(unix),
             last_error: status
                 .last_error
-                .map(|failure| (failure.message, unix(failure.at))),
+                .map(|failure| (failure.message, failure.problem, unix(failure.at))),
             skipped: u64::try_from(status.skipped).unwrap_or(u64::MAX),
         }
     }
@@ -117,10 +117,13 @@ impl From<BackupStatusDto> for BackupStatus {
         Self {
             password_set: status.password_set,
             last_success: status.last_success.map(from_unix),
-            last_error: status.last_error.map(|(message, at)| BackupFailure {
-                message,
-                at: from_unix(at),
-            }),
+            last_error: status
+                .last_error
+                .map(|(message, problem, at)| BackupFailure {
+                    message,
+                    problem,
+                    at: from_unix(at),
+                }),
             skipped: usize::try_from(status.skipped).unwrap_or(usize::MAX),
         }
     }
@@ -169,6 +172,9 @@ mod tests {
             last_success: Some(from_unix(1_800_000_000)),
             last_error: Some(BackupFailure {
                 message: "The backup folder is not available".to_owned(),
+                problem: Some(vk_vault::BackupProblem::FolderUnavailable(
+                    "/mnt/usb".to_owned(),
+                )),
                 at: from_unix(1_800_000_100),
             }),
             skipped: 4,
@@ -194,7 +200,7 @@ mod tests {
             skipped_items: 4,
             skipped_attachments: 5,
             attachments_missing: true,
-            stopped: Some("the vault was locked".to_owned()),
+            stopped: Some(vk_vault::RestoreStop::Locked),
         };
         assert_eq!(
             RestoreOutcome::from(RestoreOutcomeDto::from(outcome.clone())),

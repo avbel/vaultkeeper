@@ -48,7 +48,7 @@ impl BrowserPairings for BrowserFiles {
     fn remove(&self, public_key: &str) -> HookResult<()> {
         let removed = PairingStore::remove_key(&self.store, public_key).map_err(|error| {
             tracing::warn!(%error, "cannot remove a paired browser");
-            HookError::Failed("Cannot update the paired browsers".to_owned())
+            HookError::Failed(vk_i18n::msg("os-paired-browsers-not-saved"))
         })?;
         if removed {
             // The daemon reloads the store on this notice and drops the key's live sessions.

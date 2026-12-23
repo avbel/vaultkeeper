@@ -43,6 +43,7 @@ fn edit_title(kind: ItemKind, creating: bool) -> String {
 
 pub(super) struct Edit {
     pub(super) id: Option<ItemId>,
+    kind: ItemKind,
     /// The draft the form started from; fields not shown in the form are kept from it.
     base: ItemDraft,
     pub(super) fields: Rc<VecModel<EditField>>,
@@ -109,8 +110,7 @@ impl<S: VaultService> App<S> {
             .as_ref()
             .and_then(|manager| manager.detail.as_ref().map(|detail| detail.draft.clone()));
         if let Some(draft) = draft {
-            let title = edit_title(summary.kind, false);
-            self.open_edit(Some(summary.id), draft, &title);
+            self.open_edit(Some(summary.id), draft, summary.kind);
         }
     }
 
@@ -146,7 +146,7 @@ impl<S: VaultService> App<S> {
         let mut draft = match edit_form::new_draft(kind, folder) {
             Ok(draft) => draft,
             Err(error) => {
-                self.toast(&error.message(), true);
+                self.toast(error.message(), true);
                 return;
             }
         };
@@ -159,13 +159,13 @@ impl<S: VaultService> App<S> {
                         fingerprint,
                     };
                 }
-                Err(error) => self.toast(&error.to_string(), true),
+                Err(error) => self.toast(error.message(), true),
             }
         }
-        self.open_edit(None, draft, &edit_title(kind, true));
+        self.open_edit(None, draft, kind);
     }
 
-    fn open_edit(&self, id: Option<ItemId>, draft: ItemDraft, title: &str) {
+    fn open_edit(&self, id: Option<ItemId>, draft: ItemDraft, kind: ItemKind) {
         self.stop_selecting();
         self.close_detail_naming();
         let mut guard = self.manager.borrow_mut();
@@ -175,7 +175,7 @@ impl<S: VaultService> App<S> {
         let fields = Rc::new(VecModel::from(edit_form::edit_fields(&draft)));
         let folder_index = folder_index(&manager.folder_choices, draft.folder_id.as_ref());
         let window = &manager.window;
-        window.set_edit_title(title.into());
+        window.set_edit_title(edit_title(kind, id.is_none()).into());
         window.set_edit_fields(ModelRc::from(Rc::clone(&fields)));
         window.set_edit_error(SharedString::new());
         window.set_edit_favorite(draft.favorite);
@@ -194,12 +194,23 @@ impl<S: VaultService> App<S> {
         window.set_detail_mode(2);
         manager.edit = Some(Edit {
             id,
+            kind,
             folder_id: draft.folder_id.clone(),
             base: draft,
             fields,
         });
         drop(guard);
         self.update_ticker();
+    }
+
+    pub(super) fn relabel_edit(&self) {
+        if let Some(manager) = self.manager.borrow().as_ref()
+            && let Some(edit) = manager.edit.as_ref()
+        {
+            edit_form::relabel(&edit.fields, &edit.base);
+            let title = edit_title(edit.kind, edit.id.is_none());
+            manager.window.set_edit_title(title.into());
+        }
     }
 
     /// The edit form's biometric warning follows the setting while the form is open.
@@ -286,7 +297,7 @@ impl<S: VaultService> App<S> {
     /// A pasted private key in another format becomes OpenSSH with its public key and
     /// fingerprint. An unchanged key is left alone: re-encoding OpenSSH picks a new random
     /// check value, so every save would rewrite the item.
-    fn normalize_ssh_key(&self, draft: ItemDraft) -> Result<ItemDraft, String> {
+    fn normalize_ssh_key(&self, draft: ItemDraft) -> Result<ItemDraft, vk_i18n::Message> {
         let ItemData::SshKey { private_key, .. } = &draft.data else {
             return Ok(draft);
         };
@@ -311,7 +322,7 @@ impl<S: VaultService> App<S> {
                 ..draft
             }),
             Ok(None) => Ok(draft),
-            Err(error) => Err(error.to_string()),
+            Err(error) => Err(error.message()),
         }
     }
 
@@ -401,16 +412,24 @@ impl<S: VaultService> App<S> {
             Ok(draft) => draft,
             Err(error) => {
                 if let Some(manager) = self.manager.borrow().as_ref() {
-                    manager.window.set_edit_error(error.into());
+                    self.show_text(
+                        &manager.window,
+                        ManagerWindow::get_edit_error,
+                        ManagerWindow::set_edit_error,
+                        error,
+                    );
                 }
                 return;
             }
         };
         if self.vault.is_offline() {
             if let Some(manager) = self.manager.borrow().as_ref() {
-                manager
-                    .window
-                    .set_edit_error(vk_i18n::t("edit-offline-save").into());
+                self.show_text(
+                    &manager.window,
+                    ManagerWindow::get_edit_error,
+                    ManagerWindow::set_edit_error,
+                    vk_i18n::msg("edit-offline-save"),
+                );
             }
             return;
         }
@@ -440,20 +459,22 @@ impl<S: VaultService> App<S> {
             // again is refused the same way, and Cancel shows the version from elsewhere.
             Err(vk_vault::Error::Conflict) => {
                 manager.switch_to = None;
-                manager.window.set_edit_error(
-                    vk_i18n::t1(
-                        "edit-conflict-hint",
-                        "message",
-                        vk_i18n::t("error-conflict"),
-                    )
-                    .into(),
+                self.show_text(
+                    &manager.window,
+                    ManagerWindow::get_edit_error,
+                    ManagerWindow::set_edit_error,
+                    vk_i18n::msg("edit-conflict-hint")
+                        .with("message", vk_i18n::msg("error-conflict")),
                 );
             }
             Err(error) => {
                 manager.switch_to = None;
-                manager
-                    .window
-                    .set_edit_error(crate::viewmodel::error_text(error).into());
+                self.show_text(
+                    &manager.window,
+                    ManagerWindow::get_edit_error,
+                    ManagerWindow::set_edit_error,
+                    crate::viewmodel::error_text(error),
+                );
             }
         }
         drop(guard);

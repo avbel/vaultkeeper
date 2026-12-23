@@ -61,12 +61,12 @@ pub enum Reject {
 
 impl Reject {
     #[must_use]
-    pub fn message(self) -> String {
+    pub fn message(self) -> vk_i18n::Message {
         match self {
             Self::NeedsModifier => {
-                vk_i18n::t1("hotkey-err-needs-modifier", "modifiers", MODIFIER_HINT)
+                vk_i18n::msg("hotkey-err-needs-modifier").with("modifiers", MODIFIER_HINT)
             }
-            Self::UnsupportedKey => vk_i18n::t("hotkey-err-unsupported-key"),
+            Self::UnsupportedKey => vk_i18n::msg("hotkey-err-unsupported-key"),
         }
     }
 }

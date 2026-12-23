@@ -31,6 +31,7 @@ use std::{
     thread::JoinHandle,
     time::Duration,
 };
+use vk_i18n::Message;
 
 use zeroize::Zeroizing;
 
@@ -53,44 +54,48 @@ const POLL: Duration = Duration::from_millis(40);
 /// Wayland tells a client nothing about other windows, so the "app to type into" is always the
 /// window that gets the focus when the panel closes. A pid no process of ours can have.
 const PREVIOUS_WINDOW_PID: i32 = 1;
-const PREVIOUS_WINDOW: &str = "the previous window";
-
-pub const NEEDS_WAYLAND: &str = "Auto-type needs a Wayland session; it cannot type in X11 sessions";
 
 pub(super) enum Failure {
     /// This link cannot work here; the next one is tried.
-    Unavailable(String),
+    Unavailable(Message),
     /// The portal would type the text wrong with this keyboard layout. Nothing was typed or asked
     /// for yet, so a link that brings its own keymap may type instead.
-    Refused(String),
-    Stopped(String),
+    Refused(Message),
+    Stopped(Message),
     /// The user closed the permission dialog.
     Dismissed,
     Cancelled,
 }
 
 impl Failure {
+    /// English, for the log.
     fn reason(&self) -> String {
         match self {
             Self::Unavailable(reason) | Self::Refused(reason) | Self::Stopped(reason) => {
-                reason.clone()
+                reason.english()
             }
             Self::Dismissed => "the keyboard permission dialog was dismissed".to_owned(),
             Self::Cancelled => "cancelled".to_owned(),
         }
     }
 
+    fn into_reason(self) -> Message {
+        match self {
+            Self::Unavailable(reason) | Self::Refused(reason) | Self::Stopped(reason) => reason,
+            Self::Dismissed => vk_i18n::msg("autotype-dialog-dismissed"),
+            Self::Cancelled => vk_i18n::msg("hook-cancelled"),
+        }
+    }
+
     fn into_hook(self) -> HookError {
         match self {
             Self::Unavailable(reason) => {
-                HookError::Failed(format!("Auto-type is unavailable: {reason}"))
+                HookError::Failed(vk_i18n::msg("autotype-unavailable").with("reason", reason))
             }
             Self::Refused(reason) | Self::Stopped(reason) => {
-                HookError::Failed(format!("Auto-type stopped: {reason}"))
+                HookError::Failed(vk_i18n::msg("autotype-stopped").with("reason", reason))
             }
-            Self::Dismissed => HookError::Failed(
-                "Auto-type stopped: the keyboard permission dialog was dismissed".to_owned(),
-            ),
+            Self::Dismissed => HookError::Failed(vk_i18n::msg("autotype-dialog-dismissed")),
             Self::Cancelled => HookError::Cancelled,
         }
     }
@@ -117,7 +122,7 @@ const KEYBOARD_NOT_READ: &str = "it was not read before the Quick Panel closed";
 
 /// Reads the keyboard for the typing job that follows, and answers at once when the job is
 /// certain to be refused, so the Quick Panel can say so while it is still open.
-pub(super) fn read_keyboard(focused: &slint::Window, strokes: &[Stroke]) -> Option<String> {
+pub(super) fn read_keyboard(focused: &slint::Window, strokes: &[Stroke]) -> Option<Message> {
     let reading = focused_keyboard::read(focused);
     if let Err(reason) = &reading.keyboard {
         tracing::warn!(reason, "cannot read the keyboard layout");
@@ -142,14 +147,12 @@ fn early_refusal(
     portal_only: bool,
     keyboard: Result<&typeable::Seen, &str>,
     keysyms: &[u32],
-) -> Option<String> {
+) -> Option<Message> {
     if !portal_only {
         return None;
     }
     match typeable::examine(desktop, keyboard, keysyms) {
-        typeable::Verdict::Refuse(refusal) => {
-            Some(refusal_failure(&refusal).into_hook().to_string())
-        }
+        typeable::Verdict::Refuse(refusal) => Some(refusal_failure(&refusal).into_hook().message()),
         _ => None,
     }
 }
@@ -157,34 +160,32 @@ fn early_refusal(
 pub(super) fn previous_window() -> TypingTarget {
     TypingTarget {
         pid: PREVIOUS_WINDOW_PID,
-        name: PREVIOUS_WINDOW.to_owned(),
+        name: String::new(),
     }
 }
 
 /// Why typing cannot work in this session at all; the rest is only known by trying.
-pub(super) fn session_problem() -> Option<&'static str> {
+pub(super) fn session_problem() -> Option<Message> {
     problem_for(std::env::var_os("WAYLAND_DISPLAY").as_deref())
 }
 
-fn problem_for(wayland_display: Option<&std::ffi::OsStr>) -> Option<&'static str> {
+fn problem_for(wayland_display: Option<&std::ffi::OsStr>) -> Option<Message> {
     wayland_display
         .is_none_or(std::ffi::OsStr::is_empty)
-        .then_some(NEEDS_WAYLAND)
+        .then(|| vk_i18n::msg("autotype-needs-wayland"))
 }
 
 pub(super) fn start(target: &TypingTarget, strokes: Vec<Stroke>, done: AutoTypeDone) {
     if SESSION.with_borrow(Option::is_some) || WORKER.with_borrow(|worker| busy(worker.as_ref())) {
-        done(Err(HookError::Failed(
-            "Auto-type is already running".to_owned(),
-        )));
+        done(Err(HookError::Failed(vk_i18n::msg(
+            "autotype-already-running",
+        ))));
         return;
     }
     let keysyms = keysym::keysyms_of(&strokes);
     drop(strokes);
     let Ok(keysyms) = keysyms else {
-        done(Err(HookError::Failed(
-            "Auto-type stopped: the text has a character that cannot be typed".to_owned(),
-        )));
+        done(Err(HookError::Failed(vk_i18n::msg("autotype-untypable"))));
         return;
     };
     let keyboard = KEYBOARD
@@ -202,9 +203,9 @@ pub(super) fn start(target: &TypingTarget, strokes: Vec<Stroke>, done: AutoTypeD
         Ok(worker) => WORKER.set(Some(worker)),
         Err(error) => {
             tracing::warn!(%error, target = target.name, "cannot start the typing thread");
-            done(Err(HookError::Failed(
-                "Auto-type stopped: cannot start typing".to_owned(),
-            )));
+            done(Err(HookError::Failed(vk_i18n::msg(
+                "autotype-cannot-start",
+            ))));
             return;
         }
     }
@@ -237,9 +238,9 @@ fn poll() {
         let outcome = match slot.as_ref()?.results.try_recv() {
             Ok(outcome) => outcome,
             Err(TryRecvError::Empty) => return None,
-            Err(TryRecvError::Disconnected) => Err(Failure::Stopped(
-                "the typing thread ended unexpectedly".to_owned(),
-            )),
+            Err(TryRecvError::Disconnected) => {
+                Err(Failure::Stopped(vk_i18n::msg("autotype-why-thread")))
+            }
         };
         slot.take().map(|session| (session, outcome))
     });
@@ -268,8 +269,9 @@ fn run(
     if cancel.load(Ordering::Relaxed) {
         return Err(Failure::Cancelled);
     }
-    let data_dir = layout::data_dir()
-        .map_err(|error| Failure::Stopped(format!("no data directory ({error})")))?;
+    let data_dir = layout::data_dir().map_err(|error| {
+        Failure::Stopped(vk_i18n::msg("autotype-why-no-data-dir").with("error", error.to_string()))
+    })?;
     chain(
         || {
             remote_desktop::type_keysyms(
@@ -305,7 +307,7 @@ fn chain(
     match portal() {
         Err(Failure::Unavailable(portal)) => match wlroots() {
             Err(Failure::Unavailable(wlroots)) => {
-                Err(Failure::Unavailable(both_unavailable(&portal, &wlroots)))
+                Err(Failure::Unavailable(both_unavailable(portal, wlroots)))
             }
             other => other,
         },
@@ -318,8 +320,10 @@ fn chain(
     }
 }
 
-fn both_unavailable(portal: &str, wlroots: &str) -> String {
-    format!("{portal}; {wlroots}")
+fn both_unavailable(portal: Message, wlroots: Message) -> Message {
+    vk_i18n::msg("autotype-why-both")
+        .with("first", portal)
+        .with("second", wlroots)
 }
 
 #[cfg(test)]
@@ -346,21 +350,31 @@ mod tests {
 
     #[test]
     fn no_wayland_display_means_no_auto_type() {
-        assert_eq!(problem_for(None), Some(NEEDS_WAYLAND));
-        assert_eq!(problem_for(Some(OsStr::new(""))), Some(NEEDS_WAYLAND));
+        assert_eq!(
+            problem_for(None),
+            Some(vk_i18n::msg("autotype-needs-wayland"))
+        );
+        assert_eq!(
+            problem_for(Some(OsStr::new(""))),
+            Some(vk_i18n::msg("autotype-needs-wayland"))
+        );
         assert_eq!(problem_for(Some(OsStr::new("wayland-0"))), None);
     }
 
     #[test]
     fn the_reason_names_both_links_that_were_tried() {
         assert_eq!(
-            both_unavailable("no RemoteDesktop portal", "no virtual keyboard"),
+            both_unavailable(
+                "no RemoteDesktop portal".into(),
+                "no virtual keyboard".into()
+            )
+            .to_string(),
             "no RemoteDesktop portal; no virtual keyboard"
         );
     }
 
     fn unavailable(reason: &str) -> Result<(), Failure> {
-        Err(Failure::Unavailable(reason.to_owned()))
+        Err(Failure::Unavailable(reason.into()))
     }
 
     #[test]
@@ -368,21 +382,21 @@ mod tests {
         assert!(chain(|| unavailable("no portal"), || Ok(())).is_ok());
         let both = chain(|| unavailable("no portal"), || unavailable("no keyboard"));
         assert!(
-            matches!(both, Err(Failure::Unavailable(text)) if text == "no portal; no keyboard")
+            matches!(both, Err(Failure::Unavailable(text)) if text.to_string() == "no portal; no keyboard")
         );
     }
 
     #[test]
     fn a_text_the_portal_refuses_is_typed_by_the_virtual_keyboard_when_there_is_one() {
-        let refused = || Err(Failure::Refused("the layout lacks characters".to_owned()));
+        let refused = || Err(Failure::Refused("the layout lacks characters".into()));
         assert!(chain(refused, || Ok(())).is_ok());
         let alone = chain(refused, || unavailable("no keyboard"));
         assert_eq!(
             alone.map_err(|failure| failure.into_hook().to_string()),
             Err("Auto-type stopped: the layout lacks characters".to_owned())
         );
-        let broke = chain(refused, || Err(Failure::Stopped("half-way".to_owned())));
-        assert!(matches!(broke, Err(Failure::Stopped(text)) if text == "half-way"));
+        let broke = chain(refused, || Err(Failure::Stopped("half-way".into())));
+        assert!(matches!(broke, Err(Failure::Stopped(text)) if text.to_string() == "half-way"));
     }
 
     #[test]
@@ -425,7 +439,7 @@ mod tests {
         for failure in [
             Failure::Dismissed,
             Failure::Cancelled,
-            Failure::Stopped("half-way".to_owned()),
+            Failure::Stopped("half-way".into()),
         ] {
             assert!(chain(|| Err(failure), next).is_err());
         }
@@ -443,7 +457,9 @@ mod tests {
         };
         let cyrillic = [keysym::keysym_of('Ж').expect("typeable")];
         assert_eq!(
-            early_refusal(Desktop::Other, true, Ok(&seen), &cyrillic).as_deref(),
+            early_refusal(Desktop::Other, true, Ok(&seen), &cyrillic)
+                .map(|text| text.to_string())
+                .as_deref(),
             Some(
                 "Auto-type stopped: the active keyboard layout lacks some characters; switch it or copy"
             )
@@ -463,7 +479,7 @@ mod tests {
         );
         assert!(
             early_refusal(Desktop::Other, true, Err("no keyboard"), &cyrillic)
-                .is_some_and(|text| text.ends_with("copy instead (no keyboard)"))
+                .is_some_and(|text| text.to_string().ends_with("copy instead (no keyboard)"))
         );
     }
 
@@ -480,7 +496,9 @@ mod tests {
             None
         );
         assert_eq!(
-            early_refusal(Desktop::Kde, true, Ok(&seen(1 << 1)), &cyrillic).as_deref(),
+            early_refusal(Desktop::Kde, true, Ok(&seen(1 << 1)), &cyrillic)
+                .map(|text| text.to_string())
+                .as_deref(),
             Some(
                 "Auto-type stopped: a locked modifier such as Caps Lock would change the text; turn it off"
             )
@@ -490,7 +508,7 @@ mod tests {
     #[test]
     fn failures_read_as_hook_errors() {
         assert_eq!(
-            Failure::Unavailable("x".to_owned()).into_hook().to_string(),
+            Failure::Unavailable("x".into()).into_hook().to_string(),
             "Auto-type is unavailable: x"
         );
         assert_eq!(

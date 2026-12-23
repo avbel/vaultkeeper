@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use vk_crypto::{EncString, Kdf, MasterKey, SymmetricKey};
 use zeroize::Zeroizing;
 
-use crate::{Error, Result, keys::parse};
+use crate::{BackupProblem, Error, Result, keys::parse};
 
 const SALT_LEN: usize = 16;
 const KDF_TYPE_PBKDF2: u8 = 0;
@@ -84,9 +84,7 @@ pub(crate) fn seal(plain: &str, password: &str, kdf: Kdf) -> Result<String> {
 pub(crate) fn open(file: &str, password: &str) -> Result<Zeroizing<String>> {
     let envelope: Envelope = serde_json::from_str(file)?;
     if !envelope.encrypted || !envelope.password_protected {
-        return Err(Error::Backup(
-            "This is not a password-protected export".to_owned(),
-        ));
+        return Err(Error::Backup(BackupProblem::NotPasswordProtected));
     }
     let kdf = Kdf::from_wire(
         envelope.kdf_type,

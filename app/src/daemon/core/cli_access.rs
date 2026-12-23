@@ -128,7 +128,7 @@ impl Daemon {
     fn create_cli_send(self: &Arc<Self>, send: NewSend) -> Pending {
         let draft = match send_view::build_draft(form(send, unix_now()), None) {
             Ok(draft) => draft,
-            Err(message) => return Box::pin(ready(Response::SendFailed(message))),
+            Err(message) => return Box::pin(ready(Response::SendFailed(message.english()))),
         };
         if let Some(error) = self.session_error() {
             return Box::pin(ready(self.cli_response(Err(error))));
@@ -140,7 +140,7 @@ impl Daemon {
         let created = self.runtime.spawn(async move {
             let saved = match daemon.vault.save_send(None, draft).await {
                 Ok(saved) => saved,
-                Err(error) => return Response::SendFailed(viewmodel::error_text(&error)),
+                Err(error) => return Response::SendFailed(viewmodel::error_text(&error).english()),
             };
             match daemon.vault.send_link(&saved.id) {
                 Ok(link) => {
@@ -151,7 +151,9 @@ impl Daemon {
                     Response::SendLink(link)
                 }
                 // The Send exists; saying it failed would invite a duplicate.
-                Err(error) => Response::SendLinkUnavailable(viewmodel::error_text(&error)),
+                Err(error) => {
+                    Response::SendLinkUnavailable(viewmodel::error_text(&error).english())
+                }
             }
         });
         Box::pin(async move { created.await.unwrap_or(Response::Unavailable) })
@@ -221,7 +223,7 @@ impl Daemon {
                 Err(error) if error.is_offline() => Response::Offline,
                 Err(Error::Locked) => Response::Locked,
                 Err(Error::LoggedOut) => Response::LoggedOut,
-                Err(error) => Response::SyncFailed(viewmodel::error_text(&error)),
+                Err(error) => Response::SyncFailed(viewmodel::error_text(&error).english()),
             }
         });
         Box::pin(async move { synced.await.unwrap_or(Response::Unavailable) })
@@ -237,7 +239,7 @@ impl Daemon {
             Err(Error::LoggedOut) => Response::LoggedOut,
             Err(Error::NotFound) => Response::NotFound,
             Err(Error::NoSuchField) => Response::NoSuchField,
-            Err(error) => Response::Failed(viewmodel::error_text(&error)),
+            Err(error) => Response::Failed(viewmodel::error_text(&error).english()),
         }
     }
 

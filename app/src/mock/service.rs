@@ -6,7 +6,8 @@ use std::{
 
 use tokio::sync::watch;
 use vk_vault::{
-    DuoPrompt, Error, Result, TotpCode, TwoFactorProvider, VaultService,
+    BackupProblem, DeviceLoginProblem, DuoPrompt, Error, Result, TotpCode, TwoFactorProvider,
+    VaultService,
     model::{
         AccountEncryption, AccountView, AttachmentView, AuthRequestView, BackupMode, BackupOutcome,
         BackupRequest, BackupStatus, BatchAction, CollectionView, CopyField, EmergencyReply,
@@ -249,9 +250,7 @@ impl VaultService for MockVault {
         self.delay().await;
         self.online()?;
         if email.contains("unknown") {
-            return Err(Error::DeviceLogin(
-                "This server only accepts a login request from a device it knows".to_owned(),
-            ));
+            return Err(Error::DeviceLogin(DeviceLoginProblem::UnknownDevice));
         }
         self.guard().device_login = Some(DeviceLogin {
             server,
@@ -1087,9 +1086,7 @@ impl VaultService for MockVault {
         let index = inner.active.ok_or(Error::LoggedOut)?;
         if !export {
             if !inner.accounts[index].backup.password_set {
-                return Err(Error::Backup(
-                    "Set a backup password in Settings first".into(),
-                ));
+                return Err(Error::Backup(BackupProblem::NoPassword));
             }
             inner.accounts[index].backup.last_success = Some(std::time::SystemTime::now());
             inner.accounts[index].backup.last_error = None;

@@ -16,6 +16,7 @@ pub mod cli_exit;
 pub mod cli_generate;
 pub mod cli_run;
 pub mod daemon;
+pub mod dates;
 pub mod detail;
 pub mod edit_form;
 pub mod emergency_view;

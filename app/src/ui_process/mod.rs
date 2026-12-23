@@ -225,9 +225,9 @@ mod tests {
             request_id: 1,
             prompt: SshPrompt {
                 kind: SshApprovalKind::Sign,
-                process: "git".to_owned(),
+                process: "git".into(),
                 pid: None,
-                key_name: "deploy".to_owned(),
+                key_name: "deploy".into(),
                 fingerprint: "SHA256:abc".to_owned(),
                 cipher_id: "c1".to_owned(),
                 reprompt: false,

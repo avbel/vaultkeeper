@@ -58,6 +58,8 @@ pub struct FieldSpec {
     /// Plain value, or the masked form for secrets.
     pub value: String,
     pub copyable: bool,
+    /// Key of its name inside "Copied …", for a field without a [`CopyField`].
+    copied: Option<&'static str>,
 }
 
 impl FieldSpec {
@@ -70,6 +72,22 @@ impl FieldSpec {
             secret: None,
             value: value.to_owned(),
             copyable: true,
+            copied: None,
+        }
+    }
+
+    const fn copied_as(mut self, key: &'static str) -> Self {
+        self.copied = Some(key);
+        self
+    }
+
+    /// Its name inside "Copied …"; a custom field has only the name the user gave it.
+    #[must_use]
+    pub fn copy_label(&self) -> vk_i18n::Message {
+        match (self.copied, self.copy) {
+            (Some(key), _) => vk_i18n::msg(key),
+            (None, Some(CopyField::Custom(_)) | None) => self.label.as_str().into(),
+            (None, Some(field)) => crate::viewmodel::copy_label(field),
         }
     }
 
@@ -80,6 +98,14 @@ impl FieldSpec {
             value: masked,
             ..Self::plain(label, "", copy)
         }
+    }
+
+    /// Whether both show the same secret. Its label follows the language, except for a custom
+    /// field, whose place alone does not tell it from another one.
+    #[must_use]
+    pub fn is_same_field(&self, other: &Self) -> bool {
+        self.secret == other.secret
+            && (!matches!(self.secret, Some(Secret::Custom(_))) || self.label == other.label)
     }
 
     const fn with_kind(mut self, kind: FieldKind) -> Self {
@@ -140,6 +166,13 @@ fn push_plain(out: &mut Vec<FieldSpec>, label: &str, value: &str, copy: Option<C
     }
 }
 
+/// A field the vault does not copy itself; `copied` is its name inside "Copied …".
+fn push_local(out: &mut Vec<FieldSpec>, label: &'static str, value: &str, copied: &'static str) {
+    if !value.is_empty() {
+        out.push(FieldSpec::plain(&vk_i18n::t(label), value, None).copied_as(copied));
+    }
+}
+
 fn push_secret(
     out: &mut Vec<FieldSpec>,
     label: &str,
@@ -171,8 +204,13 @@ fn identity_fields(out: &mut Vec<FieldSpec>, identity: &IdentityData) {
         ],
         " ",
     );
-    push_plain(out, &vk_i18n::t("field-name"), &name, None);
-    push_plain(out, &vk_i18n::t("field-company"), &identity.company, None);
+    push_local(out, "field-name", &name, "copy-label-name");
+    push_local(
+        out,
+        "field-company",
+        &identity.company,
+        "copy-label-company",
+    );
     push_plain(
         out,
         &vk_i18n::t("field-email"),
@@ -202,31 +240,37 @@ fn identity_fields(out: &mut Vec<FieldSpec>, identity: &IdentityData) {
     if !address.is_empty() {
         out.push(
             FieldSpec::plain(&vk_i18n::t("field-address"), &address, None)
+                .copied_as("copy-label-address")
                 .with_kind(FieldKind::Multiline),
         );
     }
-    push_plain(out, &vk_i18n::t("field-username"), &identity.username, None);
-    push_secret(
+    push_local(
         out,
-        &vk_i18n::t("field-ssn"),
-        &identity.ssn,
-        Secret::Ssn,
-        None,
+        "field-username",
+        &identity.username,
+        "copy-label-username",
     );
-    push_secret(
-        out,
-        &vk_i18n::t("field-passport"),
-        &identity.passport_number,
-        Secret::Passport,
-        None,
-    );
-    push_secret(
-        out,
-        &vk_i18n::t("field-license"),
-        &identity.license_number,
-        Secret::License,
-        None,
-    );
+    if !identity.ssn.is_empty() {
+        let label = vk_i18n::t("field-ssn");
+        out.push(
+            FieldSpec::secret(&label, Secret::Ssn, None, MASK.to_owned())
+                .copied_as("copy-label-ssn"),
+        );
+    }
+    if !identity.passport_number.is_empty() {
+        let label = vk_i18n::t("field-passport");
+        out.push(
+            FieldSpec::secret(&label, Secret::Passport, None, MASK.to_owned())
+                .copied_as("copy-label-record-passport-number"),
+        );
+    }
+    if !identity.license_number.is_empty() {
+        let label = vk_i18n::t("field-license");
+        out.push(
+            FieldSpec::secret(&label, Secret::License, None, MASK.to_owned())
+                .copied_as("copy-label-record-license-number"),
+        );
+    }
 }
 
 fn record_fields(out: &mut Vec<FieldSpec>, record: &RecordData) {
@@ -241,6 +285,38 @@ fn record_fields(out: &mut Vec<FieldSpec>, record: &RecordData) {
             push_plain(out, &label, &display, copy);
         }
     }
+}
+
+fn ssh_key_fields(
+    out: &mut Vec<FieldSpec>,
+    private_key: &str,
+    public_key: &str,
+    fingerprint: &str,
+) {
+    if !public_key.is_empty() {
+        out.push(
+            FieldSpec::plain(
+                &vk_i18n::t("field-public-key"),
+                public_key,
+                Some(CopyField::SshPublicKey),
+            )
+            .mono(),
+        );
+    }
+    if !fingerprint.is_empty() {
+        out.push(
+            FieldSpec::plain(&vk_i18n::t("field-fingerprint"), fingerprint, None)
+                .copied_as("copy-label-fingerprint")
+                .mono(),
+        );
+    }
+    push_secret(
+        out,
+        &vk_i18n::t("field-private-key"),
+        private_key,
+        Secret::PrivateKey,
+        Some(CopyField::SshPrivateKey),
+    );
 }
 
 fn data_fields(out: &mut Vec<FieldSpec>, data: &ItemData) {
@@ -273,7 +349,9 @@ fn data_fields(out: &mut Vec<FieldSpec>, data: &ItemData) {
             for (index, uri) in uris.iter().enumerate().filter(|(_, uri)| !uri.is_empty()) {
                 let copy = (index == 0).then_some(CopyField::Uri);
                 out.push(
-                    FieldSpec::plain(&vk_i18n::t("field-uri"), uri, copy).with_kind(FieldKind::Uri),
+                    FieldSpec::plain(&vk_i18n::t("field-uri"), uri, copy)
+                        .copied_as("copy-label-uri")
+                        .with_kind(FieldKind::Uri),
                 );
             }
         }
@@ -285,8 +363,13 @@ fn data_fields(out: &mut Vec<FieldSpec>, data: &ItemData) {
             exp_year,
             code,
         } => {
-            push_plain(out, &vk_i18n::t("field-cardholder"), cardholder_name, None);
-            push_plain(out, &vk_i18n::t("field-brand"), brand, None);
+            push_local(
+                out,
+                "field-cardholder",
+                cardholder_name,
+                "copy-label-cardholder",
+            );
+            push_local(out, "field-brand", brand, "copy-label-brand");
             if !number.is_empty() {
                 let masked = masked_card(number);
                 out.push(FieldSpec::secret(
@@ -297,7 +380,7 @@ fn data_fields(out: &mut Vec<FieldSpec>, data: &ItemData) {
                 ));
             }
             let expiry = join_nonempty(&[exp_month, exp_year], " / ");
-            push_plain(out, &vk_i18n::t("field-expires"), &expiry, None);
+            push_local(out, "field-expires", &expiry, "copy-label-expires");
             push_secret(
                 out,
                 &vk_i18n::t("field-security-code"),
@@ -313,28 +396,7 @@ fn data_fields(out: &mut Vec<FieldSpec>, data: &ItemData) {
             public_key,
             fingerprint,
         } => {
-            if !public_key.is_empty() {
-                out.push(
-                    FieldSpec::plain(
-                        &vk_i18n::t("field-public-key"),
-                        public_key,
-                        Some(CopyField::SshPublicKey),
-                    )
-                    .mono(),
-                );
-            }
-            if !fingerprint.is_empty() {
-                out.push(
-                    FieldSpec::plain(&vk_i18n::t("field-fingerprint"), fingerprint, None).mono(),
-                );
-            }
-            push_secret(
-                out,
-                &vk_i18n::t("field-private-key"),
-                private_key,
-                Secret::PrivateKey,
-                Some(CopyField::SshPrivateKey),
-            );
+            ssh_key_fields(out, private_key, public_key, fingerprint);
         }
         ItemData::SecureNote => {}
     }
@@ -451,6 +513,27 @@ mod tests {
                 "https://gist.github.com".to_owned(),
             ],
         })
+    }
+
+    #[test]
+    fn copy_labels_read_as_part_of_a_sentence() {
+        let specs = fields(&draft(ItemData::Identity(Box::new(IdentityData {
+            company: "ACME".to_owned(),
+            username: "sam".to_owned(),
+            ssn: Zeroizing::new("123-45-6789".to_owned()),
+            ..IdentityData::default()
+        }))));
+        let labels: Vec<String> = specs
+            .iter()
+            .map(|spec| spec.copy_label().to_string())
+            .collect();
+        assert_eq!(labels, ["company", "username", "SSN"]);
+        assert_eq!(
+            FieldSpec::plain("My PIN", "1", Some(CopyField::Custom(0)))
+                .copy_label()
+                .to_string(),
+            "My PIN"
+        );
     }
 
     #[test]

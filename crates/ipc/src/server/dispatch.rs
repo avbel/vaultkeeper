@@ -364,12 +364,10 @@ async fn clipboard_call(
             clear_after_secs,
         } = call
         {
-            return clipboard
-                .copy(&text, clear_after_secs.map(Duration::from_secs))
-                .map_err(WireError::internal);
+            return Reply::Copied(clipboard.copy(&text, clear_after_secs.map(Duration::from_secs)));
         }
         clipboard.clear_if_ours();
-        Ok(())
+        Reply::Unit
     })
     .await
 }
@@ -399,7 +397,7 @@ async fn with_clipboard<F>(
     work: F,
 ) -> Result<Reply, WireError>
 where
-    F: FnOnce(&dyn ClipboardHost) -> Result<(), WireError> + Send + 'static,
+    F: FnOnce(&dyn ClipboardHost) -> Reply + Send + 'static,
 {
     let Some(clipboard) = clipboard else {
         return Err(WireError::internal(
@@ -408,8 +406,7 @@ where
     };
     tokio::task::spawn_blocking(move || work(clipboard.as_ref()))
         .await
-        .map_err(|error| WireError::internal(format!("daemon task failed: {error}")))?
-        .map(|()| Reply::Unit)
+        .map_err(|error| WireError::internal(format!("daemon task failed: {error}")))
 }
 
 async fn with_touch_id<S, F>(

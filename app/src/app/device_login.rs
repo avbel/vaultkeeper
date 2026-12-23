@@ -2,6 +2,7 @@
 //! phrase and asks every few seconds whether a device already logged in approved it. Two-step
 //! login and new-device verification still apply after the approval and reuse the form's steps.
 
+use crate::ui::LoginWindow;
 use std::{sync::Arc, time::Duration};
 
 use slint::{SharedString, TimerMode};
@@ -10,7 +11,7 @@ use vk_vault::{
     model::{LoginStep, TwoFactorAnswer},
 };
 
-use super::{App, auth::show_login_error, handler};
+use super::{App, handler};
 use crate::server_url;
 
 /// The login form's step that waits for the approval.
@@ -25,13 +26,23 @@ impl<S: VaultService> App<S> {
         let server = match server_url::normalize(&window.get_server()) {
             Ok(server) => server.url,
             Err(error) => {
-                window.set_server_error(error.message().into());
+                self.show_text(
+                    &window,
+                    LoginWindow::get_server_error,
+                    LoginWindow::set_server_error,
+                    error.message(),
+                );
                 return;
             }
         };
         let email = window.get_email().trim().to_owned();
         if email.is_empty() {
-            window.set_error_text(vk_i18n::t("auth-enter-email").into());
+            self.show_text(
+                &window,
+                LoginWindow::get_error_text,
+                LoginWindow::set_error_text,
+                vk_i18n::msg("auth-enter-email"),
+            );
             return;
         }
         self.remember_last_login(&server, &email);
@@ -60,7 +71,7 @@ impl<S: VaultService> App<S> {
                 }
                 self.resume_device_poll();
             }
-            Err(error) => show_login_error(&window, &error),
+            Err(error) => self.show_login_error(&window, &error),
         }
     }
 

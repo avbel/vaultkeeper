@@ -9,9 +9,9 @@ use std::{collections::HashMap, sync::Arc, time::Duration};
 use vk_api::models::{Attachment, Cipher};
 use vk_crypto::{EncString, SymmetricKey};
 
-use super::{Ctx, Inner, backup::ALREADY_RUNNING};
+use super::{Ctx, Inner};
 use crate::{
-    Error, Result,
+    BackupProblem, Error, RestoreStop, Result,
     backup::{
         export,
         restore::{
@@ -34,26 +34,22 @@ const RATE_LIMIT_WAITS: [Duration; 3] = [
     Duration::from_secs(30),
     Duration::from_secs(60),
 ];
-const STOPPED_LOCKED: &str = "the vault was locked";
-const STOPPED_OFFLINE: &str = "the server could not be reached";
-const STOPPED_SESSION: &str = "the server ended the session";
-const STOPPED_LIMITED: &str = "the server is refusing more requests for now";
 
 /// What to do after a failed server call.
 enum Failure {
-    Stop(&'static str),
+    Stop(RestoreStop),
     Skip,
 }
 
 fn classify(error: &Error) -> Failure {
     match error {
-        Error::Locked | Error::LoggedOut => Failure::Stop(STOPPED_LOCKED),
-        Error::Api(vk_api::Error::Unauthorized) => Failure::Stop(STOPPED_SESSION),
+        Error::Locked | Error::LoggedOut => Failure::Stop(RestoreStop::Locked),
+        Error::Api(vk_api::Error::Unauthorized) => Failure::Stop(RestoreStop::SessionEnded),
         Error::Api(vk_api::Error::Server {
             status: TOO_MANY_REQUESTS,
             ..
-        }) => Failure::Stop(STOPPED_LIMITED),
-        error if error.is_offline() => Failure::Stop(STOPPED_OFFLINE),
+        }) => Failure::Stop(RestoreStop::RateLimited),
+        error if error.is_offline() => Failure::Stop(RestoreStop::Offline),
         _ => Failure::Skip,
     }
 }
@@ -98,7 +94,7 @@ impl Inner {
 
     async fn run_restore(self: &Arc<Self>, request: RestoreRequest) -> Result<RestoreOutcome> {
         let Ok(_running) = self.backup_lock.try_lock() else {
-            return Err(Error::Backup(ALREADY_RUNNING.to_owned()));
+            return Err(Error::Backup(BackupProblem::AlreadyRunning));
         };
         let ctx = self.writable_ctx()?;
         let opened = self.open_backup(&ctx, request).await?;
@@ -113,7 +109,7 @@ impl Inner {
             &vault.folders,
         );
         if let Err(reason) = self.create_folders(&mut run, folder_plan).await {
-            run.outcome.stopped = Some(reason.to_owned());
+            run.outcome.stopped = Some(reason);
         } else {
             self.restore_items(&mut run, targets, &vault).await;
         }
@@ -131,7 +127,7 @@ impl Inner {
     async fn restore_items(self: &Arc<Self>, run: &mut Run, targets: Vec<Target>, vault: &Vault) {
         for (index, target) in targets.into_iter().enumerate() {
             if let Some(reason) = self.stop_reason(&run.ctx) {
-                run.outcome.stopped = Some(reason.to_owned());
+                run.outcome.stopped = Some(reason);
                 return;
             }
             let step = match target {
@@ -143,7 +139,7 @@ impl Inner {
                 Target::SameContent(found) => self.complete_item(run, index, vault, found).await,
             };
             if let Err(reason) = step {
-                run.outcome.stopped = Some(reason.to_owned());
+                run.outcome.stopped = Some(reason);
                 return;
             }
             if run.pending.len() + run.additions.len() >= APPLY_BATCH {
@@ -208,7 +204,7 @@ impl Inner {
         self: &Arc<Self>,
         run: &mut Run,
         plan: FolderPlan,
-    ) -> std::result::Result<(), &'static str> {
+    ) -> std::result::Result<(), RestoreStop> {
         let mut created = Vec::with_capacity(plan.to_create.len());
         for name in &plan.to_create {
             match self.create_folder_for_restore(&run.ctx, name).await {
@@ -253,18 +249,18 @@ impl Inner {
     }
 
     /// Why a failed call ends the run: the session changed meanwhile, or the error says so.
-    fn stop_for(&self, ctx: &Ctx, error: &Error) -> Option<&'static str> {
+    fn stop_for(&self, ctx: &Ctx, error: &Error) -> Option<RestoreStop> {
         self.stop_reason(ctx).or(match classify(error) {
             Failure::Stop(reason) => Some(reason),
             Failure::Skip => None,
         })
     }
 
-    fn stop_reason(&self, ctx: &Ctx) -> Option<&'static str> {
+    fn stop_reason(&self, ctx: &Ctx) -> Option<RestoreStop> {
         if !self.is_current(ctx.epoch) {
-            Some(STOPPED_LOCKED)
+            Some(RestoreStop::Locked)
         } else if self.is_offline() {
-            Some(STOPPED_OFFLINE)
+            Some(RestoreStop::Offline)
         } else {
             None
         }
@@ -275,7 +271,7 @@ impl Inner {
         self: &Arc<Self>,
         run: &mut Run,
         index: usize,
-    ) -> std::result::Result<(), &'static str> {
+    ) -> std::result::Result<(), RestoreStop> {
         let entries = run.entries.remove(&index).unwrap_or_default();
         let item = &run.doc.items[index];
         if item.deleted_date.is_some() || !plan::restorable(item.kind) {
@@ -329,7 +325,7 @@ impl Inner {
         index: usize,
         vault: &Vault,
         found: usize,
-    ) -> std::result::Result<(), &'static str> {
+    ) -> std::result::Result<(), RestoreStop> {
         let existing = &vault.existing[found];
         let entries = run.count_present(existing, index);
         if existing.in_trash {
@@ -508,7 +504,7 @@ impl Inner {
 
 struct Uploaded {
     attachments: Vec<Attachment>,
-    stopped: Option<&'static str>,
+    stopped: Option<RestoreStop>,
 }
 
 impl Run {

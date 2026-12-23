@@ -17,7 +17,7 @@ use crate::dto::{
     SendSummaryDto, SessionStateDto, TotpCodeDto, TwoFactorAnswerDto, WireError,
 };
 
-pub const PROTOCOL_VERSION: u32 = 40;
+pub const PROTOCOL_VERSION: u32 = 41;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Login waits on the KDF and the server, sync and attachments on transfers, a Touch ID unlock
@@ -208,18 +208,18 @@ pub enum UiCommand {
     /// The tray's "Sync now" ended; `error` is why it failed. Sent only to a running UI, which
     /// shows it if a window is open.
     SyncFinished {
-        error: Option<String>,
+        error: Option<vk_i18n::Message>,
     },
     /// A message from a daemon-side flow (a browser save that failed). Never opens a window on
     /// its own: it waits for the next one.
     Toast {
-        text: String,
+        text: vk_i18n::Message,
         error: bool,
     },
     /// The daemon could not start the SSH agent the saved setting asks for; `message` says why
     /// and what to do. The UI turns the setting off so Settings does not show a dead agent as on.
     SshAgentFailed {
-        message: String,
+        message: vk_i18n::Message,
     },
     /// Which global shortcuts the OS refused to register (taken by another app or reserved).
     /// Always the full picture, so it also clears a notice that no longer applies.
@@ -372,7 +372,7 @@ pub enum SshRemember {
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct SshRememberedKey {
     pub cipher_id: String,
-    pub name: String,
+    pub name: vk_i18n::Message,
     /// Unix seconds when the approval ends; `None` lasts until the vault locks.
     pub until_unix: Option<u64>,
     pub forwarding: bool,
@@ -404,16 +404,16 @@ impl SshDecision {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SshPrompt {
     pub kind: SshApprovalKind,
-    pub process: String,
+    pub process: vk_i18n::Message,
     pub pid: Option<u32>,
-    pub key_name: String,
+    pub key_name: vk_i18n::Message,
     pub fingerprint: String,
     /// The vault item behind the key; empty for list requests.
     pub cipher_id: String,
     /// The item is marked "Ask for master password": the prompt must verify it before approving.
     pub reprompt: bool,
     /// e.g. "git commit signing" or "agent forwarding".
-    pub purpose: Option<String>,
+    pub purpose: Option<vk_i18n::Message>,
     /// The app in front when the request arrived (usually the terminal running ssh); it gets
     /// the front back once the prompt is answered.
     pub return_to: Option<TypingTarget>,
@@ -519,8 +519,8 @@ pub enum TouchIdFailure {
     /// The system biometric has no gesture set up for this user (Windows Hello without a PIN).
     #[error("biometric authentication is not set up")]
     NotSetUp,
-    #[error("{0}")]
-    Failed(String),
+    #[error("{}", .0.english())]
+    Failed(vk_i18n::Message),
 }
 
 /// One variant per `VaultService` method, except that key material never crosses the socket:
@@ -783,6 +783,7 @@ pub enum Reply {
     State(SessionStateDto),
     LoginStep(LoginStepDto),
     TouchId(Result<(), TouchIdFailure>),
+    Copied(Result<(), vk_i18n::Message>),
     Accounts(Vec<AccountDto>),
     Items(Vec<ItemSummaryDto>),
     Folders(Vec<FolderDto>),

@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+vk-i18n.workspace = true
 # Error mirrors: the vault's error tree wraps these crates' error types.
 vk-api.workspace = true
 vk-crypto.workspace = true

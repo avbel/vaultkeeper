@@ -40,13 +40,13 @@ async fn next_event(events: &mut vk_ipc::EventStream) -> Option<UiEvent> {
 fn prompt() -> SshPrompt {
     SshPrompt {
         kind: SshApprovalKind::Sign,
-        process: "git".to_owned(),
+        process: "git".into(),
         pid: Some(4242),
-        key_name: "deploy".to_owned(),
+        key_name: "deploy".into(),
         fingerprint: "SHA256:abc".to_owned(),
         cipher_id: "c1".to_owned(),
         reprompt: true,
-        purpose: Some("git commit signing".to_owned()),
+        purpose: Some("git commit signing".into()),
         return_to: Some(TypingTarget {
             pid: 377,
             name: "Terminal".to_owned(),

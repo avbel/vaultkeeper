@@ -19,8 +19,8 @@ pub enum EditError {
 
 impl EditError {
     #[must_use]
-    pub fn message(&self) -> String {
-        vk_i18n::t(match self {
+    pub fn message(&self) -> vk_i18n::Message {
+        vk_i18n::msg(match self {
             Self::NameRequired => "edit-err-name-required",
             Self::CustomNameRequired => "edit-err-custom-name-required",
             Self::ReservedCustomName => "edit-err-reserved-custom-name",
@@ -252,6 +252,26 @@ fn data_fields(data: &ItemData, out: &mut Vec<EditField>) {
             }
         }
         ItemData::SecureNote => {}
+    }
+}
+
+/// The rows' labels in the current language; what was typed stays. A web address added in the form
+/// is not in `base`, so its number comes from the key.
+pub fn relabel(fields: &slint::VecModel<EditField>, base: &ItemDraft) {
+    use slint::Model as _;
+    let fresh = edit_fields(base);
+    for (index, mut row) in fields.iter().enumerate() {
+        let label = match row.key.strip_prefix("uri:").map(str::parse::<i64>) {
+            Some(Ok(uri)) => vk_i18n::t1("field-uri-numbered", "number", uri + 1).into(),
+            _ => match fresh.iter().find(|field| field.key == row.key) {
+                Some(field) if !row.custom => field.label.clone(),
+                _ => continue,
+            },
+        };
+        if row.label != label {
+            row.label = label;
+            fields.set_row_data(index, row);
+        }
     }
 }
 

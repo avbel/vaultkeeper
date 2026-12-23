@@ -150,3 +150,17 @@ fn a_command_that_cannot_start_is_reported() {
             .contains("cannot start /nonexistent/vk-run-command")
     );
 }
+
+/// The pseudo-language stands for any system language other than English.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_command_line_stays_english() {
+    let output = Command::new(BIN)
+        .args(["security", "status"])
+        .env("VK_LOCALE", "pseudo")
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert_ne!(stdout, "");
+    assert!(!stdout.contains("[!!"), "{stdout}");
+}

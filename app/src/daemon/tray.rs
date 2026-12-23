@@ -227,6 +227,7 @@ fn snapshot(daemon: &Daemon) -> Snapshot {
 
 #[cfg(not(target_os = "linux"))]
 fn refresh(tray: &TrayIcon, daemon: &Daemon) {
+    crate::i18n::bind(&tray.global::<crate::ui::I18n>());
     let snapshot = snapshot(daemon);
     tray.set_locked(snapshot.locked);
     tray.set_logged_in(snapshot.logged_in);

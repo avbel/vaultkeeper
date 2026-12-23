@@ -47,6 +47,20 @@ fn tilde_path(path: &std::path::Path, home: Option<&std::ffi::OsStr>) -> String 
         )
 }
 
+/// "System", then every shipped language under its own name.
+fn fill_languages(window: &SettingsWindow, chosen: Option<&str>) {
+    let mut names = vec![SharedString::from(vk_i18n::t(
+        "settings-appearance-language-system",
+    ))];
+    names.extend(vk_i18n::choices().map(|locale| SharedString::from(locale.name)));
+    window.set_language_options(ModelRc::new(VecModel::from(names)));
+    let index = chosen
+        .and_then(|code| vk_i18n::choices().position(|locale| locale.code == code))
+        .and_then(|index| i32::try_from(index + 1).ok())
+        .unwrap_or(0);
+    window.set_language_index(index);
+}
+
 impl<S: VaultService> App<S> {
     fn cli_path_hint(&self) -> String {
         let home = std::env::var_os("HOME");
@@ -110,7 +124,9 @@ impl<S: VaultService> App<S> {
                 let Some(window) = window.upgrade().filter(|w| w.get_server() == shown) else {
                     return;
                 };
-                window.set_server_software(viewmodel::server_software_text(&result).into());
+                window.set_server_software(
+                    viewmodel::server_software_text(&result).to_string().into(),
+                );
                 window.set_server_takes_upgrade(
                     result.is_ok_and(|probe| probe.supports_v2_upgrade()),
                 );
@@ -118,7 +134,7 @@ impl<S: VaultService> App<S> {
         );
     }
 
-    fn fill_settings(&self, window: &SettingsWindow) {
+    pub(super) fn fill_settings(&self, window: &SettingsWindow) {
         let settings = self.settings.borrow().clone();
         let account = self
             .vault
@@ -142,6 +158,7 @@ impl<S: VaultService> App<S> {
         if let Some(account) = &account {
             self.probe_settings_server(window, account.server.clone());
         }
+        fill_languages(window, settings.language.as_deref());
         window.set_theme_index(settings.theme.index());
         window.set_tray_icon_index(settings.tray_icon.index());
         window.set_tray_icon_label(tray_icon_label().into());
@@ -177,7 +194,14 @@ impl<S: VaultService> App<S> {
             vk_vault::model::SessionState::Unlocked { .. }
         ));
         window.set_ssh_agent(settings.ssh_agent);
-        window.set_ssh_notice(self.ssh_notice.borrow().as_str().into());
+        window.set_ssh_notice(
+            self.ssh_notice
+                .borrow()
+                .as_ref()
+                .map(ToString::to_string)
+                .unwrap_or_default()
+                .into(),
+        );
         window.set_cli_access(settings.cli_access);
         window.set_cli_sends(settings.cli_sends);
         window.set_cli_path_setup(cli_path_setup().into());
@@ -238,11 +262,11 @@ impl<S: VaultService> App<S> {
         window.on_copy_ssh_config(handler!(self, false, |app| {
             let lines =
                 zeroize::Zeroizing::new(ssh_config_lines(&app.hooks.ssh_agent.socket_path()));
-            app.copy_text(&vk_i18n::t("settings-copy-ssh-config"), &lines)
+            app.copy_text(vk_i18n::msg("settings-copy-ssh-config"), &lines)
         }));
         window.on_copy_socket(handler!(self, false, |app| {
             let path = zeroize::Zeroizing::new(app.hooks.ssh_agent.socket_path());
-            app.copy_text(&vk_i18n::t("settings-copy-socket-path"), &path)
+            app.copy_text(vk_i18n::msg("settings-copy-socket-path"), &path)
         }));
         window.on_ssh_approval_selected(handler!(self, |app, index| {
             let approval = if index == 1 {
@@ -275,6 +299,7 @@ impl<S: VaultService> App<S> {
                 CloseRequestResponse::HideWindow
             }
         ));
+        window.on_language_selected(handler!(self, |app, index| app.choose_language(index)));
         window.on_theme_selected(handler!(self, |app, index| {
             if let Some(theme) = ThemeChoice::from_index(index) {
                 app.set_theme(theme);
@@ -375,14 +400,31 @@ impl<S: VaultService> App<S> {
         }));
         window.on_copy_cli_path_setup(handler!(self, false, |app| {
             let command = zeroize::Zeroizing::new(cli_path_setup());
-            app.copy_text(&vk_i18n::t("settings-copy-cli-command"), &command)
+            app.copy_text(vk_i18n::msg("settings-copy-cli-command"), &command)
         }));
+    }
+
+    /// `index` in the language list of [`fill_languages`].
+    fn choose_language(&self, index: i32) {
+        let language = usize::try_from(index)
+            .ok()
+            .and_then(|index| index.checked_sub(1))
+            .and_then(|index| vk_i18n::choices().nth(index))
+            .map(|locale| locale.code.to_owned());
+        self.update_settings(|settings| settings.language.clone_from(&language));
+        if vk_i18n::set_language(language.as_deref()) {
+            self.relocalize();
+        }
     }
 
     /// Re-reads the store after the daemon changed it and applies what is visible.
     pub(super) fn reload_settings(&self) {
         let fresh = self.hooks.settings.load();
+        let relabel = vk_i18n::set_language(fresh.language.as_deref());
         *self.settings.borrow_mut() = fresh;
+        if relabel {
+            self.relocalize();
+        }
         self.refresh_edit_ssh_biometric();
         self.apply_theme_everywhere();
         self.site_icons_changed();
@@ -428,13 +470,15 @@ impl<S: VaultService> App<S> {
     }
 
     pub(super) fn report(&self, result: crate::hooks::HookResult<()>) {
-        let text: SharedString = result
-            .err()
-            .map(|error| error.to_string())
-            .unwrap_or_default()
-            .into();
         if let Some(window) = self.settings_window.borrow().as_ref() {
-            window.set_error_text(text);
+            self.show_text(
+                window,
+                SettingsWindow::get_error_text,
+                SettingsWindow::set_error_text,
+                result
+                    .err()
+                    .map_or_else(|| "".into(), |error| error.message()),
+            );
         }
     }
 
@@ -449,11 +493,10 @@ impl<S: VaultService> App<S> {
             vk_vault::model::SessionState::Unlocked { .. }
         );
         let (Some(account), true) = (account, unlocked) else {
-            self.report(Err(crate::hooks::HookError::Failed(vk_i18n::t1(
-                "settings-biometric-unlock-to-enroll",
-                "biometric",
-                crate::os::BIOMETRIC_LABEL,
-            ))));
+            self.report(Err(crate::hooks::HookError::Failed(
+                vk_i18n::msg("settings-biometric-unlock-to-enroll")
+                    .with("biometric", vk_i18n::msg(crate::os::BIOMETRIC_LABEL)),
+            )));
             return;
         };
         let biometrics = Arc::clone(&self.hooks.biometrics);
@@ -497,7 +540,12 @@ impl<S: VaultService> App<S> {
             _ => None,
         };
         if let Some(problem) = problem {
-            window.set_pin_error(vk_i18n::t(problem).into());
+            self.show_text(
+                &window,
+                SettingsWindow::get_pin_error,
+                SettingsWindow::set_pin_error,
+                vk_i18n::msg(problem),
+            );
             return;
         }
         window.set_pin_error(SharedString::new());
@@ -531,7 +579,12 @@ impl<S: VaultService> App<S> {
             return;
         };
         if password.is_empty() {
-            window.set_upgrade_error(vk_i18n::t("error-invalid-password").into());
+            self.show_text(
+                &window,
+                SettingsWindow::get_upgrade_error,
+                SettingsWindow::set_upgrade_error,
+                vk_i18n::msg("error-invalid-password"),
+            );
             return;
         }
         window.set_upgrade_error(SharedString::new());
@@ -559,12 +612,17 @@ impl<S: VaultService> App<S> {
                     self.fill_settings(window);
                 }
                 Err(error) => {
-                    window.set_upgrade_error(crate::viewmodel::error_text(error).into());
+                    self.show_text(
+                        window,
+                        SettingsWindow::get_upgrade_error,
+                        SettingsWindow::set_upgrade_error,
+                        crate::viewmodel::error_text(error),
+                    );
                 }
             }
         }
         if result.is_ok() {
-            self.toast(&vk_i18n::t("settings-general-upgraded"), false);
+            self.toast(vk_i18n::msg("settings-general-upgraded"), false);
         }
     }
 
@@ -583,12 +641,17 @@ impl<S: VaultService> App<S> {
                     window.set_repeat_pin(SharedString::new());
                     window.set_pin_enabled(set);
                 }
-                Err(error) => window.set_pin_error(crate::viewmodel::error_text(error).into()),
+                Err(error) => self.show_text(
+                    window,
+                    SettingsWindow::get_pin_error,
+                    SettingsWindow::set_pin_error,
+                    crate::viewmodel::error_text(error),
+                ),
             }
         }
         if result.is_ok() {
             self.toast(
-                &vk_i18n::t(if set {
+                vk_i18n::msg(if set {
                     "settings-pin-saved"
                 } else {
                     "settings-pin-removed"

@@ -325,12 +325,14 @@ fn tray_less(why: &str, distro: Distro) -> Handle {
 fn follow(daemon: &Arc<Daemon>, item: &ItemHandle<Item>) -> anyhow::Result<()> {
     let item = item.clone();
     let watched = Arc::clone(daemon);
-    let mut shown: Option<(MenuState, TrayIconChoice)> = None;
+    // The fixed labels are not in `MenuState`, so the language is compared as well.
+    let mut shown: Option<(MenuState, TrayIconChoice, i32)> = None;
     super::follow_changes(daemon, move || {
         let state = menu_state(super::snapshot(&watched));
         let choice = watched.settings().tray_icon;
-        if shown.as_ref() != Some(&(state.clone(), choice)) {
-            shown = Some((state.clone(), choice));
+        let current = (state.clone(), choice, vk_i18n::revision());
+        if shown.as_ref() != Some(&current) {
+            shown = Some(current);
             let item = item.clone();
             let spawned = slint::spawn_local(async move {
                 item.update(|item| {

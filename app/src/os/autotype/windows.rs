@@ -37,7 +37,9 @@ use windows_sys::{
 
 /// The reason shown when Windows refuses the input: UIPI drops it for a window of a higher
 /// integrity level and `SendInput` then returns less than it was given.
-const BLOCKED: &str = "Windows blocked the keystrokes; the app may be running as administrator";
+fn blocked() -> vk_i18n::Message {
+    vk_i18n::msg("autotype-windows-blocked")
+}
 
 /// One stroke goes out per timer tick, which lets the state machine notice a focus change between
 /// characters.
@@ -96,7 +98,7 @@ fn process_name(pid: u32) -> Option<String> {
 
 pub(super) fn frontmost_any() -> Option<TypingTarget> {
     let pid = foreground_pid()?;
-    let name = process_name(pid).unwrap_or_else(|| "The app".to_owned());
+    let name = process_name(pid).unwrap_or_default();
     Some(TypingTarget {
         pid: i32::try_from(pid).ok()?,
         name,
@@ -140,7 +142,11 @@ fn activate(target: &TypingTarget) -> HookResult<()> {
     let window = u32::try_from(target.pid)
         .ok()
         .and_then(window_of)
-        .ok_or_else(|| HookError::Failed(format!("Auto-type stopped: {} quit", target.name)))?;
+        .ok_or_else(|| {
+            HookError::Failed(
+                vk_i18n::msg("autotype-app-quit").with("app", super::app_name(target)),
+            )
+        })?;
     // SAFETY: the handle comes from the enumeration just now; a stale one only fails.
     unsafe {
         if IsIconic(window) != 0 {
@@ -165,9 +171,9 @@ pub(super) fn give_focus_back(target: &TypingTarget) {
 
 pub(super) fn start(target: TypingTarget, strokes: Vec<Stroke>, done: AutoTypeDone) {
     if SESSION.with_borrow(Option::is_some) {
-        done(Err(HookError::Failed(
-            "Auto-type is already running".to_owned(),
-        )));
+        done(Err(HookError::Failed(vk_i18n::msg(
+            "autotype-already-running",
+        ))));
         return;
     }
     if let Err(error) = activate(&target) {
@@ -233,7 +239,9 @@ fn tick() {
                 if send(&session.strokes[index]) {
                     return None;
                 }
-                Err(HookError::Failed(format!("Auto-type stopped: {BLOCKED}")))
+                Err(HookError::Failed(
+                    vk_i18n::msg("autotype-stopped").with("reason", blocked()),
+                ))
             }
             Step::Done => Ok(()),
             Step::Abort(reason) => Err(stopped(&session.target, reason)),

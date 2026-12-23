@@ -243,7 +243,7 @@ impl Daemon {
             return;
         }
         self.send_command(UiCommand::Toast {
-            text: vk_i18n::t1("daemon-browser-start-failed", "error", format!("{error:#}")),
+            text: vk_i18n::msg("daemon-browser-start-failed").with("error", format!("{error:#}")),
             error: true,
         });
     }
@@ -413,7 +413,7 @@ impl Daemon {
     fn report_save(self: &Arc<Self>, result: Result<SaveOutcome, SaveError>) {
         if let Err(error) = result {
             self.send_command(UiCommand::Toast {
-                text: error.to_string(),
+                text: error.message(),
                 error: true,
             });
         }
@@ -532,7 +532,7 @@ impl Daemon {
                 result = run => match result {
                     Ok(outcome) => tracing::debug!(?outcome, "address offer finished"),
                     Err(error) => daemon.send_command(UiCommand::Toast {
-                        text: error.to_string(),
+                        text: error.message(),
                         error: true,
                     }),
                 },

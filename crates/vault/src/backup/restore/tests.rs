@@ -13,7 +13,7 @@ use super::{
     source::{self, Opened, Passwords, ZipKind},
 };
 use crate::{
-    Error,
+    BackupProblem, Error,
     backup::{
         archive::{Archive, random_password},
         envelope,
@@ -252,9 +252,10 @@ fn what_is_not_an_export_is_refused() {
         let refused = open(&write_file(&dir, name, text), None, None, &keys).err();
         assert!(matches!(refused, Some(Error::Backup(_))), "{name}");
     }
-    assert!(
-        matches!(open(&dir, None, None, &keys), Err(Error::Backup(message)) if message == "Choose a backup file")
-    );
+    assert!(matches!(
+        open(&dir, None, None, &keys),
+        Err(Error::Backup(BackupProblem::NotAFile))
+    ));
     fs::remove_dir_all(dir).expect("cleanup");
 }
 
@@ -288,7 +289,10 @@ fn an_account_restricted_export_opens_only_with_the_accounts_key() {
     );
 
     let refused = open(&path, None, None, &ring()).err();
-    assert!(matches!(refused, Some(Error::Backup(message)) if message.contains("another account")));
+    assert!(matches!(
+        refused,
+        Some(Error::Backup(BackupProblem::OtherKey))
+    ));
     fs::remove_dir_all(dir).expect("cleanup");
 }
 
@@ -387,7 +391,10 @@ fn a_vaultkeeper_backup_finds_its_zip_by_its_own_name() {
     );
 
     let picked_zip = open(&dir.join(&zip_name), None, None, &keys).err();
-    assert!(matches!(picked_zip, Some(Error::Backup(message)) if message.contains(".json")));
+    assert!(matches!(
+        picked_zip,
+        Some(Error::Backup(BackupProblem::OwnZip))
+    ));
 
     let renamed = dir.join("renamed.json");
     fs::copy(&path, &renamed).expect("copy");

@@ -112,14 +112,15 @@ pub(super) fn run_unbounded<T: Send + 'static>(
     rx.recv().ok()
 }
 
-fn no_portal_message(url: &url::Url) -> String {
-    format!("no portal: open {url} yourself")
+fn no_portal_message(url: &url::Url) -> vk_i18n::Message {
+    vk_i18n::msg("os-link-no-portal").with("url", url.as_str())
 }
 
 /// `url` was already limited to http/https by the caller.
 pub fn open(url: &url::Url) -> HookResult<()> {
-    let uri = Uri::parse(url.as_str())
-        .map_err(|error| HookError::Failed(format!("Not a link the portal accepts: {error}")))?;
+    let uri = Uri::parse(url.as_str()).map_err(|error| {
+        HookError::Failed(vk_i18n::msg("os-link-portal-refused").with("error", error.to_string()))
+    })?;
     let outcome = run_bounded(async move {
         portal::ensure_registered().await;
         OpenFileRequest::default().send_uri(&uri).await.map(drop)
@@ -145,7 +146,7 @@ mod tests {
     fn the_fallback_text_carries_the_address() {
         let url = url::Url::parse("https://example.com/login?a=1").expect("url");
         assert_eq!(
-            no_portal_message(&url),
+            no_portal_message(&url).to_string(),
             "no portal: open https://example.com/login?a=1 yourself"
         );
     }

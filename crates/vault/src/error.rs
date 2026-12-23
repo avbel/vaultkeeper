@@ -1,3 +1,4 @@
+use crate::{BackupProblem, DeviceLoginProblem, EmergencyProblem};
 use std::fmt;
 
 use thiserror::Error;
@@ -36,7 +37,7 @@ pub enum Error {
     PinUnavailable,
     /// Login with device: the server refused to start a request, or the request is gone.
     #[error("{0}")]
-    DeviceLogin(String),
+    DeviceLogin(DeviceLoginProblem),
     #[error(transparent)]
     Api(#[from] vk_api::Error),
     #[error(transparent)]
@@ -49,10 +50,10 @@ pub enum Error {
     Cache(#[from] serde_json::Error),
     /// Emergency access refused before or after a server call, with a message for the user.
     #[error("{0}")]
-    Emergency(String),
+    Emergency(EmergencyProblem),
     /// A backup or export refused or failed, with a message for the user.
     #[error("{0}")]
-    Backup(String),
+    Backup(BackupProblem),
     /// Every step of a log out that failed; the other steps still ran.
     #[error(transparent)]
     Logout(LogoutErrors),

@@ -63,11 +63,11 @@ pub struct HardwareSecurityKeys;
 
 fn origin_parts(origin: &str) -> HookResult<(String, String)> {
     let url = url::Url::parse(origin)
-        .map_err(|_| HookError::Failed("The server address has no host".to_owned()))?;
+        .map_err(|_| HookError::Failed(vk_i18n::msg("os-security-key-no-host")))?;
     let host = url
         .host_str()
         .map(str::to_owned)
-        .ok_or_else(|| HookError::Failed("The server address has no host".to_owned()))?;
+        .ok_or_else(|| HookError::Failed(vk_i18n::msg("os-security-key-no-host")))?;
     Ok((url.scheme().to_owned(), host))
 }
 
@@ -90,9 +90,9 @@ fn relying_party(options: &RequestOptions, origin: &str) -> HookResult<String> {
     if serves_rp_id(rp_id, &host) {
         Ok(rp_id.clone())
     } else {
-        Err(HookError::Failed(format!(
-            "The server asked the security key to sign in to another site, not {host}"
-        )))
+        Err(HookError::Failed(
+            vk_i18n::msg("os-security-key-other-site").with("host", host),
+        ))
     }
 }
 
@@ -115,9 +115,9 @@ fn app_id(options: &RequestOptions, origin: &str) -> HookResult<Option<String>> 
     if allowed {
         Ok(Some(app_id.clone()))
     } else {
-        Err(HookError::Failed(format!(
-            "The server sent a security key AppID that does not belong to {host}"
-        )))
+        Err(HookError::Failed(
+            vk_i18n::msg("os-security-key-foreign-appid").with("host", host),
+        ))
     }
 }
 
@@ -195,7 +195,7 @@ impl SecurityKeys for HardwareSecurityKeys {
                     }
                 }
             })
-            .map_err(|error| HookError::Failed(error.to_string()))?;
+            .map_err(|error| HookError::Failed(error.to_string().into()))?;
 
         let finish = Arc::new(Finish::new(events, pin.clone()));
         let usb_finish = Arc::clone(&finish);
@@ -476,7 +476,7 @@ fn outcome(
         .credentials
         .map(|credential| credential.id)
         .or(only_allowed)
-        .ok_or_else(|| HookError::Failed("The security key did not name its key".to_owned()))?;
+        .ok_or_else(|| HookError::Failed(vk_i18n::msg("os-security-key-no-key-named")))?;
     Ok(Assertion {
         credential_id,
         authenticator_data: result.assertion.auth_data.to_vec(),
@@ -489,40 +489,38 @@ fn outcome(
 
 #[cfg(not(windows))]
 fn sign_error(error: AuthenticatorError) -> HookError {
-    let text = match error {
+    let key = match error {
         AuthenticatorError::CancelledByUser => return HookError::Cancelled,
-        AuthenticatorError::U2FToken(U2FTokenError::NotAllowed) => {
-            "No registered security key answered in time"
-        }
+        AuthenticatorError::U2FToken(U2FTokenError::NotAllowed) => "os-security-key-timeout",
         AuthenticatorError::U2FToken(U2FTokenError::InvalidState) => {
-            "This security key is not registered for this account"
+            "os-security-key-not-registered"
         }
         AuthenticatorError::PinError(error) => return pin_error(&error),
         other => {
             tracing::warn!(error = %other, "security key failed");
-            "The security key could not be used"
+            "os-security-key-failed"
         }
     };
-    HookError::Failed(text.to_owned())
+    HookError::Failed(vk_i18n::msg(key))
 }
 
 #[cfg(not(windows))]
 fn pin_error(error: &PinError) -> HookError {
-    let text = match error {
-        PinError::PinBlocked => "The security key's PIN is blocked: reset the key to use it again",
-        PinError::PinAuthBlocked => "Too many wrong PINs: unplug the key and plug it in again",
-        PinError::UvBlocked => "Fingerprint checks are blocked on this key: use its PIN",
-        PinError::PinIsTooShort => "That PIN is too short",
-        PinError::PinIsTooLong(_) => "That PIN is too long",
-        _ => "The security key refused the PIN",
+    let key = match error {
+        PinError::PinBlocked => "os-security-key-pin-blocked",
+        PinError::PinAuthBlocked => "os-security-key-pin-replug",
+        PinError::UvBlocked => "os-security-key-fingerprint-blocked",
+        PinError::PinIsTooShort => "os-security-key-pin-short",
+        PinError::PinIsTooLong(_) => "os-security-key-pin-long",
+        _ => "os-security-key-pin-refused",
     };
-    HookError::Failed(text.to_owned())
+    HookError::Failed(vk_i18n::msg(key))
 }
 
 #[cfg(not(windows))]
 fn platform_error(error: &AuthenticatorError) -> HookError {
     tracing::warn!(%error, "security key access failed");
-    HookError::Unavailable("Security key access")
+    HookError::Unavailable("feature-security-key-access")
 }
 
 #[cfg(all(test, not(windows)))]
@@ -560,7 +558,7 @@ mod finish_tests {
         }
 
         finish.done(Source::Nfc, Err(HookError::Cancelled));
-        finish.done(Source::Usb, Err(HookError::Failed("late".to_owned())));
+        finish.done(Source::Usb, Err(HookError::Failed("late".into())));
 
         assert!(matches!(
             received.try_recv(),

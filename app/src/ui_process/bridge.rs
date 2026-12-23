@@ -89,13 +89,13 @@ mod tests {
     fn prompt(kind: SshApprovalKind) -> SshPrompt {
         SshPrompt {
             kind,
-            process: "git".to_owned(),
+            process: "git".into(),
             pid: Some(7),
-            key_name: "deploy".to_owned(),
+            key_name: "deploy".into(),
             fingerprint: "SHA256:abc".to_owned(),
             cipher_id: "c1".to_owned(),
             reprompt: true,
-            purpose: Some("git commit signing".to_owned()),
+            purpose: Some("git commit signing".into()),
             return_to: Some(vk_ipc::TypingTarget {
                 pid: 377,
                 name: "Terminal".to_owned(),
@@ -129,22 +129,22 @@ mod tests {
             (vk_ipc::UiCommand::ReloadSettings, "ReloadSettings"),
             (
                 vk_ipc::UiCommand::SyncFinished {
-                    error: Some("offline".to_owned()),
+                    error: Some("offline".into()),
                 },
-                r#"SyncFinished(Some("offline"))"#,
+                r#"SyncFinished(Some(Verbatim("offline")))"#,
             ),
             (
                 vk_ipc::UiCommand::Toast {
-                    text: "saved".to_owned(),
+                    text: "saved".into(),
                     error: true,
                 },
-                r#"Toast { text: "saved", error: true }"#,
+                r#"Toast { text: Verbatim("saved"), error: true }"#,
             ),
             (
                 vk_ipc::UiCommand::SshAgentFailed {
-                    message: "pipe taken".to_owned(),
+                    message: "pipe taken".into(),
                 },
-                r#"SshAgentFailed("pipe taken")"#,
+                r#"SshAgentFailed(Verbatim("pipe taken"))"#,
             ),
             (
                 vk_ipc::UiCommand::HotkeyIssues {
@@ -193,9 +193,9 @@ mod tests {
         };
         assert_eq!(
             (
-                request.process.as_str(),
+                request.process.to_string().as_str(),
                 request.pid,
-                request.key_name.as_str()
+                request.key_name.to_string().as_str()
             ),
             ("git", Some(7), "deploy")
         );

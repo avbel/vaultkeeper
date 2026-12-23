@@ -26,12 +26,30 @@ use crate::{
 
 #[derive(Debug, thiserror::Error)]
 pub enum HookError {
-    #[error("{0} is not available")]
+    /// The message key of the feature's name.
+    #[error("{}", unavailable(.0).english())]
     Unavailable(&'static str),
     #[error("cancelled")]
     Cancelled,
-    #[error("{0}")]
-    Failed(String),
+    /// Its `Display` is for logs, so it stays English; the screen shows [`HookError::message`].
+    #[error("{}", .0.english())]
+    Failed(vk_i18n::Message),
+}
+
+impl HookError {
+    /// For the screen; [`HookError::Failed`] stays translatable.
+    #[must_use]
+    pub fn message(&self) -> vk_i18n::Message {
+        match self {
+            Self::Unavailable(what) => unavailable(what),
+            Self::Cancelled => vk_i18n::msg("hook-cancelled"),
+            Self::Failed(message) => message.clone(),
+        }
+    }
+}
+
+fn unavailable(feature: &'static str) -> vk_i18n::Message {
+    vk_i18n::msg("hook-unavailable").with("what", vk_i18n::msg(feature))
 }
 
 pub type HookResult<T> = Result<T, HookError>;
@@ -222,7 +240,7 @@ pub trait AutoType: Send + Sync {
     fn is_trusted(&self, prompt: bool) -> bool;
     /// What to tell the user when [`AutoType::is_trusted`] says no; `None` keeps the macOS
     /// Accessibility text.
-    fn not_trusted_text(&self) -> Option<&'static str> {
+    fn not_trusted_text(&self) -> Option<vk_i18n::Message> {
         None
     }
     /// Brings `target` back to the front, waits for it and types `strokes` without blocking the
@@ -232,7 +250,11 @@ pub trait AutoType: Send + Sync {
     /// [`AutoType::start`] can type `strokes`. Wayland tells a client the active keyboard layout
     /// only while it has the focus, so this is the last moment Linux can read it. Returns why
     /// typing cannot work when that is already certain; the window then stays open and says so.
-    fn before_focus_leaves(&self, _focused: &slint::Window, _strokes: &[Stroke]) -> Option<String> {
+    fn before_focus_leaves(
+        &self,
+        _focused: &slint::Window,
+        _strokes: &[Stroke],
+    ) -> Option<vk_i18n::Message> {
         None
     }
     /// Stops typing that is still running (the vault locked); `done` reports it as cancelled.
@@ -518,11 +540,11 @@ impl Biometrics for LogBiometrics {
             .keys()
             .get(account_id)
             .cloned()
-            .ok_or(HookError::Unavailable("Touch ID enrolment"))?;
+            .ok_or(HookError::Unavailable("feature-touch-id-enrolment"))?;
         let vault = self
             .vault
             .as_ref()
-            .ok_or(HookError::Unavailable("Touch ID"))?;
+            .ok_or(HookError::Unavailable("feature-touch-id"))?;
         vault
             .unlock_with_user_key(key)
             .map_err(|error| vault_error(&error))

@@ -39,15 +39,6 @@ pub(super) fn connection_browser(hello: &HostHello) -> Option<KnownBrowser> {
     }
 }
 
-/// How the pair prompt names the browser: "Connect <name>?"
-fn prompt_name(browser: KnownBrowser) -> String {
-    if browser.is_verified() {
-        browser.display_name().to_owned()
-    } else {
-        vk_i18n::t("daemon-browser-unverified")
-    }
-}
-
 /// Returns the authenticated connection, its public key and the state the proof reply carried,
 /// so the caller can tell the extension about any change after that. Closing/cancelling this future drops the
 /// pending UI prompt and connection, so neither can later authorize a different session.
@@ -67,8 +58,6 @@ where
         Caller::Chromium { origin } => origin.clone(),
         Caller::Firefox { extension_id } => extension_id.clone(),
     };
-    let name = prompt_name(browser);
-    let name = name.as_str();
     let mut pairing = PairingSession::new(caller.clone(), browser);
     let (hello_id, protocol, public_key) =
         match tokio::time::timeout(Duration::from_secs(60), next(&mut connection))
@@ -120,7 +109,7 @@ where
         Ok(Proof::ApprovalRequired { fingerprint }) => {
             let result = tokio::select! {
                 () = connection.outgoing.closed() => return None,
-                result = tokio::time::timeout(Duration::from_secs(60), prompt(BrowserPrompt::Pair { browser: name.into(), fingerprint })) => result,
+                result = tokio::time::timeout(Duration::from_secs(60), prompt(BrowserPrompt::Pair { browser: browser.display_name().to_owned(), fingerprint })) => result,
             };
             if !matches!(result, Ok(BrowserReply::PairApproved)) {
                 failure(&connection, prove_id, ErrorCode::Denied).await;

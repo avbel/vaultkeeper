@@ -1,47 +1,90 @@
 //! Cross-platform Fluent (`.ftl`) localization runtime for Vaultkeeper.
 //!
-//! Defaults deterministically to English (`en`) so tests never depend on the host OS locale.
-//! Call [`init_from_env`] once from the binary entrypoint (`app/src/main.rs`) to opt into
-//! `VK_LOCALE=pseudo` during development.
+//! The language is process-wide and can change while windows are open: [`set_language`] switches
+//! it and bumps [`revision`], and a [`Message`] kept instead of its text can be shown again in the
+//! new language. Until the binary entrypoint calls [`init`], "System" means English, so tests never
+//! depend on the host OS locale.
+
+mod message;
 
 use std::sync::{
-    LazyLock,
-    atomic::{AtomicBool, AtomicI32, Ordering},
+    OnceLock,
+    atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering},
 };
 
 use fluent_bundle::{FluentArgs, FluentResource, concurrent::FluentBundle};
 use unic_langid::LanguageIdentifier;
 
 pub use fluent_bundle::FluentValue;
+pub use message::{Arg, Message, msg};
 
-/// Embedded English tray catalog (shared by `app/ui/tray.slint` and Linux `ksni` menu).
-pub const EN_TRAY_FTL: &str = include_str!("../../../locales/en/tray.ftl");
+/// A language the app ships.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Locale {
+    /// BCP 47 tag, stored in the settings file and named like the directory in `locales/`.
+    pub code: &'static str,
+    /// The language's own name, so its speakers find it whatever the current language is.
+    pub name: &'static str,
+    tray: &'static str,
+    app: &'static str,
+}
 
-/// Embedded English desktop app catalog.
-pub const EN_APP_FTL: &str = include_str!("../../../locales/en/app.ftl");
+macro_rules! locale {
+    ($code:literal, $name:literal) => {
+        Locale {
+            code: $code,
+            name: $name,
+            tray: include_str!(concat!("../../../locales/", $code, "/tray.ftl")),
+            app: include_str!(concat!("../../../locales/", $code, "/app.ftl")),
+        }
+    };
+}
+
+/// Every shipped language. English comes first: it is the fallback for a missing message.
+pub const LOCALES: &[Locale] = &[locale!("en", "English")];
+
+/// English with accented letters inside `[!! … ~~ !!]`: shows untranslated text and layouts too
+/// tight for longer languages. Offered in debug builds only.
+pub const PSEUDO: Locale = Locale {
+    code: "pseudo",
+    name: "Pseudo",
+    ..LOCALES[ENGLISH]
+};
+
+const ENGLISH: usize = 0;
+const PSEUDO_INDEX: usize = LOCALES.len();
 
 type Bundle = FluentBundle<FluentResource>;
 
+static BUNDLES: [OnceLock<Bundle>; LOCALES.len() + 1] =
+    [const { OnceLock::new() }; LOCALES.len() + 1];
 static REVISION: AtomicI32 = AtomicI32::new(1);
-static PSEUDO: AtomicBool = AtomicBool::new(false);
+static ACTIVE: AtomicUsize = AtomicUsize::new(ENGLISH);
+/// What "System" stands for; the operating system is asked once, by [`init`].
+static SYSTEM: AtomicUsize = AtomicUsize::new(ENGLISH);
+/// `VK_LOCALE` chose the language, so the setting does not change it.
+static FORCED: AtomicBool = AtomicBool::new(false);
 
-static EN_BUNDLE: LazyLock<Bundle> = LazyLock::new(|| build_en_bundle(false));
-static PSEUDO_BUNDLE: LazyLock<Bundle> = LazyLock::new(|| build_en_bundle(true));
-
-fn en_langid() -> LanguageIdentifier {
-    // "en" is always a valid BCP 47 tag; fallback avoids any unwrap under workspace lints.
-    "en".parse().unwrap_or_default()
+fn bundle(index: usize) -> &'static Bundle {
+    BUNDLES[index].get_or_init(|| build_bundle(LOCALES.get(index).unwrap_or(&PSEUDO)))
 }
 
-fn build_en_bundle(pseudo: bool) -> Bundle {
-    let mut bundle = FluentBundle::new_concurrent(vec![en_langid()]);
+fn build_bundle(locale: &Locale) -> Bundle {
+    let pseudo = locale.code == PSEUDO.code;
+    // "en" is always a valid BCP 47 tag; the default avoids any unwrap under workspace lints.
+    let tag = if pseudo {
+        LOCALES[ENGLISH].code
+    } else {
+        locale.code
+    };
+    let mut bundle = FluentBundle::new_concurrent(vec![tag.parse().unwrap_or_default()]);
     // Disable invisible Unicode BiDi isolation marks (\u{2068}/\u{2069}): they break exact-match
     // assertions, D-Bus/Win32 tray labels, and can show missing-glyph boxes in software rendering.
     bundle.set_use_isolating(false);
     if pseudo {
         bundle.set_transform(Some(pseudo_transform));
     }
-    for source in [EN_TRAY_FTL, EN_APP_FTL] {
+    for source in [locale.tray, locale.app] {
         let resource = match FluentResource::try_new(source.to_owned()) {
             Ok(res) => res,
             Err((res, _errors)) => res,
@@ -118,27 +161,80 @@ fn wrap_pseudo(value: &str) -> String {
     format!("[!! {value} ~~ !!]")
 }
 
-/// Initializes locale state from the `VK_LOCALE` environment variable.
+/// Asks the operating system for its language and honours `VK_LOCALE=<code>`.
 ///
 /// Intended to be called once at binary startup, never from library or test entrypoints.
-pub fn init_from_env() {
-    if std::env::var("VK_LOCALE").is_ok_and(|value| value.eq_ignore_ascii_case("pseudo")) {
-        set_pseudo(true);
-    }
+pub fn init() {
+    let system = match_locale(sys_locale::get_locales(), LOCALES);
+    SYSTEM.store(system, Ordering::Release);
+    let forced = std::env::var("VK_LOCALE")
+        .ok()
+        .and_then(|code| index_of(&code));
+    FORCED.store(forced.is_some(), Ordering::Release);
+    activate(forced.unwrap_or(system));
 }
 
-/// Enables or disables pseudo-localization and bumps [`revision`].
-pub fn set_pseudo(enabled: bool) {
-    let previous = PSEUDO.swap(enabled, Ordering::AcqRel);
-    if previous != enabled {
+/// The languages to choose from, in the order Settings lists them.
+pub fn choices() -> impl Iterator<Item = &'static Locale> {
+    LOCALES
+        .iter()
+        .chain(cfg!(debug_assertions).then_some(&PSEUDO))
+}
+
+fn index_of(code: &str) -> Option<usize> {
+    choices().position(|locale| locale.code.eq_ignore_ascii_case(code))
+}
+
+/// Switches to the language with this code, or to the system's for `None` and for a code this
+/// build does not ship. Returns whether the shown language changed.
+pub fn set_language(code: Option<&str>) -> bool {
+    if FORCED.load(Ordering::Acquire) {
+        return false;
+    }
+    activate(
+        code.and_then(index_of)
+            .unwrap_or_else(|| SYSTEM.load(Ordering::Acquire)),
+    )
+}
+
+fn activate(index: usize) -> bool {
+    let changed = ACTIVE.swap(index, Ordering::AcqRel) != index;
+    if changed {
         REVISION.fetch_add(1, Ordering::AcqRel);
     }
+    changed
 }
 
-/// Returns whether pseudo-localization is currently active.
+/// The code of the language texts are shown in now.
 #[must_use]
-pub fn is_pseudo() -> bool {
-    PSEUDO.load(Ordering::Acquire)
+pub fn active_code() -> &'static str {
+    LOCALES
+        .get(ACTIVE.load(Ordering::Acquire))
+        .map_or(PSEUDO.code, |locale| locale.code)
+}
+
+/// The first preferred language that is shipped: the exact tag, else the same language in another
+/// region ("pt-PT" gets "pt-BR") as long as the script does not differ.
+fn match_locale(preferred: impl IntoIterator<Item = String>, shipped: &[Locale]) -> usize {
+    let tags: Vec<LanguageIdentifier> = shipped
+        .iter()
+        .map(|locale| locale.code.parse().unwrap_or_default())
+        .collect();
+    preferred
+        .into_iter()
+        .filter_map(|tag| tag.parse::<LanguageIdentifier>().ok())
+        .find_map(|wanted| {
+            let related = |tag: &LanguageIdentifier| {
+                tag.language == wanted.language
+                    && (tag.script == wanted.script
+                        || tag.script.is_none()
+                        || wanted.script.is_none())
+            };
+            tags.iter()
+                .position(|tag| *tag == wanted)
+                .or_else(|| tags.iter().position(related))
+        })
+        .unwrap_or(ENGLISH)
 }
 
 /// Monotonic revision counter bumped whenever the active locale changes.
@@ -158,12 +254,14 @@ fn format_from_bundle(bundle: &Bundle, key: &str, args: Option<&FluentArgs<'_>>)
 }
 
 fn resolve(key: &str, args: Option<&FluentArgs<'_>>) -> String {
-    let pseudo = is_pseudo();
-    let primary = if pseudo { &*PSEUDO_BUNDLE } else { &*EN_BUNDLE };
-    let resolved = format_from_bundle(primary, key, args)
-        .or_else(|| format_from_bundle(&EN_BUNDLE, key, args));
+    resolve_in(ACTIVE.load(Ordering::Acquire), key, args)
+}
+
+fn resolve_in(index: usize, key: &str, args: Option<&FluentArgs<'_>>) -> String {
+    let resolved = format_from_bundle(bundle(index), key, args)
+        .or_else(|| format_from_bundle(bundle(ENGLISH), key, args));
     match resolved {
-        Some(text) if pseudo => wrap_pseudo(&text),
+        Some(text) if index == PSEUDO_INDEX => wrap_pseudo(&text),
         Some(text) => text,
         None => key.to_owned(),
     }
@@ -235,74 +333,4 @@ pub fn t_args(key: &str, pairs: &[(&str, FluentValue<'_>)]) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::collections::HashSet;
-
-    use fluent_syntax::ast::Entry;
-
-    use super::*;
-
-    #[test]
-    fn embedded_ftl_files_parse_cleanly_without_duplicate_ids() {
-        let mut seen = HashSet::new();
-        for (name, src) in [("tray.ftl", EN_TRAY_FTL), ("app.ftl", EN_APP_FTL)] {
-            let resource = fluent_syntax::parser::parse(src)
-                .unwrap_or_else(|(_res, errs)| panic!("{name} failed to parse: {errs:?}"));
-            for entry in resource.body {
-                if let Entry::Message(msg) = entry {
-                    let id = msg.id.name.to_owned();
-                    assert!(
-                        seen.insert(id.clone()),
-                        "duplicate message id `{id}` in {name}"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn lookup_interpolation_plurals_and_fallback() {
-        assert_eq!(t("tray-open-vault"), "Open vault");
-        assert_eq!(t("does-not-exist"), "does-not-exist");
-
-        let one = tn("tray-forget-ssh", "count", 1);
-        let two = tn("tray-forget-ssh", "count", 2);
-        assert_eq!(one, "Forget SSH approval (1 key)");
-        assert_eq!(two, "Forget SSH approvals (2 keys)");
-        assert!(!one.contains('\u{2068}') && !one.contains('\u{2069}'));
-        assert!(!two.contains('\u{2068}') && !two.contains('\u{2069}'));
-    }
-
-    #[test]
-    fn t1_t2_and_t_args_work_without_bidi_isolates() {
-        let out = t1("test-greeting", "name", "Ada");
-        assert_eq!(out, "test-greeting"); // missing key returns key verbatim
-
-        let mut bundle = FluentBundle::new_concurrent(vec![en_langid()]);
-        bundle.set_use_isolating(false);
-        let res = FluentResource::try_new("hello = Hello { $name } from { $app }!\n".to_owned())
-            .expect("parse test ftl");
-        bundle.add_resource(res).expect("add test ftl");
-
-        let mut args = FluentArgs::new();
-        args.set("name", "Ada");
-        args.set("app", "Vaultkeeper");
-        let formatted = format_from_bundle(&bundle, "hello", Some(&args)).expect("format");
-        assert_eq!(formatted, "Hello Ada from Vaultkeeper!");
-        assert!(!formatted.contains('\u{2068}') && !formatted.contains('\u{2069}'));
-    }
-
-    #[test]
-    fn pseudo_mode_transforms_literals_and_preserves_variables() {
-        let mut bundle = FluentBundle::new_concurrent(vec![en_langid()]);
-        bundle.set_use_isolating(false);
-        bundle.set_transform(Some(pseudo_transform));
-        let res = FluentResource::try_new("msg = Open { $name }\n".to_owned()).expect("parse");
-        bundle.add_resource(res).expect("add");
-        let mut args = FluentArgs::new();
-        args.set("name", "GitHub");
-        let formatted = format_from_bundle(&bundle, "msg", Some(&args)).expect("format");
-        assert!(formatted.contains("GitHub"), "got {formatted}");
-        assert!(!formatted.contains("Open"), "got {formatted}");
-    }
-}
+mod tests;

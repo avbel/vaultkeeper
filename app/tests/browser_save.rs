@@ -843,7 +843,7 @@ async fn a_rejected_write_is_reported_once_and_never_retried() {
         answer(&Log::default(), save_reply(Some("a"))),
     )
     .await;
-    assert!(matches!(result, Err(SaveError::Write(reason)) if !reason.is_empty()));
+    assert!(matches!(result, Err(SaveError::Write(reason)) if !reason.to_string().is_empty()));
     assert_eq!(env.writes().await, 1);
     assert_eq!(env.password_of("a"), "old");
 }

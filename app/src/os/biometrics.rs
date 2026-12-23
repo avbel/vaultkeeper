@@ -14,13 +14,13 @@ use zeroize::Zeroizing;
 use super::{layout::touch_id_file, ui_window};
 use crate::hooks::{Biometrics, HookError, HookResult};
 
-/// What the user sees for the system biometric: "Touch ID" on macOS, "Windows Hello" on Windows.
+/// The message key of the system biometric's name.
 pub const LABEL: &str = if cfg!(windows) {
-    "Windows Hello"
+    "feature-windows-hello"
 } else if cfg!(target_os = "linux") {
-    "Security key"
+    "feature-security-key"
 } else {
-    "Touch ID"
+    "feature-touch-id"
 };
 
 pub const INVALIDATED: &str = if cfg!(windows) {
@@ -50,8 +50,12 @@ impl TouchId {
 
     fn file(&self, account_id: &str) -> Result<PathBuf, TouchIdFailure> {
         touch_id_file(&self.data_dir, account_id)
-            .ok_or_else(|| TouchIdFailure::Failed(format!("unexpected account id {account_id:?}")))
+            .ok_or_else(|| TouchIdFailure::Failed(bad_account(account_id)))
     }
+}
+
+fn bad_account(account_id: &str) -> vk_i18n::Message {
+    vk_i18n::msg("os-biometrics-bad-account").with("id", format!("{account_id:?}"))
 }
 
 fn failure(error: PlatformError) -> TouchIdFailure {
@@ -60,7 +64,7 @@ fn failure(error: PlatformError) -> TouchIdFailure {
         PlatformError::BiometricFailed => TouchIdFailure::Cancelled,
         PlatformError::BiometricInvalidated => TouchIdFailure::Invalidated,
         PlatformError::BiometricNotSetUp => TouchIdFailure::NotSetUp,
-        other => TouchIdFailure::Failed(other.to_string()),
+        other => TouchIdFailure::Failed(other.to_string().into()),
     }
 }
 
@@ -73,9 +77,9 @@ impl TouchIdBackend for TouchId {
     ) -> Result<(), TouchIdFailure> {
         let path = self.file(account_id)?;
         if !path.parent().is_some_and(std::path::Path::is_dir) {
-            return Err(TouchIdFailure::Failed(
-                "this account has no local data yet; log in first".to_owned(),
-            ));
+            return Err(TouchIdFailure::Failed(vk_i18n::msg(
+                "os-biometrics-no-data",
+            )));
         }
         let parent = ui_window::trusted_parent_window(parent_window);
         biometric::enroll(&path, user_key, parent).map_err(failure)
@@ -136,7 +140,7 @@ impl EnrolmentFiles {
 
     fn file(&self, account_id: &str) -> HookResult<PathBuf> {
         touch_id_file(&self.data_dir, account_id)
-            .ok_or_else(|| HookError::Failed(format!("unexpected account id {account_id:?}")))
+            .ok_or_else(|| HookError::Failed(bad_account(account_id)))
     }
 
     #[must_use]
@@ -146,8 +150,13 @@ impl EnrolmentFiles {
     }
 
     pub fn unenroll(&self, account_id: &str) -> HookResult<()> {
-        biometric::unenroll(&self.file(account_id)?)
-            .map_err(|error| HookError::Failed(error.to_string()))
+        biometric::unenroll(&self.file(account_id)?).map_err(|error| {
+            HookError::Failed(
+                vk_i18n::msg("os-biometrics-not-removed")
+                    .with("biometric", vk_i18n::msg(LABEL))
+                    .with("error", error.to_string()),
+            )
+        })
     }
 }
 
@@ -171,17 +180,20 @@ fn hook_error(failure: TouchIdFailure) -> HookError {
     match failure {
         TouchIdFailure::Unavailable => HookError::Unavailable(LABEL),
         TouchIdFailure::Cancelled => HookError::Cancelled,
-        TouchIdFailure::Invalidated => HookError::Failed(vk_i18n::t(if cfg!(windows) {
+        TouchIdFailure::Invalidated => HookError::Failed(vk_i18n::msg(if cfg!(windows) {
             "os-biometrics-invalidated-windows"
         } else {
             "os-biometrics-invalidated-other"
         })),
-        TouchIdFailure::NotSetUp => HookError::Failed(vk_i18n::t(if cfg!(windows) {
+        TouchIdFailure::NotSetUp => HookError::Failed(vk_i18n::msg(if cfg!(windows) {
             "os-biometrics-not-set-up-windows"
         } else {
             "os-biometrics-not-set-up-other"
         })),
-        other => HookError::Failed(other.to_string()),
+        TouchIdFailure::AccountChanged => {
+            HookError::Failed(vk_i18n::msg("os-biometrics-account-changed"))
+        }
+        TouchIdFailure::Failed(message) => HookError::Failed(message),
     }
 }
 
@@ -335,10 +347,10 @@ mod tests {
             HookError::Cancelled
         ));
         assert!(
-            matches!(hook_error(TouchIdFailure::Invalidated), HookError::Failed(text) if text == INVALIDATED)
+            matches!(hook_error(TouchIdFailure::Invalidated), HookError::Failed(text) if text.to_string() == INVALIDATED)
         );
         assert!(
-            matches!(hook_error(TouchIdFailure::NotSetUp), HookError::Failed(text) if text == NOT_SET_UP)
+            matches!(hook_error(TouchIdFailure::NotSetUp), HookError::Failed(text) if text.to_string() == NOT_SET_UP)
         );
         assert!(
             matches!(

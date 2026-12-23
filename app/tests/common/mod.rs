@@ -376,9 +376,9 @@ impl Biometrics for ScriptedTouchId {
                 &*self.vault,
                 vaultkeeper::mock::mock_user_key(account_id),
             )
-            .map_err(|error| HookError::Failed(error.to_string())),
+            .map_err(|error| HookError::Failed(error.to_string().into())),
             TouchIdOutcome::Cancel => Err(HookError::Cancelled),
-            TouchIdOutcome::Fail(text) => Err(HookError::Failed(text.to_owned())),
+            TouchIdOutcome::Fail(text) => Err(HookError::Failed(text.into())),
         }
     }
 
@@ -475,7 +475,7 @@ impl AutoType for FakeAutoType {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .take();
-        done(failure.map_or(Ok(()), |text| Err(HookError::Failed(text))));
+        done(failure.map_or(Ok(()), |text| Err(HookError::Failed(text.into()))));
     }
 
     fn cancel(&self) {
@@ -696,7 +696,10 @@ pub fn elapse(duration: Duration) {
 
 /// Test scripts spell the system biometric as on macOS; the app says "Windows Hello" on Windows.
 fn localised(label: &str) -> String {
-    label.replace("Touch ID", vaultkeeper::os::BIOMETRIC_LABEL)
+    label.replace(
+        "Touch ID",
+        &vk_i18n::msg(vaultkeeper::os::BIOMETRIC_LABEL).english(),
+    )
 }
 
 /// First element with this accessible label. Plain `Text` elements are labelled by their own text,

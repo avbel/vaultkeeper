@@ -57,7 +57,11 @@ pub(super) fn runtime() -> Result<&'static Runtime, Failure> {
         .thread_name("vaultkeeper-autotype-rt")
         .enable_all()
         .build()
-        .map_err(|error| Failure::Stopped(format!("cannot start the portal runtime ({error})")))?;
+        .map_err(|error| {
+            Failure::Stopped(
+                vk_i18n::msg("autotype-why-portal-runtime").with("error", error.to_string()),
+            )
+        })?;
     Ok(RUNTIME.get_or_init(|| built))
 }
 
@@ -110,14 +114,12 @@ async fn type_through_portal(
     let remote = match tokio::time::timeout(CALL_TIMEOUT, RemoteDesktop::new()).await {
         Ok(Ok(remote)) => remote,
         Ok(Err(error)) => {
-            return Err(Failure::Unavailable(format!(
-                "no RemoteDesktop portal ({error})"
-            )));
+            return Err(Failure::Unavailable(
+                vk_i18n::msg("autotype-why-no-portal").with("error", error.to_string()),
+            ));
         }
         Err(_) => {
-            return Err(Failure::Stopped(
-                "the RemoteDesktop portal did not answer in time".to_owned(),
-            ));
+            return Err(Failure::Stopped(vk_i18n::msg("autotype-why-portal-silent")));
         }
     };
     let offered = bounded(
@@ -126,11 +128,11 @@ async fn type_through_portal(
         "AvailableDeviceTypes",
     )
     .await
-    .map_err(|failure| Failure::Unavailable(failure.reason()))?;
+    .map_err(|failure| Failure::Unavailable(failure.into_reason()))?;
     if !offered.contains(DeviceType::KEYBOARD) {
-        return Err(Failure::Unavailable(
-            "the RemoteDesktop portal offers no keyboard".to_owned(),
-        ));
+        return Err(Failure::Unavailable(vk_i18n::msg(
+            "autotype-why-portal-no-keyboard",
+        )));
     }
     // Before the permission dialog and the first key: a refused text types nothing at all, so
     // the next link of the chain may still type it.
@@ -278,12 +280,14 @@ async fn start(
     .await?;
     let selected = request.response().map_err(|error| match error {
         ashpd::Error::Response(ResponseError::Cancelled) => Failure::Dismissed,
-        other => Failure::Stopped(format!("the keyboard permission was not granted ({other})")),
+        other => Failure::Stopped(
+            vk_i18n::msg("autotype-why-not-granted").with("error", other.to_string()),
+        ),
     })?;
     if !selected.devices().contains(DeviceType::KEYBOARD) {
-        return Err(Failure::Stopped(
-            "the session was started without keyboard access".to_owned(),
-        ));
+        return Err(Failure::Stopped(vk_i18n::msg(
+            "autotype-why-no-keyboard-access",
+        )));
     }
     Ok(selected.restore_token().map(ToOwned::to_owned))
 }
@@ -299,7 +303,7 @@ async fn press_all(
             return Err(Failure::Cancelled);
         }
         let keysym = i32::try_from(*keysym)
-            .map_err(|_| Failure::Stopped("a keysym is out of range".to_owned()))?;
+            .map_err(|_| Failure::Stopped(vk_i18n::msg("autotype-why-keysym")))?;
         if let Err(failure) = notify(remote, session, keysym, KeyState::Pressed).await {
             // A press that timed out may still have gone through; a stuck key is worse than a
             // second release.
@@ -338,7 +342,13 @@ async fn bounded<T>(
 ) -> Result<T, Failure> {
     match tokio::time::timeout(limit, call).await {
         Ok(Ok(value)) => Ok(value),
-        Ok(Err(error)) => Err(Failure::Stopped(format!("{what} failed ({error})"))),
-        Err(_) => Err(Failure::Stopped(format!("{what} did not answer in time"))),
+        Ok(Err(error)) => Err(Failure::Stopped(
+            vk_i18n::msg("autotype-why-call-failed")
+                .with("what", what)
+                .with("error", error.to_string()),
+        )),
+        Err(_) => Err(Failure::Stopped(
+            vk_i18n::msg("autotype-why-no-answer").with("what", what),
+        )),
     }
 }

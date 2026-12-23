@@ -34,16 +34,16 @@ pub const SSH_TIMEOUT: Duration = Duration::from_secs(30);
 /// What the integration step builds from a `vk_ssh::ApprovalRequest` plus the vault's key data.
 #[derive(Debug)]
 pub struct SshApprovalRequest {
-    pub process: String,
+    pub process: vk_i18n::Message,
     pub pid: Option<u32>,
-    pub key_name: String,
+    pub key_name: vk_i18n::Message,
     pub fingerprint: String,
     /// The vault item behind the key, to look up and record its master password confirmation.
     pub cipher_id: String,
     /// The item asks for the master password: approving needs a verified one.
     pub reprompt: bool,
     /// e.g. "git commit signing" or "agent forwarding".
-    pub purpose: Option<String>,
+    pub purpose: Option<vk_i18n::Message>,
     /// The app in front when the request arrived; it gets the front back after the answer.
     pub return_to: Option<TypingTarget>,
     /// Dropping it counts as deny.
@@ -125,7 +125,7 @@ fn stop_timer(timer: Option<Timer>) {
 fn reply(request: SshApprovalRequest, decision: SshDecision) {
     if request.reply.send(decision).is_err() {
         tracing::debug!(
-            key = request.key_name,
+            key = request.key_name.english(),
             "SSH requester went away before the answer"
         );
     }
@@ -141,7 +141,50 @@ impl SshQueue {
     }
 }
 
+fn label_prompt(
+    window: &SshPrompt,
+    request: &SshApprovalRequest,
+    settings: &crate::settings::Settings,
+) {
+    let process = match request.pid {
+        None => request.process.clone(),
+        Some(pid) => vk_i18n::msg("ssh-process-pid")
+            .with("process", request.process.clone())
+            .with("pid", i64::from(pid)),
+    };
+    window.set_process(process.to_string().into());
+    window.set_key_name(request.key_name.to_string().into());
+    let purpose = request.purpose.as_ref();
+    window.set_purpose(purpose.map(ToString::to_string).unwrap_or_default().into());
+    let choices = remember_choices(settings.lock_timeout == LockTimeout::Never);
+    window.set_remember_options(ModelRc::new(VecModel::from(
+        choices
+            .iter()
+            .map(|choice| SharedString::from(vk_i18n::t(choice.label)))
+            .collect::<Vec<_>>(),
+    )));
+    window.set_remember_short(ModelRc::new(VecModel::from(
+        choices
+            .iter()
+            .map(|choice| {
+                SharedString::from(if choice.short.is_empty() {
+                    String::new()
+                } else {
+                    vk_i18n::t(choice.short)
+                })
+            })
+            .collect::<Vec<_>>(),
+    )));
+}
+
 impl<S: VaultService> App<S> {
+    pub(super) fn label_ssh_prompt(&self) {
+        let queue = self.ssh.borrow();
+        if let (Some(window), Some(current)) = (self.ssh_prompt.borrow().as_ref(), &queue.current) {
+            label_prompt(window, &current.request, &self.settings.borrow());
+        }
+    }
+
     /// Entry point for the agent's approval channel.
     pub fn request_ssh_approval(&self, request: SshApprovalRequest) {
         match self.vault.state() {
@@ -184,44 +227,12 @@ impl<S: VaultService> App<S> {
             }
         };
         self.apply_theme(&window);
-        let process = request.pid.map_or_else(
-            || request.process.clone(),
-            |pid| {
-                vk_i18n::t2(
-                    "ssh-process-pid",
-                    "process",
-                    request.process.as_str(),
-                    "pid",
-                    i64::from(pid),
-                )
-            },
-        );
-        window.set_process(process.into());
-        window.set_key_name(request.key_name.as_str().into());
         window.set_fingerprint(request.fingerprint.as_str().into());
-        window.set_purpose(request.purpose.clone().unwrap_or_default().into());
         window.set_biometric_required(self.settings.borrow().ssh_touch_id);
         let settings = self.settings.borrow().clone();
         window.set_allow_remember(settings.ssh_approval == SshApproval::AllowRemember);
+        label_prompt(&window, &request, &settings);
         let choices = remember_choices(settings.lock_timeout == LockTimeout::Never);
-        window.set_remember_options(ModelRc::new(VecModel::from(
-            choices
-                .iter()
-                .map(|choice| SharedString::from(vk_i18n::t(choice.label)))
-                .collect::<Vec<_>>(),
-        )));
-        window.set_remember_short(ModelRc::new(VecModel::from(
-            choices
-                .iter()
-                .map(|choice| {
-                    SharedString::from(if choice.short.is_empty() {
-                        String::new()
-                    } else {
-                        vk_i18n::t(choice.short)
-                    })
-                })
-                .collect::<Vec<_>>(),
-        )));
         let seconds = i32::try_from(SSH_TIMEOUT.as_secs()).unwrap_or(30);
         window.set_timeout(seconds);
         window.set_seconds_left(seconds);
@@ -357,12 +368,22 @@ impl<S: VaultService> App<S> {
             }
             Ok(false) => {
                 if let Some(window) = &window {
-                    window.set_password_error(vk_i18n::t("browser-wrong-password").into());
+                    self.show_text(
+                        window,
+                        SshPrompt::get_password_error,
+                        SshPrompt::set_password_error,
+                        vk_i18n::msg("browser-wrong-password"),
+                    );
                 }
             }
             Err(error) => {
                 if let Some(window) = &window {
-                    window.set_password_error(viewmodel::error_text(&error).into());
+                    self.show_text(
+                        window,
+                        SshPrompt::get_password_error,
+                        SshPrompt::set_password_error,
+                        viewmodel::error_text(&error),
+                    );
                 }
             }
         }

@@ -14,7 +14,7 @@ fn until_text(until: Option<NaiveDateTime>, forwarding: bool, now: NaiveDateTime
     let when = until.map_or_else(
         || vk_i18n::t("ssh-remember-until-lock-short"),
         |until| {
-            let time = until.format("%H:%M").to_string();
+            let time = crate::dates::clock(until);
             let days = until.date().signed_duration_since(now.date()).num_days();
             match days {
                 ..=0 => vk_i18n::t1("ssh-until-today", "time", time),
@@ -22,7 +22,7 @@ fn until_text(until: Option<NaiveDateTime>, forwarding: bool, now: NaiveDateTime
                 _ => vk_i18n::t2(
                     "ssh-until-date",
                     "date",
-                    until.format("%b %-d").to_string(),
+                    crate::dates::day_month(until.date()),
                     "time",
                     time,
                 ),
@@ -46,7 +46,7 @@ fn rows(keys: &[SshRememberedKey], now: NaiveDateTime) -> Vec<RememberedKeyRow> 
                 .map(|utc| utc.with_timezone(&Local).naive_local());
             RememberedKeyRow {
                 cipher_id: key.cipher_id.as_str().into(),
-                name: key.name.as_str().into(),
+                name: key.name.to_string().into(),
                 until: until_text(until, key.forwarding, now).into(),
             }
         })

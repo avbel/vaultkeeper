@@ -2,9 +2,15 @@
 //! password (stored in the vault, encrypted with the user key), "Back up now", the one-off
 //! export and the restore.
 
+#![expect(
+    clippy::redundant_closure_for_method_calls,
+    reason = "BackupState borrows its window; the method path is not general over that lifetime"
+)]
+
 use std::{path::PathBuf, sync::Arc};
 
 use slint::{ComponentHandle, SharedString};
+use vk_i18n::Message;
 use vk_vault::{
     Error, VaultService,
     model::{
@@ -23,82 +29,62 @@ use crate::{
 
 type Outcome = vk_vault::Result<BackupOutcome>;
 
+fn count(value: usize) -> i64 {
+    i64::try_from(value).unwrap_or(i64::MAX)
+}
+
 /// What "Back up now" or an export reports under the buttons.
-fn outcome_text(outcome: &BackupOutcome) -> String {
+fn outcome_text(outcome: &BackupOutcome) -> Message {
     if outcome.unchanged {
-        return vk_i18n::t("settings-backup-unchanged");
+        return vk_i18n::msg("settings-backup-unchanged");
     }
     let file = outcome.file.display().to_string();
     let saved = match &outcome.attachments_file {
-        Some(zip) => vk_i18n::t2(
-            "settings-backup-saved-both",
-            "file",
-            file.as_str(),
-            "attachments",
-            zip.display().to_string(),
-        ),
-        None => vk_i18n::t1("settings-backup-saved-one", "file", file.as_str()),
+        Some(zip) => vk_i18n::msg("settings-backup-saved-both")
+            .with("file", file)
+            .with("attachments", zip.display().to_string()),
+        None => vk_i18n::msg("settings-backup-saved-one").with("file", file),
     };
     if outcome.skipped_items + outcome.skipped_attachments == 0 {
         return saved;
     }
-    vk_i18n::t3(
-        "settings-backup-left-out",
-        "saved",
-        saved.as_str(),
-        "items",
-        i64::try_from(outcome.skipped_items).unwrap_or(i64::MAX),
-        "attachments",
-        i64::try_from(outcome.skipped_attachments).unwrap_or(i64::MAX),
-    )
+    vk_i18n::msg("settings-backup-left-out")
+        .with("saved", saved)
+        .with("items", count(outcome.skipped_items))
+        .with("attachments", count(outcome.skipped_attachments))
 }
 
 /// What a restore reports under the buttons.
-fn restore_text(outcome: &RestoreOutcome) -> String {
-    let mut parts = vec![vk_i18n::t3(
-        "settings-backup-restored",
-        "items",
-        i64::try_from(outcome.restored).unwrap_or(i64::MAX),
-        "folders",
-        i64::try_from(outcome.folders_created).unwrap_or(i64::MAX),
-        "attachments",
-        i64::try_from(outcome.attachments).unwrap_or(i64::MAX),
-    )];
+fn restore_text(outcome: &RestoreOutcome) -> Message {
+    let mut summary = vk_i18n::msg("settings-backup-restored")
+        .with("items", count(outcome.restored))
+        .with("folders", count(outcome.folders_created))
+        .with("attachments", count(outcome.attachments));
+    let mut add = |part: Message| {
+        let before = summary.clone();
+        summary = vk_i18n::msg("settings-backup-sentences")
+            .with("first", before)
+            .with("second", part);
+    };
     if outcome.already_present > 0 {
-        parts.push(vk_i18n::t1(
-            "settings-backup-already-present",
-            "count",
-            i64::try_from(outcome.already_present).unwrap_or(i64::MAX),
-        ));
+        add(vk_i18n::msg("settings-backup-already-present")
+            .with("count", count(outcome.already_present)));
     }
     if outcome.in_trash > 0 {
-        parts.push(vk_i18n::t1(
-            "settings-backup-in-trash",
-            "count",
-            i64::try_from(outcome.in_trash).unwrap_or(i64::MAX),
-        ));
+        add(vk_i18n::msg("settings-backup-in-trash").with("count", count(outcome.in_trash)));
     }
     if outcome.skipped_items + outcome.skipped_attachments > 0 {
-        parts.push(vk_i18n::t2(
-            "settings-backup-restore-left-out",
-            "items",
-            i64::try_from(outcome.skipped_items).unwrap_or(i64::MAX),
-            "attachments",
-            i64::try_from(outcome.skipped_attachments).unwrap_or(i64::MAX),
-        ));
+        add(vk_i18n::msg("settings-backup-restore-left-out")
+            .with("items", count(outcome.skipped_items))
+            .with("attachments", count(outcome.skipped_attachments)));
     }
     if outcome.attachments_missing {
-        parts.push(vk_i18n::t("settings-backup-attachments-missing"));
+        add(vk_i18n::msg("settings-backup-attachments-missing"));
     }
-    let summary = parts.join(". ");
-    match &outcome.stopped {
-        Some(reason) => vk_i18n::t2(
-            "settings-backup-restore-stopped",
-            "reason",
-            reason.as_str(),
-            "summary",
-            summary.as_str(),
-        ),
+    match outcome.stopped {
+        Some(reason) => vk_i18n::msg("settings-backup-restore-stopped")
+            .with("reason", crate::viewmodel::restore_stop_text(reason))
+            .with("summary", summary),
         None => summary,
     }
 }
@@ -135,7 +121,7 @@ impl<S: VaultService> App<S> {
             }
             Err(error) => {
                 state.set_password_set(false);
-                state.set_status(error_text(&error).into());
+                state.set_status(error_text(&error).to_string().into());
                 state.set_status_is_error(false);
             }
         }
@@ -174,6 +160,23 @@ impl<S: VaultService> App<S> {
         }));
     }
 
+    /// Like [`App::show_text`], for the backup section's global state.
+    fn show_backup_text(
+        &self,
+        get: impl Fn(&BackupState<'_>) -> SharedString + Copy + 'static,
+        set: impl Fn(&BackupState<'_>, SharedString) + 'static,
+        message: impl Into<Message>,
+    ) {
+        if let Some(window) = self.settings_window.borrow().as_ref() {
+            self.show_text(
+                window,
+                move |window| get(&window.global::<BackupState>()),
+                move |window, text| set(&window.global::<BackupState>(), text),
+                message,
+            );
+        }
+    }
+
     fn with_backup_state(&self, apply: impl FnOnce(&BackupState<'_>)) {
         let window = self
             .settings_window
@@ -199,7 +202,11 @@ impl<S: VaultService> App<S> {
 
     fn save_backup_password(&self, master: &str, password: &str, repeat: &str) {
         if let Some(problem) = password_problem(password, repeat) {
-            self.with_backup_state(|state| state.set_password_error(problem.into()));
+            self.show_backup_text(
+                |state| state.get_password_error(),
+                |state, text| state.set_password_error(text),
+                problem,
+            );
             return;
         }
         self.change_backup_password(master, Some(Zeroizing::new(password.to_owned())));
@@ -207,9 +214,11 @@ impl<S: VaultService> App<S> {
 
     fn change_backup_password(&self, master: &str, password: Option<Zeroizing<String>>) {
         if master.is_empty() {
-            self.with_backup_state(|state| {
-                state.set_password_error(vk_i18n::t("settings-backup-enter-master").into());
-            });
+            self.show_backup_text(
+                |state| state.get_password_error(),
+                |state, text| state.set_password_error(text),
+                vk_i18n::msg("settings-backup-enter-master"),
+            );
             return;
         }
         self.with_backup_state(|state| {
@@ -235,7 +244,11 @@ impl<S: VaultService> App<S> {
                     state.set_repeat_password(SharedString::new());
                     self.show_backup_status(state);
                 }
-                Err(error) => state.set_password_error(error_text(error).into()),
+                Err(error) => self.show_backup_text(
+                    |state| state.get_password_error(),
+                    |state, text| state.set_password_error(text),
+                    error_text(error),
+                ),
             }
         });
     }
@@ -255,12 +268,16 @@ impl<S: VaultService> App<S> {
 
     fn export_vault(&self, master: &str, password: &str, repeat: &str) {
         let problem = if master.is_empty() {
-            Some(vk_i18n::t("settings-backup-enter-master"))
+            Some(vk_i18n::msg("settings-backup-enter-master"))
         } else {
             password_problem(password, repeat)
         };
         if let Some(problem) = problem {
-            self.with_backup_state(|state| state.set_export_error(problem.into()));
+            self.show_backup_text(
+                |state| state.get_export_error(),
+                |state, text| state.set_export_error(text),
+                problem,
+            );
             return;
         }
         let master = Zeroizing::new(master.to_owned());
@@ -302,13 +319,27 @@ impl<S: VaultService> App<S> {
                     state.set_export_master_password(SharedString::new());
                     state.set_export_password(SharedString::new());
                     state.set_export_repeat(SharedString::new());
-                    state.set_export_result(outcome_text(outcome).into());
+                    self.show_backup_text(
+                        |state| state.get_export_result(),
+                        |state, text| state.set_export_result(text),
+                        outcome_text(outcome),
+                    );
                 }
-                (Ok(outcome), false) => state.set_export_result(outcome_text(outcome).into()),
-                (Err(error), true) => state.set_export_error(error_text(error).into()),
+                (Ok(outcome), false) => self.show_backup_text(
+                    |state| state.get_export_result(),
+                    |state, text| state.set_export_result(text),
+                    outcome_text(outcome),
+                ),
+                (Err(error), true) => self.show_backup_text(
+                    |state| state.get_export_error(),
+                    |state, text| state.set_export_error(text),
+                    error_text(error),
+                ),
                 (Err(error), false) => {
-                    state.set_export_result(
-                        vk_i18n::t1("settings-backup-failed", "error", error_text(error)).into(),
+                    self.show_backup_text(
+                        |state| state.get_export_result(),
+                        |state, text| state.set_export_result(text),
+                        vk_i18n::msg("settings-backup-failed").with("error", error_text(error)),
                     );
                 }
             }
@@ -336,9 +367,11 @@ impl<S: VaultService> App<S> {
             return;
         };
         if password.is_empty() {
-            self.with_backup_state(|state| {
-                state.set_restore_error(vk_i18n::t("settings-backup-enter-password").into());
-            });
+            self.show_backup_text(
+                |state| state.get_restore_error(),
+                |state, text| state.set_restore_error(text),
+                vk_i18n::msg("settings-backup-enter-password"),
+            );
             return;
         }
         self.run_restore(file, Some(Zeroizing::new(password.to_owned())));
@@ -379,26 +412,33 @@ impl<S: VaultService> App<S> {
                 Ok(outcome) => {
                     state.set_restore_asking(false);
                     state.set_restore_password(SharedString::new());
-                    state.set_export_result(restore_text(outcome).into());
+                    self.show_backup_text(
+                        |state| state.get_export_result(),
+                        |state, text| state.set_export_result(text),
+                        restore_text(outcome),
+                    );
                 }
                 Err(Error::InvalidPassword) => {
                     state.set_restore_asking(true);
                     state.set_restore_file(file_name.into());
-                    state.set_restore_error(
-                        vk_i18n::t(if typed {
+                    self.show_backup_text(
+                        |state| state.get_restore_error(),
+                        |state, text| state.set_restore_error(text),
+                        vk_i18n::msg(if typed {
                             "settings-backup-wrong-password"
                         } else {
                             "settings-backup-password-required"
-                        })
-                        .into(),
+                        }),
                     );
                 }
                 Err(error) => {
                     state.set_restore_asking(false);
                     state.set_restore_password(SharedString::new());
-                    state.set_export_result(
-                        vk_i18n::t1("settings-backup-restore-failed", "error", error_text(error))
-                            .into(),
+                    self.show_backup_text(
+                        |state| state.get_export_result(),
+                        |state, text| state.set_export_result(text),
+                        vk_i18n::msg("settings-backup-restore-failed")
+                            .with("error", error_text(error)),
                     );
                 }
             }
@@ -431,7 +471,7 @@ mod tests {
             ..RestoreOutcome::default()
         };
         assert_eq!(
-            restore_text(&plain),
+            restore_text(&plain).to_string(),
             "Restored 12 items, 2 folders and 3 attachments"
         );
         let full = RestoreOutcome {
@@ -440,11 +480,11 @@ mod tests {
             skipped_items: 2,
             skipped_attachments: 1,
             attachments_missing: true,
-            stopped: Some("the vault was locked".to_owned()),
+            stopped: Some(vk_vault::RestoreStop::Locked),
             ..plain
         };
         assert_eq!(
-            restore_text(&full),
+            restore_text(&full).to_string(),
             "Restore stopped because the vault was locked; run it again to continue. Restored 12 \
              items, 2 folders and 3 attachments. Already in the vault: 30. In the trash: 1 \
              (restore them from there). Left out: 2 items and 1 attachments that could not be \
@@ -455,20 +495,23 @@ mod tests {
 
     #[test]
     fn the_result_names_the_files_and_what_was_left_out() {
-        assert_eq!(outcome_text(&outcome()), "Saved /b/x.json");
+        assert_eq!(outcome_text(&outcome()).to_string(), "Saved /b/x.json");
         let full = BackupOutcome {
             attachments_file: Some(PathBuf::from("/b/x_attachments.zip")),
             skipped_attachments: 2,
             ..outcome()
         };
         assert_eq!(
-            outcome_text(&full),
+            outcome_text(&full).to_string(),
             "Saved /b/x.json and /b/x_attachments.zip. Left out: 0 items and 2 attachments that could not be read"
         );
         let same = BackupOutcome {
             unchanged: true,
             ..outcome()
         };
-        assert_eq!(outcome_text(&same), "Nothing changed since the last backup");
+        assert_eq!(
+            outcome_text(&same).to_string(),
+            "Nothing changed since the last backup"
+        );
     }
 }

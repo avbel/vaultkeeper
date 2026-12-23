@@ -113,7 +113,7 @@ impl FakeClipboard {
 }
 
 impl ClipboardHost for FakeClipboard {
-    fn copy(&self, text: &str, clear_after: Option<Duration>) -> Result<(), String> {
+    fn copy(&self, text: &str, clear_after: Option<Duration>) -> Result<(), vk_i18n::Message> {
         *self.content.lock().unwrap() = Some((text.to_owned(), clear_after));
         Ok(())
     }
@@ -823,7 +823,8 @@ async fn a_key_remembered_for_a_local_request_still_asks_when_forwarded() {
     let prompt = next_ssh_prompt(&mut events, WAIT)
         .await
         .expect("a forwarded request is asked again");
-    assert_eq!(prompt.prompt.purpose.as_deref(), Some("agent forwarding"));
+    let purpose = prompt.prompt.purpose.map(|purpose| purpose.to_string());
+    assert_eq!(purpose.as_deref(), Some("agent forwarding"));
     prompt
         .reply
         .send(SshDecision::approve(SshRemember::UntilLock))
@@ -1244,7 +1245,7 @@ async fn a_copy_outlives_the_ui_process_that_made_it_and_quit_clears_it() {
     let daemon = start_with_clipboard(&dir, Arc::clone(&clipboard)).await;
     let (first, events) = connect(&dir).await;
     let thirty = Some(Duration::from_secs(30));
-    first.copy_to_clipboard("hunter2", thirty).unwrap();
+    first.copy_to_clipboard("hunter2", thirty).unwrap().unwrap();
     assert_eq!(clipboard.content(), Some(("hunter2".to_owned(), thirty)));
     drop((first, events));
     eventually(|| !daemon.ui_connected()).await;
@@ -1260,7 +1261,7 @@ async fn a_copy_outlives_the_ui_process_that_made_it_and_quit_clears_it() {
         None,
         "a later UI clears an earlier one's copy"
     );
-    second.copy_to_clipboard("kept", None).unwrap();
+    second.copy_to_clipboard("kept", None).unwrap().unwrap();
     daemon.shutdown().await;
     assert_eq!(clipboard.content(), None, "quitting clears our copy");
 }
@@ -1504,7 +1505,11 @@ async fn the_tray_sync_reports_to_a_running_ui_and_starts_none() {
     daemon.apply(Effect::Sync);
     eventually(|| !daemon.tray_sync().running).await;
     assert_eq!(
-        daemon.tray_sync().failure(None, None),
+        daemon
+            .tray_sync()
+            .failure(None, None)
+            .map(ToString::to_string)
+            .as_deref(),
         Some("Not logged in"),
         "the tray menu shows why"
     );
@@ -1527,7 +1532,10 @@ async fn the_tray_sync_reports_to_a_running_ui_and_starts_none() {
         UiEvent::Command {
             seq: 2,
             command: UiCommand::SyncFinished { error },
-        } => assert_eq!(error.as_deref(), Some("Not logged in")),
+        } => assert_eq!(
+            error.map(|text| text.to_string()).as_deref(),
+            Some("Not logged in")
+        ),
         other => panic!("expected the sync result, got {other:?}"),
     }
     daemon.shutdown().await;

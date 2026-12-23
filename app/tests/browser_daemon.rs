@@ -330,7 +330,11 @@ fn locking_keeps_the_pick_and_the_fill_after_the_unlock_needs_no_picker() {
 
         // The daemon clears its copy when it sees the lock, in the same step that forgets the
         // connection's approvals; the persisted pick stays.
-        rig.ui.remote.copy_to_clipboard("marker", None).unwrap();
+        rig.ui
+            .remote
+            .copy_to_clipboard("marker", None)
+            .unwrap()
+            .unwrap();
         eventually(|| rig.clipboard.content().is_some()).await;
         rig.daemon.vault().lock();
         eventually(|| rig.clipboard.content().is_none()).await;
@@ -741,8 +745,7 @@ fn manifests_are_written_for_installed_browsers_only_and_restored_when_changed()
         assert_eq!(
             toast,
             UiCommand::Toast {
-                text: "The browser connection file for Chrome was changed and has been restored"
-                    .to_owned(),
+                text: vk_i18n::msg("daemon-browser-file-restored").with("browser", "Chrome"),
                 error: true,
             }
         );

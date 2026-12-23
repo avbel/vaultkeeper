@@ -47,7 +47,7 @@ pub(super) fn sign(
 ) -> HookResult<Box<dyn KeyCeremony>> {
     // SAFETY: the function takes no arguments and only reads the loaded DLL's version.
     if unsafe { WebAuthNGetApiVersionNumber() } < MIN_API_VERSION {
-        return Err(HookError::Unavailable("Security key access"));
+        return Err(HookError::Unavailable("feature-security-key-access"));
     }
     let request = Request::new(options, origin, parent)?;
     let mut cancellation = GUID::from_u128(0);
@@ -61,7 +61,7 @@ pub(super) fn sign(
         .spawn(move || {
             let _ = events.send(KeyEvent::Done(request.run(&mut cancellation)));
         })
-        .map_err(|error| HookError::Failed(error.to_string()))?;
+        .map_err(|error| HookError::Failed(error.to_string().into()))?;
     Ok(Box::new(WindowsCeremony { cancellation }))
 }
 
@@ -138,7 +138,7 @@ impl Request {
         let client = WEBAUTHN_CLIENT_DATA {
             dwVersion: WEBAUTHN_CLIENT_DATA_CURRENT_VERSION,
             cbClientDataJSON: u32::try_from(data.len()).map_err(|_| {
-                HookError::Failed(vk_i18n::t("os-security-key-challenge-too-large"))
+                HookError::Failed(vk_i18n::msg("os-security-key-challenge-too-large"))
             })?,
             pbClientDataJSON: data.as_mut_ptr(),
             pwszHashAlgId: WEBAUTHN_HASH_ALGORITHM_SHA_256,
@@ -148,7 +148,7 @@ impl Request {
             credentials.push(WEBAUTHN_CREDENTIAL_EX {
                 dwVersion: WEBAUTHN_CREDENTIAL_EX_CURRENT_VERSION,
                 cbId: u32::try_from(id.len()).map_err(|_| {
-                    HookError::Failed(vk_i18n::t("os-security-key-cred-id-too-large"))
+                    HookError::Failed(vk_i18n::msg("os-security-key-cred-id-too-large"))
                 })?,
                 pbId: id.as_ptr().cast_mut(),
                 pwszCredentialType: WEBAUTHN_CREDENTIAL_TYPE_PUBLIC_KEY,
@@ -216,7 +216,7 @@ impl Drop for Freed {
 /// Copies the bytes out of the DLL's allocation and frees it.
 fn take_assertion(assertion: *mut WEBAUTHN_ASSERTION, client_data: &[u8]) -> HookResult<Assertion> {
     if assertion.is_null() {
-        return Err(HookError::Failed(vk_i18n::t("os-security-key-no-answer")));
+        return Err(HookError::Failed(vk_i18n::msg("os-security-key-no-answer")));
     }
     let guard = Freed(assertion);
     // SAFETY: a successful call returns a valid WEBAUTHN_ASSERTION until it is freed.
@@ -230,7 +230,7 @@ fn take_assertion(assertion: *mut WEBAUTHN_ASSERTION, client_data: &[u8]) -> Hoo
     };
     let credential_id = copy(raw.Credential.pbId, raw.Credential.cbId);
     if credential_id.is_empty() {
-        return Err(HookError::Failed(vk_i18n::t(
+        return Err(HookError::Failed(vk_i18n::msg(
             "os-security-key-no-key-named",
         )));
     }

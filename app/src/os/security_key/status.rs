@@ -13,14 +13,14 @@ const NTE_NOT_FOUND: i32 = 0x8009_0011_u32.cast_signed();
 pub(super) fn error_for(hresult: i32) -> HookError {
     let text = match hresult {
         ERROR_CANCELLED | NTE_USER_CANCELLED => return HookError::Cancelled,
-        ERROR_TIMEOUT => vk_i18n::t("os-security-key-timeout"),
-        NTE_NOT_FOUND => vk_i18n::t("os-security-key-not-registered"),
+        ERROR_TIMEOUT => vk_i18n::msg("os-security-key-timeout"),
+        NTE_NOT_FOUND => vk_i18n::msg("os-security-key-not-registered"),
         other => {
             tracing::warn!(
                 hresult = format_args!("{other:#010x}"),
                 "security key failed"
             );
-            vk_i18n::t("os-security-key-failed")
+            vk_i18n::msg("os-security-key-failed")
         }
     };
     HookError::Failed(text)
@@ -46,7 +46,7 @@ mod tests {
     fn timeout_and_unknown_codes_have_text() {
         assert!(matches!(
             error_for(0x8007_05B4_u32.cast_signed()),
-            HookError::Failed(text) if text.contains("in time")
+            HookError::Failed(text) if text.to_string().contains("in time")
         ));
         assert!(matches!(error_for(-1), HookError::Failed(_)));
     }

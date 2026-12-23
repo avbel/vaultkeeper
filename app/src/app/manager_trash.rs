@@ -22,8 +22,8 @@ impl<S: VaultService> App<S> {
             async move { vault.empty_trash().await },
             handler!(self, |app, result| {
                 match result {
-                    Ok(deleted) => app.toast(&emptied_text(deleted), false),
-                    Err(error) => app.toast(&viewmodel::error_text(&error), true),
+                    Ok(deleted) => app.toast(emptied_text(deleted), false),
+                    Err(error) => app.toast(viewmodel::error_text(&error), true),
                 }
                 app.on_vault_changed();
             }),
@@ -31,15 +31,11 @@ impl<S: VaultService> App<S> {
     }
 }
 
-fn emptied_text(deleted: usize) -> String {
+fn emptied_text(deleted: usize) -> vk_i18n::Message {
     if deleted == 0 {
-        vk_i18n::t("trash-empty-none")
+        vk_i18n::msg("trash-empty-none")
     } else {
-        vk_i18n::tn(
-            "trash-empty-done",
-            "count",
-            i64::try_from(deleted).unwrap_or(i64::MAX),
-        )
+        vk_i18n::msg("trash-empty-done").with("count", i64::try_from(deleted).unwrap_or(i64::MAX))
     }
 }
 
@@ -49,8 +45,8 @@ mod tests {
 
     #[test]
     fn the_toast_names_how_many_items_went() {
-        assert_eq!(emptied_text(1), "Deleted 1 item permanently");
-        assert_eq!(emptied_text(3), "Deleted 3 items permanently");
-        assert!(emptied_text(0).contains("read-only"));
+        assert_eq!(emptied_text(1).to_string(), "Deleted 1 item permanently");
+        assert_eq!(emptied_text(3).to_string(), "Deleted 3 items permanently");
+        assert!(emptied_text(0).to_string().contains("read-only"));
     }
 }

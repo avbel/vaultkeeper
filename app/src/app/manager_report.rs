@@ -1,6 +1,7 @@
 //! Password report: runs when a Reports entry needs one, off the UI thread, one run at a time.
 
 use std::{sync::Arc, time::Duration};
+use vk_i18n::Message;
 
 use vk_vault::{
     Result, VaultService,
@@ -98,7 +99,7 @@ impl<S: VaultService> App<S> {
         self.refresh_sidebar();
         self.refresh_list();
         if let Some(text) = warning {
-            self.toast(&text, true);
+            self.toast(text, true);
         }
         if let Some(kind) = rerun {
             self.run_report_for(kind);
@@ -194,16 +195,16 @@ fn report_warning(
     view: &ReportView,
     checks: ReportChecks,
     shown: Option<ReportKind>,
-) -> Option<String> {
+) -> Option<Message> {
     let exposed = (checks.exposed && !view.checked(ReportKind::Exposed))
-        .then(|| vk_i18n::t("report-exposed-unchecked"));
+        .then(|| vk_i18n::msg("report-exposed-unchecked"));
     let sites = if !checks.site_breaches {
         None
     } else if view.checked(ReportKind::Breached) {
         view.site_breaches_as_of()
-            .map(|day| vk_i18n::t1("report-sites-stale", "date", day))
+            .map(|day| vk_i18n::msg("report-sites-stale").with("date", day))
     } else {
-        Some(vk_i18n::t("report-sites-unchecked"))
+        Some(vk_i18n::msg("report-sites-unchecked"))
     };
     if shown == Some(ReportKind::Breached) {
         sites.or(exposed)
@@ -242,15 +243,21 @@ mod tests {
     fn the_shown_entry_problem_comes_first() {
         let both_failed = view(false, false, None);
         assert_eq!(
-            report_warning(&both_failed, BOTH, Some(ReportKind::Breached)).as_deref(),
+            report_warning(&both_failed, BOTH, Some(ReportKind::Breached))
+                .map(|text| text.to_string())
+                .as_deref(),
             Some(SITES_UNCHECKED)
         );
         assert_eq!(
-            report_warning(&both_failed, BOTH, Some(ReportKind::Exposed)).as_deref(),
+            report_warning(&both_failed, BOTH, Some(ReportKind::Exposed))
+                .map(|text| text.to_string())
+                .as_deref(),
             Some(EXPOSED_UNCHECKED)
         );
         assert_eq!(
-            report_warning(&view(true, false, None), BOTH, Some(ReportKind::Exposed)).as_deref(),
+            report_warning(&view(true, false, None), BOTH, Some(ReportKind::Exposed))
+                .map(|text| text.to_string())
+                .as_deref(),
             Some(SITES_UNCHECKED),
             "the other problem still shows when the shown entry is fine"
         );
@@ -260,7 +267,9 @@ mod tests {
     fn an_old_list_is_named_and_checks_not_asked_for_say_nothing() {
         let stale = view(true, true, Some("2026-12-01"));
         assert_eq!(
-            report_warning(&stale, BOTH, Some(ReportKind::Breached)).as_deref(),
+            report_warning(&stale, BOTH, Some(ReportKind::Breached))
+                .map(|text| text.to_string())
+                .as_deref(),
             Some("The list of breached sites could not be updated; using the one from 2026-12-01")
         );
         assert_eq!(report_warning(&view(true, true, None), BOTH, None), None);

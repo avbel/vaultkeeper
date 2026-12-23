@@ -3,6 +3,7 @@
 //! duplicates are almost always typos, and the sidebar still creates any folder deliberately.
 
 use std::sync::Arc;
+use vk_i18n::Message;
 
 use slint::SharedString;
 use vk_vault::{
@@ -73,15 +74,11 @@ impl<S: VaultService> App<S> {
                 wanted,
                 Some(&folder.name),
             ),
-            None => vk_i18n::t2(
-                "folder-creating-and-moving",
-                "name",
-                name.as_str(),
-                "count",
-                i64::try_from(wanted).unwrap_or(i64::MAX),
-            ),
+            None => vk_i18n::msg("folder-creating-and-moving")
+                .with("name", name.as_str())
+                .with("count", i64::try_from(wanted).unwrap_or(i64::MAX)),
         };
-        self.set_batch_busy(true, &status);
+        self.set_batch_busy(true, status);
         if let Some(manager) = self.manager.borrow().as_ref() {
             manager
                 .window
@@ -103,7 +100,7 @@ impl<S: VaultService> App<S> {
                 }
             },
             handler!(self, |app, outcome| {
-                app.set_batch_busy(false, "");
+                app.set_batch_busy(false, "".into());
                 match outcome {
                     Outcome::Moved {
                         folder,
@@ -111,10 +108,14 @@ impl<S: VaultService> App<S> {
                         result,
                     } => {
                         match result {
-                            Ok(changed) => app
-                                .toast(&moved_text(changed, wanted, &folder.name, created), false),
+                            Ok(changed) => {
+                                app.toast(
+                                    moved_text(changed, wanted, &folder.name, created),
+                                    false,
+                                );
+                            }
                             Err(error) => {
-                                app.toast(&move_failed_text(&folder.name, created, &error), true);
+                                app.toast(move_failed_text(&folder.name, created, &error), true);
                             }
                         }
                         app.stop_selecting();
@@ -124,7 +125,12 @@ impl<S: VaultService> App<S> {
                     Outcome::NotCreated(error) => {
                         let text = not_created_text(&error);
                         if let Some(manager) = app.manager.borrow().as_ref() {
-                            manager.window.set_batch_naming_error(text.into());
+                            app.show_text(
+                                &manager.window,
+                                ManagerWindow::get_batch_naming_error,
+                                ManagerWindow::set_batch_naming_error,
+                                text,
+                            );
                         }
                     }
                 }
@@ -152,7 +158,7 @@ impl<S: VaultService> App<S> {
             self.close_detail_naming();
             return;
         }
-        self.set_detail_folder_busy(true, "");
+        self.set_detail_folder_busy(true, None);
         let vault = Arc::clone(&self.vault);
         let item = id.clone();
         self.exec.spawn(
@@ -185,44 +191,46 @@ impl<S: VaultService> App<S> {
                         created,
                         result,
                     } => {
-                        app.set_detail_folder_busy(false, "");
+                        app.set_detail_folder_busy(false, None);
                         if still_shown {
                             app.close_detail_naming();
                         }
                         match result {
                             Ok(_) if created => {
                                 app.toast(
-                                    &vk_i18n::t1(
-                                        "folder-moved-to-new",
-                                        "folder",
-                                        folder.name.as_ref(),
-                                    ),
+                                    vk_i18n::msg("folder-moved-to-new")
+                                        .with("folder", folder.name.as_ref()),
                                     false,
                                 );
                             }
                             Ok(_) => {}
                             Err(error) => {
-                                app.toast(&move_failed_text(&folder.name, created, &error), true);
+                                app.toast(move_failed_text(&folder.name, created, &error), true);
                             }
                         }
                         app.on_vault_changed();
                     }
                     Outcome::NotCreated(error) if still_shown => {
-                        app.set_detail_folder_busy(false, &not_created_text(&error));
+                        app.set_detail_folder_busy(false, Some(not_created_text(&error)));
                     }
                     Outcome::NotCreated(error) => {
-                        app.set_detail_folder_busy(false, "");
-                        app.toast(&not_created_text(&error), true);
+                        app.set_detail_folder_busy(false, None);
+                        app.toast(not_created_text(&error), true);
                     }
                 }
             }),
         );
     }
 
-    fn set_detail_folder_busy(&self, busy: bool, error: &str) {
+    fn set_detail_folder_busy(&self, busy: bool, error: Option<Message>) {
         if let Some(manager) = self.manager.borrow().as_ref() {
             manager.window.set_detail_folder_busy(busy);
-            manager.window.set_detail_folder_error(error.into());
+            self.show_text(
+                &manager.window,
+                ManagerWindow::get_detail_folder_error,
+                ManagerWindow::set_detail_folder_error,
+                error.unwrap_or_else(|| "".into()),
+            );
         }
     }
 
@@ -273,7 +281,7 @@ pub(super) fn existing<'a>(folders: &'a [FolderView], name: &str) -> Option<&'a 
         })
 }
 
-fn moved_text(changed: usize, wanted: usize, folder: &str, created: bool) -> String {
+fn moved_text(changed: usize, wanted: usize, folder: &str, created: bool) -> Message {
     let count = i64::try_from(changed).unwrap_or(i64::MAX);
     if changed == wanted {
         let key = if created {
@@ -281,7 +289,9 @@ fn moved_text(changed: usize, wanted: usize, folder: &str, created: bool) -> Str
         } else {
             "folder-moved"
         };
-        vk_i18n::t2(key, "count", count, "folder", folder)
+        vk_i18n::msg(key)
+            .with("count", count)
+            .with("folder", folder)
     } else {
         let left = i64::try_from(wanted - changed.min(wanted)).unwrap_or(i64::MAX);
         let key = if created {
@@ -289,31 +299,26 @@ fn moved_text(changed: usize, wanted: usize, folder: &str, created: bool) -> Str
         } else {
             "folder-moved-partial"
         };
-        vk_i18n::t3(key, "count", count, "folder", folder, "left", left)
+        vk_i18n::msg(key)
+            .with("count", count)
+            .with("folder", folder)
+            .with("left", left)
     }
 }
 
-fn move_failed_text(folder: &str, created: bool, error: &vk_vault::Error) -> String {
+fn move_failed_text(folder: &str, created: bool, error: &vk_vault::Error) -> Message {
     let error = viewmodel::error_text(error);
     if created {
-        vk_i18n::t2(
-            "folder-created-move-failed",
-            "folder",
-            folder,
-            "error",
-            error.as_str(),
-        )
+        vk_i18n::msg("folder-created-move-failed")
+            .with("folder", folder)
+            .with("error", error)
     } else {
         error
     }
 }
 
-fn not_created_text(error: &vk_vault::Error) -> String {
-    vk_i18n::t1(
-        "folder-create-failed",
-        "error",
-        viewmodel::error_text(error),
-    )
+fn not_created_text(error: &vk_vault::Error) -> Message {
+    vk_i18n::msg("folder-create-failed").with("error", viewmodel::error_text(error))
 }
 
 #[cfg(test)]
@@ -355,12 +360,15 @@ mod tests {
     #[test]
     fn the_toast_says_whether_the_folder_is_new() {
         assert_eq!(
-            moved_text(3, 3, "Travel", true),
+            moved_text(3, 3, "Travel", true).to_string(),
             "Moved 3 items to new folder Travel"
         );
-        assert_eq!(moved_text(1, 1, "Travel", false), "Moved 1 item to Travel");
         assert_eq!(
-            moved_text(2, 3, "Travel", false),
+            moved_text(1, 1, "Travel", false).to_string(),
+            "Moved 1 item to Travel"
+        );
+        assert_eq!(
+            moved_text(2, 3, "Travel", false).to_string(),
             "Moved 2 items to Travel; 1 changed elsewhere or already done"
         );
     }

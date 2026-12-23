@@ -426,7 +426,7 @@ impl Task {
         } = &mut **live;
         if bound.is_empty() {
             daemon.report_hotkey_bindings(bindings(HotkeyMode::PortalPending, PerSlot::default()));
-            hotkey_status::set(Err(vk_i18n::t("daemon-hotkey-waiting")));
+            hotkey_status::set(Err(vk_i18n::msg("daemon-hotkey-waiting").english()));
         }
         let call = bind(link, desired);
         tokio::pin!(call);

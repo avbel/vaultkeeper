@@ -294,7 +294,7 @@ fn send_request(options: &[String]) -> anyhow::Result<Request> {
             "--ttl" => send.lifetime = parse_ttl(value()?)?,
             "--max-views" => {
                 let max_views = value()?;
-                send_view::parse_max_views(max_views).map_err(usage)?;
+                send_view::parse_max_views(max_views).map_err(|error| usage(error.english()))?;
                 max_views.clone_into(&mut send.max_views);
             }
             "--require-reveal" => send.hidden = true,

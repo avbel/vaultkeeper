@@ -106,7 +106,7 @@ impl<S: VaultService> App<S> {
         watch_modifiers(&window, modifiers_held);
         window.invoke_focus_search();
         if !locked && self.vault.is_offline() {
-            self.toast(&vk_i18n::t("toast-offline"), false);
+            self.toast(vk_i18n::msg("toast-offline"), false);
         }
     }
 
@@ -243,7 +243,7 @@ impl<S: VaultService> App<S> {
                     quick.query = query;
                 }
             }
-            Err(error) => self.toast(&viewmodel::error_text(&error), true),
+            Err(error) => self.toast(viewmodel::error_text(&error), true),
         }
         self.refresh_totp();
     }

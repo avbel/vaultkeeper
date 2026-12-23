@@ -18,6 +18,7 @@ pub mod linux;
 pub mod log_file;
 mod misc;
 pub mod protection_catalog;
+pub mod reasons;
 pub mod security_gate;
 mod security_key;
 pub mod security_requirements;
@@ -76,7 +77,13 @@ impl Hooks {
             generator: Arc::new(Generator),
             settings: Arc::new(SettingsFile::with_after_save(
                 data_dir.join(layout::SETTINGS_FILE),
-                Arc::new(move || settings_notify(UiNotice::SettingsChanged)),
+                {
+                    let data_dir = data_dir.to_owned();
+                    Arc::new(move || {
+                        crate::refusal::remember_language(&data_dir);
+                        settings_notify(UiNotice::SettingsChanged);
+                    })
+                },
             )),
             dock: {
                 #[cfg(target_os = "macos")]
@@ -130,7 +137,7 @@ impl Hooks {
 struct DaemonGenerated(Arc<RemoteVault>);
 
 fn failed(error: &vk_vault::Error) -> HookError {
-    HookError::Failed(error.to_string())
+    HookError::Failed(crate::viewmodel::error_text(error))
 }
 
 impl GeneratedPasswords for DaemonGenerated {

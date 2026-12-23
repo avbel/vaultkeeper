@@ -38,6 +38,8 @@ pub(super) struct SendEdit {
     source: Option<PathBuf>,
     /// The unix time behind each deletion choice.
     deletion_dates: Vec<i64>,
+    /// When the form opened: the deletion choices count from here, also when they are relabelled.
+    opened: i64,
 }
 
 impl Default for SendPane {
@@ -81,7 +83,50 @@ impl SendPane {
     }
 }
 
+fn edit_title(existing: bool) -> SharedString {
+    vk_i18n::t(if existing {
+        "send-edit-title"
+    } else {
+        "send-new-title"
+    })
+    .into()
+}
+
+fn views_hint(manager: &super::manager::Manager, id: Option<&Arc<str>>) -> SharedString {
+    manager
+        .send
+        .sends
+        .iter()
+        .find(|send| id == Some(&send.id))
+        .map_or_else(String::new, |send| {
+            vk_i18n::t1("send-views-hint", "views", send_view::views(send))
+        })
+        .into()
+}
+
 impl<S: VaultService> App<S> {
+    /// The open form's texts in the current language; the values in it stay.
+    pub(super) fn label_send_form(&self) {
+        let guard = self.manager.borrow();
+        let Some((manager, edit)) = guard
+            .as_ref()
+            .and_then(|manager| Some((manager, manager.send.edit.as_ref()?)))
+        else {
+            return;
+        };
+        let window = &manager.window;
+        window.set_send_edit_title(edit_title(edit.id.is_some()));
+        window.set_send_views_hint(views_hint(manager, edit.id.as_ref()));
+        let (labels, ..) = send_view::deletion_choices(
+            edit.base.as_ref().map(|base| base.deletion_date),
+            edit.id.is_some(),
+            edit.opened,
+        );
+        let index = window.get_send_deletion_index();
+        window.set_send_deletion_options(ModelRc::new(VecModel::from(labels)));
+        window.set_send_deletion_index(index);
+    }
+
     pub(super) fn bind_manager_send(&self, window: &ManagerWindow) {
         window.on_send_copy_link(handler!(self, false, |app| app.copy_selected_send_link()));
         window.on_send_copy_text(handler!(self, false, |app| app.copy_send_text()));
@@ -144,7 +189,7 @@ impl<S: VaultService> App<S> {
         let sends = match self.vault.sends() {
             Ok(sends) => sends,
             Err(error) => {
-                self.toast(&viewmodel::error_text(&error), true);
+                self.toast(viewmodel::error_text(&error), true);
                 return;
             }
         };
@@ -193,7 +238,7 @@ impl<S: VaultService> App<S> {
             };
             if manager.send.edit.is_some() {
                 drop(guard);
-                self.toast(&vk_i18n::t("send-save-or-cancel-first"), true);
+                self.toast(vk_i18n::msg("send-save-or-cancel-first"), true);
                 return;
             }
             let Some(send) = usize::try_from(row)
@@ -235,7 +280,7 @@ impl<S: VaultService> App<S> {
     }
 
     /// Decrypts the selected Send and fills the pane.
-    fn reload_send_detail(&self) {
+    pub(super) fn reload_send_detail(&self) {
         let summary = self.manager.borrow().as_ref().and_then(|manager| {
             let id = manager.send.selected.as_ref()?;
             manager
@@ -253,7 +298,7 @@ impl<S: VaultService> App<S> {
             match self.vault.send_draft(&summary.id) {
                 Ok(draft) => Some(draft),
                 Err(error) => {
-                    self.toast(&viewmodel::error_text(&error), true);
+                    self.toast(viewmodel::error_text(&error), true);
                     None
                 }
             }
@@ -302,9 +347,9 @@ impl<S: VaultService> App<S> {
 
     pub(super) fn copy_send_link(&self, id: &str) -> bool {
         match self.vault.send_link(id) {
-            Ok(link) => self.copy_text(&vk_i18n::t("send-copy-label-link"), &link),
+            Ok(link) => self.copy_text(vk_i18n::msg("send-copy-label-link"), &link),
             Err(error) => {
-                self.toast(&viewmodel::error_text(&error), true);
+                self.toast(viewmodel::error_text(&error), true);
                 false
             }
         }
@@ -337,7 +382,7 @@ impl<S: VaultService> App<S> {
             .as_ref()
             .filter(|manager| manager.window.get_send_detail().is_text)
             .and_then(|manager| manager.send.draft.as_ref().map(|draft| draft.text.clone()));
-        text.is_some_and(|text| self.copy_text(&vk_i18n::t("send-copy-label-text"), &text))
+        text.is_some_and(|text| self.copy_text(vk_i18n::msg("send-copy-label-text"), &text))
     }
 
     /// Re-renders from the draft already held, so revealing costs no second decrypt.
@@ -364,7 +409,7 @@ impl<S: VaultService> App<S> {
 
     fn sends_online(&self) -> bool {
         if self.vault.is_offline() {
-            self.toast(&vk_i18n::t("send-offline-write"), true);
+            self.toast(vk_i18n::msg("send-offline-write"), true);
             return false;
         }
         true
@@ -378,7 +423,7 @@ impl<S: VaultService> App<S> {
             return;
         };
         if selected.kind != SendKind::Text {
-            self.toast(&vk_i18n::t("send-only-text-editable"), true);
+            self.toast(vk_i18n::msg("send-only-text-editable"), true);
             return;
         }
         let (id, draft) = {
@@ -437,7 +482,7 @@ impl<S: VaultService> App<S> {
             return;
         }
         if self.editing() {
-            self.toast(&vk_i18n::t("send-save-or-cancel-edit-first"), true);
+            self.toast(vk_i18n::msg("send-save-or-cancel-edit-first"), true);
             return;
         }
         if !self.sends_online() {
@@ -450,7 +495,7 @@ impl<S: VaultService> App<S> {
             // The hotkey just shows the open form; text from `vaultkeeper send` must not
             // vanish without a word.
             if prefill.is_some() {
-                self.toast(&vk_i18n::t("send-form-already-open"), true);
+                self.toast(vk_i18n::msg("send-form-already-open"), true);
             }
             return;
         }
@@ -473,14 +518,7 @@ impl<S: VaultService> App<S> {
         let (name, text, notes) = base.as_ref().map_or(("", &blank, &blank), |base| {
             (base.name.as_str(), &base.text, &base.notes)
         });
-        window.set_send_edit_title(
-            vk_i18n::t(if id.is_some() {
-                "send-edit-title"
-            } else {
-                "send-new-title"
-            })
-            .into(),
-        );
+        window.set_send_edit_title(edit_title(id.is_some()));
         window.set_send_name(name.into());
         window.set_send_creating(id.is_none());
         window.set_send_type(0);
@@ -501,15 +539,7 @@ impl<S: VaultService> App<S> {
                 .and_then(|base| base.max_access_count)
                 .map_or_else(SharedString::new, |max| max.to_string().into()),
         );
-        let views_hint = manager
-            .send
-            .sends
-            .iter()
-            .find(|send| id.as_ref() == Some(&send.id))
-            .map_or_else(String::new, |send| {
-                vk_i18n::t1("send-views-hint", "views", send_view::views(send))
-            });
-        window.set_send_views_hint(views_hint.into());
+        window.set_send_views_hint(views_hint(manager, id.as_ref()));
         window.set_send_deletion_options(ModelRc::new(VecModel::from(labels)));
         window.set_send_deletion_index(to_i32(deletion_index));
         window.set_send_edit_error(SharedString::new());
@@ -522,6 +552,7 @@ impl<S: VaultService> App<S> {
                 base,
                 source: None,
                 deletion_dates: dates,
+                opened: now,
             });
         }
     }
@@ -550,7 +581,7 @@ impl<S: VaultService> App<S> {
                     manager.window.set_send_password(password.as_str().into());
                 }
             }
-            Err(error) => self.toast(&error.to_string(), true),
+            Err(error) => self.toast(error.message(), true),
         }
     }
 
@@ -576,17 +607,22 @@ impl<S: VaultService> App<S> {
             return;
         }
         let error = match fs::metadata(&source) {
-            Ok(metadata) if !metadata.is_file() => Some(vk_i18n::t("send-choose-regular-file")),
+            Ok(metadata) if !metadata.is_file() => Some(vk_i18n::msg("send-choose-regular-file")),
             Ok(metadata) if metadata.len() > MAX_SEND_FILE_BYTES => {
-                Some(vk_i18n::t("send-file-too-large"))
+                Some(vk_i18n::msg("send-file-too-large"))
             }
             Ok(_) => None,
-            Err(_) => Some(vk_i18n::t("send-file-unreadable")),
+            Err(_) => Some(vk_i18n::msg("send-file-unreadable")),
         };
         if let Some(message) = error {
             edit.source = None;
             window.set_send_file_name(SharedString::new());
-            window.set_send_edit_error(message.into());
+            self.show_text(
+                window,
+                ManagerWindow::get_send_edit_error,
+                ManagerWindow::set_send_edit_error,
+                message,
+            );
             return;
         }
         let name = source.file_name().unwrap_or_default().to_string_lossy();
@@ -636,7 +672,7 @@ impl<S: VaultService> App<S> {
                     Some(
                         edit.source
                             .clone()
-                            .ok_or_else(|| vk_i18n::t("send-choose-file-error"))?,
+                            .ok_or_else(|| vk_i18n::msg("send-choose-file-error"))?,
                     )
                 } else {
                     None
@@ -648,7 +684,12 @@ impl<S: VaultService> App<S> {
             Ok(prepared) => prepared,
             Err(message) => {
                 if let Some(manager) = self.manager.borrow().as_ref() {
-                    manager.window.set_send_edit_error(message.into());
+                    self.show_text(
+                        &manager.window,
+                        ManagerWindow::get_send_edit_error,
+                        ManagerWindow::set_send_edit_error,
+                        message,
+                    );
                 }
                 return;
             }
@@ -699,9 +740,12 @@ impl<S: VaultService> App<S> {
             Err(error) => {
                 if let Some(manager) = self.manager.borrow().as_ref() {
                     manager.window.set_send_saving(false);
-                    manager
-                        .window
-                        .set_send_edit_error(viewmodel::file_error_text(&error).into());
+                    self.show_text(
+                        &manager.window,
+                        ManagerWindow::get_send_edit_error,
+                        ManagerWindow::set_send_edit_error,
+                        viewmodel::file_error_text(&error),
+                    );
                 }
                 return;
             }
@@ -717,7 +761,7 @@ impl<S: VaultService> App<S> {
         self.on_vault_changed();
         // A new Send exists to be shared: its link goes straight to the clipboard.
         if created && self.copy_send_link(&saved.id) {
-            self.toast(&vk_i18n::t("send-created-copied"), false);
+            self.toast(vk_i18n::msg("send-created-copied"), false);
         }
     }
 
@@ -760,7 +804,7 @@ impl<S: VaultService> App<S> {
     fn send_write_done(&self, result: &vk_vault::Result<()>) {
         self.set_send_busy(false);
         if let Err(error) = result {
-            self.toast(&viewmodel::error_text(error), true);
+            self.toast(viewmodel::error_text(error), true);
         }
         self.on_vault_changed();
     }

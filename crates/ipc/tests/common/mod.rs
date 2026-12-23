@@ -526,7 +526,7 @@ impl VaultService for FakeVault {
                 self.record(format!("emergency accept {id} {token}"));
                 Ok(EmergencyReply::Done)
             }
-            _ => Err(Error::Emergency("not supported by the fake".to_owned())),
+            _ => Err(Error::Emergency(vk_vault::EmergencyProblem::NotApproved)),
         }
     }
 
@@ -990,7 +990,7 @@ impl VaultService for FakeVault {
             skipped_items: 0,
             skipped_attachments: 1,
             attachments_missing: false,
-            stopped: Some("the vault was locked".to_owned()),
+            stopped: Some(vk_vault::RestoreStop::Locked),
         })
     }
 

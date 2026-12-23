@@ -1,5 +1,10 @@
 //! Password generator shared by the Manager slide-over and the standalone window.
 
+#![expect(
+    clippy::redundant_closure_for_method_calls,
+    reason = "GeneratorState borrows its window; the method path is not general over that lifetime"
+)]
+
 use std::time::Duration;
 
 use slint::{CloseRequestResponse, ComponentHandle, SharedString};
@@ -134,7 +139,7 @@ impl<S: VaultService> App<S> {
         state.on_regenerate(handler!(self, |app| app.regenerate()));
         state.on_copy_result(handler!(self, false, |app| {
             let value = Zeroizing::new(app.generator.borrow().current().to_owned());
-            app.copy_text(&vk_i18n::t("copy-label-generated-password"), &value)
+            app.copy_text(vk_i18n::msg("copy-label-generated-password"), &value)
         }));
         self.bind_unsaved(state);
         state.on_use_result(handler!(self, |app| {
@@ -215,17 +220,45 @@ impl<S: VaultService> App<S> {
         let error = match result {
             Ok(value) => {
                 self.generator.borrow_mut().push(value);
-                SharedString::new()
+                "".into()
             }
-            Err(error) => error.to_string().into(),
+            Err(error) => error.message(),
         };
         self.refresh_generator_views();
-        self.for_each_generator(|state| state.set_error(error.clone()));
+        self.show_generator_text(
+            |state| state.get_error(),
+            |state, text| state.set_error(text),
+            error,
+        );
     }
 
     pub(super) fn refresh_generator_views(&self) {
         let core = self.generator.borrow();
         self.for_each_generator(|state| write_result(state, &core));
+    }
+
+    pub(super) fn show_generator_text(
+        &self,
+        get: fn(&GeneratorState<'_>) -> SharedString,
+        set: fn(&GeneratorState<'_>, SharedString),
+        text: vk_i18n::Message,
+    ) {
+        if let Some(manager) = self.manager.borrow().as_ref() {
+            self.show_text(
+                &manager.window,
+                move |window| get(&window.global()),
+                move |window, text| set(&window.global(), text),
+                text.clone(),
+            );
+        }
+        if let Some(window) = self.generator_window.borrow().as_ref() {
+            self.show_text(
+                window,
+                move |window| get(&window.global()),
+                move |window, text| set(&window.global(), text),
+                text,
+            );
+        }
     }
 
     pub(super) fn for_each_generator(&self, apply: impl Fn(&GeneratorState<'_>)) {

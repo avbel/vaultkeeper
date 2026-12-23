@@ -340,8 +340,8 @@ pub enum InvitationError {
 
 impl InvitationError {
     #[must_use]
-    pub fn message(self) -> String {
-        vk_i18n::t(match self {
+    pub fn message(self) -> vk_i18n::Message {
+        vk_i18n::msg(match self {
             Self::Empty => "emergency-empty-invitation",
             Self::NotAnInvitation => "emergency-not-invitation",
         })
@@ -385,13 +385,13 @@ fn is_grant_id(id: &str) -> bool {
 
 /// # Errors
 /// The text to show when the address cannot be an email; the server checks the rest.
-pub fn validate_invite_email(input: &str) -> Result<String, String> {
+pub fn validate_invite_email(input: &str) -> Result<String, vk_i18n::Message> {
     let email = input.trim();
     if email.is_empty() {
-        return Err(vk_i18n::t("emergency-err-invite-empty"));
+        return Err(vk_i18n::msg("emergency-err-invite-empty"));
     }
     if !email.contains('@') {
-        return Err(vk_i18n::t("emergency-err-invite-invalid"));
+        return Err(vk_i18n::msg("emergency-err-invite-invalid"));
     }
     Ok(email.to_owned())
 }
@@ -401,15 +401,15 @@ const MIN_PASSWORD_CHARS: usize = 12;
 
 /// # Errors
 /// The text to show when the new master password is empty, too short or typed differently twice.
-pub fn validate_new_password(password: &str, repeat: &str) -> Result<(), String> {
+pub fn validate_new_password(password: &str, repeat: &str) -> Result<(), vk_i18n::Message> {
     if password.is_empty() {
-        return Err(vk_i18n::t("emergency-err-password-empty"));
+        return Err(vk_i18n::msg("emergency-err-password-empty"));
     }
     if password != repeat {
-        return Err(vk_i18n::t("emergency-err-password-mismatch"));
+        return Err(vk_i18n::msg("emergency-err-password-mismatch"));
     }
     if password.chars().count() < MIN_PASSWORD_CHARS {
-        return Err(vk_i18n::t("emergency-err-password-short"));
+        return Err(vk_i18n::msg("emergency-err-password-short"));
     }
     Ok(())
 }
@@ -496,7 +496,7 @@ mod tests {
         assert_eq!(token_of("https://h/#/x?id=a%2Fb&token=tok"), missing);
         assert_eq!(token_of("   "), Err(InvitationError::Empty));
         assert_eq!(
-            InvitationError::NotAnInvitation.message(),
+            InvitationError::NotAnInvitation.message().to_string(),
             "That is not an emergency access invitation link"
         );
     }
@@ -551,7 +551,10 @@ mod tests {
         assert!(validate_new_password("a", "b").is_err());
         assert!(validate_new_password("twelve chars", "twelve chars").is_ok());
         assert_eq!(
-            validate_new_password("short", "short").err().as_deref(),
+            validate_new_password("short", "short")
+                .err()
+                .map(|text| text.to_string())
+                .as_deref(),
             Some("The master password must have at least 12 characters")
         );
         assert!(validate_new_password("elf élan élève", "elf élan élève").is_ok());

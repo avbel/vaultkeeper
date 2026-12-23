@@ -154,7 +154,7 @@ impl FakeClipboard {
 }
 
 impl ClipboardHost for FakeClipboard {
-    fn copy(&self, text: &str, _clear_after: Option<Duration>) -> Result<(), String> {
+    fn copy(&self, text: &str, _clear_after: Option<Duration>) -> Result<(), vk_i18n::Message> {
         *self.content.lock().unwrap() = Some(text.to_owned());
         Ok(())
     }

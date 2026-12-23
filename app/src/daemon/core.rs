@@ -119,7 +119,7 @@ impl DaemonConfig {
 
 #[derive(Default)]
 struct SetupIssues {
-    ssh_agent: Option<String>,
+    ssh_agent: Option<vk_i18n::Message>,
     hotkeys: HotkeyIssues,
     bindings: Option<HotkeyBindings>,
 }
@@ -375,6 +375,7 @@ impl Daemon {
         )
         .await?;
         let settings = read_settings(data_dir.join(SETTINGS_FILE)).await;
+        vk_i18n::set_language(settings.language.as_deref());
         let updater = self_update.then(|| updater(&data_dir)).flatten();
         let (approvals, approvals_rx) = mpsc::channel(APPROVAL_QUEUE);
         let browser = browser_glue::BrowserState::new(&data_dir, generated);
@@ -837,6 +838,8 @@ impl Daemon {
     }
 
     fn apply_settings(self: &Arc<Self>, fresh: Settings) {
+        // Before the watchers wake: the tray writes its menu in the new language then.
+        vk_i18n::set_language(fresh.language.as_deref());
         let previous = self.settings.send_replace(Arc::new(fresh));
         let current = self.settings();
         if previous.ssh_agent != current.ssh_agent {
@@ -874,7 +877,7 @@ impl Daemon {
 
     fn ssh_start_failed(self: &Arc<Self>, error: &anyhow::Error) {
         let message = start_failure_message(error);
-        tracing::warn!(%message, error = ?error, "SSH agent not started");
+        tracing::warn!(message = message.english(), error = ?error, "SSH agent not started");
         guard(&self.setup_issues).ssh_agent = Some(message.clone());
         if self.ui_connected() {
             self.send_command(UiCommand::SshAgentFailed { message });
@@ -1144,11 +1147,12 @@ impl Daemon {
             kind: SshApprovalKind::Sign,
             process: request
                 .process
-                .unwrap_or_else(|| "an unknown process".to_owned()),
+                .map_or_else(|| vk_i18n::msg("name-unknown-process"), Into::into),
             pid: None,
-            key_name: label
-                .as_ref()
-                .map_or_else(|| "SSH key".to_owned(), |label| label.name.clone()),
+            key_name: label.as_ref().map_or_else(
+                || vk_i18n::msg("name-ssh-key"),
+                |label| label.name.as_str().into(),
+            ),
             // A key without a label cannot be shown to be unprotected.
             reprompt: label.as_ref().is_none_or(|label| label.reprompt),
             fingerprint: label.map(|label| label.fingerprint).unwrap_or_default(),
@@ -1248,7 +1252,7 @@ fn left_session(previous: Option<&Identity>, now: Option<&Identity>) -> bool {
 struct SignPrompt {
     cipher_id: Option<String>,
     process: Option<String>,
-    purpose: Option<String>,
+    purpose: Option<vk_i18n::Message>,
     is_forwarding: bool,
 }
 
@@ -1527,7 +1531,7 @@ mod tests {
             for command in [
                 UiCommand::ReloadSettings,
                 UiCommand::Toast {
-                    text: "x".to_owned(),
+                    text: "x".into(),
                     error: false,
                 },
             ] {

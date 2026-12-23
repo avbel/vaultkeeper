@@ -101,10 +101,22 @@ pub enum Outcome {
 #[derive(Debug, thiserror::Error)]
 pub enum SaveError {
     /// The reason is safe to show the user.
-    #[error("Could not save the login: {0}")]
-    Write(String),
+    #[error("Could not save the login: {}", .0.english())]
+    Write(vk_i18n::Message),
     #[error("Could not remember this choice")]
     NeverSave,
+}
+
+impl SaveError {
+    #[must_use]
+    pub fn message(&self) -> vk_i18n::Message {
+        match self {
+            Self::Write(reason) => {
+                vk_i18n::msg("daemon-browser-save-failed").with("error", reason.clone())
+            }
+            Self::NeverSave => vk_i18n::msg("daemon-browser-never-save-failed"),
+        }
+    }
 }
 
 /// The persistent per-site opt-out list, keyed by registrable domain.
@@ -513,14 +525,14 @@ pub(super) fn new_login(host: &str, origin: &str, username: &str, password: &str
 
 pub(super) fn write_error(error: &Error) -> SaveError {
     let reason = match error {
-        Error::Conflict => vk_i18n::t("error-conflict"),
-        Error::Locked => vk_i18n::t("daemon-browser-save-locked"),
-        Error::LoggedOut => vk_i18n::t("daemon-browser-save-logged-out"),
-        Error::ReadOnly => vk_i18n::t("daemon-browser-save-read-only"),
-        _ if error.is_offline() => vk_i18n::t("error-offline"),
+        Error::Conflict => vk_i18n::msg("error-conflict"),
+        Error::Locked => vk_i18n::msg("daemon-browser-save-locked"),
+        Error::LoggedOut => vk_i18n::msg("daemon-browser-save-logged-out"),
+        Error::ReadOnly => vk_i18n::msg("daemon-browser-save-read-only"),
+        _ if error.is_offline() => vk_i18n::msg("error-offline"),
         _ => {
             tracing::warn!(%error, "browser save failed");
-            vk_i18n::t("daemon-browser-save-rejected")
+            vk_i18n::msg("daemon-browser-save-rejected")
         }
     };
     SaveError::Write(reason)

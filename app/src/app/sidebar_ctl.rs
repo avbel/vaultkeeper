@@ -109,7 +109,7 @@ impl<S: VaultService> App<S> {
                     .window
                     .set_sidebar_selected(i32::try_from(current).unwrap_or(0));
                 drop(guard);
-                self.toast(&vk_i18n::t("send-save-or-cancel-edit-first"), true);
+                self.toast(vk_i18n::msg("send-save-or-cancel-edit-first"), true);
                 return false;
             }
             if crossing && (to_sends || to_emergency) {
@@ -158,7 +158,7 @@ impl<S: VaultService> App<S> {
 
     fn folders_online(&self) -> bool {
         if self.vault.is_offline() {
-            self.toast(&vk_i18n::t("sidebar-offline-folders"), true);
+            self.toast(vk_i18n::msg("sidebar-offline-folders"), true);
             return false;
         }
         true
@@ -228,7 +228,7 @@ impl<S: VaultService> App<S> {
 
     fn folder_done(&self, result: &vk_vault::Result<()>) {
         if let Err(error) = result {
-            self.toast(&viewmodel::error_text(error), true);
+            self.toast(viewmodel::error_text(error), true);
         }
         // Rebuilds the sidebar entries, which also clears the row spinner.
         self.on_vault_changed();

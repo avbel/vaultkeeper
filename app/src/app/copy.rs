@@ -1,6 +1,7 @@
 //! One-click copy: reveal on demand, hand to the clipboard hook, show footer feedback.
 
 use slint::SharedString;
+use vk_i18n::Message;
 use vk_vault::{
     VaultService,
     model::{CopyField, ItemKind, ItemSummary},
@@ -23,15 +24,15 @@ impl<S: VaultService> App<S> {
             return false;
         }
         match self.vault.reveal(&item.id, field) {
-            Ok(value) => self.copy_text(&copy_label(field), &value),
+            Ok(value) => self.copy_text(copy_label(field), &value),
             Err(error) => {
-                self.toast(&viewmodel::error_text(&error), true);
+                self.toast(viewmodel::error_text(&error), true);
                 false
             }
         }
     }
 
-    pub(super) fn copy_text(&self, label: &str, value: &Zeroizing<String>) -> bool {
+    pub(super) fn copy_text(&self, label: Message, value: &Zeroizing<String>) -> bool {
         let clear_after = self.settings.borrow().clipboard_clear.duration();
         self.copy_text_clearing(label, value, clear_after)
     }
@@ -39,17 +40,17 @@ impl<S: VaultService> App<S> {
     /// `clear_after`: `None` leaves the value on the clipboard, whatever the setting says.
     pub(super) fn copy_text_clearing(
         &self,
-        label: &str,
+        label: Message,
         value: &Zeroizing<String>,
         clear_after: Option<std::time::Duration>,
     ) -> bool {
         if value.is_empty() {
-            self.toast(&vk_i18n::t("copy-nothing"), true);
+            self.toast(vk_i18n::msg("copy-nothing"), true);
             return false;
         }
         // A second click while the dialog is open would queue a second copy behind it and
         // report twice.
-        if let Some(waiting) = self.copy_waiting.borrow().as_deref() {
+        if let Some(waiting) = self.copy_waiting.borrow().clone() {
             self.toast(waiting, false);
             return false;
         }
@@ -60,25 +61,24 @@ impl<S: VaultService> App<S> {
                 permission_dialog,
             } => {
                 tracing::info!(permission_dialog, "copy waits for the clipboard");
-                let waiting = vk_i18n::t(if permission_dialog {
+                let waiting = vk_i18n::msg(if permission_dialog {
                     "copy-waiting-permission"
                 } else {
                     "copy-waiting-clipboard"
                 });
                 self.copy_waiting.replace(Some(waiting.clone()));
-                self.toast(&waiting, false);
-                let label = label.to_owned();
+                self.toast(waiting, false);
                 self.exec.spawn_blocking(
                     move || {
                         outcome.recv().unwrap_or_else(|_| {
-                            Err(HookError::Failed("the copy was abandoned".to_owned()))
+                            Err(HookError::Failed(vk_i18n::msg("copy-abandoned")))
                         })
                     },
                     handler!(self, |app, copied| {
                         app.copy_waiting.replace(None);
-                        if app.copy_finished(&label, clear_after, copied) {
+                        if app.copy_finished(label.clone(), clear_after, copied) {
                             tracing::info!("copy landed once the permission was given");
-                            app.toast(&vk_i18n::t1("copy-copied", "label", label.as_str()), false);
+                            app.toast(vk_i18n::msg("copy-copied").with("label", label), false);
                         }
                     }),
                 );
@@ -90,13 +90,13 @@ impl<S: VaultService> App<S> {
     /// The auto-clear countdown starts here, when the value is on the clipboard.
     fn copy_finished(
         &self,
-        label: &str,
+        label: Message,
         clear_after: Option<std::time::Duration>,
         copied: HookResult<()>,
     ) -> bool {
         if let Err(error) = copied {
             self.toast(
-                &vk_i18n::t1("copy-failed", "error", error.to_string()),
+                vk_i18n::msg("copy-failed").with("error", error.message()),
                 true,
             );
             return false;
@@ -107,7 +107,7 @@ impl<S: VaultService> App<S> {
         let clears_at =
             self.hooks.clock.unix_now() + clear_after.map_or(0, |after| after.as_secs());
         self.clip.replace(Some((
-            vk_i18n::t1("copy-copied", "label", label).into(),
+            vk_i18n::msg("copy-copied").with("label", label),
             clears_at,
             total,
         )));
@@ -128,12 +128,12 @@ impl<S: VaultService> App<S> {
         let now = self.hooks.clock.unix_now();
         match self.clip.borrow().as_ref() {
             Some((label, _, 0)) => {
-                manager.set_clip_label(label.clone());
+                manager.set_clip_label(label.to_string().into());
                 manager.set_clip_total(0);
                 manager.set_clip_seconds(0);
             }
             Some((label, clears_at, total)) if *clears_at > now => {
-                manager.set_clip_label(label.clone());
+                manager.set_clip_label(label.to_string().into());
                 manager.set_clip_total(*total);
                 manager.set_clip_seconds(i32::try_from(clears_at - now).unwrap_or(0));
             }

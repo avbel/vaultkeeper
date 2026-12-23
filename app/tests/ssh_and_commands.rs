@@ -20,13 +20,13 @@ fn request(fingerprint: &str) -> (SshApprovalRequest, oneshot::Receiver<SshDecis
     let (reply, answer) = oneshot::channel();
     (
         SshApprovalRequest {
-            process: "git".to_owned(),
+            process: "git".into(),
             pid: Some(4242),
-            key_name: "github-signing".to_owned(),
+            key_name: "github-signing".into(),
             fingerprint: fingerprint.to_owned(),
             cipher_id: "c1".to_owned(),
             reprompt: false,
-            purpose: Some("git commit signing".to_owned()),
+            purpose: Some("git commit signing".into()),
             return_to: None,
             reply,
         },
@@ -446,13 +446,13 @@ fn settings_lists_the_keys_the_daemon_reports_as_remembered() {
     h.app.handle(UiCommand::SshRemembered(vec![
         vk_ipc::SshRememberedKey {
             cipher_id: "c1".to_owned(),
-            name: "deploy".to_owned(),
+            name: "deploy".into(),
             until_unix: None,
             forwarding: false,
         },
         vk_ipc::SshRememberedKey {
             cipher_id: "c2".to_owned(),
-            name: "work".to_owned(),
+            name: "work".into(),
             until_unix: None,
             forwarding: true,
         },

@@ -358,6 +358,69 @@ fn validate_t_args_call(
     }
 }
 
+/// `msg("key").with("name", value)…`: the chained names must be the message's variables.
+fn validate_msg_chain(
+    path: &Path,
+    code: &str,
+    mut at: usize,
+    messages: &BTreeMap<String, BTreeSet<String>>,
+    errors: &mut Vec<String>,
+) {
+    let args_from = |at: usize| {
+        let open = at + code[at..].find(|c: char| !c.is_whitespace())?;
+        (code.as_bytes()[open] == b'(').then_some(())?;
+        let args = split_top_level_args(code, open)?;
+        let mut depth = 0_i32;
+        let mut quoted = false;
+        let mut escaped = false;
+        let end = code[open..].find(|c: char| {
+            match c {
+                _ if escaped => escaped = false,
+                '\\' if quoted => escaped = true,
+                '"' => quoted = !quoted,
+                '(' if !quoted => depth += 1,
+                ')' if !quoted => depth -= 1,
+                _ => {}
+            }
+            depth == 0
+        })?;
+        Some((args, open + end + 1))
+    };
+    let Some((args, end)) = args_from(at) else {
+        return;
+    };
+    let Some(key) = args.first().and_then(|arg| unquote_literal(arg)) else {
+        return;
+    };
+    at = end;
+    let mut passed = BTreeSet::new();
+    loop {
+        let rest = code[at..].trim_start();
+        let Some(chained) = rest.strip_prefix(".with") else {
+            break;
+        };
+        let Some((args, end)) = args_from(code.len() - chained.len()) else {
+            break;
+        };
+        let Some(name) = args.first().and_then(|arg| unquote_literal(arg)) else {
+            return;
+        };
+        passed.insert(name);
+        at = end;
+    }
+    match messages.get(&key) {
+        None => errors.push(format!(
+            "{}: unknown Fluent key `{key}` in vk_i18n::msg",
+            path.display()
+        )),
+        Some(defined) if &passed != defined => errors.push(format!(
+            "{}: key `{key}` in vk_i18n::msg passes vars {passed:?}, expected {defined:?}",
+            path.display()
+        )),
+        Some(_) => {}
+    }
+}
+
 fn validate_rust_calls(
     path: &Path,
     code: &str,
@@ -388,6 +451,11 @@ fn validate_rust_calls(
             {
                 validate_t_args_call(path, &args, messages, errors);
             }
+            search = after + func_len;
+            continue;
+        }
+        if func == "msg" {
+            validate_msg_chain(path, code, after + func_len, messages, errors);
             search = after + func_len;
             continue;
         }

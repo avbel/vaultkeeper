@@ -14,6 +14,7 @@ mod duo;
 mod file_pick;
 mod generated_list;
 mod generator;
+mod live_text;
 mod login_requests;
 mod manager;
 mod manager_assign;
@@ -53,6 +54,7 @@ use std::{
 };
 
 use slint::{ComponentHandle, Global, SharedString};
+use vk_i18n::Message;
 use vk_vault::{VaultService, model::SessionState};
 
 pub use browser::BrowserPromptRequest;
@@ -162,9 +164,9 @@ pub struct App<S: VaultService> {
     new_send_prefill: RefCell<Option<crate::send_view::NewSendPrefill>>,
     last_sync: Cell<Option<u64>>,
     /// `(label, clears at unix time, total seconds)` of the last copy.
-    clip: RefCell<Option<(SharedString, u64, i32)>>,
+    clip: RefCell<Option<(Message, u64, i32)>>,
     /// The toast of a copy that is still waiting on the desktop; no other copy starts meanwhile.
-    copy_waiting: RefCell<Option<String>>,
+    copy_waiting: RefCell<Option<Message>>,
     /// A Share is creating its Send; outlives a Manager window closed meanwhile.
     share_in_flight: Cell<bool>,
     manager: RefCell<Option<Manager>>,
@@ -216,9 +218,11 @@ pub struct App<S: VaultService> {
     /// does not exit under them.
     autotyping: Cell<bool>,
     /// A message for the next window that shows (auto-type outcomes, the Accessibility hint).
-    pending_notice: RefCell<Option<String>>,
+    pending_notice: RefCell<Option<Message>>,
+    /// Messages on screen, to show again in another language.
+    live_texts: RefCell<Vec<live_text::LiveText>>,
     /// Why the daemon could not start the SSH agent; shown under the toggle until it is used again.
-    ssh_notice: RefCell<String>,
+    ssh_notice: RefCell<Option<Message>>,
     /// The SSH keys approved without asking again, as the daemon last reported.
     ssh_remembered: RefCell<Vec<vk_ipc::SshRememberedKey>>,
     /// Shortcuts the OS refused (Quick Panel, Generator), as the daemon last reported.
@@ -230,12 +234,13 @@ pub struct App<S: VaultService> {
     /// Number of the newest security check, so only its answer is applied.
     security_seq: Cell<u64>,
     /// The error text a failed security check put into Settings, to clear only that one.
-    security_error: RefCell<String>,
+    security_error: RefCell<Option<Message>>,
 }
 
 impl<S: VaultService> App<S> {
     pub fn new(vault: Arc<S>, exec: Exec, hooks: Hooks) -> Rc<Self> {
         let settings = hooks.settings.load();
+        vk_i18n::set_language(settings.language.as_deref());
         crate::os::ui_window::set_capture_exclusion(settings.hide_from_capture);
         let settings_generator = settings.generator.clone();
         let epoch = hooks.clock.unix_now();
@@ -288,7 +293,8 @@ impl<S: VaultService> App<S> {
             typing_target: RefCell::new(None),
             autotyping: Cell::new(false),
             pending_notice: RefCell::new(None),
-            ssh_notice: RefCell::new(String::new()),
+            live_texts: RefCell::default(),
+            ssh_notice: RefCell::new(None),
             ssh_remembered: RefCell::new(Vec::new()),
             hotkey_issues: Cell::new(settings_hotkeys::Issues::default()),
             hotkey_bindings: RefCell::default(),
@@ -497,11 +503,12 @@ impl<S: VaultService> App<S> {
             Err(error) => {
                 tracing::warn!(%error, "sync failed");
                 if self.vault.is_offline() {
-                    self.toast(&vk_i18n::t("toast-offline"), false);
+                    self.toast(vk_i18n::msg("toast-offline"), false);
                 } else if !matches!(error, vk_vault::Error::Locked | vk_vault::Error::LoggedOut) {
                     // A lock or logout that raced the sync is not a failure worth showing.
                     self.toast(
-                        &vk_i18n::t1("sync-failed", "error", crate::viewmodel::error_text(&error)),
+                        vk_i18n::msg("sync-failed")
+                            .with("error", crate::viewmodel::error_text(&error)),
                         true,
                     );
                 }
@@ -522,18 +529,29 @@ impl<S: VaultService> App<S> {
     }
 
     /// Shows a toast in the most relevant open vault window; errors are also logged.
-    pub fn toast(&self, text: &str, error: bool) {
+    pub fn toast(&self, message: impl Into<Message>, error: bool) {
+        let message = message.into();
         if error {
-            tracing::warn!(text, "error toast");
+            tracing::warn!(text = message.english(), "error toast");
         }
         if let Some(manager) = self.manager.borrow().as_ref() {
-            manager.window.set_toast_text(text.into());
+            self.show_text(
+                &manager.window,
+                ManagerWindow::get_toast_text,
+                ManagerWindow::set_toast_text,
+                message,
+            );
             manager.window.set_toast_error(error);
             manager.window.set_toast_shown(true);
             return;
         }
         if let Some(quick) = self.quick.borrow().as_ref() {
-            quick.window.set_toast_text(text.into());
+            self.show_text(
+                &quick.window,
+                QuickPanel::get_toast_text,
+                QuickPanel::set_toast_text,
+                message,
+            );
             quick.window.set_toast_error(error);
             quick.window.set_toast_shown(true);
         }
@@ -544,11 +562,11 @@ impl<S: VaultService> App<S> {
     pub fn show_pending_notices(&self) {
         let has_window = self.manager.borrow().is_some() || self.quick.borrow().is_some();
         if has_window && self.hooks.settings.take_reset_notice() {
-            self.toast(&vk_i18n::t("toast-settings-reset"), true);
+            self.toast(vk_i18n::msg("toast-settings-reset"), true);
         }
         let notice = has_window.then(|| self.pending_notice.take()).flatten();
         if let Some(notice) = notice {
-            self.toast(&notice, true);
+            self.toast(notice, true);
         }
     }
 
@@ -569,7 +587,7 @@ impl<S: VaultService> App<S> {
         theme.set_scale(settings.text_scale.factor());
         theme.set_site_icons(settings.show_site_icons);
         theme.set_show_shortcuts(settings.show_shortcuts);
-        theme.set_biometric_label(crate::os::BIOMETRIC_LABEL.into());
+        theme.set_biometric_label(vk_i18n::t(crate::os::BIOMETRIC_LABEL).into());
         component
             .global::<SecurityNotice>()
             .set_overridden(security_ctl::start_overridden());

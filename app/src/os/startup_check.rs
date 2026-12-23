@@ -115,7 +115,7 @@ fn show_refusal(refusal: &Refusal) {
         .set_description(vk_i18n::t1(
             "os-startup-refusal-windows",
             "refusal",
-            refusal.to_string(),
+            crate::os::reasons::reason_message(&refusal.to_string()).to_string(),
         ))
         .show();
 }
@@ -125,7 +125,11 @@ fn show_refusal(refusal: &Refusal) {
 /// next to a directory that was just judged unsafe.
 #[cfg(target_os = "linux")]
 fn show_refusal(refusal: &Refusal) {
-    let text = vk_i18n::t1("os-startup-refusal-linux", "refusal", refusal.to_string());
+    let text = vk_i18n::t1(
+        "os-startup-refusal-linux",
+        "refusal",
+        crate::os::reasons::reason_message(&refusal.to_string()).to_string(),
+    );
     crate::refusal::notify(&text);
 }
 

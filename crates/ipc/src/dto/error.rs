@@ -13,7 +13,10 @@
 use std::io;
 
 use serde::{Deserialize, Serialize, de::Error as _};
-use vk_vault::{Error, UnsupportedEncryption, UpgradeBlocker};
+use vk_vault::{
+    BackupProblem, DeviceLoginProblem, EmergencyProblem, Error, UnsupportedEncryption,
+    UpgradeBlocker,
+};
 
 use crate::ConvertError;
 
@@ -67,9 +70,9 @@ pub enum WireError {
     Logout(Vec<WireError>),
     InvalidPin { attempts_left: u8 },
     PinUnavailable,
-    DeviceLogin(String),
-    Emergency(String),
-    Backup(String),
+    DeviceLogin(DeviceLoginProblem),
+    Emergency(EmergencyProblem),
+    Backup(BackupProblem),
     UnsupportedEncryption(UnsupportedEncryptionDto),
 }
 
@@ -276,9 +279,9 @@ impl From<&Error> for WireError {
                 attempts_left: *attempts_left,
             },
             Error::PinUnavailable => Self::PinUnavailable,
-            Error::DeviceLogin(message) => Self::DeviceLogin(message.clone()),
-            Error::Emergency(message) => Self::Emergency(message.clone()),
-            Error::Backup(message) => Self::Backup(message.clone()),
+            Error::DeviceLogin(problem) => Self::DeviceLogin(*problem),
+            Error::Emergency(problem) => Self::Emergency(*problem),
+            Error::Backup(problem) => Self::Backup(problem.clone()),
             Error::UnsupportedEncryption(reason) => Self::UnsupportedEncryption((*reason).into()),
         }
     }
@@ -297,9 +300,9 @@ impl From<WireError> for Error {
             WireError::KdfDowngrade => Self::KdfDowngrade,
             WireError::InvalidPin { attempts_left } => Self::InvalidPin { attempts_left },
             WireError::PinUnavailable => Self::PinUnavailable,
-            WireError::DeviceLogin(message) => Self::DeviceLogin(message),
-            WireError::Emergency(message) => Self::Emergency(message),
-            WireError::Backup(message) => Self::Backup(message),
+            WireError::DeviceLogin(problem) => Self::DeviceLogin(problem),
+            WireError::Emergency(problem) => Self::Emergency(problem),
+            WireError::Backup(problem) => Self::Backup(problem),
             WireError::UnsupportedEncryption(reason) => Self::UnsupportedEncryption(reason.into()),
             WireError::Offline | WireError::Api(ApiErrorDto::Http { offline: true, .. }) => {
                 Self::Offline
@@ -587,9 +590,9 @@ mod tests {
         for error in [
             Error::InvalidPin { attempts_left: 3 },
             Error::PinUnavailable,
-            Error::DeviceLogin("The login request was denied".to_owned()),
-            Error::Emergency("No grant".to_owned()),
-            Error::Backup("The backup folder is not available".to_owned()),
+            Error::DeviceLogin(DeviceLoginProblem::Denied),
+            Error::Emergency(EmergencyProblem::NotApproved),
+            Error::Backup(BackupProblem::FolderUnavailable("/Volumes/USB".to_owned())),
         ] {
             let back = proxied(&error);
             assert_eq!(

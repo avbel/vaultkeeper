@@ -609,7 +609,7 @@ fn a_copy_that_waited_for_permission_reports_when_it_lands() {
 #[test]
 fn a_refused_permission_is_the_only_failure_a_waiting_copy_reports() {
     let (_h, manager) =
-        copy_behind_a_permission_dialog(Err(HookError::Failed("permission refused".to_owned())));
+        copy_behind_a_permission_dialog(Err(HookError::Failed("permission refused".into())));
     assert_eq!(manager.get_toast_text(), "Copy failed: permission refused");
     assert!(manager.get_toast_error());
 }

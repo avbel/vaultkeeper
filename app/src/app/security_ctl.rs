@@ -15,7 +15,7 @@ use crate::{
     hooks::{HookResult, SecurityReportDto},
     os::{
         protection_catalog::{ProtectionRow, Tone, describe_all, plain_text, sections, summarize},
-        security_gate::Distro,
+        security_gate::{Distro, chain_name},
     },
     settings::Settings,
     ui::{AcceptedIssueRow, ProtectionRow as SlintProtectionRow, SettingsWindow, SummarySegment},
@@ -117,11 +117,14 @@ fn accepted_rows(settings: &Settings, report: &SecurityReportDto) -> Vec<Accepte
         .iter()
         .map(|id| AcceptedIssueRow {
             id: id.clone().into(),
-            name: report
-                .chains
-                .iter()
-                .find(|chain| &chain.id == id)
-                .map_or(id.as_str(), |chain| chain.name.as_str())
+            name: chain_name(id)
+                .map_or_else(
+                    || {
+                        let chain = report.chains.iter().find(|chain| &chain.id == id);
+                        chain.map_or_else(|| id.clone(), |chain| chain.name.clone())
+                    },
+                    |name| name.to_string(),
+                )
                 .into(),
         })
         .collect()
@@ -195,12 +198,12 @@ impl<S: VaultService> App<S> {
                     self.fill_security(&window);
                 }
                 if announce {
-                    self.toast(&vk_i18n::t("security-status-updated"), false);
+                    self.toast(vk_i18n::msg("security-status-updated"), false);
                 }
             }
             Err(error) => {
                 tracing::warn!(%error, "cannot read the security status from the daemon");
-                *self.security_error.borrow_mut() = error.to_string();
+                self.security_error.replace(Some(error.message()));
                 self.report(Err(error));
             }
         }
@@ -209,8 +212,9 @@ impl<S: VaultService> App<S> {
     /// Clears the error text only while it is still the one a failed check set, so a good check
     /// never wipes an unrelated message such as "Settings not saved".
     fn clear_security_error(&self, window: &SettingsWindow) {
-        let ours = self.security_error.take();
-        if !ours.is_empty() && window.get_error_text() == ours.as_str() {
+        if let Some(ours) = self.security_error.take()
+            && window.get_error_text() == ours.to_string()
+        {
             self.report(Ok(()));
         }
     }
@@ -219,13 +223,13 @@ impl<S: VaultService> App<S> {
         window.on_security_recheck(handler!(self, |app| app.check_security(true)));
         window.on_security_action(handler!(self, |app, id| app.copy_security_fix(&id)));
         window.on_security_copy(handler!(self, false, |app, text| app.copy_text(
-            &vk_i18n::t("security-copy-command"),
-            &Zeroizing::new(text.to_string()),
+            vk_i18n::msg("security-copy-command"),
+            &Zeroizing::new(text.to_string())
         )));
         window.on_security_copy_details(handler!(self, |app| app.copy_security_details()));
         window.on_security_learn_more(handler!(self, |app| {
             if let Err(error) = app.hooks.opener.open(GUIDE_URL) {
-                app.toast(&error.to_string(), true);
+                app.toast(error.message(), true);
             }
         }));
         window.on_security_open_changed(handler!(self, |app, open| {
@@ -255,7 +259,7 @@ impl<S: VaultService> App<S> {
             .and_then(|chain| chain.fix.clone());
         if let Some(fix) = fix {
             self.copy_text(
-                &vk_i18n::t("security-copy-install-command"),
+                vk_i18n::msg("security-copy-install-command"),
                 &Zeroizing::new(fix),
             );
         }
@@ -269,13 +273,13 @@ impl<S: VaultService> App<S> {
             Ok(exe) => exe,
             Err(error) => {
                 self.toast(
-                    &vk_i18n::t1("security-enroll-no-binary", "error", error.to_string()),
+                    vk_i18n::msg("security-enroll-no-binary").with("error", error.to_string()),
                     true,
                 );
                 return;
             }
         };
-        self.toast(&vk_i18n::t("security-enroll-waiting"), false);
+        self.toast(vk_i18n::msg("security-enroll-waiting"), false);
         self.exec.spawn(
             crate::os::linux::bpf::enroll(exe),
             handler!(self, |app, result| app.enrolled(result)),
@@ -286,13 +290,16 @@ impl<S: VaultService> App<S> {
     fn enrolled(&self, result: anyhow::Result<String>) {
         match result {
             Ok(_) => {
-                self.toast(&vk_i18n::t("security-enroll-done"), false);
+                self.toast(vk_i18n::msg("security-enroll-done"), false);
                 self.check_security(false);
             }
             Err(error) => {
                 tracing::warn!(%error, "enrolment failed");
                 self.toast(
-                    &vk_i18n::t1("security-enroll-failed", "error", error.to_string()),
+                    vk_i18n::msg("security-enroll-failed").with(
+                        "error",
+                        crate::os::reasons::reason_message(&error.to_string()),
+                    ),
                     true,
                 );
             }
@@ -309,7 +316,7 @@ impl<S: VaultService> App<S> {
             system_line()
         );
         self.copy_text(
-            &vk_i18n::t("security-copy-label-details"),
+            vk_i18n::msg("security-copy-label-details"),
             &Zeroizing::new(text),
         );
     }

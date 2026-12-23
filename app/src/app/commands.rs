@@ -1,6 +1,7 @@
 //! Commands the daemon sends to the UI process, and the "last window closed" signal that drives
 //! the UI process's linger timer.
 
+use vk_i18n::Message;
 use vk_vault::{VaultService, model::SessionState};
 
 use super::{App, BrowserPromptRequest, SshApprovalRequest, Target};
@@ -45,14 +46,14 @@ pub enum UiCommand {
     /// The server became unreachable (`true`) or reachable again.
     OfflineChanged(bool),
     /// The tray's "Sync now" ended, with the error text when it failed.
-    SyncFinished(Option<String>),
+    SyncFinished(Option<Message>),
     /// A daemon-side message; shown now when a window is open, otherwise with the next one.
     Toast {
-        text: String,
+        text: Message,
         error: bool,
     },
     /// The daemon could not start the SSH agent, with the reason to show.
-    SshAgentFailed(String),
+    SshAgentFailed(Message),
     /// The SSH keys approved without asking again; Settings lists them.
     SshRemembered(Vec<vk_ipc::SshRememberedKey>),
     /// The shortcuts the OS refused to register; Settings shows a notice next to each.
@@ -151,7 +152,7 @@ impl<S: VaultService> App<S> {
             UiCommand::VaultChanged => self.on_vault_changed(),
             UiCommand::ReloadSettings => self.reload_settings(),
             UiCommand::OfflineChanged(offline) => self.offline_changed(offline),
-            UiCommand::SyncFinished(error) => self.sync_finished(error.as_deref()),
+            UiCommand::SyncFinished(error) => self.sync_finished(error),
             UiCommand::Toast { text, error } => self.daemon_toast(text, error),
             UiCommand::SshAgentFailed(message) => self.ssh_agent_failed(message),
             UiCommand::SshRemembered(keys) => self.ssh_remembered_changed(keys),
@@ -164,35 +165,35 @@ impl<S: VaultService> App<S> {
     }
 
     /// Only an open Manager shows it; the tray menu carries the result otherwise.
-    pub(super) fn sync_finished(&self, error: Option<&str>) {
+    pub(super) fn sync_finished(&self, error: Option<Message>) {
         if self.manager.borrow().is_none() {
             return;
         }
         match error {
-            None => self.toast(&vk_i18n::t("toast-synced"), false),
-            Some(error) => self.toast(&vk_i18n::t1("sync-failed", "error", error), true),
+            None => self.toast(vk_i18n::msg("toast-synced"), false),
+            Some(error) => self.toast(vk_i18n::msg("sync-failed").with("error", error), true),
         }
         self.refresh_status();
     }
 
-    fn daemon_toast(&self, text: String, error: bool) {
+    fn daemon_toast(&self, text: Message, error: bool) {
         if self.manager.borrow().is_some() || self.quick.borrow().is_some() {
-            self.toast(&text, error);
+            self.toast(text, error);
         } else {
             self.pending_notice.replace(Some(text));
         }
     }
 
-    fn ssh_agent_failed(&self, message: String) {
+    fn ssh_agent_failed(&self, message: Message) {
         self.update_settings(|settings| settings.ssh_agent = false);
-        self.ssh_notice.replace(message.clone());
+        self.ssh_notice.replace(Some(message.clone()));
         self.reload_settings();
         self.daemon_toast(message, true);
     }
 
     fn offline_changed(&self, offline: bool) {
         if offline {
-            self.toast(&vk_i18n::t("toast-offline"), false);
+            self.toast(vk_i18n::msg("toast-offline"), false);
         }
         self.refresh_status();
     }

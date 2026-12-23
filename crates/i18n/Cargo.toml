@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dependencies]
 fluent-bundle.workspace = true
+serde.workspace = true
+sys-locale.workspace = true
 unic-langid.workspace = true
 
 [dev-dependencies]

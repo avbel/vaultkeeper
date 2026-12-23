@@ -203,7 +203,7 @@ fn a_failure_shows_the_lock_window_with_the_reason() {
         value_of(&lock, "Unlock error"),
         format!(
             "{} failed: sensor unavailable · use your master password",
-            vaultkeeper::os::BIOMETRIC_LABEL
+            vk_i18n::msg(vaultkeeper::os::BIOMETRIC_LABEL).english()
         )
     );
 }
@@ -294,9 +294,9 @@ fn an_ssh_request_while_locked_goes_straight_to_its_approval() {
     let seen = watch_for_lock_views(&h);
     let (reply, _answer) = oneshot::channel();
     h.app.request_ssh_approval(SshApprovalRequest {
-        process: "git".to_owned(),
+        process: "git".into(),
         pid: Some(4242),
-        key_name: "github-signing".to_owned(),
+        key_name: "github-signing".into(),
         fingerprint: "SHA256:abc".to_owned(),
         cipher_id: "c1".to_owned(),
         reprompt: false,

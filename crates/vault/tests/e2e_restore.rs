@@ -220,7 +220,7 @@ async fn exports_made_by_the_bitwarden_cli_restore() {
             "{file}: {outcome:?}"
         );
         assert_eq!(
-            (outcome.skipped_items, outcome.stopped.as_deref()),
+            (outcome.skipped_items, outcome.stopped),
             (0, None),
             "{file}"
         );
@@ -264,7 +264,7 @@ async fn exports_made_by_the_bitwarden_cli_restore() {
         .await
         .unwrap_err();
     assert!(
-        matches!(&refused, Error::Backup(message) if message.contains("another account")),
+        matches!(&refused, Error::Backup(vk_vault::BackupProblem::OtherKey)),
         "{refused:?}"
     );
 

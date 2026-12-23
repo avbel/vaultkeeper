@@ -1,6 +1,11 @@
 //! The Generator's list of passwords generated in the browser that no login holds yet.
 
-use slint::{ModelRc, SharedString, VecModel};
+#![expect(
+    clippy::redundant_closure_for_method_calls,
+    reason = "GeneratorState borrows its window; the method path is not general over that lifetime"
+)]
+
+use slint::{ModelRc, VecModel};
 use vk_vault::VaultService;
 
 use super::{App, handler};
@@ -43,9 +48,12 @@ impl<S: VaultService> App<S> {
         self.for_each_generator(|state| state.set_unsaved(model.clone()));
     }
 
-    fn unsaved_status(&self, text: &str) {
-        let text = SharedString::from(text);
-        self.for_each_generator(|state| state.set_unsaved_status(text.clone()));
+    fn unsaved_status(&self, text: vk_i18n::Message) {
+        self.show_generator_text(
+            |state| state.get_unsaved_status(),
+            |state, text| state.set_unsaved_status(text),
+            text,
+        );
     }
 
     fn copy_unsaved(&self, id: i32) {
@@ -56,16 +64,14 @@ impl<S: VaultService> App<S> {
             self.hooks.generated.reveal(id),
             handler!(self, |app, result| match result {
                 Ok(password) => {
-                    if app.copy_text(&vk_i18n::t("copy-label-generated-password"), &password) {
-                        app.unsaved_status(&vk_i18n::t("generated-password-copied"));
+                    if app.copy_text(vk_i18n::msg("copy-label-generated-password"), &password) {
+                        app.unsaved_status(vk_i18n::msg("generated-password-copied"));
                     }
                 }
                 Err(error) => {
-                    app.unsaved_status(&vk_i18n::t1(
-                        "generated-copy-failed",
-                        "error",
-                        error.to_string(),
-                    ));
+                    app.unsaved_status(
+                        vk_i18n::msg("generated-copy-failed").with("error", error.message()),
+                    );
                 }
             }),
         );
@@ -79,13 +85,11 @@ impl<S: VaultService> App<S> {
             self.hooks.generated.save(id),
             handler!(self, |app, result| {
                 match result {
-                    Ok(()) => app.unsaved_status(&vk_i18n::t("generated-saved-login")),
+                    Ok(()) => app.unsaved_status(vk_i18n::msg("generated-saved-login")),
                     Err(error) => {
-                        app.unsaved_status(&vk_i18n::t1(
-                            "generated-save-failed",
-                            "error",
-                            error.to_string(),
-                        ));
+                        app.unsaved_status(
+                            vk_i18n::msg("generated-save-failed").with("error", error.message()),
+                        );
                     }
                 }
                 app.refresh_unsaved();
@@ -101,11 +105,9 @@ impl<S: VaultService> App<S> {
             self.hooks.generated.forget(id),
             handler!(self, |app, result| {
                 if let Err(error) = result {
-                    app.unsaved_status(&vk_i18n::t1(
-                        "generated-remove-failed",
-                        "error",
-                        error.to_string(),
-                    ));
+                    app.unsaved_status(
+                        vk_i18n::msg("generated-remove-failed").with("error", error.message()),
+                    );
                 }
                 app.refresh_unsaved();
             }),

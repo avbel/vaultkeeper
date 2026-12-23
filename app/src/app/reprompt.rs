@@ -2,6 +2,7 @@
 //! released only after `VaultService::verify_master_password` succeeds, until the next lock.
 
 use std::sync::Arc;
+use vk_i18n::Message;
 
 use slint::{ComponentHandle, SharedString};
 use vk_vault::{
@@ -25,8 +26,8 @@ pub(super) enum Pending {
     Edit,
 }
 
-pub(super) fn confirm_in_manager() -> String {
-    vk_i18n::t(if cfg!(not(target_os = "macos")) {
+pub(super) fn confirm_in_manager() -> Message {
+    vk_i18n::msg(if cfg!(not(target_os = "macos")) {
         "reprompt-confirm-in-manager-other"
     } else {
         "reprompt-confirm-in-manager-mac"
@@ -75,7 +76,7 @@ impl<S: VaultService> App<S> {
             .as_ref()
             .map(|manager| manager.window.clone_strong())
         else {
-            self.toast(&confirm_in_manager(), true);
+            self.toast(confirm_in_manager(), true);
             return;
         };
         let shown = self
@@ -135,12 +136,22 @@ impl<S: VaultService> App<S> {
             }
             Ok(false) => {
                 if let Some(window) = &window {
-                    window.set_reprompt_error(vk_i18n::t("browser-wrong-password").into());
+                    self.show_text(
+                        window,
+                        ManagerWindow::get_reprompt_error,
+                        ManagerWindow::set_reprompt_error,
+                        vk_i18n::msg("browser-wrong-password"),
+                    );
                 }
             }
             Err(error) => {
                 if let Some(window) = &window {
-                    window.set_reprompt_error(viewmodel::error_text(&error).into());
+                    self.show_text(
+                        window,
+                        ManagerWindow::get_reprompt_error,
+                        ManagerWindow::set_reprompt_error,
+                        viewmodel::error_text(&error),
+                    );
                 }
             }
         }

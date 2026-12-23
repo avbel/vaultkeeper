@@ -87,7 +87,7 @@ impl Kept {
                     && previous
                         .specs
                         .get(index)
-                        .is_some_and(|old| old.label == spec.label && old.secret == spec.secret)
+                        .is_some_and(|old| old.is_same_field(spec))
             })
             .collect();
         let same_attachments = previous
@@ -141,7 +141,7 @@ fn revealed_value<'a>(draft: &'a ItemDraft, spec: &FieldSpec, shown: bool) -> Op
 /// Where a detail field's copy comes from.
 enum Source {
     Vault(ItemSummary, vk_vault::model::CopyField),
-    Plain(String, zeroize::Zeroizing<String>),
+    Plain(vk_i18n::Message, zeroize::Zeroizing<String>),
 }
 
 fn attachment_rows(attachments: &[AttachmentView]) -> Vec<AttachmentRow> {
@@ -248,7 +248,7 @@ impl<S: VaultService> App<S> {
         let draft = match self.vault.draft(id) {
             Ok(draft) => draft,
             Err(error) => {
-                self.toast(&viewmodel::error_text(&error), true);
+                self.toast(viewmodel::error_text(&error), true);
                 return;
             }
         };
@@ -494,7 +494,7 @@ impl<S: VaultService> App<S> {
             match (spec.copy, spec.secret) {
                 (Some(field), _) => Source::Vault(detail.summary.clone(), field),
                 (None, Some(secret)) => Source::Plain(
-                    spec.label.to_lowercase(),
+                    spec.copy_label(),
                     zeroize::Zeroizing::new(
                         detail::secret_value(&detail.draft, secret)
                             .unwrap_or_default()
@@ -502,14 +502,14 @@ impl<S: VaultService> App<S> {
                     ),
                 ),
                 (None, None) => Source::Plain(
-                    spec.label.to_lowercase(),
+                    spec.copy_label(),
                     zeroize::Zeroizing::new(spec.value.clone()),
                 ),
             }
         };
         match source {
             Source::Vault(summary, field) => self.copy_item_field(&summary, field),
-            Source::Plain(label, value) => self.copy_text(&label, &value),
+            Source::Plain(label, value) => self.copy_text(label, &value),
         }
     }
 
@@ -549,7 +549,7 @@ impl<S: VaultService> App<S> {
         if let Some(uri) = uri
             && let Err(error) = self.hooks.opener.open(&uri)
         {
-            self.toast(&error.to_string(), true);
+            self.toast(error.message(), true);
         }
     }
 
@@ -564,7 +564,7 @@ impl<S: VaultService> App<S> {
 
     pub(super) fn require_online(&self) -> bool {
         if self.vault.is_offline() {
-            self.toast(&vk_i18n::t("detail-offline-changes"), true);
+            self.toast(vk_i18n::msg("detail-offline-changes"), true);
             return false;
         }
         true
@@ -586,7 +586,7 @@ impl<S: VaultService> App<S> {
 
     fn toast_on_error(&self, result: &vk_vault::Result<ItemId>) {
         if let Err(error) = result {
-            self.toast(&viewmodel::error_text(error), true);
+            self.toast(viewmodel::error_text(error), true);
         }
     }
 
@@ -690,7 +690,7 @@ impl<S: VaultService> App<S> {
 
     pub(super) fn after_write(&self, result: vk_vault::Result<()>) {
         if let Err(error) = result {
-            self.toast(&viewmodel::error_text(&error), true);
+            self.toast(viewmodel::error_text(&error), true);
         }
         self.on_vault_changed();
     }
@@ -703,18 +703,21 @@ impl<S: VaultService> App<S> {
         })
     }
 
-    fn set_attach_busy(&self, status: Option<String>) {
+    fn set_attach_busy(&self, status: Option<vk_i18n::Message>) {
         if let Some(manager) = self.manager.borrow().as_ref() {
             manager.window.set_attach_busy(status.is_some());
-            manager
-                .window
-                .set_attach_status(status.unwrap_or_default().into());
+            self.show_text(
+                &manager.window,
+                ManagerWindow::get_attach_status,
+                ManagerWindow::set_attach_status,
+                status.unwrap_or_else(|| "".into()),
+            );
         }
     }
 
     fn attachments_online(&self) -> bool {
         if self.vault.is_offline() {
-            self.toast(&vk_i18n::t("detail-attachments-need-server"), true);
+            self.toast(vk_i18n::msg("detail-attachments-need-server"), true);
             return false;
         }
         true
@@ -740,11 +743,9 @@ impl<S: VaultService> App<S> {
                 if !still_open {
                     return;
                 }
-                app.set_attach_busy(Some(vk_i18n::t1(
-                    "detail-saving-file",
-                    "name",
-                    attachment.file_name.as_ref(),
-                )));
+                app.set_attach_busy(Some(
+                    vk_i18n::msg("detail-saving-file").with("name", attachment.file_name.as_ref()),
+                ));
                 let vault = Arc::clone(&app.vault);
                 app.exec.spawn(
                     async move { vault.download_attachment(&id, &attachment.id, dest).await },
@@ -761,11 +762,9 @@ impl<S: VaultService> App<S> {
         if !self.attachments_online() {
             return;
         }
-        self.set_attach_busy(Some(vk_i18n::t1(
-            "detail-deleting-file",
-            "name",
-            attachment.file_name.as_ref(),
-        )));
+        self.set_attach_busy(Some(
+            vk_i18n::msg("detail-deleting-file").with("name", attachment.file_name.as_ref()),
+        ));
         let vault = Arc::clone(&self.vault);
         self.exec.spawn(
             async move { vault.delete_attachment(&id, &attachment.id).await },
@@ -789,11 +788,9 @@ impl<S: VaultService> App<S> {
                 let name = source
                     .file_name()
                     .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-                app.set_attach_busy(Some(vk_i18n::t1(
-                    "detail-uploading-file",
-                    "name",
-                    name.as_str(),
-                )));
+                app.set_attach_busy(Some(
+                    vk_i18n::msg("detail-uploading-file").with("name", name.as_str()),
+                ));
                 let vault = Arc::clone(&app.vault);
                 app.exec.spawn(
                     async move { vault.upload_attachment(&id, source).await.map(drop) },
@@ -806,7 +803,7 @@ impl<S: VaultService> App<S> {
     fn attachment_done(&self, result: vk_vault::Result<()>) {
         self.set_attach_busy(None);
         if let Err(error) = result {
-            self.toast(&viewmodel::file_error_text(&error), true);
+            self.toast(viewmodel::file_error_text(&error), true);
             return;
         }
         self.on_vault_changed();

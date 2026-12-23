@@ -8,15 +8,19 @@
 //! macOS and Windows get no chains, so `enforce` never refuses there.
 
 use std::{
-    fmt::Write as _,
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
 };
 
 use serde::{Deserialize, Serialize};
+use vk_i18n::Message;
 use vk_platform::security::{Chain, Link, Probe, Report, Required};
 
-use super::tray_way::{session_desktop, tray_way};
+use super::{
+    reasons::reason_message,
+    tray_way::{session_desktop, tray_way},
+};
+use crate::refusal::Refusal;
 
 /// `--skip-security-issues`, set once in `main` for every role; the daemon passes it on to the
 /// UI child. Never read from the environment: an inherited variable would skip by accident.
@@ -692,9 +696,9 @@ pub fn enforce(role: Role, data_dir: &Path) -> anyhow::Result<Report> {
             tracing::warn!(table = %report.table(), "starting despite refused security issues");
         }
         Decision::Refuse => {
-            let text = refusal_text(&report);
-            tracing::error!(%text, "security baseline refused this start");
-            anyhow::bail!(text);
+            let refusal = refusal(&report);
+            tracing::error!(text = %refusal, "security baseline refused this start");
+            return Err(refusal.into());
         }
     }
     if role == Role::Daemon {
@@ -703,27 +707,50 @@ pub fn enforce(role: Role, data_dir: &Path) -> anyhow::Result<Report> {
     Ok(report)
 }
 
-/// The refusal text: one `<item>: <seen> — <fix>` line per refused chain, then the ways out.
+/// A chain's name for the screen; only the chains that can refuse a start have one.
 #[must_use]
-pub fn refusal_text(report: &Report) -> String {
-    let mut text =
-        String::from("Vaultkeeper will not start: a required protection is missing.\n\n");
-    for chain in report.refusals() {
-        let seen = chain
-            .skipped
-            .first()
-            .map_or("not available", |skipped| skipped.why.as_str());
-        let _ = write!(text, "{}: {seen}", chain.name);
-        if let Some(fix) = &chain.fix {
-            let _ = write!(text, " — {fix}");
+pub fn chain_name(id: &str) -> Option<Message> {
+    Some(vk_i18n::msg(match id {
+        "kernel" => "chain-name-kernel",
+        "runtime-dir" => "chain-name-runtime-dir",
+        "wayland" => "chain-name-wayland",
+        "key-memory" => "chain-name-key-memory",
+        _ => return None,
+    }))
+}
+
+/// The refusal: one `<item>: <seen> — <fix>` line per refused chain, then the ways out.
+#[must_use]
+pub fn refusal(report: &Report) -> Refusal {
+    let blank = || Message::from("");
+    let mut lines = vec![vk_i18n::msg("refusal-heading"), blank()];
+    lines.extend(report.refusals().iter().map(|chain| {
+        let seen = chain.skipped.first().map_or_else(
+            || vk_i18n::msg("refusal-not-available"),
+            |skipped| reason_message(&skipped.why),
+        );
+        let item = vk_i18n::msg(if chain.fix.is_some() {
+            "refusal-item"
+        } else {
+            "refusal-item-no-fix"
+        })
+        .with(
+            "name",
+            chain_name(&chain.id).unwrap_or_else(|| chain.name.as_str().into()),
+        )
+        .with("seen", seen);
+        match &chain.fix {
+            Some(fix) => item.with("fix", reason_message(fix)),
+            None => item,
         }
-        text.push('\n');
-    }
-    text.push_str(
-        "\nStart anyway once with `vaultkeeper --skip-security-issues`, or accept these issues \
-         for every start with `vaultkeeper security accept`.\n",
+    }));
+    lines.push(blank());
+    lines.push(
+        vk_i18n::msg("refusal-ways")
+            .with("skip", format!("`vaultkeeper {SKIP_FLAG}`"))
+            .with("accept", "`vaultkeeper security accept`"),
     );
-    text
+    Refusal::new(lines)
 }
 
 #[cfg(test)]
@@ -906,7 +933,7 @@ mod tests {
         };
         let report = evaluate(&facts, Role::Cli);
         assert_eq!(decide(&report, false, None), Decision::Refuse);
-        let text = refusal_text(&report);
+        let text = refusal(&report).to_string();
         assert!(text.contains(
             "Runtime directory: XDG_RUNTIME_DIR is not set — log in through a session manager"
         ));

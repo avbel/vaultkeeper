@@ -7,6 +7,7 @@
 //! `code|state`. Vaultwarden deletes a prompt's state once an answer for it is checked, so
 //! "Open Duo" always logs in again without an answer first, for a fresh prompt.
 
+use crate::ui::LoginWindow;
 use url::Url;
 use vk_vault::{DuoPrompt, TwoFactorProvider, VaultService};
 
@@ -42,12 +43,22 @@ impl<S: VaultService> App<S> {
             return;
         };
         let Some(auth_url) = auth_url else {
-            window.set_error_text(vk_i18n::t("auth-duo-no-prompt").into());
+            self.show_text(
+                &window,
+                LoginWindow::get_error_text,
+                LoginWindow::set_error_text,
+                vk_i18n::msg("auth-duo-no-prompt"),
+            );
             return;
         };
         if let Err(error) = self.hooks.opener.open(auth_url.as_str()) {
             tracing::warn!(%error, "cannot open the Duo prompt");
-            window.set_error_text(vk_i18n::t("auth-duo-no-browser").into());
+            self.show_text(
+                &window,
+                LoginWindow::get_error_text,
+                LoginWindow::set_error_text,
+                vk_i18n::msg("auth-duo-no-browser"),
+            );
         }
     }
 }

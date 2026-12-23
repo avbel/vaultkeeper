@@ -55,7 +55,7 @@ pub(super) fn search(request: &KeyRequest, alive: &AtomicBool) {
         Ok(None) => {}
         Err(text) => request
             .finish
-            .done(Source::Bluetooth, Err(HookError::Failed(text))),
+            .done(Source::Bluetooth, Err(HookError::Failed(text.into()))),
     }
 }
 

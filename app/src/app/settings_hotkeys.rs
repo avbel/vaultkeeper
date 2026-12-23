@@ -13,6 +13,7 @@ use slint::{
     },
 };
 use slint::{ModelRc, VecModel};
+use vk_i18n::Message;
 use vk_ipc::{HotkeyMode, HotkeySlot, PerSlot};
 use vk_platform::desktop_file::APP_ID;
 use vk_vault::VaultService;
@@ -40,8 +41,8 @@ fn slot_at(index: i32) -> Option<HotkeySlot> {
     HotkeySlot::ALL.get(usize::try_from(index).ok()?).copied()
 }
 
-fn slot_label(slot: HotkeySlot) -> String {
-    vk_i18n::t(match slot {
+fn slot_label(slot: HotkeySlot) -> Message {
+    vk_i18n::msg(match slot {
         HotkeySlot::QuickPanel => "settings-hotkey-slot-quick",
         HotkeySlot::Generator => "settings-hotkey-slot-generator",
         HotkeySlot::NewSend => "settings-hotkey-slot-send",
@@ -345,7 +346,7 @@ impl<S: VaultService> App<S> {
                 &app.hotkey_bindings.borrow(),
                 &app.settings.borrow(),
             ));
-            app.copy_text(&vk_i18n::t("settings-hotkey-copy-lines"), &lines)
+            app.copy_text(vk_i18n::msg("settings-hotkey-copy-lines"), &lines)
         }));
         window.on_recording_changed(handler!(self, |app, recording| {
             app.hooks.hotkey.pause(recording);
@@ -498,7 +499,7 @@ impl<S: VaultService> App<S> {
     fn check_hotkey(&self, slot: HotkeySlot, accelerator: &str) -> HookResult<()> {
         if accelerator.is_empty() {
             return if slot == HotkeySlot::QuickPanel {
-                Err(HookError::Failed(vk_i18n::t(
+                Err(HookError::Failed(vk_i18n::msg(
                     "settings-hotkey-quick-required",
                 )))
             } else {
@@ -511,7 +512,9 @@ impl<S: VaultService> App<S> {
                 .into_iter()
                 .filter(|other| *other != slot)
                 .find(|other| same_shortcut(accelerator, settings.hotkey_for(*other)))
-                .map(|other| vk_i18n::t1("settings-hotkey-already-used", "slot", slot_label(other)))
+                .map(|other| {
+                    vk_i18n::msg("settings-hotkey-already-used").with("slot", slot_label(other))
+                })
         };
         if let Some(message) = taken {
             return Err(HookError::Failed(message));

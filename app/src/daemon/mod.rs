@@ -102,11 +102,14 @@ fn prepare_dirs() -> anyhow::Result<(PathBuf, PathBuf)> {
     // Before anything reads the folder: a build the BPF protection does not know is refused
     // there, and this says why (and offers to enrol it) instead of failing on some file.
     #[cfg(target_os = "linux")]
-    crate::os::linux::bpf::ensure_access(&data_dir, true)
-        .inspect_err(|refusal| crate::refusal::present(&data_dir, &refusal.to_string()))?;
+    crate::os::linux::bpf::ensure_access(&data_dir, true).inspect_err(|refusal| {
+        crate::refusal::present(&data_dir, &crate::refusal::on_screen(refusal));
+    })?;
     crate::os::startup_check::enforce(&data_dir)?;
     crate::os::security_gate::enforce(crate::os::security_gate::Role::Launch, &data_dir)
-        .inspect_err(|refusal| crate::refusal::present(&data_dir, &refusal.to_string()))?;
+        .inspect_err(|refusal| {
+            crate::refusal::present(&data_dir, &crate::refusal::on_screen(refusal));
+        })?;
     let socket_dir = crate::os::layout::socket_dir(&data_dir);
     vk_platform::fs::ensure_private_dir(&socket_dir).context("create the socket directory")?;
     Ok((data_dir, socket_dir))
@@ -118,12 +121,16 @@ fn prepare_dirs() -> anyhow::Result<(PathBuf, PathBuf)> {
 /// window up to here harmless.
 fn harden_daemon(data_dir: &Path, socket_dir: &Path) -> anyhow::Result<()> {
     use crate::os::{security_gate, self_protection};
+    // For a later start that the BPF protection refuses.
+    crate::refusal::remember_language(data_dir);
     // Before the report, whose BPF probe runs the canary against the registered folders.
     #[cfg(target_os = "linux")]
     crate::os::linux::bpf::register(data_dir, socket_dir);
     // The full report, before Landlock: its systemd-creds probe is what the token store reuses.
-    let report = security_gate::enforce(security_gate::Role::Daemon, data_dir)
-        .inspect_err(|refusal| crate::refusal::present(data_dir, &refusal.to_string()))?;
+    let report =
+        security_gate::enforce(security_gate::Role::Daemon, data_dir).inspect_err(|refusal| {
+            crate::refusal::present(data_dir, &crate::refusal::on_screen(refusal));
+        })?;
     crate::app::note_start(&report);
     // Before Landlock too, which may not allow the session bus.
     #[cfg(target_os = "linux")]
@@ -131,8 +138,10 @@ fn harden_daemon(data_dir: &Path, socket_dir: &Path) -> anyhow::Result<()> {
         crate::os::linux::open::RegistrationWait::Daemon,
     );
     // Nothing reads the daemon's exe: clients check it through daemon_check instead.
-    vk_platform::hardening::harden_after_handshake()
-        .inspect_err(|refusal| crate::refusal::present(data_dir, &refusal.to_string()))?;
+    vk_platform::hardening::harden_after_handshake().inspect_err(|refusal| {
+        let text = crate::os::reasons::reason_message(&refusal.to_string());
+        crate::refusal::present(data_dir, &text.to_string());
+    })?;
     self_protection::note_non_dumpable();
     #[cfg(target_os = "linux")]
     self_protection::note_sandbox(if vk_platform::sandbox::requested() {

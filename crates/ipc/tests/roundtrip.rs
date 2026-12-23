@@ -808,9 +808,9 @@ impl vk_ipc::ClipboardHost for FakeClipboard {
         &self,
         text: &str,
         clear_after: Option<std::time::Duration>,
-    ) -> std::result::Result<(), String> {
+    ) -> std::result::Result<(), vk_i18n::Message> {
         if text == "refused" {
-            return Err("pasteboard refused".to_owned());
+            return Err(vk_i18n::msg("copy-no-clipboard"));
         }
         self.log
             .lock()
@@ -834,19 +834,21 @@ async fn copies_and_clears_run_in_the_daemon_clipboard() {
     let (vault, _events) = daemon.connect().await;
     vault
         .copy_to_clipboard("hunter2", Some(std::time::Duration::from_secs(30)))
+        .expect("answered")
         .expect("copy");
-    vault.copy_to_clipboard("kept", None).expect("copy");
+    vault
+        .copy_to_clipboard("kept", None)
+        .expect("answered")
+        .expect("copy");
     vault.clear_clipboard().expect("clear");
     assert_eq!(
         clipboard.log(),
         ["copy hunter2 Some(30s)", "copy kept None", "clear"]
     );
-    let refused = vault
-        .copy_to_clipboard("refused", None)
-        .expect_err("the daemon's error comes back");
-    assert!(
-        refused.to_string().contains("pasteboard refused"),
-        "{refused}"
+    assert_eq!(
+        vault.copy_to_clipboard("refused", None).expect("answered"),
+        Err(vk_i18n::msg("copy-no-clipboard")),
+        "the daemon's error comes back and can still be translated"
     );
 }
 

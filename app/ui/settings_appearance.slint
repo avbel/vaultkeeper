@@ -1,10 +1,14 @@
 import { Theme } from "theme.slint";
 import { I18n } from "i18n.slint";
 import { Segmented, Toggle } from "kit.slint";
+import { Select } from "inputs.slint";
 import { SettingRow } from "setting_row.slint";
 
 /// The Appearance tab of Settings.
 export component AppearanceTab inherits VerticalLayout {
+    in property <[string]> language-options;
+    in-out property <int> language-index;
+    callback language-selected(int);
     in-out property <int> theme-index;
     callback theme-selected(int);
     in property <string> tray-icon-label;
@@ -19,6 +23,17 @@ export component AppearanceTab inherits VerticalLayout {
 
     vertical-stretch: 0;
     spacing: Theme.s2;
+    SettingRow {
+        text: I18n.t(I18n.rev, "settings-appearance-language");
+        Select {
+            horizontal-stretch: 0;
+            min-width: 220px * Theme.scale;
+            label: I18n.t(I18n.rev, "settings-appearance-language");
+            options: root.language-options;
+            index <=> root.language-index;
+            selected(i) => { root.language-selected(i); }
+        }
+    }
     SettingRow {
         text: I18n.t(I18n.rev, "settings-appearance-theme");
         Segmented {
