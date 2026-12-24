@@ -165,6 +165,22 @@ missing_panics_doc = "allow"
 struct_excessive_bools = "allow"
 doc_markdown = "allow"
 
+[profile.dev]
+# Line tables keep full file:line panic backtraces while cutting DWARF bloat and link time.
+# Use `--profile dev-debug` when attaching lldb for full variable/type debuginfo.
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = 0
+
+# Generated Slint UI (~55 MB of Rust): skip DWARF so libvk_ui.rlib and test binaries stay small.
+[profile.dev.package.vk-ui]
+debug = 0
+
+[profile.dev-debug]
+inherits = "dev"
+debug = 2
+
 [profile.release]
 lto = "thin"
 codegen-units = 1
@@ -174,21 +190,28 @@ panic = "abort"
 # Slow pure-Rust crypto in unoptimized tests (RSA keygen, PBKDF2-HMAC-SHA256).
 [profile.dev.package.rsa]
 opt-level = 3
+debug = 0
 
 [profile.dev.package.num-bigint-dig]
 opt-level = 3
+debug = 0
 
 [profile.dev.package.crypto-bigint]
 opt-level = 3
+debug = 0
 
 [profile.dev.package.crypto-primes]
 opt-level = 3
+debug = 0
 
 [profile.dev.package.pbkdf2]
 opt-level = 3
+debug = 0
 
 [profile.dev.package.hmac]
 opt-level = 3
+debug = 0
 
 [profile.dev.package.sha2]
 opt-level = 3
+debug = 0
