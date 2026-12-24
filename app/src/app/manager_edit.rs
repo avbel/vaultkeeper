@@ -190,6 +190,10 @@ impl<S: VaultService> App<S> {
         window.set_can_skip_ssh_approval(
             matches!(draft.data, ItemData::SshKey { .. }) && draft.organization_id.is_none(),
         );
+        // Organization logins are never available to the CLI (`allowed_key`), so they get no option.
+        window.set_can_allow_cli_access(
+            matches!(draft.data, ItemData::Login { .. }) && draft.organization_id.is_none(),
+        );
         window.set_saving(false);
         window.set_detail_mode(2);
         manager.edit = Some(Edit {
@@ -384,7 +388,9 @@ impl<S: VaultService> App<S> {
             fields.extend(reserved);
             draft.fields = fields;
             let reprompt = window.get_edit_reprompt();
-            draft.set_allow_cli_access(window.get_edit_allow_cli_access() && !reprompt);
+            if window.get_can_allow_cli_access() {
+                draft.set_allow_cli_access(window.get_edit_allow_cli_access() && !reprompt);
+            }
             if window.get_can_skip_ssh_approval() {
                 draft.set_skip_ssh_approval(
                     window.get_edit_skip_ssh_approval() && !reprompt,

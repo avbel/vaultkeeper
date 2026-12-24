@@ -255,9 +255,11 @@ impl Model for RowsModel {
     }
 }
 
-/// Only logins show a site icon, as in the official clients.
+/// Only logins show a site icon, as in the official clients. A keyless item (no own item key) is
+/// skipped: its URI is not bound to it by a checksum the client can trust, so the sync server
+/// could relocate a secret into it, and deriving an icon host would send that secret to the server.
 pub(crate) fn item_host(item: &ItemSummary) -> Option<String> {
-    (item.kind == ItemKind::Login)
+    (item.kind == ItemKind::Login && !item.keyless)
         .then_some(item.primary_uri.as_deref())
         .flatten()
         .and_then(icon_host)

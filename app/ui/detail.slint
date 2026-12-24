@@ -849,6 +849,7 @@ export component EditForm inherits Rectangle {
     // "SSH requires <biometric>" is on: a key used without approval skips that check too.
     in property <bool> ssh-biometric;
     in property <bool> can-skip-ssh-approval;
+    in property <bool> can-allow-cli-access;
     in property <[string]> folder-options;
     in-out property <int> folder-index;
     in property <bool> saving;
@@ -1057,7 +1058,7 @@ export component EditForm inherits Rectangle {
                     }
                 }
             }
-            if root.can-add-uri && !root.reprompt: Check { text: I18n.t(I18n.rev, "detail-allow-cli-access"); checked <=> root.allow-cli-access; }
+            if root.can-allow-cli-access && !root.reprompt: Check { text: I18n.t(I18n.rev, "detail-allow-cli-access"); checked <=> root.allow-cli-access; }
             if root.can-skip-ssh-approval && !root.reprompt: Check {
                 text: I18n.t(I18n.rev, "detail-skip-ssh-approval");
                 checked <=> root.skip-ssh-approval;

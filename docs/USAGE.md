@@ -324,7 +324,10 @@ schedule; clicking the warning opens Settings.
   the format the Bitwarden clients write with *File password protected*), encrypted with the backup password and your
   account's KDF settings (PBKDF2 at least 600,000 iterations). It holds every item you can see outside the trash,
   including organization items and archived ones (Bitwarden's format has no archive flag, so those import as active). Bank account, driver's license and passport items, which Bitwarden's
-  import does not take, become secure notes with their values as custom fields.
+  import does not take, become secure notes with their values as custom fields. For an organization
+  item in a *hide passwords* collection, the password, hidden-field values and password history are
+  left out of the export, as they are everywhere else in the app, and an organization's own markers
+  (CLI access, SSH skip-approval) are not carried out into the file.
 - `…_attachments.zip`, only when items have attachments: the attachments, in folders named by item id, in a zip
   encrypted with AES-256. Its password is random and is stored in the JSON as a secure note named *Vaultkeeper backup
   attachments (date)*. A zip password is far cheaper to guess than the JSON's, so it is never the backup password.

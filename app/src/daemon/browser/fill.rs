@@ -233,7 +233,9 @@ fn auto_item(request: &FillRequest, matches: &[LoginMatch]) -> Option<ItemId> {
     let item = request.remembered.as_ref()?;
     matches
         .iter()
-        .any(|found| found.summary.id == *item && !found.summary.reprompt)
+        // A keyless item's field ciphertext is not bound to it, so the sync server can relocate a
+        // secret into it; never release one without the picker, where the page host is shown.
+        .any(|found| found.summary.id == *item && !found.summary.reprompt && !found.summary.keyless)
         .then(|| item.clone())
 }
 
@@ -288,15 +290,22 @@ fn silent_item(
     if request.choose {
         return None;
     }
+    // A keyless item (no own item key) is never released silently: the sync server can relocate
+    // another item's ciphertext into its fields, so it is only ever filled through the picker.
     if let Some(item) = &request.remembered
-        && matches
-            .iter()
-            .any(|found| found.summary.id == *item && !found.summary.reprompt)
+        && matches.iter().any(|found| {
+            found.summary.id == *item && !found.summary.reprompt && !found.summary.keyless
+        })
     {
         return Some((item.clone(), Via::Remembered));
     }
     match matches {
-        [only] if request.fill_single && page.is_https() && !only.summary.reprompt => {
+        [only]
+            if request.fill_single
+                && page.is_https()
+                && !only.summary.reprompt
+                && !only.summary.keyless =>
+        {
             Some((only.summary.id.clone(), Via::Single))
         }
         _ => None,
@@ -549,6 +558,24 @@ mod tests {
             ..single_request(false, None)
         };
         assert!(silent_item(&off, &https, &one).is_none());
+    }
+
+    #[test]
+    fn a_keyless_item_is_never_filled_silently() {
+        let https = validation::page("https://example.com", "/").expect("page");
+        let keyless = LoginMatch {
+            summary: vk_vault::model::ItemSummary {
+                keyless: true,
+                ..login("a", false).summary
+            },
+            matched_uri: "https://example.com".into(),
+        };
+        let one = [keyless];
+        // A keyless item is released only through the picker: not as a lone match, not remembered,
+        // and not auto-filled, because the sync server can relocate a secret into its fields.
+        assert!(silent_item(&single_request(false, None), &https, &one).is_none());
+        assert!(silent_item(&single_request(false, Some("a")), &https, &one).is_none());
+        assert!(auto_item(&single_request(false, Some("a")), &one).is_none());
     }
 
     #[test]

@@ -18,7 +18,7 @@ use vaultkeeper::{
 };
 use vk_vault::{
     VaultService,
-    model::{CopyField, Filter, ItemData, ItemKind},
+    model::{CLI_ACCESS_FIELD, CopyField, Filter, ItemData, ItemKind},
 };
 
 fn open() -> (Harness, ManagerWindow) {
@@ -272,6 +272,27 @@ fn a_reprompt_item_is_saved_without_cli_access() {
     let saved = h.vault.last_saved().expect("save called");
     assert!(saved.reprompt);
     assert!(!saved.allows_cli_access());
+}
+
+#[test]
+fn only_a_personal_login_offers_cli_access() {
+    let (h, manager) = open();
+    manager.invoke_row_clicked(row_of(&manager, "GitHub"));
+    pump();
+    click(&manager, "Edit");
+    assert!(manager.get_can_allow_cli_access());
+    click(&manager, "Cancel");
+
+    manager.invoke_row_clicked(row_of(&manager, "Acme AWS Console"));
+    pump();
+    click(&manager, "Edit");
+    assert!(!manager.get_can_allow_cli_access());
+    manager.set_edit_allow_cli_access(true);
+    click(&manager, "Save");
+    let saved = h.vault.last_saved().expect("save called");
+    assert!(saved.organization_id.is_some());
+    assert!(!saved.allows_cli_access());
+    assert!(saved.fields.iter().all(|f| f.name != CLI_ACCESS_FIELD));
 }
 
 fn edit_name(manager: &ManagerWindow) -> String {
