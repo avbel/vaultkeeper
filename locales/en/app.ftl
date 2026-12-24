@@ -1180,6 +1180,9 @@ autotype-no-target = No app to type into: open the Quick Panel from that app
 autotype-keys-held = Release the shortcut keys and try again
 autotype-no-password = This login has no password to type
 autotype-locked-while-typing = Auto-type stopped: the vault locked
+autotype-control-characters = This login's { $field } has control characters (such as a line break) and was not typed, to avoid sending unexpected keystrokes
+autotype-field-username = username
+autotype-field-password = password
 
 ## Browser prompts
 browser-another-site = another site

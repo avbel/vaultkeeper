@@ -36,16 +36,27 @@ pub(super) fn confirm_in_manager() -> Message {
 
 #[must_use]
 pub const fn is_secret(field: CopyField) -> bool {
-    matches!(
-        field,
+    // Exhaustive on purpose: adding a CopyField variant forces a decision here rather than
+    // defaulting to "not secret" (how the bank-account, licence and passport record fields were
+    // missed). A record field takes its secret flag from the record table.
+    match field {
+        CopyField::Record(kind, index) => {
+            let fields = kind.fields();
+            index < fields.len() && fields[index].secret
+        }
         CopyField::Password
-            | CopyField::Totp
-            | CopyField::Notes
-            | CopyField::CardNumber
-            | CopyField::CardCode
-            | CopyField::SshPrivateKey
-            | CopyField::Custom(_)
-    )
+        | CopyField::Totp
+        | CopyField::Notes
+        | CopyField::CardNumber
+        | CopyField::CardCode
+        | CopyField::SshPrivateKey
+        | CopyField::Custom(_) => true,
+        CopyField::Username
+        | CopyField::Uri
+        | CopyField::Email
+        | CopyField::Phone
+        | CopyField::SshPublicKey => false,
+    }
 }
 
 impl<S: VaultService> App<S> {

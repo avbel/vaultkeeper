@@ -8060,6 +8060,7 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
  "p256 0.14.0",
+ "psl",
  "rand 0.10.4",
  "reqwest",
  "rfd",

@@ -58,6 +58,23 @@ impl<S: VaultService> App<S> {
         let Some((username, password)) = self.login_secrets(&item) else {
             return true;
         };
+        // A shared login's username or password can carry control characters (a line break becomes
+        // an Enter press on every OS). The user points these keystrokes at a window they chose
+        // (such as a terminal), so refuse rather than type them, and name the offending field.
+        let control_field = if username.chars().any(char::is_control) {
+            Some("autotype-field-username")
+        } else if password.chars().any(char::is_control) {
+            Some("autotype-field-password")
+        } else {
+            None
+        };
+        if let Some(field) = control_field {
+            drop((username, password));
+            self.panel_toast(
+                vk_i18n::msg("autotype-control-characters").with("field", vk_i18n::msg(field)),
+            );
+            return true;
+        }
         let strokes = login_strokes(&username, &password);
         drop((username, password));
         self.type_when_keys_released(target, strokes, Instant::now());

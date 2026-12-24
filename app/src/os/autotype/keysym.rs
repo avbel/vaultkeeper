@@ -61,7 +61,9 @@ pub fn keysym_of(ch: char) -> Option<u32> {
     let code = u32::from(ch);
     match ch {
         '\t' => Some(TAB),
-        '\n' | '\r' => Some(RETURN),
+        // Line breaks are control characters and are not typed: a field value that contains one
+        // would otherwise press Enter. Auto-type refuses such a field before it reaches here; this
+        // keeps the keymap from turning a stray CR/LF into a keystroke on any Linux path.
         _ if ch.is_control() => None,
         ' '..='\u{7e}' | '\u{a0}'..='\u{ff}' => Some(code),
         _ => Some(UNICODE_BASE + code),
@@ -237,9 +239,11 @@ mod tests {
     }
 
     #[test]
-    fn tab_and_line_breaks_are_named_keys_and_other_controls_are_refused() {
+    fn tab_is_a_named_key_and_line_breaks_and_other_controls_are_refused() {
         assert_eq!(keysym_of('\t'), Some(0xff09));
-        assert_eq!(keysym_of('\n'), Some(0xff0d));
+        // Line breaks are no longer typed as Return; they are refused like any control character.
+        assert_eq!(keysym_of('\n'), None);
+        assert_eq!(keysym_of('\r'), None);
         assert_eq!(keysym_of('\u{0}'), None);
         assert_eq!(keysym_of('\u{7f}'), None);
         assert_eq!(keysym_of('\u{85}'), None);

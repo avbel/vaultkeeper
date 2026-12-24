@@ -35,6 +35,7 @@ vk-release-sig.workspace = true
 hmac.workspace = true
 image.workspace = true
 p256 = { workspace = true, features = ["ecdsa"] }
+psl.workspace = true
 rand.workspace = true
 sha2.workspace = true
 subtle.workspace = true

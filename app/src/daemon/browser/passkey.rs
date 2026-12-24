@@ -271,7 +271,10 @@ where
     let logins = vault
         .logins_for(page, request.default_match)
         .map_err(|error| vault_error(&error))?;
-    let choices = save_choices(&logins, &existing, request.verification);
+    let holding = vault
+        .logins_holding_passkeys()
+        .map_err(|error| vault_error(&error))?;
+    let choices = save_choices(&logins, &holding, request.verification);
     let shown_user = shown_username(&options.user.name);
     let reply = tokio::time::timeout(
         PROMPT_TIMEOUT,
@@ -372,7 +375,7 @@ fn build_new_passkey(
 /// would replace without a word.
 fn save_choices(
     logins: &[vk_vault::LoginMatch],
-    existing: &[PasskeyMatch],
+    holding: &std::collections::HashSet<vk_vault::model::ItemId>,
     verification: PasskeyVerification,
 ) -> Vec<ItemSummaryDto> {
     logins
@@ -382,7 +385,9 @@ fn save_choices(
             summary.editable
                 && (!summary.reprompt || verification == PasskeyVerification::MasterPassword)
         })
-        .filter(|summary| !existing.iter().any(|found| found.summary.id == summary.id))
+        // Never silently offer a login that already holds a passkey for any relying party:
+        // saving into it replaces its whole passkey list. The user can still pick it explicitly.
+        .filter(|summary| !holding.contains(&summary.id))
         .map(ItemSummaryDto::from)
         .collect()
 }
@@ -550,9 +555,12 @@ mod tests {
             login("guarded", true, true),
             login("read-only", false, false),
         ];
-        let existing = [passkey("holds-one", 1, true, false)];
+        let holding: std::collections::HashSet<vk_vault::model::ItemId> =
+            [vk_vault::model::ItemId("holds-one".into())]
+                .into_iter()
+                .collect();
         let offered = |verification| {
-            save_choices(&logins, &existing, verification)
+            save_choices(&logins, &holding, verification)
                 .iter()
                 .map(|choice| choice.id.to_string())
                 .collect::<Vec<_>>()

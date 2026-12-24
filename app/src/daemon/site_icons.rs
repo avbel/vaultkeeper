@@ -146,6 +146,10 @@ fn valid_host(host: &str) -> bool {
         && host.split('.').count() >= 2
         && host.split('.').all(label_ok)
         && matches!(Host::parse(host), Ok(Host::Domain(_)))
+        // Defence in depth for the relocated-secret icon leak: only request an icon for a host with
+        // a known public suffix, so a decrypted secret that merely looks host-shaped (for example
+        // `correct.horse.battery.staple`) is not sent to the server as a site name.
+        && psl::suffix(host.as_bytes()).is_some_and(|suffix| suffix.is_known())
 }
 
 #[cfg(test)]
@@ -192,13 +196,13 @@ mod tests {
                 .await;
         }
         Mock::given(method("GET"))
-            .and(path("/icons/none.example/icon.png"))
+            .and(path("/icons/none.com/icon.png"))
             .respond_with(ResponseTemplate::new(404))
             .expect(1)
             .mount(&first)
             .await;
         Mock::given(method("GET"))
-            .and(path("/icons/busy.example/icon.png"))
+            .and(path("/icons/busy.com/icon.png"))
             .respond_with(ResponseTemplate::new(503))
             .expect(1)
             .mount(&first)
@@ -211,14 +215,11 @@ mod tests {
 
         assert_eq!(host.icon("github.com".into()).await, found(PNG));
         assert_eq!(host.icon("github.com".into()).await, found(PNG));
-        assert_eq!(host.icon("none.example".into()).await, SiteIcon::Missing);
-        assert_eq!(host.icon("none.example".into()).await, SiteIcon::Missing);
+        assert_eq!(host.icon("none.com".into()).await, SiteIcon::Missing);
+        assert_eq!(host.icon("none.com".into()).await, SiteIcon::Missing);
+        assert_eq!(host.icon("busy.com".into()).await, SiteIcon::Unavailable);
         assert_eq!(
-            host.icon("busy.example".into()).await,
-            SiteIcon::Unavailable
-        );
-        assert_eq!(
-            host.icon("busy.example".into()).await,
+            host.icon("busy.com".into()).await,
             SiteIcon::Unavailable,
             "answered from the cache until RETRY_AFTER"
         );
