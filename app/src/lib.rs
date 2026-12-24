@@ -43,10 +43,6 @@ pub mod system_scheme;
 pub mod ui_process;
 pub mod viewmodel;
 
-pub mod ui {
-    #![allow(clippy::all, clippy::pedantic, clippy::unwrap_used)]
-    slint::include_modules!();
-}
-
 pub use app::{App, SshApprovalRequest, UiCommand};
 pub use run::{UiOptions, run_ui};
+pub use vk_ui as ui;

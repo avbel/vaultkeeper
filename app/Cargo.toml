@@ -45,6 +45,7 @@ vk-i18n.workspace = true
 vk-ipc.workspace = true
 vk-platform.workspace = true
 vk-ssh.workspace = true
+vk-ui.workspace = true
 vk-vault.workspace = true
 vk-webauthn.workspace = true
 # Local wall-clock time of the last sync in the tray menu.
@@ -56,18 +57,7 @@ global-hotkey.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-# Software renderer only: the window process measured +28 MB resident after a window is dropped
-# with it, against +45 MB with femtovg (docs/solutions/vaultkeeper-architecture.md, step 0).
-slint = { workspace = true, features = [
-    "std",
-    "accessibility",
-    "backend-winit",
-    "renderer-software",
-    "software-renderer-path",
-    "compat-1-2",
-    "system-tray",
-    "unstable-winit-030",
-] }
+slint.workspace = true
 thiserror.workspace = true
 # `process` spawns and reaps the UI process, `signal` turns SIGTERM into a graceful quit.
 tokio = { workspace = true, features = ["io-std", "io-util", "net", "process", "signal"] }
@@ -217,8 +207,6 @@ wiremock.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 
 [build-dependencies]
-fluent-syntax.workspace = true
-slint-build = "1.19.1"
 embed-resource = "3"
 
 [lints]

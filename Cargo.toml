@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "app",
+    "app/ui",
     "crates/api",
     "crates/bpf-helper",
     "crates/crypto",
@@ -36,6 +37,7 @@ vk-linux = { path = "crates/linux" }
 vk-platform = { path = "crates/platform" }
 vk-release-sig = { path = "crates/release-sig" }
 vk-ssh = { path = "crates/ssh" }
+vk-ui = { path = "app/ui" }
 vk-vault = { path = "crates/vault" }
 vk-webauthn = { path = "crates/webauthn" }
 vk-win = { path = "crates/win" }
@@ -82,7 +84,19 @@ sha1 = "0.11.0"
 sha2 = "0.11.3"
 # Off here, not only in app/Cargo.toml: cargo-chef drops a member's `default-features = false` on
 # workspace dependencies, which re-enables femtovg and breaks `cook --locked` in cargo-cache.yml.
-slint = { version = "1.19.1", default-features = false }
+#
+# Software renderer only: the window process measured +28 MB resident after a window is dropped
+# with it, against +45 MB with femtovg (docs/solutions/vaultkeeper-architecture.md, step 0).
+slint = { version = "1.19.1", default-features = false, features = [
+    "std",
+    "accessibility",
+    "backend-winit",
+    "renderer-software",
+    "software-renderer-path",
+    "compat-1-2",
+    "system-tray",
+    "unstable-winit-030",
+] }
 subtle = "2.6.1"
 sys-locale = "0.3.2"
 swift-rs = "1.0.9"
