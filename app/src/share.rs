@@ -226,6 +226,7 @@ mod tests {
 
     fn summary() -> ItemSummary {
         ItemSummary {
+            keyless: false,
             id: ItemId(Arc::from("i1")),
             kind: ItemKind::Login,
             name: Arc::from("GitHub"),
@@ -400,14 +401,17 @@ mod tests {
     fn reprompt_hidden_password_and_deleted_items_are_not_shared() {
         let item = login("hunter2");
         let reprompt = ItemSummary {
+            keyless: false,
             reprompt: true,
             ..summary()
         };
         let hidden = ItemSummary {
+            keyless: false,
             view_password: false,
             ..summary()
         };
         let deleted = ItemSummary {
+            keyless: false,
             deleted: true,
             ..summary()
         };

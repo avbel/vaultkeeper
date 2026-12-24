@@ -46,8 +46,10 @@ zip.workspace = true
 secure_memory.workspace = true
 
 [dev-dependencies]
+base64.workspace = true
 chrono.workspace = true
 pbkdf2.workspace = true
+sha2.workspace = true
 tokio = { workspace = true, features = ["io-util"] }
 vk-webauthn.workspace = true
 wiremock.workspace = true

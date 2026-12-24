@@ -80,6 +80,7 @@ pub fn summarize(id: &ItemId, draft: &ItemDraft, editable: bool, deleted: bool) 
         ),
     };
     ItemSummary {
+        keyless: false,
         id: id.clone(),
         kind,
         name: Arc::from(draft.name.as_str()),

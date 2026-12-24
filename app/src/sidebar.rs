@@ -426,6 +426,7 @@ mod tests {
         favorite: bool,
     ) -> ItemSummary {
         ItemSummary {
+            keyless: false,
             id: ItemId(Arc::from("x")),
             kind,
             name: Arc::from("n"),

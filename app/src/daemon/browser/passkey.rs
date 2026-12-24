@@ -454,6 +454,7 @@ mod tests {
 
     fn summary(id: &str, reprompt: bool, editable: bool) -> ItemSummary {
         ItemSummary {
+            keyless: false,
             id: ItemId(id.into()),
             kind: ItemKind::Login,
             name: id.into(),

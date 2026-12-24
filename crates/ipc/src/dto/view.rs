@@ -255,6 +255,7 @@ pub struct ItemSummaryDto {
     pub archived: bool,
     pub editable: bool,
     pub view_password: bool,
+    pub keyless: bool,
 }
 
 impl From<&ItemSummary> for ItemSummaryDto {
@@ -275,6 +276,7 @@ impl From<&ItemSummary> for ItemSummaryDto {
             archived: item.archived,
             editable: item.editable,
             view_password: item.view_password,
+            keyless: item.keyless,
         }
     }
 }
@@ -297,6 +299,7 @@ impl From<ItemSummaryDto> for ItemSummary {
             archived: item.archived,
             editable: item.editable,
             view_password: item.view_password,
+            keyless: item.keyless,
         }
     }
 }
@@ -811,6 +814,7 @@ mod tests {
     #[test]
     fn item_summary_round_trips_with_every_field_set() {
         let item = ItemSummary {
+            keyless: false,
             id: vk_vault::model::ItemId("c1".into()),
             kind: ItemKind::Card,
             name: "Visa".into(),
@@ -830,6 +834,7 @@ mod tests {
         let back = ItemSummary::from(over_the_wire(&ItemSummaryDto::from(&item)));
         assert_eq!(back, item);
         let sparse = ItemSummary {
+            keyless: false,
             folder_id: None,
             organization_id: None,
             primary_uri: None,

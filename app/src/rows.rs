@@ -271,6 +271,7 @@ mod tests {
 
     fn summary(id: &str, has_totp: bool) -> ItemSummary {
         ItemSummary {
+            keyless: false,
             id: ItemId(Arc::from(id)),
             kind: ItemKind::Login,
             name: Arc::from(format!("name {id}")),

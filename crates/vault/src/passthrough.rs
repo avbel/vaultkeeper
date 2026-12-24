@@ -11,7 +11,10 @@ use sha2::{Digest as _, Sha256};
 use vk_api::models::Extra;
 use vk_crypto::{EncString, SymmetricKey};
 
-use crate::{Error, Result, keys::encrypt_text};
+use crate::{
+    Error, Result,
+    keys::{decrypt_text, encrypt_text},
+};
 
 pub(crate) const UNDECRYPTABLE_PASSTHROUGH: &str = "This item holds data that can't be decrypted, \
      so saving it here would damage it. Edit it in another Bitwarden client.";
@@ -94,6 +97,21 @@ fn looks_encrypted(text: &str) -> bool {
 pub(crate) fn uri_checksum(uri: &str, key: &SymmetricKey) -> Result<String> {
     let digest = Sha256::digest(uri.as_bytes());
     encrypt_text(&STANDARD.encode(digest), key)
+}
+
+/// Whether `checksum` is the stored `uriChecksum` for `uri` under `key`: it decrypts and equals
+/// base64(SHA-256(uri)). A missing or non-matching checksum fails. The sync server cannot forge a
+/// checksum (it holds only a wrapped item key), so a URI it moved a secret into fails here and is
+/// dropped before it reaches matching, a site-icon request, or a re-save. Apply only to a keyed
+/// cipher: a keyless item shares a key with every other legacy item, so a valid checksum there
+/// could have been relocated from a different item and is not reliable.
+pub(crate) fn uri_checksum_matches(uri: &str, checksum: Option<&str>, key: &SymmetricKey) -> bool {
+    let Some(checksum) = checksum else {
+        return false;
+    };
+    decrypt_text(Some(checksum), key).is_ok_and(|decrypted| {
+        decrypted.as_str() == STANDARD.encode(Sha256::digest(uri.as_bytes()))
+    })
 }
 
 #[cfg(test)]
@@ -197,9 +215,13 @@ mod tests {
                 "uris": [
                     {
                         "uri": enc("https://passkeys.example", key), "match": 3,
+                        "uriChecksum": uri_checksum("https://passkeys.example", key).unwrap(),
                         "futureUri": "x", "futureUriSecret": enc("uri secret", key)
                     },
-                    { "uri": enc("https://second.example", key), "match": null }
+                    {
+                        "uri": enc("https://second.example", key), "match": null,
+                        "uriChecksum": uri_checksum("https://second.example", key).unwrap()
+                    }
                 ],
                 "autofillOnPageLoad": false,
                 "futureLogin": [true],

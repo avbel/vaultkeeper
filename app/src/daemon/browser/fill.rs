@@ -501,6 +501,7 @@ mod tests {
     fn login(id: &str, reprompt: bool) -> LoginMatch {
         LoginMatch {
             summary: vk_vault::model::ItemSummary {
+                keyless: false,
                 id: ItemId(id.into()),
                 kind: vk_vault::model::ItemKind::Login,
                 name: id.into(),

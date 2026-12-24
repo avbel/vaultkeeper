@@ -85,6 +85,10 @@ pub struct ItemSummary {
     /// The member may see the password and hidden fields (an organization's "hide passwords"
     /// collections say otherwise); their values arrive blank when not.
     pub view_password: bool,
+    /// The item has no item key of its own (a pre-item-key legacy cipher). Its field ciphertext
+    /// is not bound to the item, so the sync server can relocate another item's ciphertext into
+    /// it; silent fill paths and site-icon derivation must treat it with suspicion.
+    pub keyless: bool,
 }
 
 /// What a batch write does to every selected item.
@@ -763,6 +767,7 @@ mod tests {
             archived,
             editable: true,
             view_password: true,
+            keyless: false,
         }
     }
 

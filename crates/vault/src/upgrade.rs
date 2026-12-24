@@ -442,6 +442,23 @@ fn rotate_cipher(
     let wrapped_item_key = cipher.key.as_deref().filter(|key| !key.is_empty());
     let (item_key, attachments2) = if let Some(wrapped) = wrapped_item_key {
         let item_key = parse(wrapped)?.unwrap_key(sources.old)?;
+        // Do not carry a URI whose checksum does not verify into the sealed blob. The upgrade
+        // seals the login as the server served it, which would otherwise mint a fresh, valid
+        // checksum over a secret the server moved into the URI field and defeat the read checks.
+        if let Some(login) = request.login.as_mut()
+            && let Some(uris) = login.uris.as_mut()
+        {
+            uris.retain(|uri| {
+                crate::keys::decrypt_text(uri.uri.as_deref(), &item_key).is_ok_and(|text| {
+                    !text.is_empty()
+                        && crate::passthrough::uri_checksum_matches(
+                            &text,
+                            uri.uri_checksum.as_deref(),
+                            &item_key,
+                        )
+                })
+            });
+        }
         seal_request(&mut request, &item_key)?;
         (item_key, None)
     } else {

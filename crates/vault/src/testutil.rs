@@ -136,11 +136,15 @@ pub(crate) fn login(
             LoginUri {
                 uri: enc("https://Example.com/login", &item),
                 r#match: Some(3),
+                uri_checksum: crate::passthrough::uri_checksum("https://Example.com/login", &item)
+                    .ok(),
                 ..LoginUri::default()
             },
             LoginUri {
                 uri: enc("https://second.example.org", &item),
                 r#match: None,
+                uri_checksum: crate::passthrough::uri_checksum("https://second.example.org", &item)
+                    .ok(),
                 ..LoginUri::default()
             },
         ]),

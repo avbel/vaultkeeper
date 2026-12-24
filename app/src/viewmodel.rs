@@ -886,6 +886,7 @@ mod tests {
 
     fn item(kind: ItemKind, subtitle: &str, has_password: bool, has_totp: bool) -> ItemSummary {
         ItemSummary {
+            keyless: false,
             id: ItemId(Arc::from("id")),
             kind,
             name: Arc::from("GitHub"),

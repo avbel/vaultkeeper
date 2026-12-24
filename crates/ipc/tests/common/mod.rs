@@ -160,6 +160,7 @@ pub fn attachment() -> AttachmentView {
 pub fn items(count: usize) -> Arc<[ItemSummary]> {
     (0..count)
         .map(|index| ItemSummary {
+            keyless: false,
             id: ItemId(format!("item-{index:03}").into()),
             kind: if index % 7 == 0 {
                 ItemKind::Card
@@ -672,6 +673,7 @@ impl VaultService for FakeVault {
             .items
             .iter()
             .map(|item| ItemSummary {
+                keyless: false,
                 deleted: trashed.contains(&item.id),
                 ..item.clone()
             })

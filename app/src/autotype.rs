@@ -119,6 +119,7 @@ mod tests {
 
     fn item(kind: ItemKind, has_password: bool) -> ItemSummary {
         ItemSummary {
+            keyless: false,
             id: vk_vault::model::ItemId(std::sync::Arc::from("id")),
             kind,
             name: "n".into(),

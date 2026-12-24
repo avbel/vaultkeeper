@@ -48,6 +48,7 @@ mod tests {
 
     fn item(id: &str, username: &str, editable: bool) -> ItemSummary {
         ItemSummary {
+            keyless: false,
             id: ItemId(id.into()),
             kind: ItemKind::Login,
             name: id.into(),

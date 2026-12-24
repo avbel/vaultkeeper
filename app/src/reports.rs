@@ -200,6 +200,7 @@ mod tests {
 
     fn summary(id: &str) -> ItemSummary {
         ItemSummary {
+            keyless: false,
             id: ItemId(Arc::from(id)),
             kind: ItemKind::Login,
             name: Arc::from(id),

@@ -118,6 +118,14 @@ impl Fake {
                     .to_string(),
             )
         };
+        // A real keyed item stores uriChecksum = enc(base64(SHA-256(uri))); the client drops a
+        // keyed URI whose checksum is missing or wrong, so the fixtures must carry it.
+        let checksum = |uri: &str| {
+            use base64::Engine as _;
+            use sha2::Digest as _;
+            let digest = sha2::Sha256::digest(uri.as_bytes());
+            enc(&base64::engine::general_purpose::STANDARD.encode(digest))
+        };
         Cipher {
             id: id.into(),
             r#type: 1,
@@ -135,6 +143,7 @@ impl Fake {
                         .map(|(uri, rule)| vk_api::models::LoginUri {
                             uri: enc(uri),
                             r#match: *rule,
+                            uri_checksum: checksum(uri),
                             ..vk_api::models::LoginUri::default()
                         })
                         .collect()
