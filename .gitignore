@@ -5,3 +5,10 @@
 /browsers/dist
 /browsers/release
 mutants.out*/
+
+# Local, untracked working files — keep out of version control
+/CI_OPTIMIZE.md
+/CLAUDE_CODE.md
+/SECURITY_AUDIT.md
+# Signing keys and any other PEM material (never commit the release key)
+*.pem
