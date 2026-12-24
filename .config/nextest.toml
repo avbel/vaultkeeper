@@ -1,0 +1,29 @@
+# cargo-nextest gives every test its own process, so tests of process-wide state (the UI language)
+# run in parallel, and #[serial] and static mutexes order nothing: only the rules below do.
+
+[test-groups]
+ipc = { max-threads = 1 }
+ssh-agent = { max-threads = 1 }
+
+[profile.default]
+# A hang ends as a failure that names the test. The slowest tests generate RSA keys in debug builds
+# and take well under a minute alone.
+slow-timeout = { period = "60s", terminate-after = 3 }
+
+# First match wins for each setting, so the exclusive tests come before the group they belong to.
+#
+# latency measures time; windows_ui_launch uses the real per-user directories and the
+# single-instance mutex; daemon_ipc cli_* tests hit connect timeouts under heavy parallel CPU load.
+[[profile.default.overrides]]
+filter = "binary_id(vk-ipc::latency) | binary_id(vaultkeeper::windows_ui_launch) | binary_id(vaultkeeper::daemon_ipc)"
+threads-required = "num-test-threads"
+
+# These hit their 5 s connect timeouts when many of them share the machine.
+[[profile.default.overrides]]
+filter = "package(vk-ipc)"
+test-group = "ipc"
+
+# ssh_agent tests use #[serial] with fixed socket/pipe paths, which does not work across processes.
+[[profile.default.overrides]]
+filter = "package(ssh_agent)"
+test-group = "ssh-agent"

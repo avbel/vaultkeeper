@@ -67,9 +67,19 @@ jobs:
           cargo fmt --all -- --check
           cargo clippy --workspace --all-targets --locked -- -D warnings
 
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        if: matrix.test
+        with:
+          tool: cargo-nextest@0.9.154
+
       - name: Tests
         if: matrix.test
-        run: cargo test --workspace --locked --no-fail-fast
+        run: cargo nextest run --workspace --locked --no-fail-fast
+
+      # nextest does not run doctests.
+      - name: Doctests
+        if: matrix.test
+        run: cargo test --workspace --doc --locked
 
   macos:
     name: macOS
@@ -93,10 +103,20 @@ jobs:
       - name: Checks
         run: scripts/check.sh
 
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: cargo-nextest@0.9.154
+
       - name: Tests
         # --no-fail-fast runs every test so one failure doesn't hide the rest.
         # The skipped test needs a code-signing identity the GitHub macOS runner cannot trust.
-        run: cargo test --workspace --locked --no-fail-fast -- --skip a_certificate_requirement_admits_every_build_signed_with_that_certificate
+        run: >-
+          cargo nextest run --workspace --locked --no-fail-fast
+          -E 'not test(a_certificate_requirement_admits_every_build_signed_with_that_certificate)'
+
+      # nextest does not run doctests.
+      - name: Doctests
+        run: cargo test --workspace --doc --locked
 
   windows:
     name: Windows ${{ matrix.arch }}
@@ -131,9 +151,17 @@ jobs:
         shell: bash
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: cargo-nextest@0.9.154
+
       - name: Tests
         shell: bash
-        run: cargo test --workspace --locked --no-fail-fast
+        run: cargo nextest run --workspace --locked --no-fail-fast
+
+      # nextest does not run doctests.
+      - name: Doctests
+        run: cargo test --workspace --doc --locked
 
   # The named-pipe tests alone, so a hang or an access problem shows up in minutes, not after the
   # full Windows job.
