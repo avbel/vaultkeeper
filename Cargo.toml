@@ -170,3 +170,25 @@ lto = "thin"
 codegen-units = 1
 strip = true
 panic = "abort"
+
+# Slow pure-Rust crypto in unoptimized tests (RSA keygen, PBKDF2-HMAC-SHA256).
+[profile.dev.package.rsa]
+opt-level = 3
+
+[profile.dev.package.num-bigint-dig]
+opt-level = 3
+
+[profile.dev.package.crypto-bigint]
+opt-level = 3
+
+[profile.dev.package.crypto-primes]
+opt-level = 3
+
+[profile.dev.package.pbkdf2]
+opt-level = 3
+
+[profile.dev.package.hmac]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3
