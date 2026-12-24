@@ -99,6 +99,38 @@ fn a_login_without_a_username_types_only_the_password() {
 }
 
 #[test]
+fn a_login_with_a_line_break_is_refused_with_a_message() {
+    let h = harness(Setup::default());
+    let draft = ItemDraft {
+        name: "Router admin".to_owned(),
+        notes: Zeroizing::new(String::new()),
+        folder_id: None,
+        organization_id: None,
+        collection_ids: Vec::new(),
+        favorite: false,
+        reprompt: false,
+        fields: Vec::new(),
+        data: ItemData::Login {
+            username: "admin".to_owned(),
+            password: Zeroizing::new("true\nreboot\n".to_owned()),
+            totp: Zeroizing::new(String::new()),
+            uris: Vec::new(),
+        },
+        revision_date: None,
+    };
+    block_on(h.vault.save(None, draft)).expect("save");
+    let panel = hotkey(&h);
+    type_into(&panel, "Quick search", "router admin");
+    auto_type(&panel);
+    assert_eq!(h.autotype.typed().len(), 0);
+    let toast = panel.get_toast_text();
+    assert!(
+        toast.contains("password") && toast.contains("not typed"),
+        "{toast}"
+    );
+}
+
+#[test]
 fn other_kinds_type_nothing_and_their_button_is_off() {
     let h = harness(Setup::default());
     let panel = hotkey(&h);

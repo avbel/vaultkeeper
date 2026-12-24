@@ -18,8 +18,8 @@ pub(super) struct SessionBindState {
 impl SessionBindState {
     /// Parses and verifies a `session-bind@openssh.com` extension payload
     ///
-    /// Returns `true` on success, `false` on any parse or verification failure — on failure
-    /// the state is left unchanged.
+    /// Returns `true` on success, `false` on any parse or verification failure. A failure leaves
+    /// the host fingerprint unchanged, but a forwarding claim latches either way.
     pub(super) fn parse_and_verify(&mut self, payload: &[u8]) -> bool {
         self.try_update(payload).is_some()
     }
@@ -465,5 +465,41 @@ mod tests {
             state.is_forwarding,
             "latch: is_forwarding must not be cleared by a non-forwarding rebind"
         );
+    }
+
+    #[test]
+    fn a_host_certificate_binds_the_key_it_certifies() {
+        let keypair = Ed25519Keypair::random(&mut OsRng);
+        let plain = make_session_bind_payload_ed25519(&keypair, &[0x42u8; 32], true);
+        let (_, after_host_key) = super::read_ssh_string(&plain).unwrap();
+
+        // The certificate fields after the key are cut short: only the key is read.
+        let mut certificate = Vec::new();
+        write_ssh_string(&mut certificate, b"ssh-ed25519-cert-v01@openssh.com");
+        write_ssh_string(&mut certificate, &[7u8; 32]);
+        write_ssh_string(&mut certificate, &keypair.public.0);
+        certificate.extend_from_slice(&[0u8; 12]);
+        let mut payload = Vec::new();
+        write_ssh_string(&mut payload, &certificate);
+        payload.extend_from_slice(after_host_key);
+
+        let state = apply(&payload).unwrap();
+        assert!(state.is_forwarding);
+        assert_eq!(
+            state.host_fingerprint,
+            apply(&plain).unwrap().host_fingerprint
+        );
+    }
+
+    #[test]
+    fn a_forwarding_claim_latches_even_when_verification_fails() {
+        let keypair = Ed25519Keypair::random(&mut OsRng);
+        let mut payload = make_session_bind_payload_ed25519(&keypair, &[0x42u8; 32], true);
+        let n = payload.len();
+        payload[n - 2] ^= 0xFF;
+        let mut state = SessionBindState::default();
+        assert!(!state.parse_and_verify(&payload));
+        assert!(state.is_forwarding);
+        assert!(state.host_fingerprint.is_empty());
     }
 }

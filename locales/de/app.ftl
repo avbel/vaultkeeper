@@ -985,6 +985,7 @@ upgrade-blocked-no-master-password = das Konto hat kein Master-Passwort
 upgrade-blocked-account-recovery = das Konto ist für die Kontowiederherstellung einer Organisation registriert
 upgrade-blocked-emergency-access = das Konto gewährt jemandem Notfallzugriff
 upgrade-blocked-item-not-convertible = ein Eintrag enthält Daten, die das neue Eintragsformat nicht speichern kann, etwa ein Datum in ungewöhnlicher Form
+upgrade-blocked-unverified-address = ein Login enthält eine Webadresse, die nicht überprüft werden kann; bearbeiten Sie ihn, geben Sie die Adresse in das leere Feld ein und speichern Sie
 item-newer-format = Eintrag mit einer neueren Bitwarden-Version gespeichert
 
 ## Scheduled backups status & tray warnings
@@ -1180,6 +1181,9 @@ autotype-no-target = Keine App zum Hineintippen: Öffnen Sie das Quick Panel aus
 autotype-keys-held = Lassen Sie die Tasten des Tastenkürzels los und versuchen Sie es erneut
 autotype-no-password = Dieser Login hat kein Passwort zum Tippen
 autotype-locked-while-typing = Auto-Type gestoppt: Der Tresor wurde gesperrt
+autotype-control-characters = Das Feld „{ $field }“ dieses Logins enthält Steuerzeichen (etwa einen Zeilenumbruch) und wurde nicht eingetippt, damit keine unerwarteten Tastendrücke gesendet werden
+autotype-field-username = Benutzername
+autotype-field-password = Passwort
 
 ## Browser prompts
 browser-another-site = eine andere Website

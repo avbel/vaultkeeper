@@ -985,6 +985,7 @@ upgrade-blocked-no-master-password = a conta não tem senha principal
 upgrade-blocked-account-recovery = a conta está inscrita na recuperação de contas de uma organização
 upgrade-blocked-emergency-access = a conta dá acesso de emergência a alguém
 upgrade-blocked-item-not-convertible = um item tem dados que o novo formato não consegue guardar, como uma data em forma incomum
+upgrade-blocked-unverified-address = um login tem um endereço web que não pode ser verificado; edite-o, digite o endereço no campo vazio e salve
 item-newer-format = Item salvo por uma versão mais nova do Bitwarden
 
 ## Scheduled backups status & tray warnings
@@ -1180,6 +1181,9 @@ autotype-no-target = Nenhum app para digitar: abra o Quick Panel a partir dele
 autotype-keys-held = Solte as teclas do atalho e tente de novo
 autotype-no-password = Este login não tem senha para digitar
 autotype-locked-while-typing = Autodigitação interrompida: o cofre foi bloqueado
+autotype-control-characters = O campo "{ $field }" deste login tem caracteres de controle (como uma quebra de linha) e não foi digitado, para não enviar teclas inesperadas
+autotype-field-username = usuário
+autotype-field-password = senha
 
 ## Browser prompts
 browser-another-site = outro site

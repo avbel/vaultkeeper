@@ -347,4 +347,23 @@ AAAAAAAAAAAAAAAAAAAAAAAAAAAAE3NrLXRlc3RAZXhhbXBsZS5jb20BAgMEBQY=
 
         assert!(parsed.is_empty());
     }
+
+    #[test]
+    fn an_rsa_key_that_cannot_sign_is_refused_and_never_panics() {
+        use ssh_key::{private::RsaKeypair, rand_core::OsRng};
+
+        let good = RsaKeypair::random(&mut OsRng, 2048).unwrap();
+        check_rsa_keypair(&good).unwrap();
+
+        let mut wrong_primes = good.clone();
+        wrong_primes.private.q = good.private.p.clone();
+        let mut wrong_exponent = good.clone();
+        wrong_exponent.private.d = good.private.p.clone();
+        for bad in [wrong_primes, wrong_exponent] {
+            assert!(check_rsa_keypair(&bad).is_err());
+            let key =
+                crate::crypto::SignablePrivateKey::Rsa(bad, crate::server::SignFlags::RsaSha256);
+            let _ = key.try_sign(b"data");
+        }
+    }
 }

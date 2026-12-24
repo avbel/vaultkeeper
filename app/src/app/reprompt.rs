@@ -226,4 +226,18 @@ mod tests {
             assert!(!is_secret(field), "{field:?}");
         }
     }
+
+    #[test]
+    fn record_secrets_need_the_reprompt() {
+        let secret_keys = |kind: vk_vault::model::RecordKind| {
+            (0..kind.fields().len())
+                .filter(|&index| is_secret(CopyField::Record(kind, index)))
+                .map(|index| kind.fields()[index].key)
+                .collect::<Vec<_>>()
+        };
+        for kind in vk_vault::model::RecordKind::ALL {
+            assert!(!secret_keys(kind).is_empty(), "{kind:?}");
+            assert!(!is_secret(CopyField::Record(kind, usize::MAX)));
+        }
+    }
 }

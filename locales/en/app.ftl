@@ -985,6 +985,7 @@ upgrade-blocked-no-master-password = the account has no master password
 upgrade-blocked-account-recovery = the account is enrolled in an organization's account recovery
 upgrade-blocked-emergency-access = the account gives emergency access to someone
 upgrade-blocked-item-not-convertible = an item holds data the new item format can't store, such as a date in an unusual form
+upgrade-blocked-unverified-address = a login has a web address that can't be verified; edit the login, type the address into the empty address field and save it
 item-newer-format = Item saved by a newer Bitwarden version
 
 ## Scheduled backups status & tray warnings

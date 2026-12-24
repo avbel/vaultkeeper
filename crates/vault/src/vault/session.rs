@@ -909,8 +909,6 @@ fn empty_profile(record: &AccountRecord) -> Profile {
     }
 }
 
-/// At login the server just sent the key and the private key together, so a key that doesn't
-/// open the private key means the server sent an inconsistent state, not a change elsewhere.
 /// The server's user id as the canonical lowercase hyphenated UUID, so two spellings of the same
 /// id cannot become two account directories (or one, through APFS case folding).
 fn canonical_user_id(id: &str) -> Result<String> {
@@ -919,6 +917,8 @@ fn canonical_user_id(id: &str) -> Result<String> {
         .map_err(|_| Error::protocol("account id is not a UUID"))
 }
 
+/// At login the server just sent the key and the private key together, so a key that doesn't
+/// open the private key means the server sent an inconsistent state, not a change elsewhere.
 fn login_state_error(error: Error) -> Error {
     match error {
         Error::UnsupportedEncryption(UnsupportedEncryption::KeysChanged) => {

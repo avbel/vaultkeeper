@@ -11,6 +11,7 @@ use crate::{
     Error, Result,
     keys::{KeyRing, decrypt_text},
     model::{CopyField, CustomField, IdentityData, ItemData, ItemDraft, PasswordHistoryEntry},
+    passthrough::readable_uri,
     record::{self, RecordKind},
 };
 
@@ -57,7 +58,7 @@ pub(crate) fn reveal(
                 .as_deref()
                 .and_then(|uris| uris.first())
                 .ok_or(Error::NoSuchField)?;
-            decrypt_text(first.uri.as_deref(), &key)?
+            readable_uri(cipher, first, &key)?
         }
         CopyField::CardNumber => card_field(cipher, &key, |card| card.number.as_deref())?,
         CopyField::CardCode => card_field(cipher, &key, |card| card.code.as_deref())?,
@@ -227,29 +228,14 @@ fn login_data(cipher: &Cipher, key: &SymmetricKey) -> Result<ItemData> {
             uris: Vec::new(),
         });
     };
-    let keyed = cipher.key.as_deref().is_some_and(|k| !k.is_empty());
+    // An unverified URI is a blank row here; saving the draft keeps the stored one untouched
+    // (`encrypt::login_uris`) instead of sealing it under a fresh, valid checksum.
     let uris = login
         .uris
         .as_deref()
         .unwrap_or_default()
         .iter()
-        .map(|uri| {
-            let text = plain(uri.uri.as_deref(), key)?;
-            // Blank a keyed cipher's URI whose checksum does not verify: a secret the sync server
-            // moved into the URI field is then neither shown nor written back under a fresh, valid
-            // checksum when this draft is saved (which would otherwise launder it past the check).
-            if keyed
-                && !text.is_empty()
-                && !crate::passthrough::uri_checksum_matches(
-                    &text,
-                    uri.uri_checksum.as_deref(),
-                    key,
-                )
-            {
-                return Ok(String::new());
-            }
-            Ok(text)
-        })
+        .map(|uri| readable_uri(cipher, uri, key).map(|text| text.to_string()))
         .collect::<Result<Vec<_>>>()?;
     let password = if cipher.view_password {
         decrypt_text(login.password.as_deref(), key)?

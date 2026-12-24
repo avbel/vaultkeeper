@@ -23,6 +23,7 @@ use crate::{
         BatchAction, CollectionView, Filter, FolderView, ItemCounts, ItemId, ItemKind, ItemSummary,
         OrganizationView,
     },
+    passthrough::readable_uri,
     record::{self, RecordKind},
     sends::SendList,
     store::CACHE_FORMAT,
@@ -273,20 +274,11 @@ fn list_fields(cipher: &Cipher, keys: &KeyRing) -> Result<ListFields> {
             Some(login) => {
                 let list = login.uris.as_deref().unwrap_or_default();
                 uris.reserve_exact(list.len());
-                let keyed = cipher.key.as_deref().is_some_and(|k| !k.is_empty());
                 for uri in list {
-                    let text = decrypt_text(uri.uri.as_deref(), &key)?;
-                    // A keyed cipher's URI is used only when its checksum verifies, so a secret the
-                    // sync server moved into the URI field (it cannot forge the checksum) is kept
-                    // out of matching and the site-icon host. A keyless item's shared-key checksum
-                    // is relocatable, so it is screened at the icon layer instead.
-                    let verified = !keyed
-                        || crate::passthrough::uri_checksum_matches(
-                            &text,
-                            uri.uri_checksum.as_deref(),
-                            &key,
-                        );
-                    if !text.is_empty() && verified {
+                    // A keyless item's checksum is relocatable, so it is screened at the icon
+                    // and fill layers instead.
+                    let text = readable_uri(cipher, uri, &key)?;
+                    if !text.is_empty() {
                         uris.push((text, uri.r#match));
                     }
                 }

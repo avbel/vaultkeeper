@@ -169,6 +169,7 @@ mod tests {
         assert!(valid_host("xn--80ak6aa92e.com"));
         assert!(valid_host("my_host.example.org"));
         assert!(!valid_host("localhost"), "one label");
+        assert!(!valid_host("hunter2.pass-word"), "no known public suffix");
         assert!(!valid_host("GitHub.com"));
         assert!(!valid_host("10.0.0.1"));
         for odd in [

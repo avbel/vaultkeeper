@@ -16,6 +16,7 @@ use crate::{
     Result,
     keys::{KeyRing, decrypt_text},
     model::RESERVED_FIELDS,
+    passthrough::readable_uri,
     record::{self, RecordKind},
 };
 
@@ -399,7 +400,7 @@ fn login(cipher: &Cipher, key: &SymmetricKey, withhold: bool) -> Result<JsonLogi
         .iter()
         .map(|uri| {
             Ok(JsonUri {
-                uri: optional(uri.uri.as_deref(), key)?,
+                uri: Some(readable_uri(cipher, uri, key)?).filter(|text| !text.is_empty()),
                 r#match: uri.r#match,
             })
         })
@@ -851,5 +852,60 @@ mod tests {
             digest(&contents(vec![starred, b])),
             "same revision date"
         );
+    }
+
+    #[test]
+    fn hidden_passwords_and_unverified_uris_are_left_out() {
+        let keys = ring();
+        let mut item = login("l1", "Shared", "ada", "s3cret", &keys);
+        item.view_password = false;
+        item.login.as_mut().unwrap().uris.as_mut().unwrap()[0].uri_checksum = None;
+        let contents = Contents {
+            folders: Vec::new(),
+            ciphers: vec![item],
+        };
+        let (value, export) = document(&contents, &keys, None);
+        for secret in ["s3cret", "4321", "\"older\"", "Example.com"] {
+            assert!(!export.json.contains(secret), "{secret}");
+        }
+        assert_eq!(value["items"][0]["login"]["username"], "ada");
+        assert_eq!(
+            value["items"][0]["login"]["uris"][1]["uri"],
+            "https://second.example.org"
+        );
+    }
+
+    #[test]
+    fn organization_items_lose_the_markers_a_restore_would_trust() {
+        let org_key = SymmetricKey::generate();
+        let keys = ring().with_org("org", crate::keys::copy_key(&org_key).unwrap());
+        let mut item = note("n1", "Shared", &keys);
+        let item_key = crate::keys::copy_key(&keys.cipher_key(&item).unwrap()).unwrap();
+        item.organization_id = Some("org".into());
+        item.key = Some(
+            vk_crypto::EncString::wrap_key(&item_key, &org_key)
+                .unwrap()
+                .to_string(),
+        );
+        item.fields = Some(
+            crate::model::RESERVED_FIELDS
+                .iter()
+                .chain(&["kept"])
+                .map(|name| Field {
+                    r#type: 2,
+                    name: enc(name, &item_key),
+                    value: enc("true", &item_key),
+                    ..Field::default()
+                })
+                .collect(),
+        );
+        let contents = Contents {
+            folders: Vec::new(),
+            ciphers: vec![item],
+        };
+        let (value, _) = document(&contents, &keys, None);
+        let fields = value["items"][0]["fields"].as_array().unwrap();
+        assert_eq!(fields.len(), 1, "{fields:?}");
+        assert_eq!(fields[0]["name"], "kept");
     }
 }

@@ -113,6 +113,8 @@ pub enum UpgradeBlocker {
     EmergencyAccess,
     /// A personal item holds something the new item format can't store.
     ItemNotConvertible,
+    /// A login has a URI whose checksum is missing or wrong.
+    UnverifiedAddress,
 }
 
 impl fmt::Display for UpgradeBlocker {
@@ -132,6 +134,10 @@ impl fmt::Display for UpgradeBlocker {
             Self::ItemNotConvertible => {
                 "an item holds data the new item format can't store, such as a date in an \
                  unusual form"
+            }
+            Self::UnverifiedAddress => {
+                "a login has a web address that can't be verified; edit the login, type the \
+                 address into the empty address field and save it"
             }
         })
     }

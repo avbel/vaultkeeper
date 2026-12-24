@@ -271,8 +271,7 @@ Do these first; each takes minutes. Put throwaway code in `experiments/` (gitign
 
 All matching runs in the daemon. New file `crates/vault/src/uri_match.rs`, pure functions, no I/O.
 
-Dependencies to add in the workspace `Cargo.toml` and `crates/vault/Cargo.toml`: `psl` (VERIFY version) and `regex`
-(already in `Cargo.lock` transitively; use that version).
+Dependencies to add in the workspace `Cargo.toml` and `crates/vault/Cargo.toml`: `psl` (VERIFY version).
 
 ```rust
 pub enum MatchRule { Domain, Host, StartsWith, Exact, Regex, Never }   // Bitwarden 0..=5
@@ -294,7 +293,7 @@ comparing):
 | Host (1) | Host and port are equal (default port when absent). |
 | StartsWith (2) | The page URL starts with the saved URI (both lowercased in scheme and host only). |
 | Exact (3) | The page URL equals the saved URI. A saved URI with no path equals path `/`. |
-| Regex (4) | `regex::RegexBuilder::new(saved).case_insensitive(true).size_limit(1 << 20).build()` matches the page URL. A pattern that fails to build never matches. |
+| Regex (4) | The rule is not authenticated, so a server could set it to widen a match. It counts only when the saved text is a plain web address, and then as Domain. A real pattern never matches; the user can still pick the login as one saved for another site. |
 | Never (5) | Never. |
 | unknown value | Never. |
 
@@ -325,7 +324,7 @@ Unit tests in the same file. Expected values come from this table, not from runn
 | `https://example.com/app` | StartsWith | `https://example.com/other` | no |
 | `https://example.com/login?x=1` | Exact | `https://example.com/login` | yes |
 | `https://example.com` | Exact | `https://example.com/` | yes |
-| `^https://[a-z]+\.example\.com/` | Regex | `https://dev.example.com/` | yes |
+| `^https://[a-z]+\.example\.com/` | Regex | `https://dev.example.com/` | no |
 | `(` | Regex | anything | no |
 | `https://example.com` | Never | `https://example.com/` | no |
 | `androidapp://com.x` | default | `https://x.com/` | no |

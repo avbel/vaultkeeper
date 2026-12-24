@@ -8,8 +8,9 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
-use vk_api::models::Extra;
+use vk_api::models::{Cipher, Extra, LoginUri};
 use vk_crypto::{EncString, SymmetricKey};
+use zeroize::Zeroizing;
 
 use crate::{
     Error, Result,
@@ -112,6 +113,35 @@ pub(crate) fn uri_checksum_matches(uri: &str, checksum: Option<&str>, key: &Symm
     decrypt_text(Some(checksum), key).is_ok_and(|decrypted| {
         decrypted.as_str() == STANDARD.encode(Sha256::digest(uri.as_bytes()))
     })
+}
+
+pub(crate) fn is_keyed(cipher: &Cipher) -> bool {
+    cipher.key.as_deref().is_some_and(|key| !key.is_empty())
+}
+
+/// A stored URI's text, or empty when the cipher is keyed and the checksum does not verify. Every
+/// path that shows, copies, exports or matches a URI reads it here.
+pub(crate) fn readable_uri(
+    cipher: &Cipher,
+    uri: &LoginUri,
+    key: &SymmetricKey,
+) -> Result<Zeroizing<String>> {
+    let text = decrypt_text(uri.uri.as_deref(), key)?;
+    if is_keyed(cipher) && !uri_checksum_matches(&text, uri.uri_checksum.as_deref(), key) {
+        return Ok(Zeroizing::default());
+    }
+    Ok(text)
+}
+
+/// Whether any non-empty URI fails its checksum under the item key `key`.
+pub(crate) fn has_unverified_uri(uris: Option<&[LoginUri]>, key: &SymmetricKey) -> Result<bool> {
+    for uri in uris.unwrap_or_default() {
+        let text = decrypt_text(uri.uri.as_deref(), key)?;
+        if !text.is_empty() && !uri_checksum_matches(&text, uri.uri_checksum.as_deref(), key) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 #[cfg(test)]

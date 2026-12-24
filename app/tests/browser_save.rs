@@ -15,7 +15,9 @@ use std::{
     time::Duration,
 };
 
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
 use url::Url;
 use uuid::Uuid;
 use vaultkeeper::daemon::browser::{
@@ -153,6 +155,7 @@ impl Env {
                 password: Self::enc(&key, item.password),
                 uris: Some(vec![LoginUri {
                     uri: Self::enc(&key, item.uri),
+                    uri_checksum: Self::enc(&key, &STANDARD.encode(Sha256::digest(item.uri))),
                     ..LoginUri::default()
                 }]),
                 ..Login::default()

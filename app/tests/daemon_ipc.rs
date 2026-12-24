@@ -423,6 +423,12 @@ fn ssh_test_keys(enc: &impl Fn(&str) -> Option<String>) -> Vec<Cipher> {
     .collect()
 }
 
+fn encrypted(text: &str, key: &SymmetricKey) -> String {
+    EncString::encrypt(text.as_bytes(), key)
+        .unwrap()
+        .to_string()
+}
+
 fn cli_test_vault(dir: &DataDir) -> SymmetricKey {
     const ID: &str = "3bef05d6-9070-48b4-b320-a5d425eec9fd";
     const SERVER: &str = "https://example.invalid";
@@ -444,13 +450,10 @@ fn cli_test_vault(dir: &DataDir) -> SymmetricKey {
     )
     .unwrap();
     let key = SymmetricKey::generate();
-    let enc = |text: &str| {
-        Some(
-            EncString::encrypt(text.as_bytes(), &key)
-                .unwrap()
-                .to_string(),
-        )
-    };
+    // CLI and SSH markers count only on items with their own key.
+    let item_key = SymmetricKey::generate();
+    let wrapped = EncString::wrap_key(&item_key, &key).unwrap().to_string();
+    let enc = |text: &str| Some(encrypted(text, &item_key));
     // "nested" sits in a subfolder: folders play no part in what the CLI may read.
     let ciphers = [
         ("shared", "true", None),
@@ -491,6 +494,10 @@ fn cli_test_vault(dir: &DataDir) -> SymmetricKey {
         ..Cipher::default()
     })
     .chain(ssh_test_keys(&enc))
+    .map(|cipher| Cipher {
+        key: Some(wrapped.clone()),
+        ..cipher
+    })
     .collect();
     let cached = SyncResponse {
         profile: Profile {
@@ -507,7 +514,7 @@ fn cli_test_vault(dir: &DataDir) -> SymmetricKey {
             .into_iter()
             .map(|(id, name)| Folder {
                 id: id.into(),
-                name: enc(name).unwrap(),
+                name: encrypted(name, &key),
                 revision_date: "2026-12-11T00:00:00Z".into(),
             })
             .collect(),

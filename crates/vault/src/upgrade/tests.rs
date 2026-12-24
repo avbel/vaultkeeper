@@ -537,6 +537,21 @@ fn an_item_with_a_date_the_blob_cannot_hold_blocks_the_upgrade() {
     assert_eq!(rejected(result), UpgradeBlocker::ItemNotConvertible);
 }
 
+#[test]
+fn a_login_with_an_unverified_address_blocks_the_upgrade() {
+    let account = Account::new();
+    let mut login = testutil::login("odd", "No checksum", "u", "p", &account.ring);
+    login.login.as_mut().unwrap().uris.as_mut().unwrap()[0].uri_checksum = None;
+    let result = build(
+        &account.user_key,
+        None,
+        &password(),
+        &account.sync(vec![login], Vec::new()),
+        &KeyRotationData::default(),
+    );
+    assert_eq!(rejected(result), UpgradeBlocker::UnverifiedAddress);
+}
+
 fn send_under(key: &SymmetricKey, seed: &[u8]) -> SendItem {
     SendItem {
         id: "send-1".into(),

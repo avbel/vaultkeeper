@@ -646,6 +646,7 @@ pub(crate) fn upgrade_blocker_text(blocker: UpgradeBlocker) -> Message {
         UpgradeBlocker::AccountRecovery => "upgrade-blocked-account-recovery",
         UpgradeBlocker::EmergencyAccess => "upgrade-blocked-emergency-access",
         UpgradeBlocker::ItemNotConvertible => "upgrade-blocked-item-not-convertible",
+        UpgradeBlocker::UnverifiedAddress => "upgrade-blocked-unverified-address",
     })
 }
 

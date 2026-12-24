@@ -991,6 +991,7 @@ upgrade-blocked-no-master-password = у аккаунта нет мастер-п�
 upgrade-blocked-account-recovery = аккаунт подключён к восстановлению аккаунтов организации
 upgrade-blocked-emergency-access = аккаунт даёт кому-то экстренный доступ
 upgrade-blocked-item-not-convertible = в записи есть данные, которые новый формат не может сохранить, например дата в необычном виде
+upgrade-blocked-unverified-address = у логина есть веб-адрес, который не удаётся проверить; откройте логин для правки, введите адрес в пустое поле и сохраните
 item-newer-format = Запись сохранена более новой версией Bitwarden
 
 ## Scheduled backups status & tray warnings
@@ -1191,6 +1192,9 @@ autotype-no-target = Некуда вводить: откройте Quick Panel �
 autotype-keys-held = Отпустите клавиши сочетания и повторите
 autotype-no-password = В этом логине нет пароля для ввода
 autotype-locked-while-typing = Автоввод остановлен: хранилище заблокировано
+autotype-control-characters = Поле «{ $field }» этого логина содержит управляющие символы (например, перенос строки) и не было введено, чтобы не отправить лишние нажатия клавиш
+autotype-field-username = имя пользователя
+autotype-field-password = пароль
 
 ## Browser prompts
 browser-another-site = другой сайт

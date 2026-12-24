@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use vk_api::models::{Cipher, cipher_type};
+use vk_api::models::{Cipher, LoginUri, cipher_type};
 use vk_gen::totp::Totp;
 use zeroize::Zeroizing;
 
@@ -12,6 +12,7 @@ use crate::{
         BOOLEAN_FIELD, CLI_ACCESS_FIELD, CLI_ARGUMENT_MAX, CliFieldRef, CliLoginField, CliLoginKey,
         CliValue,
     },
+    passthrough::readable_uri,
 };
 
 const CUSTOM_PREFIX: &str = "custom:";
@@ -94,6 +95,7 @@ impl Vault {
 /// Where a field's value comes from.
 enum Source<'a> {
     Encrypted(&'a str),
+    Uri(&'a Cipher, &'a LoginUri),
     /// The current code of this encrypted TOTP seed.
     TotpCode(&'a str),
 }
@@ -102,6 +104,7 @@ impl Source<'_> {
     fn value(&self, key: &CipherKey<'_>, unix_time: u64) -> Result<Zeroizing<String>> {
         match self {
             Self::Encrypted(encrypted) => decrypt_text(Some(encrypted), key),
+            Self::Uri(cipher, uri) => readable_uri(cipher, uri, key),
             Self::TotpCode(seed) => {
                 let seed = decrypt_text(Some(seed), key)?;
                 let totp = Totp::parse(&seed).map_err(|_| Error::NoSuchField)?;
@@ -224,7 +227,7 @@ fn standard_fields(cipher: &Cipher) -> Vec<(CliLoginField, Source<'_>)> {
             let number = index + 1;
             Some((
                 field(format!("uri:{number}"), format!("URI {number}"), false),
-                Source::Encrypted(uri.uri.as_deref()?),
+                uri.uri.as_ref().map(|_| Source::Uri(cipher, uri))?,
             ))
         });
     builtins.chain(uris).collect()
@@ -526,5 +529,43 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["custom:1"]
         );
+    }
+
+    #[test]
+    fn organization_and_keyless_logins_are_never_available() {
+        let org_key = vk_crypto::SymmetricKey::generate();
+        let org_ring = ring().with_org("org", crate::keys::copy_key(&org_key).unwrap());
+        let mut org_login = shared_login(&org_ring, &[]);
+        let item_key = crate::keys::copy_key(&org_ring.cipher_key(&org_login).unwrap()).unwrap();
+        org_login.organization_id = Some("org".into());
+        org_login.key = Some(
+            vk_crypto::EncString::wrap_key(&item_key, &org_key)
+                .unwrap()
+                .to_string(),
+        );
+        assert!(org_ring.cipher_key(&org_login).is_ok(), "the item opens");
+        assert!(allowed_key(&org_login, &org_ring).is_none());
+
+        let keys = ring();
+        let mut keyless = crate::testutil::legacy_login("l", "Legacy", "pw", &keys);
+        keyless.fields = Some(vec![Field {
+            r#type: BOOLEAN_FIELD,
+            name: enc(CLI_ACCESS_FIELD, &keys.user()),
+            value: enc("true", &keys.user()),
+            ..Field::default()
+        }]);
+        assert!(allowed_key(&keyless, &keys).is_none());
+    }
+
+    #[test]
+    fn an_unverified_uri_has_no_value() {
+        let keys = ring();
+        let mut cipher = shared_login(&keys, &[]);
+        let verified = value(&cipher, &keys, "uri:1").expect("listed");
+        assert_ne!(verified, "");
+        let login = cipher.login.as_mut().unwrap();
+        let moved = login.password.clone();
+        login.uris.as_mut().unwrap()[0].uri = moved;
+        assert_eq!(value(&cipher, &keys, "uri:1").as_deref(), Some(""));
     }
 }

@@ -385,8 +385,8 @@ fn save_choices(
             summary.editable
                 && (!summary.reprompt || verification == PasskeyVerification::MasterPassword)
         })
-        // Never silently offer a login that already holds a passkey for any relying party:
-        // saving into it replaces its whole passkey list. The user can still pick it explicitly.
+        // Saving replaces a login's whole passkey list, so one that holds a passkey for any
+        // relying party is not offered at all.
         .filter(|summary| !holding.contains(&summary.id))
         .map(ItemSummaryDto::from)
         .collect()

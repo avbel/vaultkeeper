@@ -164,6 +164,12 @@ impl KeyRing {
         Ok(ring)
     }
 
+    #[cfg(test)]
+    pub(crate) fn with_org(mut self, id: &str, key: SymmetricKey) -> Self {
+        self.slots.put(org_slot(id), key);
+        self
+    }
+
     /// Always present: `build` stores it first.
     pub(crate) fn user(&self) -> CipherKey<'_> {
         self.slots

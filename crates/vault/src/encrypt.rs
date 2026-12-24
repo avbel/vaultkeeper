@@ -22,7 +22,7 @@ use crate::{
     model::{
         CLI_ACCESS_FIELD, CustomField, IdentityData, ItemData, ItemDraft, RecordData, RecordKind,
     },
-    passthrough::{Rekey, carry, uri_checksum},
+    passthrough::{Rekey, carry, has_unverified_uri, is_keyed, uri_checksum},
     record,
     util::now_rfc3339,
 };
@@ -206,6 +206,8 @@ pub(crate) fn finish(
 ) -> Result<()> {
     request.data = None;
     if request.organization_id.is_none() && keys.personal_writes() == WriteMode::Blob {
+        // The sealed form has no checksum of its own, so it would make the URI look verified.
+        refuse_unverified_uris(request.login.as_ref(), key)?;
         blob::seal_request(request, key)?;
     }
     Ok(())
@@ -290,7 +292,10 @@ pub(crate) fn prepare_share(
     // The CLI-access marker is this user's choice for their own machines, not the organization's;
     // carrying it into the shared copy would opt every member who uses the CLI into that login.
     shared.fields.retain(|field| field.name != CLI_ACCESS_FIELD);
-    build(&shared, Some(base), &item, Some(organization_id))
+    let request = build(&shared, Some(base), &item, Some(organization_id))?;
+    // The other members hold this key, so a secret moved into the URI field would reach them.
+    refuse_unverified_uris(request.login.as_ref(), &item.key)?;
+    Ok(request)
 }
 
 fn build(
@@ -475,37 +480,52 @@ fn login_request(login: &LoginParts<'_>, base: Option<&Cipher>, item: &ItemKeys)
         password,
         password_revision_date: revision,
         totp: encrypt_opt(login.totp, key)?,
-        uris: Some(login_uris(login.uris, base_login, item)?),
+        uris: Some(login_uris(login.uris, base, item)?),
         extra,
     })
+}
+
+fn refuse_unverified_uris(login: Option<&Login>, key: &SymmetricKey) -> Result<()> {
+    if has_unverified_uri(login.and_then(|login| login.uris.as_deref()), key)? {
+        return Err(Error::unsupported(
+            "This login has a web address that can't be verified: \
+             type it into the empty address field and save the login first",
+        ));
+    }
+    Ok(())
 }
 
 /// Blank URIs are dropped after pairing, so URI `i` keeps the match rule and extras of stored
 /// URI `i` even when an earlier one was cleared. Each gets a fresh checksum, as the official
 /// clients write one on every save.
-fn login_uris(
-    uris: &[String],
-    base_login: Option<&Login>,
-    item: &ItemKeys,
-) -> Result<Vec<LoginUri>> {
-    let key = &item.key;
-    let base_uris = base_login
+///
+/// A stored URI that fails its checksum reads as blank, so a blank row over one is not the user
+/// clearing it: it goes back exactly as stored, neither lost nor given a valid checksum.
+fn login_uris(uris: &[String], base: Option<&Cipher>, item: &ItemKeys) -> Result<Vec<LoginUri>> {
+    let base_uris = base
+        .and_then(|base| base.login.as_ref())
         .and_then(|login| login.uris.as_deref())
         .unwrap_or_default();
-    uris.iter()
-        .map(|uri| uri.trim())
-        .enumerate()
-        .filter(|(_, uri)| !uri.is_empty())
-        .map(|(index, uri)| {
-            let known = base_uris.get(index);
-            Ok(LoginUri {
-                uri: Some(encrypt_text(uri, key)?),
+    let keyed = base.is_some_and(is_keyed);
+    let mut saved = Vec::with_capacity(uris.len().max(base_uris.len()));
+    for index in 0..uris.len().max(base_uris.len()) {
+        let known = base_uris.get(index);
+        let uri = uris.get(index).map_or("", |uri| uri.trim());
+        if !uri.is_empty() {
+            saved.push(LoginUri {
+                uri: Some(encrypt_text(uri, &item.key)?),
                 r#match: known.and_then(|known| known.r#match),
-                uri_checksum: Some(uri_checksum(uri, key)?),
+                uri_checksum: Some(uri_checksum(uri, &item.key)?),
                 extra: item.carry(known.map(|known| &known.extra))?,
-            })
-        })
-        .collect()
+            });
+        } else if let Some(known) = known
+            && keyed
+            && has_unverified_uri(Some(std::slice::from_ref(known)), &item.key)?
+        {
+            saved.push(known.clone());
+        }
+    }
+    Ok(saved)
 }
 
 fn old_password(base: Option<&Cipher>, item: &ItemKeys) -> Result<Option<Zeroizing<String>>> {
@@ -1144,6 +1164,40 @@ mod tests {
     }
 
     #[test]
+    fn an_unverified_uri_reads_blank_and_survives_a_save_unverified() {
+        let keys = ring();
+        let mut base = login("l1", "GitHub", "u", "p", &keys);
+        let login = base.login.as_mut().unwrap();
+        // What the sync server can do: move the password's ciphertext into the URI.
+        let moved = login.password.clone();
+        let stored = &mut login.uris.as_mut().unwrap()[0];
+        stored.uri = moved;
+        let stored = stored.clone();
+        let mut draft = reveal::draft(&base, &keys).unwrap();
+        let ItemData::Login { uris, .. } = &mut draft.data else {
+            panic!("login expected");
+        };
+        assert_eq!(uris[0], "");
+        assert!(matches!(
+            reveal::reveal(&base, &keys, crate::model::CopyField::Uri, 0),
+            Err(Error::NoSuchField)
+        ));
+
+        let request = prepare(&draft, Some(&base), &keys).unwrap().request;
+        let saved = &request.login.unwrap().uris.unwrap()[0];
+        assert_eq!(saved.uri, stored.uri);
+        assert_eq!(saved.uri_checksum, stored.uri_checksum);
+
+        if let ItemData::Login { uris, .. } = &mut draft.data {
+            uris[0] = "https://github.com".to_owned();
+        }
+        let request = prepare(&draft, Some(&base), &keys).unwrap().request;
+        let item = keys.cipher_key(&base).unwrap();
+        let uris = request.login.unwrap().uris.unwrap();
+        assert!(!has_unverified_uri(Some(&uris), &item).unwrap());
+    }
+
+    #[test]
     fn an_update_from_a_draft_of_another_revision_is_a_conflict() {
         let keys = ring();
         let base = login("l1", "GitHub", "u", "p", &keys);
@@ -1201,5 +1255,25 @@ mod tests {
             prepare(&unknown_org, None, &keys),
             Err(Error::Crypto(_))
         ));
+    }
+
+    #[test]
+    fn sharing_drops_the_cli_marker_and_refuses_an_unverified_uri() {
+        let keys = ring().with_org("org", SymmetricKey::generate());
+        let mut base = login("l1", "GitHub", "u", "p", &keys);
+        let mut draft = reveal::draft(&base, &keys).unwrap();
+        draft.set_allow_cli_access(true);
+        assert!(draft.allows_cli_access());
+        let request = prepare_share(&draft, &base, "org", &keys).unwrap();
+        let item = keys.cipher_key(&base).unwrap();
+        for field in request.fields.unwrap_or_default() {
+            let name = decrypt_text(field.name.as_deref(), &item).unwrap();
+            assert_ne!(*name, CLI_ACCESS_FIELD);
+        }
+        drop(item);
+
+        base.login.as_mut().unwrap().uris.as_mut().unwrap()[0].uri_checksum = None;
+        let draft = reveal::draft(&base, &keys).unwrap();
+        assert!(prepare_share(&draft, &base, "org", &keys).is_err());
     }
 }

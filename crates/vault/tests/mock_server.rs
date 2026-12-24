@@ -1843,3 +1843,23 @@ async fn a_failed_delete_stops_empty_trash_but_drops_what_the_server_already_del
 
     assert_eq!(trash_names(vault), ["Old two"]);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_server_cannot_claim_the_user_id_of_a_known_account() {
+    let fake = Fake::start().await;
+    let harness = logged_in(&fake, vec![fake.login("c1", "GitHub", "pw")]).await;
+    // Another spelling of the same id must not get past the check either.
+    let hostile = Fake::start_as(&USER_ID.to_uppercase()).await;
+    hostile.mount_sync(Vec::new()).await;
+    let refused = harness.vault.login(hostile.request(), None, None).await;
+    assert!(refused.is_err());
+    let stored = harness.memory.as_ref().unwrap();
+    assert_eq!(
+        stored
+            .get(&format!("{USER_ID}.refresh_token"))
+            .unwrap()
+            .as_deref()
+            .map(Vec::as_slice),
+        Some(&b"refresh-1"[..])
+    );
+}

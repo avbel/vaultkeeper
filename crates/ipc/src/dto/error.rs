@@ -102,6 +102,7 @@ pub enum UpgradeBlockerDto {
     AccountRecovery,
     EmergencyAccess,
     ItemNotConvertible,
+    UnverifiedAddress,
 }
 
 impl From<UpgradeBlocker> for UpgradeBlockerDto {
@@ -114,6 +115,7 @@ impl From<UpgradeBlocker> for UpgradeBlockerDto {
             UpgradeBlocker::AccountRecovery => Self::AccountRecovery,
             UpgradeBlocker::EmergencyAccess => Self::EmergencyAccess,
             UpgradeBlocker::ItemNotConvertible => Self::ItemNotConvertible,
+            UpgradeBlocker::UnverifiedAddress => Self::UnverifiedAddress,
         }
     }
 }
@@ -128,6 +130,7 @@ impl From<UpgradeBlockerDto> for UpgradeBlocker {
             UpgradeBlockerDto::AccountRecovery => Self::AccountRecovery,
             UpgradeBlockerDto::EmergencyAccess => Self::EmergencyAccess,
             UpgradeBlockerDto::ItemNotConvertible => Self::ItemNotConvertible,
+            UpgradeBlockerDto::UnverifiedAddress => Self::UnverifiedAddress,
         }
     }
 }
