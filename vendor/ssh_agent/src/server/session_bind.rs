@@ -29,13 +29,20 @@ impl SessionBindState {
         let (session_id, rest) = read_ssh_string(rest)?;
         let (sig_outer, rest) = read_ssh_string(rest)?;
         let is_forwarding = rest.first().map(|&b| b == 1).unwrap_or(false);
+        // A forwarding claim only takes rights away, so it latches even when the host key
+        // cannot be verified (for example a certificate host key ssh-key cannot parse, or a
+        // signature that does not check out). This keeps a forwarded request from being
+        // mistaken for a local one.
+        if is_forwarding {
+            self.is_forwarding = true;
+        }
 
         // sig_outer = [string alg_name][string raw_sig_bytes]
         let (alg_bytes, sig_inner) = read_ssh_string(sig_outer)?;
         let (raw_sig, _) = read_ssh_string(sig_inner)?;
         let alg = std::str::from_utf8(alg_bytes).ok()?;
 
-        let pub_key = ssh_key::PublicKey::from_bytes(hostkey_bytes).ok()?;
+        let pub_key = host_public_key(hostkey_bytes)?;
         let verified = match pub_key.key_data() {
             KeyData::Ed25519(key) => {
                 let sig = Signature::new(Algorithm::Ed25519, raw_sig.to_vec()).ok()?;
@@ -67,6 +74,37 @@ impl SessionBindState {
         self.host_fingerprint = pub_key.fingerprint(HashAlg::Sha256).to_string();
         Some(())
     }
+}
+
+/// The public key a `session-bind` host key names. A plain key parses directly. A host
+/// certificate (`*-cert-v01@openssh.com`) signs with the key it certifies, and the client has
+/// already verified that key through its CA or a `known_hosts` entry for the bare key, so the
+/// certified public key is extracted and used. `ssh_key::Certificate::from_bytes` is deliberately
+/// not used: ssh-key 0.6.7 rejects certificates with no expiry, which is `ssh-keygen`'s default.
+fn host_public_key(blob: &[u8]) -> Option<ssh_key::PublicKey> {
+    if let Ok(key) = ssh_key::PublicKey::from_bytes(blob) {
+        return Some(key);
+    }
+    // Certificate wire format: string type, string nonce, then the certified key's own fields
+    // (1 for Ed25519: the 32-byte point; 2 for ECDSA: curve id + point; 2 for RSA: e, n).
+    let (alg, rest) = read_ssh_string(blob)?;
+    let algorithm = Algorithm::new_certificate(std::str::from_utf8(alg).ok()?).ok()?;
+    let (name, fields) = match algorithm {
+        Algorithm::Ed25519 => ("ssh-ed25519", 1),
+        Algorithm::Ecdsa { .. } => (algorithm.as_str(), 2),
+        Algorithm::Rsa { .. } => ("ssh-rsa", 2),
+        _ => return None,
+    };
+    let (_nonce, start) = read_ssh_string(rest)?;
+    let mut rest = start;
+    for _ in 0..fields {
+        rest = read_ssh_string(rest)?.1;
+    }
+    let key_fields = &start[..start.len() - rest.len()];
+    let mut plain = u32::try_from(name.len()).ok()?.to_be_bytes().to_vec();
+    plain.extend_from_slice(name.as_bytes());
+    plain.extend_from_slice(key_fields);
+    ssh_key::PublicKey::from_bytes(&plain).ok()
 }
 
 /// vk patch: `raw_sig` is the SSH `mpint r, mpint s` blob, which is what ssh-key's ECDSA

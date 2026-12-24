@@ -48,11 +48,14 @@ pub enum SignablePrivateKey {
 }
 
 impl SignablePrivateKey {
-    pub fn sign(&self, data: &[u8]) -> Signature {
+    /// Signs `data`, returning an error instead of panicking on an unusable key. An RSA key an
+    /// organization member planted can be mathematically valid to parse yet fail to sign; the
+    /// caller answers `SSH_AGENT_FAILURE` rather than aborting the whole daemon.
+    pub fn try_sign(&self, data: &[u8]) -> Result<Signature, signature::Error> {
         match self {
-            Self::Ed25519(kp) => kp.sign(data),
-            Self::Ecdsa(kp) => kp.sign(data),
-            Self::Rsa(kp, flag) => sign_rsa(kp, data, *flag),
+            Self::Ed25519(kp) => kp.try_sign(data),
+            Self::Ecdsa(kp) => kp.try_sign(data),
+            Self::Rsa(kp, flag) => try_sign_rsa(kp, data, *flag),
         }
     }
 }
@@ -79,14 +82,16 @@ impl TryFrom<(PrivateKey, Option<SignFlags>)> for SignablePrivateKey {
     }
 }
 
-fn sign_rsa(kp: &RsaKeypair, data: &[u8], flag: SignFlags) -> Signature {
+fn try_sign_rsa(
+    kp: &RsaKeypair,
+    data: &[u8],
+    flag: SignFlags,
+) -> Result<Signature, signature::Error> {
     match flag {
         SignFlags::RsaSha256 => {
-            // we don't expect this to fail because the RSA keypair was already validated at
-            // creation time.
             let signing_key = rsa::pkcs1v15::SigningKey::<sha2::Sha256>::try_from(kp)
-                .expect("RSA keypair to convert to SHA-256 signing key");
-            let rsa_sig: Box<[u8]> = signing_key.sign(data).into();
+                .map_err(|_| signature::Error::new())?;
+            let rsa_sig: Box<[u8]> = signing_key.try_sign(data)?.into();
 
             Signature::new(
                 ssh_key::Algorithm::Rsa {
@@ -94,9 +99,9 @@ fn sign_rsa(kp: &RsaKeypair, data: &[u8], flag: SignFlags) -> Signature {
                 },
                 rsa_sig.to_vec(),
             )
-            .expect("RSA-SHA256 signature construction should succeed")
+            .map_err(|_| signature::Error::new())
         }
-        SignFlags::RsaSha512 => kp.sign(data),
+        SignFlags::RsaSha512 => kp.try_sign(data),
     }
 }
 
@@ -263,7 +268,7 @@ mod tests {
         let keypair = Ed25519Keypair::random(&mut OsRng);
         let signing_key = SignablePrivateKey::Ed25519(keypair);
 
-        let sig = signing_key.sign(TEST_DATA);
+        let sig = signing_key.try_sign(TEST_DATA).unwrap();
 
         assert_eq!(sig.algorithm(), ssh_key::Algorithm::Ed25519);
     }
@@ -273,7 +278,7 @@ mod tests {
         let keypair = RsaKeypair::random(&mut OsRng, MIN_KEY_BIT_SIZE).unwrap();
         let signing_key = SignablePrivateKey::Rsa(keypair, crate::server::SignFlags::RsaSha512);
 
-        let sig = signing_key.sign(TEST_DATA);
+        let sig = signing_key.try_sign(TEST_DATA).unwrap();
 
         assert_eq!(
             sig.algorithm(),
@@ -288,7 +293,7 @@ mod tests {
         let keypair = RsaKeypair::random(&mut OsRng, MIN_KEY_BIT_SIZE).unwrap();
         let signing_key = SignablePrivateKey::Rsa(keypair, crate::server::SignFlags::RsaSha256);
 
-        let sig = signing_key.sign(TEST_DATA);
+        let sig = signing_key.try_sign(TEST_DATA).unwrap();
 
         assert_eq!(
             sig.algorithm(),
@@ -304,7 +309,7 @@ mod tests {
         let public_key = keypair.public;
         let signing_key = SignablePrivateKey::Ed25519(keypair);
 
-        let sig = signing_key.sign(TEST_DATA);
+        let sig = signing_key.try_sign(TEST_DATA).unwrap();
 
         public_key.verify(TEST_DATA, &sig).unwrap();
     }
@@ -315,7 +320,7 @@ mod tests {
         let public_key = keypair.public.clone();
         let signing_key = SignablePrivateKey::Rsa(keypair, crate::server::SignFlags::RsaSha512);
 
-        let sig = signing_key.sign(TEST_DATA);
+        let sig = signing_key.try_sign(TEST_DATA).unwrap();
 
         public_key.verify(TEST_DATA, &sig).unwrap();
     }
@@ -352,7 +357,9 @@ mod tests {
 
     #[test]
     fn test_signing_key_sign_ecdsa_p256_algorithm() {
-        let sig = SignablePrivateKey::Ecdsa(ecdsa_keypair(EcdsaCurve::NistP256)).sign(TEST_DATA);
+        let sig = SignablePrivateKey::Ecdsa(ecdsa_keypair(EcdsaCurve::NistP256))
+            .try_sign(TEST_DATA)
+            .unwrap();
         assert_eq!(
             sig.algorithm(),
             ssh_key::Algorithm::Ecdsa {
@@ -363,7 +370,9 @@ mod tests {
 
     #[test]
     fn test_signing_key_sign_ecdsa_p384_algorithm() {
-        let sig = SignablePrivateKey::Ecdsa(ecdsa_keypair(EcdsaCurve::NistP384)).sign(TEST_DATA);
+        let sig = SignablePrivateKey::Ecdsa(ecdsa_keypair(EcdsaCurve::NistP384))
+            .try_sign(TEST_DATA)
+            .unwrap();
         assert_eq!(
             sig.algorithm(),
             ssh_key::Algorithm::Ecdsa {
@@ -374,7 +383,9 @@ mod tests {
 
     #[test]
     fn test_signing_key_sign_ecdsa_p521_algorithm() {
-        let sig = SignablePrivateKey::Ecdsa(ecdsa_keypair(EcdsaCurve::NistP521)).sign(TEST_DATA);
+        let sig = SignablePrivateKey::Ecdsa(ecdsa_keypair(EcdsaCurve::NistP521))
+            .try_sign(TEST_DATA)
+            .unwrap();
         assert_eq!(
             sig.algorithm(),
             ssh_key::Algorithm::Ecdsa {
@@ -385,7 +396,9 @@ mod tests {
 
     #[test]
     fn test_signing_key_sign_ecdsa_p256_produces_valid_signature() {
-        let sig = SignablePrivateKey::Ecdsa(ecdsa_keypair(EcdsaCurve::NistP256)).sign(TEST_DATA);
+        let sig = SignablePrivateKey::Ecdsa(ecdsa_keypair(EcdsaCurve::NistP256))
+            .try_sign(TEST_DATA)
+            .unwrap();
         assert_eq!(
             sig.algorithm(),
             ssh_key::Algorithm::Ecdsa {

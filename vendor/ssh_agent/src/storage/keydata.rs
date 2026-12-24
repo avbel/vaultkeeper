@@ -93,6 +93,13 @@ impl SSHKeyData {
 
         let alg = ssh_key.algorithm().to_string();
         let private_key = PrivateKey::try_from(ssh_key)?;
+        // Vault items are written by other clients and never validated at creation, so an
+        // organization member with edit rights can store an RSA key that parses but cannot
+        // sign. Reject it here, like an unparsable key, so a later signature cannot abort the
+        // daemon (`panic = "abort"` in release).
+        if let PrivateKey::Rsa(kp) = &private_key {
+            check_rsa_keypair(kp)?;
+        }
 
         Ok(Self::new(
             private_key,
@@ -133,6 +140,40 @@ impl SSHKeyData {
     pub fn private_key(&self) -> &PrivateKey {
         &self.private_key
     }
+}
+
+/// Rejects an RSA keypair the agent could not sign with. The checks are written out rather than
+/// using `rsa::RsaPrivateKey::validate()`, because ssh-key 0.6.7's `TryFrom<&RsaKeypair> for
+/// rsa::RsaPrivateKey` passes `p` twice as the primes, so `validate()` fails for every RSA key,
+/// and `rsa`'s `check_public` also refuses moduli over 4096 bits, which sign fine.
+fn check_rsa_keypair(kp: &ssh_key::private::RsaKeypair) -> Result<()> {
+    use rsa::BigUint;
+    let int = |m: &ssh_key::Mpint| -> Result<BigUint> {
+        m.as_positive_bytes()
+            .map(BigUint::from_bytes_be)
+            .ok_or_else(|| anyhow!("Unusable RSA key: non-positive integer"))
+    };
+    let n = int(&kp.public.n)?;
+    let e = int(&kp.public.e)?;
+    let d = int(&kp.private.d)?;
+    let p = int(&kp.private.p)?;
+    let q = int(&kp.private.q)?;
+
+    // The floor ssh-key applies when it signs, rounded up to whole bytes the same way.
+    if n.bits().div_ceil(8) * 8 < 2048 {
+        return Err(anyhow!("Unusable RSA key: modulus under 2048 bits"));
+    }
+    let one = BigUint::from(1u8);
+    if p <= one || q <= one || &p * &q != n {
+        return Err(anyhow!("Unusable RSA key: p * q is not n"));
+    }
+    let de = &d * &e;
+    let p1 = &p - &one;
+    let q1 = &q - &one;
+    if &de % &p1 != one || &de % &q1 != one {
+        return Err(anyhow!("Unusable RSA key: d does not match e"));
+    }
+    Ok(())
 }
 
 impl QueryableKeyData for SSHKeyData {

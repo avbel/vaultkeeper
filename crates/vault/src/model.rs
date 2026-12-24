@@ -320,11 +320,15 @@ pub struct PasswordHistoryEntry {
 impl ItemDraft {
     #[must_use]
     pub fn allows_cli_access(&self) -> bool {
-        matches!(self.data, ItemData::Login { .. }) && self.marker_is_on(CLI_ACCESS_FIELD)
+        matches!(self.data, ItemData::Login { .. })
+            && self.organization_id.is_none()
+            && self.marker_is_on(CLI_ACCESS_FIELD)
     }
 
     pub fn set_allow_cli_access(&mut self, allow: bool) {
-        if matches!(self.data, ItemData::Login { .. }) {
+        // Organization logins are never available to the CLI (see `allowed_key`), so the option
+        // is offered and written only for personal logins.
+        if matches!(self.data, ItemData::Login { .. }) && self.organization_id.is_none() {
             self.set_marker(CLI_ACCESS_FIELD, Some(allow));
         }
     }

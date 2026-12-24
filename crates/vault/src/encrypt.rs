@@ -19,7 +19,9 @@ use zeroize::Zeroizing;
 use crate::{
     Error, Result, blob,
     keys::{KeyRing, WriteMode, copy_key, decrypt_text, encrypt_opt, encrypt_text},
-    model::{CustomField, IdentityData, ItemData, ItemDraft, RecordData, RecordKind},
+    model::{
+        CLI_ACCESS_FIELD, CustomField, IdentityData, ItemData, ItemDraft, RecordData, RecordKind,
+    },
     passthrough::{Rekey, carry, uri_checksum},
     record,
     util::now_rfc3339,
@@ -285,6 +287,9 @@ pub(crate) fn prepare_share(
     // members would only see them as stray custom fields.
     let mut shared = draft.clone();
     shared.set_skip_ssh_approval(false, false);
+    // The CLI-access marker is this user's choice for their own machines, not the organization's;
+    // carrying it into the shared copy would opt every member who uses the CLI into that login.
+    shared.fields.retain(|field| field.name != CLI_ACCESS_FIELD);
     build(&shared, Some(base), &item, Some(organization_id))
 }
 

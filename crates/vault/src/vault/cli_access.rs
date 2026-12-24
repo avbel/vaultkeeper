@@ -303,8 +303,13 @@ fn find_custom<'c, 'a>(
 }
 
 fn allowed_key<'a>(cipher: &Cipher, keys: &'a KeyRing) -> Option<CipherKey<'a>> {
+    // Organization items never count as opted in: anyone who can edit a shared item could
+    // otherwise switch on this user's CLI exposure from another client, and sharing a personal
+    // login would carry its marker into the organization copy. The SSH skip-approval gate
+    // excludes organization items for the same reason.
     if cipher.r#type != cipher_type::LOGIN
         || cipher.login.is_none()
+        || cipher.organization_id.is_some()
         || cipher.deleted_date.is_some()
         || cipher.archived_date.is_some()
         || !cipher.view_password

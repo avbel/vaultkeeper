@@ -357,7 +357,11 @@ async fn handle_sign_request<K: KeyStore, A: AuthPolicy>(
         namespace: detect_namespace(&data),
         connection: ConnectionContext {
             process_name: peer_info.map(|p| p.process_name().to_string()),
-            session_bind: if session_bind_state.host_fingerprint.is_empty() {
+            // A forwarding claim with an unverifiable host key leaves the fingerprint empty but
+            // must still reach the policy, so a forwarded request is never mistaken for local.
+            session_bind: if session_bind_state.host_fingerprint.is_empty()
+                && !session_bind_state.is_forwarding
+            {
                 None
             } else {
                 Some(SessionBindContext {
@@ -399,7 +403,13 @@ async fn handle_sign_request<K: KeyStore, A: AuthPolicy>(
         return failure();
     };
 
-    build_sign_response(&signing_key.sign(&data))
+    match signing_key.try_sign(&data) {
+        Ok(signature) => build_sign_response(&signature),
+        Err(error) => {
+            warn!(%error, "Signing failed for a served key");
+            failure()
+        }
+    }
 }
 
 #[cfg(test)]

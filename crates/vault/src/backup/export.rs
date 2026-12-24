@@ -15,6 +15,7 @@ use zeroize::Zeroizing;
 use crate::{
     Result,
     keys::{KeyRing, decrypt_text},
+    model::RESERVED_FIELDS,
     record::{self, RecordKind},
 };
 
@@ -252,8 +253,17 @@ pub(crate) fn item(cipher: &Cipher, keys: &KeyRing) -> Result<Option<JsonItem>> 
         ssh_key: None,
         favorite: cipher.favorite,
         reprompt: cipher.reprompt,
-        fields: fields(cipher.fields.as_deref().unwrap_or_default(), &key)?,
-        password_history: password_history(cipher, &key)?,
+        fields: fields(
+            cipher.fields.as_deref().unwrap_or_default(),
+            &key,
+            !cipher.view_password,
+            cipher.organization_id.is_some(),
+        )?,
+        password_history: if cipher.view_password {
+            password_history(cipher, &key)?
+        } else {
+            None
+        },
         revision_date: millis(&cipher.revision_date),
         creation_date: millis(
             cipher
@@ -264,7 +274,7 @@ pub(crate) fn item(cipher: &Cipher, keys: &KeyRing) -> Result<Option<JsonItem>> 
         deleted_date: None,
     };
     match cipher.r#type {
-        cipher_type::LOGIN => item.login = Some(login(cipher, &key)?),
+        cipher_type::LOGIN => item.login = Some(login(cipher, &key, !cipher.view_password)?),
         cipher_type::SECURE_NOTE => {
             item.secure_note = Some(JsonSecureNote {
                 r#type: cipher
@@ -380,7 +390,7 @@ fn archive_note(note: &ArchiveNote) -> JsonItem {
     }
 }
 
-fn login(cipher: &Cipher, key: &SymmetricKey) -> Result<JsonLogin> {
+fn login(cipher: &Cipher, key: &SymmetricKey, withhold: bool) -> Result<JsonLogin> {
     let login = cipher.login.clone().unwrap_or_default();
     let uris = login
         .uris
@@ -404,7 +414,13 @@ fn login(cipher: &Cipher, key: &SymmetricKey) -> Result<JsonLogin> {
     };
     Ok(JsonLogin {
         username: optional(login.username.as_deref(), key)?,
-        password: optional(login.password.as_deref(), key)?,
+        // A "hide passwords" member (view_password false) never sees these, so neither does an
+        // export; this matches reveal::draft, which blanks the password and hidden fields.
+        password: if withhold {
+            None
+        } else {
+            optional(login.password.as_deref(), key)?
+        },
         uris,
         totp: optional(login.totp.as_deref(), key)?,
         fido2_credentials: passkeys,
@@ -482,17 +498,40 @@ fn decrypt_all<const N: usize>(
         .collect()
 }
 
-fn fields(fields: &[Field], key: &SymmetricKey) -> Result<Vec<JsonField>> {
+fn fields(
+    fields: &[Field],
+    key: &SymmetricKey,
+    withhold_hidden: bool,
+    organization: bool,
+) -> Result<Vec<JsonField>> {
     fields
         .iter()
         .map(|field| {
-            Ok(JsonField {
-                name: optional(field.name.as_deref(), key)?,
-                value: optional(field.value.as_deref(), key)?,
+            let name = optional(field.name.as_deref(), key)?;
+            // An organization item's reserved markers are this user's own local choices (CLI
+            // access, SSH skip-approval). Dropping them keeps a trusted restore of this backup
+            // from turning them into personal grants on the restored copy.
+            if organization
+                && name
+                    .as_deref()
+                    .is_some_and(|n| RESERVED_FIELDS.contains(&n.as_str()))
+            {
+                return Ok(None);
+            }
+            // A hidden field's value is withheld for the same reason the password is.
+            let value = if withhold_hidden && field.r#type == FIELD_HIDDEN {
+                None
+            } else {
+                optional(field.value.as_deref(), key)?
+            };
+            Ok(Some(JsonField {
+                name,
+                value,
                 r#type: field.r#type,
                 linked_id: field.linked_id,
-            })
+            }))
         })
+        .filter_map(Result::transpose)
         .collect()
 }
 
