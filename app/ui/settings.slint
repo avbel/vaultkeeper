@@ -35,6 +35,7 @@ export component SettingsWindow inherits Window {
     in property <bool> upgrade-busy;
     callback upgrade-encryption(string);
     in property <string> app-version;
+    callback open-link(string);
     in property <[string]> language-options;
     in-out property <int> language-index;
     callback language-selected(int);
@@ -301,6 +302,7 @@ export component SettingsWindow inherits Window {
                         upgrade-busy: root.upgrade-busy;
                         upgrade-encryption(a) => { root.upgrade-encryption(a); }
                         app-version: root.app-version;
+                        open-link(url) => { root.open-link(url); }
                         start-at-login <=> root.start-at-login;
                         start-at-login-toggled(a) => { root.start-at-login-toggled(a); }
                         updates-managed-note: root.updates-managed-note;

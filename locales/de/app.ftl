@@ -396,6 +396,7 @@ settings-general-updates = Updates
 settings-general-ask-unlock = Entsperrabfrage beim Start
 settings-general-about = INFO
 settings-general-app-version = { -app-name }-Version
+settings-general-website = Website
 
 ## Settings — Appearance
 settings-appearance-language = Sprache

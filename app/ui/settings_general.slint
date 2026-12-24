@@ -18,6 +18,32 @@ component ValueRow inherits SettingRow {
     }
 }
 
+// A label with a web address on the right that opens in the browser.
+component LinkRow inherits SettingRow {
+    in property <string> address;
+    callback opened(string);
+    Text {
+        text: root.address;
+        color: Theme.accent;
+        font-size: Theme.font-body;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: button;
+        accessible-label: root.text;
+        accessible-description: self.text;
+        accessible-action-default => { root.opened("https://" + root.address); }
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.opened("https://" + root.address); }
+        }
+        if ta.has-hover: Rectangle {
+            y: (parent.height + parent.font-size) / 2 + 2px;
+            height: 1px;
+            background: Theme.accent;
+        }
+    }
+}
+
 /// The General tab of Settings: the account, what happens at start, and the versions.
 export component GeneralTab inherits VerticalLayout {
     in property <string> server;
@@ -42,6 +68,7 @@ export component GeneralTab inherits VerticalLayout {
     callback auto-update-toggled(bool);
     in-out property <bool> ask-unlock-on-start;
     callback ask-unlock-toggled(bool);
+    callback open-link(string);
 
     vertical-stretch: 0;
     spacing: Theme.s2;
@@ -137,4 +164,14 @@ export component GeneralTab inherits VerticalLayout {
     Divider { }
     SectionLabel { text: I18n.t(I18n.rev, "settings-general-about"); }
     ValueRow { text: I18n.t(I18n.rev, "settings-general-app-version"); value: root.app-version; }
+    LinkRow {
+        text: I18n.t(I18n.rev, "settings-general-website");
+        address: "avbel.github.io/vaultkeeper";
+        opened(url) => { root.open-link(url); }
+    }
+    LinkRow {
+        text: "GitHub";
+        address: "github.com/avbel/vaultkeeper";
+        opened(url) => { root.open-link(url); }
+    }
 }

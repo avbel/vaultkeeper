@@ -3,7 +3,7 @@
 mod common;
 
 use common::{Setup, harness, pump, set_size};
-use i_slint_backend_testing::{ElementHandle, ElementRoot};
+use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementRoot};
 
 /// The row's value; the row's own label text carries the same accessible label but no value.
 fn row_value(root: &impl ElementRoot, label: &str) -> String {
@@ -30,5 +30,28 @@ fn general_tab_shows_the_server_software_the_encryption_and_the_app_version() {
     assert_eq!(
         row_value(&settings, "Vaultkeeper version"),
         env!("CARGO_PKG_VERSION")
+    );
+}
+
+#[test]
+fn about_links_open_the_site_and_the_repository() {
+    let h = harness(Setup::default());
+    h.app.start(false);
+    h.app.open_settings();
+    let settings = h.app.settings_window().expect("settings");
+    set_size(&settings, 520.0, 6000.0);
+    pump();
+    for label in ["Website", "GitHub"] {
+        ElementHandle::find_by_accessible_label(&settings, label)
+            .find(|element| element.accessible_role() == Some(AccessibleRole::Button))
+            .unwrap_or_else(|| panic!("no {label} link"))
+            .invoke_accessible_default_action();
+    }
+    assert_eq!(
+        *h.opener.opened.lock().expect("opened"),
+        [
+            "https://avbel.github.io/vaultkeeper",
+            "https://github.com/avbel/vaultkeeper"
+        ]
     );
 }

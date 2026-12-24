@@ -396,6 +396,7 @@ settings-general-updates = Mises à jour
 settings-general-ask-unlock = Déverrouiller au démarrage
 settings-general-about = À PROPOS
 settings-general-app-version = Version de { -app-name }
+settings-general-website = Site web
 
 ## Settings — Appearance
 settings-appearance-language = Langue

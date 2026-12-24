@@ -304,6 +304,9 @@ impl<S: VaultService> App<S> {
             }
         ));
         window.on_language_selected(handler!(self, |app, index| app.choose_language(index)));
+        window.on_open_link(handler!(self, |app, url| {
+            app.report(app.hooks.opener.open(&url));
+        }));
         window.on_report_translation(handler!(self, |app| {
             app.report(app.hooks.opener.open(ISSUES_URL));
         }));

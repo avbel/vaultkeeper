@@ -400,6 +400,7 @@ settings-general-updates = Обновления
 settings-general-ask-unlock = Разблокировка при запуске
 settings-general-about = О ПРОГРАММЕ
 settings-general-app-version = Версия { -app-name }
+settings-general-website = Сайт
 
 ## Settings — Appearance
 settings-appearance-language = Язык
