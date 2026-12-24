@@ -60,7 +60,7 @@ impl Hotkey {
             .bound
             .borrow()
             .get(&slot)
-            .map_or_else(|| accelerator.is_empty(), |(text, _)| text == accelerator);
+            .map_or(accelerator.is_empty(), |(text, _)| text == accelerator);
         if unchanged {
             return Ok(());
         }
