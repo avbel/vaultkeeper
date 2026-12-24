@@ -153,6 +153,29 @@ impl Vault {
         })
     }
 
+    /// Ids of non-deleted logins that hold a passkey for any relying party. Saving a passkey into
+    /// an existing login replaces its whole list, so the save prompt must never silently offer a
+    /// login that already holds one for another site.
+    pub fn logins_holding_passkeys(&self) -> Result<std::collections::HashSet<ItemId>> {
+        self.inner.read_unlocked(|_, unlocked| {
+            Ok(unlocked
+                .data
+                .login_entries()
+                .filter(|entry| {
+                    matches!(
+                        entry
+                            .cipher
+                            .login
+                            .as_ref()
+                            .and_then(|login| login.extra.get(encrypt::PASSKEYS)),
+                        Some(Value::Array(passkeys)) if !passkeys.is_empty()
+                    )
+                })
+                .map(|entry| entry.summary.id.clone())
+                .collect())
+        })
+    }
+
     /// The key of `item`'s passkey `credential_id` for `rp_id`, under the session and index
     /// version of `snapshot` (taken before the prompt).
     pub fn passkey_secret(

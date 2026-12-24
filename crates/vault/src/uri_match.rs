@@ -158,7 +158,12 @@ pub fn matches(saved_uri: &str, rule: Option<u8>, default: DefaultMatch, page: &
             DefaultMatch::Domain => MatchRule::Domain,
             DefaultMatch::Host => MatchRule::Host,
         },
-        Some(0) => MatchRule::Domain,
+        // A server must not loosen a Host-default user's login to the whole registrable domain
+        // by setting an explicit Domain rule; cap it at Host for them.
+        Some(0) => match default {
+            DefaultMatch::Host => MatchRule::Host,
+            DefaultMatch::Domain => MatchRule::Domain,
+        },
         Some(1) => MatchRule::Host,
         Some(2) => MatchRule::StartsWith,
         Some(3) => MatchRule::Exact,
@@ -168,20 +173,13 @@ pub fn matches(saved_uri: &str, rule: Option<u8>, default: DefaultMatch, page: &
     if matches!(rule, MatchRule::Never) {
         return false;
     }
-    if matches!(rule, MatchRule::Regex) {
-        // An ambiguous pattern must not authorize a downgrade to an insecure page.
-        if !page.is_https()
-            && !saved_uri.starts_with("http://")
-            && !saved_uri.starts_with("^http://")
-        {
-            return false;
-        }
-        return regex::RegexBuilder::new(saved_uri)
-            .case_insensitive(true)
-            .size_limit(1 << 20)
-            .build()
-            .is_ok_and(|regex| regex.is_match(page.url.as_str()));
-    }
+    // A Regex rule is never chosen on this device (there is no per-URI rule editor), so a server
+    // can flip a login to Regex to make a lookalike page count as the login's own site. Treat a
+    // Regex rule as an auto-match only when the saved text is itself a web URL whose registrable
+    // domain equals the page's: it falls through to the parse and the Domain comparison below. A
+    // genuine regex pattern does not parse as a URL and so never auto-matches; the user can still
+    // pick the login manually, which then requires the other-site confirmation and is not
+    // remembered.
     let parsed = if saved_uri.contains("://") {
         Url::parse(saved_uri)
     } else {
@@ -196,7 +194,9 @@ pub fn matches(saved_uri: &str, rule: Option<u8>, default: DefaultMatch, page: &
     saved.set_query(None);
     saved.set_fragment(None);
     match rule {
-        MatchRule::Domain => domain_key(&saved) == domain_key(&page.url),
+        // Domain, and a Regex rule whose saved text parsed as a plain web URL, match only the
+        // registrable domain — a server-flipped Regex rule is never wider than Domain.
+        MatchRule::Domain | MatchRule::Regex => domain_key(&saved) == domain_key(&page.url),
         MatchRule::Host => {
             saved.host_str().map(|host| host.trim_end_matches('.'))
                 == Some(page.host_ascii().trim_end_matches('.'))
@@ -204,7 +204,7 @@ pub fn matches(saved_uri: &str, rule: Option<u8>, default: DefaultMatch, page: &
         }
         MatchRule::StartsWith => page.url.as_str().starts_with(saved.as_str()),
         MatchRule::Exact => page.url == saved,
-        MatchRule::Regex | MatchRule::Never => false,
+        MatchRule::Never => false,
     }
 }
 
@@ -314,13 +314,29 @@ mod tests {
                 true,
             ),
             ("https://example.com", Some(3), "https://example.com/", true),
+            // A Regex rule (server-chosen; no per-URI editor exists) no longer auto-matches by
+            // running the pattern: a pattern that is not a plain web URL never auto-matches.
             (
                 r"^https://[a-z]+\.example\.com/",
                 Some(4),
                 "https://dev.example.com/",
-                true,
+                false,
             ),
             ("(", Some(4), "https://example.com/", false),
+            // A Regex rule whose saved text is a plain URL matches only its own registrable
+            // domain, never a lookalike the server flipped the rule to reach.
+            (
+                "https://example.com",
+                Some(4),
+                "https://example.com/login",
+                true,
+            ),
+            (
+                "https://example.com",
+                Some(4),
+                "https://example.com.evil.io/",
+                false,
+            ),
             (
                 "https://example.com",
                 Some(5),
@@ -399,19 +415,34 @@ mod tests {
 mod downgrade_tests {
     use super::*;
     #[test]
-    fn regex_requires_explicit_http_on_insecure_pages() {
+    fn a_regex_rule_only_matches_as_a_plain_url_on_its_own_domain() {
         let page = PageUrl::new("http://example.com", "/").unwrap();
-        for (pattern, expected) in [
-            ("^http://example", true),
-            ("http://example", true),
-            (".*example", false),
-            ("^https?://example", false),
+        // A regex pattern (server-chosen) never auto-matches: it does not parse as a web URL.
+        for pattern in [
+            "^http://example",
+            "http://example",
+            ".*example",
+            "^https?://example",
         ] {
-            assert_eq!(
-                matches(pattern, Some(4), DefaultMatch::Domain, &page),
-                expected
+            assert!(
+                !matches(pattern, Some(4), DefaultMatch::Domain, &page),
+                "{pattern}"
             );
         }
+        // A plain-URL saved text matches only its own registrable domain, and an https URL still
+        // does not match an insecure (http) page.
+        assert!(matches(
+            "http://example.com",
+            Some(4),
+            DefaultMatch::Domain,
+            &page
+        ));
+        assert!(!matches(
+            "https://example.com",
+            Some(4),
+            DefaultMatch::Domain,
+            &page
+        ));
     }
 
     #[test]

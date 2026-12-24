@@ -439,8 +439,22 @@ impl Inner {
             .clone()
             .ok_or(Error::protocol("the server sent no user key"))?;
         let sync = account.client.sync(&tokens.access).await?;
-        let id = sync.profile.id.clone();
+        // Canonicalize the id (lowercase, hyphenated) before it becomes a path or a secret-store
+        // key, because APFS folds case and two spellings would otherwise be one account on disk.
+        let id = canonical_user_id(&sync.profile.id)?;
         let existing = self.store.load_account(&id).ok().flatten();
+        // A second server must not claim the user id of an account that belongs to another
+        // server: it would take over that account's local record and, on macOS, its refresh
+        // token. A legitimate email change on the same server keeps the id, so only the server
+        // is compared.
+        if existing
+            .as_ref()
+            .is_some_and(|known| !crate::store::same_server(&known.server, account.server))
+        {
+            return Err(Error::protocol(
+                "the server reports the id of an account that belongs to another server",
+            ));
+        }
         let kept_upgrade = self.store.kept_upgrade_token(&id).unwrap_or_else(|error| {
             tracing::warn!(%error, "the kept upgrade token can't be read");
             None
@@ -897,6 +911,14 @@ fn empty_profile(record: &AccountRecord) -> Profile {
 
 /// At login the server just sent the key and the private key together, so a key that doesn't
 /// open the private key means the server sent an inconsistent state, not a change elsewhere.
+/// The server's user id as the canonical lowercase hyphenated UUID, so two spellings of the same
+/// id cannot become two account directories (or one, through APFS case folding).
+fn canonical_user_id(id: &str) -> Result<String> {
+    uuid::Uuid::parse_str(id)
+        .map(|id| id.hyphenated().to_string())
+        .map_err(|_| Error::protocol("account id is not a UUID"))
+}
+
 fn login_state_error(error: Error) -> Error {
     match error {
         Error::UnsupportedEncryption(UnsupportedEncryption::KeysChanged) => {

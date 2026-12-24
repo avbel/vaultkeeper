@@ -68,7 +68,7 @@ impl AccountsIndex {
     }
 }
 
-fn same_server(a: &Url, b: &Url) -> bool {
+pub(crate) fn same_server(a: &Url, b: &Url) -> bool {
     a.origin() == b.origin() && a.path().trim_end_matches('/') == b.path().trim_end_matches('/')
 }
 
