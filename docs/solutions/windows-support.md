@@ -488,7 +488,7 @@ open-source program (theirs or the project's) [i]; it decides what SmartScreen r
 - Hello, `webauthn.dll` and named pipes have no architecture-specific code paths [i]. Still test Hello on a Snapdragon machine
   (face and fingerprint drivers differ). `/CETCOMPAT` is x64-only.
 - As built: `[target.aarch64-pc-windows-msvc]` flags without x86-64-v2 and /CETCOMPAT; `VK_WIN_TARGET` in
-  `scripts/check-windows.sh`; ci.yml runs `windows`, `windows-pipes` and `windows-build` as a matrix over `windows-latest`
+  `scripts/check-windows.sh`; ci.yml runs `windows` and `windows-build` as a matrix over `windows-latest`
   (x64) and `windows-11-arm` (arm64) with per-arch cache keys; release.yml builds and packages per arch (two installers,
   `Vaultkeeper-v<ver>-x64-setup.exe` / `-arm64-setup.exe`, one AppId, both signed, both in SHA256SUMS and the winget
   `installers-regex`); the updater picks the asset by `cfg(target_arch)`.
