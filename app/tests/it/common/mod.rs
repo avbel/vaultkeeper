@@ -767,8 +767,7 @@ pub fn enabled(root: &impl ElementRoot, label: &str) -> bool {
 pub fn value_of(root: &impl ElementRoot, label: &str) -> String {
     find(root, label)
         .accessible_value()
-        .map(|value| value.to_string())
-        .unwrap_or_default()
+        .map_or_default(|value| value.to_string())
 }
 
 #[derive(Clone, Copy, Default)]

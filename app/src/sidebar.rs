@@ -124,10 +124,7 @@ impl SidebarData {
             label: label.into(),
             path: path.into(),
             depth: i32::try_from(depth).unwrap_or(i32::MAX),
-            count: count
-                .map(|count| count.to_string())
-                .unwrap_or_default()
-                .into(),
+            count: count.map_or_default(|count| count.to_string()).into(),
             icon,
             busy: false,
             can_add_folder: false,

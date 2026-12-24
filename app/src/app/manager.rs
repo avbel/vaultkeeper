@@ -378,8 +378,7 @@ impl<S: VaultService> App<S> {
                 let notice = manager
                     .selected
                     .as_ref()
-                    .map(|id| manager.breach_notice(id))
-                    .unwrap_or_default();
+                    .map_or_default(|id| manager.breach_notice(id));
                 manager.window.set_detail_notice(notice.into());
                 manager
                     .window

@@ -146,12 +146,7 @@ impl<S: VaultService> App<S> {
         let tone = summary
             .as_ref()
             .map_or(Tone::Neutral, |summary| summary.tone);
-        window.set_security_summary(
-            summary
-                .map(|summary| summary.text)
-                .unwrap_or_default()
-                .into(),
-        );
+        window.set_security_summary(summary.map_or_default(|summary| summary.text).into());
         window.set_security_segments(ModelRc::new(VecModel::from(segments)));
         window.set_security_badge_tone(tone.name().into());
         window.set_security_badge_icon(badge_kind(tone).into());
@@ -346,7 +341,6 @@ impl<S: VaultService> App<S> {
 /// The distribution and kernel, so a pasted report says what it was taken on.
 fn system_line() -> String {
     let kernel = std::fs::read_to_string("/proc/sys/kernel/osrelease")
-        .map(|text| text.trim().to_owned())
-        .unwrap_or_default();
+        .map_or_default(|text| text.trim().to_owned());
     format!("Distribution: {:?}\nKernel: {kernel}\n", current_distro())
 }

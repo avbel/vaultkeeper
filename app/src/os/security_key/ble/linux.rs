@@ -346,13 +346,12 @@ fn strings(properties: &Properties, name: &str) -> Vec<String> {
         .get(name)
         .and_then(|value| value.try_clone().ok())
         .and_then(|value| Vec::<String>::try_from(value).ok())
-        .map(|uuids| {
+        .map_or_default(|uuids| {
             uuids
                 .into_iter()
                 .map(|uuid| uuid.to_ascii_lowercase())
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 fn path(properties: &Properties, name: &str) -> Option<OwnedObjectPath> {

@@ -267,7 +267,7 @@ Linux/Windows (Linux: desktop_native `biometric` with polkit; Windows: Windows H
   and we document this.
 
 ## Additional requirements (agreed during implementation)
-- **Latest stable Rust (1.99.1) and latest crate versions.** The vendored `ssh_agent` keeps its upstream pins
+- **Latest stable Rust (1.101.0) and latest crate versions.** The vendored `ssh_agent` keeps its upstream pins
   (`ssh-key =0.6.7`, `rsa =0.9.6`), and `vk-ssh` uses the same `ssh-key` so parsed keys are interchangeable.
 - **Crate split.** The planned `core` crate is split into `vk-crypto`, `vk-api`, `vk-gen` (TOTP and generator) and
   `vk-vault`. The boundaries are cleaner, and parallel work can't break another crate's build.

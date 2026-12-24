@@ -20,9 +20,16 @@ if [ "$1" = "--test" ]; then
     shift
 fi
 
-BASE=rust:1.99.1-bookworm
+# The base image only supplies Debian and rustup: the pinned toolchain is installed on top, so a new
+# Rust release works before Docker Hub has an image for it.
+BASE=rust:1-bookworm
+RUST=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+if [ -z "$RUST" ]; then
+    echo "No channel found in rust-toolchain.toml." >&2
+    exit 1
+fi
 SCCACHE=v0.10.0
-IMAGE=vaultkeeper-linux-check:1.99.1-sccache
+IMAGE=vaultkeeper-linux-check:$RUST-sccache
 
 # The apt step costs a minute, so it is baked into a local image once.
 if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
@@ -31,7 +38,8 @@ FROM $BASE
 RUN apt-get -qq update && apt-get -qq install -y libfontconfig1-dev libxkbcommon-dev \
     libwayland-dev libdbus-1-dev libudev-dev clang libelf-dev zlib1g-dev bpftool \
     && rm -rf /var/lib/apt/lists/*
-RUN rustup component add clippy rustfmt
+RUN rustup toolchain install $RUST --profile minimal --component clippy --component rustfmt \
+    && rustup default $RUST
 RUN set -e; name=sccache-$SCCACHE-\$(uname -m)-unknown-linux-musl; \
     url=https://github.com/mozilla/sccache/releases/download/$SCCACHE/\$name.tar.gz; \
     curl -fsSL -o /tmp/s.tgz "\$url"; \

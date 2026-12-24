@@ -216,18 +216,16 @@ pub fn remove_user(dir: &Path, uid: u32) -> Result<()> {
 /// Names of the programs in the object, for `verify`.
 #[must_use]
 pub fn program_names(dir: &Path) -> Vec<String> {
-    fs::read_dir(dir)
-        .map(|entries| {
-            let mut names: Vec<String> = entries
-                .filter_map(|entry| {
-                    let name = entry.ok()?.file_name().into_string().ok()?;
-                    name.strip_prefix("link_").map(str::to_owned)
-                })
-                .collect();
-            names.sort();
-            names
-        })
-        .unwrap_or_default()
+    fs::read_dir(dir).map_or_default(|entries| {
+        let mut names: Vec<String> = entries
+            .filter_map(|entry| {
+                let name = entry.ok()?.file_name().into_string().ok()?;
+                name.strip_prefix("link_").map(str::to_owned)
+            })
+            .collect();
+        names.sort();
+        names
+    })
 }
 
 /// The maps every load pins, for `verify`.

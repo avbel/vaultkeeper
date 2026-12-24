@@ -172,8 +172,7 @@ impl RowsModel {
         self.checked
             .borrow()
             .as_ref()
-            .map(|checked| checked.iter().cloned().collect())
-            .unwrap_or_default()
+            .map_or_default(|checked| checked.iter().cloned().collect())
     }
 
     #[must_use]

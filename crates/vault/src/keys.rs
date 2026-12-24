@@ -135,7 +135,7 @@ impl KeyRing {
         let mut ring = Self {
             slots: Slots::default(),
             cose_user_key: user.is_cose(),
-            state: previous.map(|old| old.state).unwrap_or_default(),
+            state: previous.map_or_default(|old| old.state),
         };
         ring.slots.put(USER_SLOT.to_owned(), user);
         let mut rsa: Option<PrivateKey> = None;

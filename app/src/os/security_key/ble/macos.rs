@@ -141,9 +141,7 @@ define_class!(
             let value = match describe(error) {
                 Some(text) => Err(text),
                 // SAFETY: a property read on the characteristic passed to the delegate.
-                None => Ok(unsafe { characteristic.value() }
-                    .map(|data| data.to_vec())
-                    .unwrap_or_default()),
+                None => Ok(unsafe { characteristic.value() }.map_or_default(|data| data.to_vec())),
             };
             self.send(Event::Value {
                 characteristic: characteristic_uuid(characteristic),

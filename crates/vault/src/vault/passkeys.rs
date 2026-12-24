@@ -142,8 +142,7 @@ impl Vault {
                         summary: entry.summary.clone(),
                         credential_id: passkey.credential_id,
                         user_name: decrypt_field(passkey.fields, "userName", &key)
-                            .map(|name| name.to_string())
-                            .unwrap_or_default(),
+                            .map_or_default(|name| name.to_string()),
                         discoverable: decrypt_field(passkey.fields, "discoverable", &key)
                             .is_some_and(|value| value.as_str() == "true"),
                     });

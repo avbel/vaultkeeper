@@ -102,8 +102,7 @@ fn recorder(window: &vaultkeeper::ui::SettingsWindow, label: &str) -> ElementHan
 fn value_of(window: &vaultkeeper::ui::SettingsWindow, label: &str) -> String {
     recorder(window, label)
         .accessible_value()
-        .map(|value| value.to_string())
-        .unwrap_or_default()
+        .map_or_default(|value| value.to_string())
 }
 
 fn saved(h: &Harness) -> Settings {

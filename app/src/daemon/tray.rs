@@ -172,8 +172,7 @@ pub(super) fn ssh_forget_label(keys: usize) -> String {
 fn update_item_label(auto_update: bool, status: Option<&super::update::Status>) -> String {
     status
         .filter(|_| auto_update)
-        .map(super::update::Status::tray_label)
-        .unwrap_or_default()
+        .map_or_default(super::update::Status::tray_label)
 }
 
 fn snapshot(daemon: &Daemon) -> Snapshot {

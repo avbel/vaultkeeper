@@ -202,8 +202,7 @@ impl<S: VaultService> App<S> {
             self.ssh_notice
                 .borrow()
                 .as_ref()
-                .map(ToString::to_string)
-                .unwrap_or_default()
+                .map_or_default(ToString::to_string)
                 .into(),
         );
         window.set_cli_access(settings.cli_access);

@@ -161,7 +161,7 @@ fn record(
     counts: &mut HashMap<Arc<str>, u32>,
     fresh: &mut HashMap<CacheKey, u32>,
 ) {
-    for item in by_prefix.get(prefix).map(Vec::as_slice).unwrap_or_default() {
+    for item in by_prefix.get(prefix).map_or_default(Vec::as_slice) {
         let count = range.get(item.suffix().as_str()).copied().unwrap_or(0);
         counts.insert(Arc::clone(&item.id), count);
         fresh.insert((Arc::clone(&item.id), item.revision_date.clone()), count);

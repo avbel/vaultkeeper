@@ -312,9 +312,7 @@ fn session_child() {
     };
     let session = Session::from_env();
     let runtime = session.runtime_dir.clone().unwrap_or_default();
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
+    let home = std::env::var_os("HOME").map_or_default(PathBuf::from);
     let creds = crate::creds::Detection::system();
     let tools: Vec<PathBuf> = creds
         .creds()

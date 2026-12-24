@@ -271,8 +271,7 @@ impl<S: VaultService> App<S> {
                 .folders
                 .iter()
                 .find(|folder| folder.id == *id)
-                .map(|folder| format!("{}/", folder.name))
-                .unwrap_or_default(),
+                .map_or_default(|folder| format!("{}/", folder.name)),
             _ => String::new(),
         };
         window.set_batch_naming_prefix(prefix.into());

@@ -155,7 +155,7 @@ fn label_prompt(
     window.set_process(process.to_string().into());
     window.set_key_name(request.key_name.to_string().into());
     let purpose = request.purpose.as_ref();
-    window.set_purpose(purpose.map(ToString::to_string).unwrap_or_default().into());
+    window.set_purpose(purpose.map_or_default(ToString::to_string).into());
     let choices = remember_choices(settings.lock_timeout == LockTimeout::Never);
     window.set_remember_options(ModelRc::new(VecModel::from(
         choices

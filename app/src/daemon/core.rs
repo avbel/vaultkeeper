@@ -1155,7 +1155,7 @@ impl Daemon {
             ),
             // A key without a label cannot be shown to be unprotected.
             reprompt: label.as_ref().is_none_or(|label| label.reprompt),
-            fingerprint: label.map(|label| label.fingerprint).unwrap_or_default(),
+            fingerprint: label.map_or_default(|label| label.fingerprint),
             cipher_id: cipher_id.clone(),
             purpose: request.purpose,
             return_to,

@@ -224,8 +224,7 @@ impl<S: VaultService> App<S> {
             state.set_item_title(
                 viewer
                     .selected_item()
-                    .map(|item| item.draft.name.as_str())
-                    .unwrap_or_default()
+                    .map_or_default(|item| item.draft.name.as_str())
                     .into(),
             );
             state.set_item_fields(ModelRc::new(VecModel::from(viewer.fields())));

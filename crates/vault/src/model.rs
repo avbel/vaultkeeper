@@ -631,6 +631,88 @@ impl std::fmt::Debug for SendDraft {
     }
 }
 
+/// The scheduled backup of the active account, as its backup state file records it; readable while locked.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BackupStatus {
+    /// A backup password is stored; without one the schedule has nothing to encrypt with.
+    pub password_set: bool,
+    pub last_success: Option<SystemTime>,
+    /// The last scheduled run that failed, until one succeeds.
+    pub last_error: Option<BackupFailure>,
+    /// Items, web addresses and attachments the last scheduled backup could not read or verify and
+    /// left out.
+    pub skipped: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupFailure {
+    /// English; shown when `problem` is not known.
+    pub message: String,
+    pub problem: Option<crate::BackupProblem>,
+    pub at: SystemTime,
+}
+
+pub enum BackupMode {
+    /// With the stored backup password; keeps the newest `keep` scheduled backups in the folder
+    /// and writes nothing when the vault has not changed since the last one.
+    Scheduled { keep: u32 },
+    /// "Export vault": checks the master password first, encrypts with `password`, never prunes.
+    Export {
+        master_password: Zeroizing<String>,
+        password: Zeroizing<String>,
+    },
+}
+
+pub struct BackupRequest {
+    /// Must exist: a missing folder (an unplugged drive) is an error, never created.
+    pub folder: PathBuf,
+    pub mode: BackupMode,
+}
+
+pub struct RestoreRequest {
+    /// A Bitwarden JSON export, a Vaultkeeper backup's JSON, or Bitwarden's zip with attachments.
+    pub file: PathBuf,
+    /// The file's password. `None` (or empty) tries the stored backup password; a protected file
+    /// it doesn't open is [`crate::Error::InvalidPassword`].
+    pub password: Option<Zeroizing<String>>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RestoreOutcome {
+    pub restored: usize,
+    pub folders_created: usize,
+    pub attachments: usize,
+    /// Items of the file already in the vault (same id or same content); none were changed.
+    pub already_present: usize,
+    /// Items of the file that are in the trash; restoring them from the trash is up to the user.
+    pub in_trash: usize,
+    /// Items that could not be read or created, or have a type this client can't create.
+    pub skipped_items: usize,
+    /// Attachments that could not be matched to an item, read or uploaded.
+    pub skipped_attachments: usize,
+    /// A Vaultkeeper backup whose attachments zip was not next to it.
+    pub attachments_missing: bool,
+    /// Why the run ended early; running it again continues, as restored items are found.
+    pub stopped: Option<crate::RestoreStop>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupOutcome {
+    /// The password-protected JSON.
+    pub file: PathBuf,
+    /// The AES zip of the attachments, when there were any.
+    pub attachments_file: Option<PathBuf>,
+    pub items: usize,
+    /// Items left out (undecryptable, or of a type this client does not know) or written without
+    /// a web address that can't be verified.
+    pub skipped_items: usize,
+    pub attachments: usize,
+    /// Attachments that could not be downloaded or decrypted.
+    pub skipped_attachments: usize,
+    /// Nothing changed since the last scheduled backup, so no new copy was written.
+    pub unchanged: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -794,86 +876,4 @@ mod tests {
         assert_eq!(counts.trash, 1);
         assert_eq!(counts.sends, 4);
     }
-}
-
-/// The scheduled backup of the active account, as its backup state file records it; readable while locked.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct BackupStatus {
-    /// A backup password is stored; without one the schedule has nothing to encrypt with.
-    pub password_set: bool,
-    pub last_success: Option<SystemTime>,
-    /// The last scheduled run that failed, until one succeeds.
-    pub last_error: Option<BackupFailure>,
-    /// Items, web addresses and attachments the last scheduled backup could not read or verify and
-    /// left out.
-    pub skipped: usize,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BackupFailure {
-    /// English; shown when `problem` is not known.
-    pub message: String,
-    pub problem: Option<crate::BackupProblem>,
-    pub at: SystemTime,
-}
-
-pub enum BackupMode {
-    /// With the stored backup password; keeps the newest `keep` scheduled backups in the folder
-    /// and writes nothing when the vault has not changed since the last one.
-    Scheduled { keep: u32 },
-    /// "Export vault": checks the master password first, encrypts with `password`, never prunes.
-    Export {
-        master_password: Zeroizing<String>,
-        password: Zeroizing<String>,
-    },
-}
-
-pub struct BackupRequest {
-    /// Must exist: a missing folder (an unplugged drive) is an error, never created.
-    pub folder: PathBuf,
-    pub mode: BackupMode,
-}
-
-pub struct RestoreRequest {
-    /// A Bitwarden JSON export, a Vaultkeeper backup's JSON, or Bitwarden's zip with attachments.
-    pub file: PathBuf,
-    /// The file's password. `None` (or empty) tries the stored backup password; a protected file
-    /// it doesn't open is [`crate::Error::InvalidPassword`].
-    pub password: Option<Zeroizing<String>>,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct RestoreOutcome {
-    pub restored: usize,
-    pub folders_created: usize,
-    pub attachments: usize,
-    /// Items of the file already in the vault (same id or same content); none were changed.
-    pub already_present: usize,
-    /// Items of the file that are in the trash; restoring them from the trash is up to the user.
-    pub in_trash: usize,
-    /// Items that could not be read or created, or have a type this client can't create.
-    pub skipped_items: usize,
-    /// Attachments that could not be matched to an item, read or uploaded.
-    pub skipped_attachments: usize,
-    /// A Vaultkeeper backup whose attachments zip was not next to it.
-    pub attachments_missing: bool,
-    /// Why the run ended early; running it again continues, as restored items are found.
-    pub stopped: Option<crate::RestoreStop>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BackupOutcome {
-    /// The password-protected JSON.
-    pub file: PathBuf,
-    /// The AES zip of the attachments, when there were any.
-    pub attachments_file: Option<PathBuf>,
-    pub items: usize,
-    /// Items left out (undecryptable, or of a type this client does not know) or written without
-    /// a web address that can't be verified.
-    pub skipped_items: usize,
-    pub attachments: usize,
-    /// Attachments that could not be downloaded or decrypted.
-    pub skipped_attachments: usize,
-    /// Nothing changed since the last scheduled backup, so no new copy was written.
-    pub unchanged: bool,
 }

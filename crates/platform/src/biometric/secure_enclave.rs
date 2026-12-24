@@ -161,8 +161,7 @@ impl Diag {
 
     fn text(&self) -> String {
         CStr::from_bytes_until_nul(&self.0)
-            .map(|text| text.to_string_lossy().into_owned())
-            .unwrap_or_default()
+            .map_or_default(|text| text.to_string_lossy().into_owned())
     }
 
     fn log(&self, status: i32, operation: &str) {

@@ -770,8 +770,7 @@ impl VaultService for FakeVault {
         self.record(format!("upload {} {}", id.0, source.display()));
         let file_name = source
             .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
+            .map_or_default(|name| name.to_string_lossy().into_owned());
         Ok(AttachmentView {
             id: "a2".into(),
             file_name: file_name.into(),

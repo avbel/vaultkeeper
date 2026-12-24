@@ -161,9 +161,7 @@ fn harden_daemon(data_dir: &Path, socket_dir: &Path) -> anyhow::Result<()> {
 fn sandbox(data_dir: &Path, socket_dir: &Path) -> crate::os::self_protection::Sandbox {
     use crate::os::self_protection::Sandbox;
     use vk_platform::{desktop_file, sandbox};
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
+    let home = std::env::var_os("HOME").map_or_default(PathBuf::from);
     let binary = vk_platform::install_kind::current_install_path();
     let install = binary
         .as_deref()

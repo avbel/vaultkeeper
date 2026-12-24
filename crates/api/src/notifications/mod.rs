@@ -119,7 +119,7 @@ pub enum ListenError {
     #[error("connection closed")]
     Closed,
     /// The hub sent a SignalR close message (type 7).
-    #[error("server closed the hub connection{}", .0.as_deref().map(|e| format!(": {e}")).unwrap_or_default())]
+    #[error("server closed the hub connection{}", .0.as_deref().map_or_default(|e| format!(": {e}")))]
     ServerClose(Option<String>),
     /// Nothing, not even a pong, arrived within `stale_after`.
     #[error("no data from the server for {0:?}")]

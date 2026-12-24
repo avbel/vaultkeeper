@@ -247,8 +247,7 @@ fn pascal_case(value: Value) -> Value {
                     let mut chars = key.chars();
                     let key = chars
                         .next()
-                        .map(|first| first.to_uppercase().chain(chars).collect())
-                        .unwrap_or_default();
+                        .map_or_default(|first| first.to_uppercase().chain(chars).collect());
                     (key, pascal_case(child))
                 })
                 .collect(),

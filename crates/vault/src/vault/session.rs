@@ -467,9 +467,8 @@ impl Inner {
             .into_iter()
             .chain(kept_upgrade)
             .find(|token| upgraded_key(&user_key, token).is_some());
-        let (settings, pin_unlock, known) = existing
-            .map(|known| (known.settings, known.pin_unlock, known.verified))
-            .unwrap_or_default();
+        let (settings, pin_unlock, known) =
+            existing.map_or_default(|known| (known.settings, known.pin_unlock, known.verified));
         let private_key = tokens
             .private_key
             .clone()

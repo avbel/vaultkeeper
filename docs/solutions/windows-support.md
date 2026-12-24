@@ -478,7 +478,7 @@ open-source program (theirs or the project's) [i]; it decides what SmartScreen r
 
 **In scope (step 9a).** Built natively per architecture; the research below is what the implementation follows.
 
-- Toolchain: `aarch64-pc-windows-msvc` became Tier 1 in Rust 1.91 (2025-10-30) [v]. The repo pins 1.99.1.
+- Toolchain: `aarch64-pc-windows-msvc` became Tier 1 in Rust 1.91 (2025-10-30) [v]. The repo pins 1.101.0.
 - CI: `windows-11-arm` hosted runners are GA for public repositories since 2025-08-07 [v].
 - Native code: `cargo tree --target aarch64-pc-windows-msvc` shows `aws-lc-sys` (via `aws-lc-rs`, used by `rustls` for
   `reqwest`, the websocket and the CLI's TLS, and by `rcgen`) as the only crate that builds C [v]. On ARM64 it needs clang-cl

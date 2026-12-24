@@ -804,12 +804,10 @@ impl<S: VaultService> App<S> {
     }
 
     fn submit_accept(&self) {
-        let link = self
-            .manager
-            .borrow()
-            .as_ref()
-            .map(|manager| manager.window.global::<EmergencyState>().get_accept_link())
-            .unwrap_or_default();
+        let link =
+            self.manager.borrow().as_ref().map_or_default(|manager| {
+                manager.window.global::<EmergencyState>().get_accept_link()
+            });
         match view::parse_invitation(&link) {
             Ok(invitation) => self.emergency_write(
                 EmergencyRequest::Accept {

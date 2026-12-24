@@ -99,8 +99,7 @@ impl<S: VaultService> App<S> {
             backup
                 .folder
                 .as_deref()
-                .map(|folder| folder.display().to_string())
-                .unwrap_or_default()
+                .map_or_default(|folder| folder.display().to_string())
                 .into(),
         );
         state.set_schedule_index(backup.schedule.index());
@@ -401,8 +400,7 @@ impl<S: VaultService> App<S> {
             .borrow()
             .as_deref()
             .and_then(|file| file.file_name())
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
+            .map_or_default(|name| name.to_string_lossy().into_owned());
         if !matches!(result, Err(Error::InvalidPassword)) {
             self.restore_file.replace(None);
         }
