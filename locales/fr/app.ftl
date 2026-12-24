@@ -966,6 +966,8 @@ error-wrong-credentials = E-mail ou mot de passe principal incorrect
 error-offline = Hors ligne : le coffre est en lecture seule tant que le serveur est injoignable
 error-conflict = Cet élément a été modifié ailleurs depuis son ouverture ; vos modifications n'ont pas été enregistrées
 error-kdf-downgrade = Le serveur demande un chiffrement du mot de passe principal plus faible qu'auparavant pour ce compte ; le mot de passe n'a donc pas été envoyé. Si vous l'avez abaissé vous-même, déconnectez ce compte dans vaultkeeper et reconnectez-vous
+error-other-server = Ce compte est déjà sur cet appareil avec l'adresse de serveur { $server }. Si votre serveur a changé d'adresse, déconnectez d'abord ce compte, puis connectez-vous ici. Sinon, ne faites pas confiance à ce serveur
+error-unverified-address = « { $login } » contient une adresse web qui ne peut pas être vérifiée. Modifiez l'identifiant (restaurez-le d'abord s'il est dans la corbeille), saisissez l'adresse dans le champ vide, enregistrez-le, puis réessayez
 error-pin-unavailable = Le déverrouillage par PIN est désactivé pour ce compte. Déverrouillez avec votre mot de passe principal et définissez un PIN dans Réglages
 error-account-v2-unsupported = { -app-name } ne peut pas encore ouvrir ce compte : il utilise le chiffrement plus récent de Bitwarden. Mettez { -app-name } à jour, ou utilisez pour l'instant les apps Bitwarden officielles
 error-key-algorithm-unsupported = La clé de chiffrement de ce compte utilise un algorithme que { -app-name } ne prend pas en charge ({ $alg })
@@ -985,7 +987,6 @@ upgrade-blocked-no-master-password = le compte n'a pas de mot de passe principal
 upgrade-blocked-account-recovery = le compte est inscrit à la récupération de compte d'une organisation
 upgrade-blocked-emergency-access = le compte donne un accès d'urgence à quelqu'un
 upgrade-blocked-item-not-convertible = un élément contient des données que le nouveau format ne peut pas stocker, comme une date inhabituelle
-upgrade-blocked-unverified-address = un identifiant contient une adresse web qui ne peut pas être vérifiée ; modifiez-le, saisissez l'adresse dans le champ vide et enregistrez-le
 item-newer-format = Élément enregistré par une version plus récente de Bitwarden
 
 ## Scheduled backups status & tray warnings
@@ -993,7 +994,7 @@ backup-tray-not-set-up = Sauvegardes non configurées — ouvrir Réglages
 backup-tray-failed = Échec de la sauvegarde : { $error }
 backup-tray-no-backup-yet = Aucune sauvegarde — déverrouillez pour sauvegarder
 backup-tray-days-ago = Dernière sauvegarde il y a { $days } jours
-backup-tray-skipped = La dernière sauvegarde a omis { $count } éléments ou fichiers illisibles
+backup-tray-skipped = La dernière sauvegarde a omis { $count } éléments, adresses web ou fichiers illisibles
 backup-password-mismatch = Les mots de passe diffèrent
 backup-password-too-short = Utilisez au moins 8 caractères
 backup-status-failed = Échec de la dernière sauvegarde : { $error }
@@ -1425,7 +1426,7 @@ sidebar-offline-folders = Les dossiers ne peuvent pas être modifiés hors ligne
 settings-backup-unchanged = Rien n'a changé depuis la dernière sauvegarde
 settings-backup-saved-both = { $file } et { $attachments } enregistrés
 settings-backup-saved-one = { $file } enregistré
-settings-backup-left-out = { $saved }. Omis car illisibles : { $items } éléments et { $attachments } pièces jointes
+settings-backup-left-out = { $saved }. Omis car illisibles ou non vérifiables : { $items } éléments ou adresses web et { $attachments } pièces jointes
 settings-backup-restored = Restaurés : { $items } éléments, { $folders } dossiers et { $attachments } pièces jointes
 # Two sentences of one restore result.
 settings-backup-sentences = { $first }. { $second }

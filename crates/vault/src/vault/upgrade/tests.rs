@@ -242,3 +242,47 @@ async fn handing_out_the_user_key_waits_for_an_unfinished_upgrade() {
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// A commitment to the V1 key left behind would report the user's own V2 key as a server's.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_switch_confirms_a_device_login() {
+    let old_key = SymmetricKey::generate();
+    let (vault, dir) = unlocked_vault(copy_key(&old_key).unwrap());
+    let unconfirmed = || {
+        let state = vault.inner.read_state();
+        state
+            .active
+            .as_ref()
+            .unwrap()
+            .record
+            .unconfirmed_key
+            .clone()
+    };
+    vault
+        .inner
+        .write_state()
+        .active
+        .as_mut()
+        .unwrap()
+        .record
+        .unconfirmed_key = Some(crate::store::key_commitment(&old_key));
+    let new_key = SymmetricKey::generate_xaes_256_gcm();
+    let ctx = vault.inner.unlocked_ctx().unwrap();
+    vault
+        .inner
+        .switch_to(
+            &ctx,
+            crate::upgrade::Switch {
+                user_key: copy_key(&new_key).unwrap(),
+                master_key_wrapped: "unused".into(),
+                private_key: "unused".into(),
+                account_keys: vk_api::models::AccountKeys::default(),
+                verified: crate::store::KnownState::default(),
+                token: token(&old_key, &new_key),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(unconfirmed(), None);
+    std::fs::remove_dir_all(dir).unwrap();
+}

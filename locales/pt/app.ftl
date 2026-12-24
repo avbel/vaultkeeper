@@ -966,6 +966,8 @@ error-wrong-credentials = Email ou senha principal incorretos
 error-offline = Offline: o cofre é somente leitura até o servidor responder
 error-conflict = Este item foi alterado em outro lugar depois que você o abriu; suas edições não foram salvas
 error-kdf-downgrade = O servidor pede uma criptografia da senha principal mais fraca do que a usada antes nesta conta, então a senha não foi enviada. Se você mesmo a reduziu, saia desta conta no vaultkeeper e entre de novo
+error-other-server = Esta conta já está neste dispositivo com o endereço de servidor { $server }. Se o seu servidor mudou de endereço, saia primeiro dessa conta e depois entre aqui. Caso contrário, não confie neste servidor
+error-unverified-address = “{ $login }” tem um endereço web que não pode ser verificado. Edite o login (restaure-o antes se estiver na lixeira), digite o endereço no campo vazio, salve e tente de novo
 error-pin-unavailable = O desbloqueio com PIN está desligado nesta conta. Desbloqueie com sua senha principal e defina um PIN em Ajustes
 error-account-v2-unsupported = O { -app-name } ainda não consegue abrir esta conta: ela usa a criptografia mais nova do Bitwarden. Atualize o { -app-name } ou use por enquanto os apps oficiais do Bitwarden
 error-key-algorithm-unsupported = A chave de criptografia desta conta usa um algoritmo que o { -app-name } não aceita ({ $alg })
@@ -985,7 +987,6 @@ upgrade-blocked-no-master-password = a conta não tem senha principal
 upgrade-blocked-account-recovery = a conta está inscrita na recuperação de contas de uma organização
 upgrade-blocked-emergency-access = a conta dá acesso de emergência a alguém
 upgrade-blocked-item-not-convertible = um item tem dados que o novo formato não consegue guardar, como uma data em forma incomum
-upgrade-blocked-unverified-address = um login tem um endereço web que não pode ser verificado; edite-o, digite o endereço no campo vazio e salve
 item-newer-format = Item salvo por uma versão mais nova do Bitwarden
 
 ## Scheduled backups status & tray warnings
@@ -993,7 +994,7 @@ backup-tray-not-set-up = Backup não configurado — abra Ajustes
 backup-tray-failed = Falha no backup: { $error }
 backup-tray-no-backup-yet = Nenhum backup ainda — desbloqueie para fazer
 backup-tray-days-ago = Último backup há { $days } dias
-backup-tray-skipped = O último backup deixou de fora { $count } itens ou arquivos ilegíveis
+backup-tray-skipped = O último backup deixou de fora { $count } itens, endereços web ou arquivos ilegíveis
 backup-password-mismatch = As senhas são diferentes
 backup-password-too-short = Use pelo menos 8 caracteres
 backup-status-failed = Falha no último backup: { $error }
@@ -1425,7 +1426,7 @@ sidebar-offline-folders = Pastas não podem ser alteradas offline
 settings-backup-unchanged = Nada mudou desde o último backup
 settings-backup-saved-both = { $file } e { $attachments } salvos
 settings-backup-saved-one = { $file } salvo
-settings-backup-left-out = { $saved }. Fora por estarem ilegíveis: { $items } itens e { $attachments } anexos
+settings-backup-left-out = { $saved }. Fora por estarem ilegíveis ou não verificáveis: { $items } itens ou endereços web e { $attachments } anexos
 settings-backup-restored = Restaurados: { $items } itens, { $folders } pastas e { $attachments } anexos
 # Two sentences of one restore result.
 settings-backup-sentences = { $first }. { $second }

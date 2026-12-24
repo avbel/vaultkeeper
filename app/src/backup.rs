@@ -306,7 +306,7 @@ mod tests {
         };
         assert_eq!(
             tray_warning(&daily, Some(&partial), now).as_deref(),
-            Some("Last backup left out 3 unreadable items or files")
+            Some("Last backup left out 3 unreadable items, web addresses or files")
         );
     }
 

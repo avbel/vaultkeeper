@@ -498,6 +498,12 @@ pub fn error_text(error: &Error) -> Message {
         Error::Offline => vk_i18n::msg("error-offline"),
         Error::Conflict => vk_i18n::msg("error-conflict"),
         Error::KdfDowngrade => vk_i18n::msg("error-kdf-downgrade"),
+        Error::OtherServer(server) => {
+            vk_i18n::msg("error-other-server").with("server", server.as_str())
+        }
+        Error::UnverifiedAddress(login) => {
+            vk_i18n::msg("error-unverified-address").with("login", login.0.as_str())
+        }
         Error::PinUnavailable => vk_i18n::msg("error-pin-unavailable"),
         Error::UnsupportedEncryption(reason) => unsupported_encryption_text(*reason),
         Error::InvalidPin { attempts_left } => {
@@ -649,7 +655,6 @@ pub(crate) fn upgrade_blocker_text(blocker: UpgradeBlocker) -> Message {
         UpgradeBlocker::AccountRecovery => "upgrade-blocked-account-recovery",
         UpgradeBlocker::EmergencyAccess => "upgrade-blocked-emergency-access",
         UpgradeBlocker::ItemNotConvertible => "upgrade-blocked-item-not-convertible",
-        UpgradeBlocker::UnverifiedAddress => "upgrade-blocked-unverified-address",
     })
 }
 

@@ -43,7 +43,7 @@ struct Run {
     outcome: BackupOutcome,
     digest: String,
     items: usize,
-    /// Items and attachments left out; with a lasting cause (an unreadable item or a file the
+    /// Items, web addresses and attachments left out; with a lasting cause (an unreadable item or a file the
     /// server no longer has) every later run leaves them out too.
     skipped: usize,
 }

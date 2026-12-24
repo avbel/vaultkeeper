@@ -14,7 +14,7 @@ use std::io;
 
 use serde::{Deserialize, Serialize, de::Error as _};
 use vk_vault::{
-    BackupProblem, DeviceLoginProblem, EmergencyProblem, Error, UnsupportedEncryption,
+    BackupProblem, DeviceLoginProblem, EmergencyProblem, Error, LoginName, UnsupportedEncryption,
     UpgradeBlocker,
 };
 
@@ -67,6 +67,8 @@ pub enum WireError {
     Offline,
     Conflict,
     KdfDowngrade,
+    OtherServer(String),
+    UnverifiedAddress(LoginName),
     Logout(Vec<WireError>),
     InvalidPin { attempts_left: u8 },
     PinUnavailable,
@@ -102,7 +104,6 @@ pub enum UpgradeBlockerDto {
     AccountRecovery,
     EmergencyAccess,
     ItemNotConvertible,
-    UnverifiedAddress,
 }
 
 impl From<UpgradeBlocker> for UpgradeBlockerDto {
@@ -115,7 +116,6 @@ impl From<UpgradeBlocker> for UpgradeBlockerDto {
             UpgradeBlocker::AccountRecovery => Self::AccountRecovery,
             UpgradeBlocker::EmergencyAccess => Self::EmergencyAccess,
             UpgradeBlocker::ItemNotConvertible => Self::ItemNotConvertible,
-            UpgradeBlocker::UnverifiedAddress => Self::UnverifiedAddress,
         }
     }
 }
@@ -130,7 +130,6 @@ impl From<UpgradeBlockerDto> for UpgradeBlocker {
             UpgradeBlockerDto::AccountRecovery => Self::AccountRecovery,
             UpgradeBlockerDto::EmergencyAccess => Self::EmergencyAccess,
             UpgradeBlockerDto::ItemNotConvertible => Self::ItemNotConvertible,
-            UpgradeBlockerDto::UnverifiedAddress => Self::UnverifiedAddress,
         }
     }
 }
@@ -277,6 +276,8 @@ impl From<&Error> for WireError {
             Error::Offline => Self::Offline,
             Error::Conflict => Self::Conflict,
             Error::KdfDowngrade => Self::KdfDowngrade,
+            Error::OtherServer(server) => Self::OtherServer(server.clone()),
+            Error::UnverifiedAddress(login) => Self::UnverifiedAddress(login.clone()),
             Error::Logout(errors) => Self::Logout(errors.0.iter().map(Self::from).collect()),
             Error::InvalidPin { attempts_left } => Self::InvalidPin {
                 attempts_left: *attempts_left,
@@ -301,6 +302,8 @@ impl From<WireError> for Error {
             WireError::ReadOnly => Self::ReadOnly,
             WireError::Conflict => Self::Conflict,
             WireError::KdfDowngrade => Self::KdfDowngrade,
+            WireError::OtherServer(server) => Self::OtherServer(server),
+            WireError::UnverifiedAddress(login) => Self::UnverifiedAddress(login),
             WireError::InvalidPin { attempts_left } => Self::InvalidPin { attempts_left },
             WireError::PinUnavailable => Self::PinUnavailable,
             WireError::DeviceLogin(problem) => Self::DeviceLogin(problem),
@@ -586,6 +589,14 @@ mod tests {
                 std::mem::discriminant(&error)
             );
         }
+    }
+
+    #[test]
+    fn errors_that_name_a_server_or_a_login_keep_the_name() {
+        let server = proxied(&Error::OtherServer("https://old.example/".to_owned()));
+        assert!(matches!(server, Error::OtherServer(name) if name == "https://old.example/"));
+        let login = proxied(&Error::UnverifiedAddress(LoginName("Bank".to_owned())));
+        assert!(matches!(login, Error::UnverifiedAddress(name) if name.0 == "Bank"));
     }
 
     #[test]

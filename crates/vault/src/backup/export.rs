@@ -16,7 +16,7 @@ use crate::{
     Result,
     keys::{KeyRing, decrypt_text},
     model::RESERVED_FIELDS,
-    passthrough::readable_uri,
+    passthrough::{has_unverified_uri, is_keyed, readable_uri},
     record::{self, RecordKind},
 };
 
@@ -55,7 +55,9 @@ pub(crate) struct ArchiveNote {
 pub(crate) struct Export {
     pub json: Text,
     pub items: usize,
-    /// Items that could not be decrypted or have a type this client does not know.
+    /// Items that could not be decrypted or have a type this client does not know, and items
+    /// written without a web address that fails its checksum. A scheduled backup prunes older
+    /// ones only when this count did not grow, so the first to lose an address keeps them.
     pub skipped: usize,
 }
 
@@ -170,7 +172,13 @@ pub(crate) fn build(
     let mut skipped = 0;
     for cipher in &contents.ciphers {
         match item(cipher, keys) {
-            Ok(Some(item)) => items.push(item),
+            Ok(Some(item)) => {
+                if leaves_out_an_address(cipher, keys) {
+                    tracing::warn!(item = %cipher.id, "the backup leaves out an unverified address");
+                    skipped += 1;
+                }
+                items.push(item);
+            }
             Ok(None) => skipped += 1,
             Err(error) => {
                 tracing::warn!(%error, "an item could not be decrypted for the backup");
@@ -193,6 +201,17 @@ pub(crate) fn build(
         items: exported,
         skipped,
     })
+}
+
+fn leaves_out_an_address(cipher: &Cipher, keys: &KeyRing) -> bool {
+    let uris = cipher
+        .login
+        .as_ref()
+        .and_then(|login| login.uris.as_deref());
+    is_keyed(cipher)
+        && keys
+            .cipher_key(cipher)
+            .is_ok_and(|key| has_unverified_uri(uris, &key).is_ok_and(|found| found))
 }
 
 /// Changes whenever an item, a folder or an attachment is added, edited or removed; equal
@@ -865,6 +884,11 @@ mod tests {
             ciphers: vec![item],
         };
         let (value, export) = document(&contents, &keys, None);
+        assert_eq!(
+            (export.items, export.skipped),
+            (1, 1),
+            "the address left out counts, so older backups are kept"
+        );
         for secret in ["s3cret", "4321", "\"older\"", "Example.com"] {
             assert!(!export.json.contains(secret), "{secret}");
         }

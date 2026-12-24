@@ -274,7 +274,7 @@ All matching runs in the daemon. New file `crates/vault/src/uri_match.rs`, pure 
 Dependencies to add in the workspace `Cargo.toml` and `crates/vault/Cargo.toml`: `psl` (VERIFY version).
 
 ```rust
-pub enum MatchRule { Domain, Host, StartsWith, Exact, Regex, Never }   // Bitwarden 0..=5
+pub enum MatchRule { Domain, Host, StartsWith, Exact, Never }
 pub enum DefaultMatch { Domain, Host }
 
 pub struct PageUrl { /* origin: url::Url, path: String */ }
@@ -293,7 +293,7 @@ comparing):
 | Host (1) | Host and port are equal (default port when absent). |
 | StartsWith (2) | The page URL starts with the saved URI (both lowercased in scheme and host only). |
 | Exact (3) | The page URL equals the saved URI. A saved URI with no path equals path `/`. |
-| Regex (4) | The rule is not authenticated, so a server could set it to widen a match. It counts only when the saved text is a plain web address, and then as Domain. A real pattern never matches; the user can still pick the login as one saved for another site. |
+| Regex (4) | Nothing authenticates the stored rule, so a server could set it to widen a match. It counts only when the saved text is a plain web address, and then as the default the user chose (Domain or Host). An explicit Domain rule is held to the same default. A real pattern never matches; the user can still pick the login as one saved for another site. |
 | Never (5) | Never. |
 | unknown value | Never. |
 

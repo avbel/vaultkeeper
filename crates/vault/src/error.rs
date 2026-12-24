@@ -1,4 +1,4 @@
-use crate::{BackupProblem, DeviceLoginProblem, EmergencyProblem};
+use crate::{BackupProblem, DeviceLoginProblem, EmergencyProblem, LoginName};
 use std::fmt;
 
 use thiserror::Error;
@@ -29,6 +29,14 @@ pub enum Error {
     /// was derived or sent.
     #[error("{KDF_DOWNGRADE_MESSAGE}")]
     KdfDowngrade,
+    /// The server reports the user id of an account this device holds under another address (the
+    /// one here): the server moved, or it claims an account that isn't its own.
+    #[error("this account is already on this device under another server address")]
+    OtherServer(String),
+    /// A login has a URI whose checksum is missing or wrong, which sharing and the V2 item format
+    /// would turn into a verified one.
+    #[error("a login has a web address that can't be verified")]
+    UnverifiedAddress(LoginName),
     /// A wrong PIN; after the last attempt PIN unlock is turned off instead.
     #[error("Wrong PIN ({attempts_left} attempts left)")]
     InvalidPin { attempts_left: u8 },
@@ -113,8 +121,6 @@ pub enum UpgradeBlocker {
     EmergencyAccess,
     /// A personal item holds something the new item format can't store.
     ItemNotConvertible,
-    /// A login has a URI whose checksum is missing or wrong.
-    UnverifiedAddress,
 }
 
 impl fmt::Display for UpgradeBlocker {
@@ -134,10 +140,6 @@ impl fmt::Display for UpgradeBlocker {
             Self::ItemNotConvertible => {
                 "an item holds data the new item format can't store, such as a date in an \
                  unusual form"
-            }
-            Self::UnverifiedAddress => {
-                "a login has a web address that can't be verified; edit the login, type the \
-                 address into the empty address field and save it"
             }
         })
     }

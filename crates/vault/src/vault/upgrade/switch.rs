@@ -65,6 +65,9 @@ impl Inner {
             active.record.verified = active.record.verified.merged(verified);
             active.record.upgrade_token = Some(token);
             active.record.upgraded_at = Some(unix_now());
+            // The upgrade was built with the master password, which opened the old key: that
+            // confirms a device login. Its commitment would never match the new key.
+            active.record.unconfirmed_key = None;
             self.key_generation.fetch_add(1, Ordering::SeqCst);
             active.record.clone()
         };

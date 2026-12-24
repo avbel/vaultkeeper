@@ -503,7 +503,7 @@ mod tests {
         };
         assert_eq!(
             outcome_text(&full).to_string(),
-            "Saved /b/x.json and /b/x_attachments.zip. Left out: 0 items and 2 attachments that could not be read"
+            "Saved /b/x.json and /b/x_attachments.zip. Left out: 0 items or web addresses and 2 attachments that could not be read or verified"
         );
         let same = BackupOutcome {
             unchanged: true,

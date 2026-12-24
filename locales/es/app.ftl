@@ -966,6 +966,8 @@ error-wrong-credentials = Correo o contraseña maestra incorrectos
 error-offline = Sin conexión: la caja fuerte es de solo lectura hasta que el servidor responda
 error-conflict = Este elemento cambió en otro lugar desde que lo abriste; tus cambios no se guardaron
 error-kdf-downgrade = El servidor pide un cifrado de la contraseña maestra más débil que el usado antes en esta cuenta, así que no se envió la contraseña. Si lo rebajaste tú, cierra la sesión de esta cuenta en vaultkeeper y vuelve a iniciarla
+error-other-server = Esta cuenta ya está en este dispositivo con la dirección de servidor { $server }. Si tu servidor cambió de dirección, cierra primero la sesión de esa cuenta y luego inicia sesión aquí. Si no, no confíes en este servidor
+error-unverified-address = «{ $login }» tiene una dirección web que no se puede verificar. Edita el inicio de sesión (restáuralo antes si está en la papelera), escribe la dirección en el campo vacío, guárdalo y vuelve a intentarlo
 error-pin-unavailable = El desbloqueo con PIN está desactivado en esta cuenta. Desbloquea con tu contraseña maestra y crea un PIN en Ajustes
 error-account-v2-unsupported = { -app-name } aún no puede abrir esta cuenta: usa el cifrado más nuevo de Bitwarden. Actualiza { -app-name } o usa por ahora las apps oficiales de Bitwarden
 error-key-algorithm-unsupported = La clave de cifrado de esta cuenta usa un algoritmo que { -app-name } no admite ({ $alg })
@@ -985,7 +987,6 @@ upgrade-blocked-no-master-password = la cuenta no tiene contraseña maestra
 upgrade-blocked-account-recovery = la cuenta está inscrita en la recuperación de cuentas de una organización
 upgrade-blocked-emergency-access = la cuenta da acceso de emergencia a alguien
 upgrade-blocked-item-not-convertible = un elemento tiene datos que el nuevo formato no puede guardar, como una fecha con forma inusual
-upgrade-blocked-unverified-address = un inicio de sesión tiene una dirección web que no se puede verificar; edítelo, escriba la dirección en el campo vacío y guárdelo
 item-newer-format = Elemento guardado con una versión más nueva de Bitwarden
 
 ## Scheduled backups status & tray warnings
@@ -993,7 +994,7 @@ backup-tray-not-set-up = Copias sin configurar — abre Ajustes
 backup-tray-failed = Error de copia: { $error }
 backup-tray-no-backup-yet = Aún sin copia — desbloquea para hacerla
 backup-tray-days-ago = Última copia hace { $days } días
-backup-tray-skipped = La última copia omitió { $count } elementos o archivos ilegibles
+backup-tray-skipped = La última copia omitió { $count } elementos, direcciones web o archivos ilegibles
 backup-password-mismatch = Las contraseñas no coinciden
 backup-password-too-short = Usa al menos 8 caracteres
 backup-status-failed = Falló la última copia: { $error }
@@ -1425,7 +1426,7 @@ sidebar-offline-folders = Las carpetas no se pueden cambiar sin conexión
 settings-backup-unchanged = Sin cambios desde la última copia
 settings-backup-saved-both = Guardados { $file } y { $attachments }
 settings-backup-saved-one = Guardado { $file }
-settings-backup-left-out = { $saved }. Omitidos por ilegibles: { $items } elementos y { $attachments } adjuntos
+settings-backup-left-out = { $saved }. Omitidos por ilegibles o no verificables: { $items } elementos o direcciones web y { $attachments } adjuntos
 settings-backup-restored = Restaurados: { $items } elementos, { $folders } carpetas y { $attachments } adjuntos
 # Two sentences of one restore result.
 settings-backup-sentences = { $first }. { $second }

@@ -966,6 +966,8 @@ error-wrong-credentials = Wrong email or master password
 error-offline = Offline: the vault is read-only until the server is reachable
 error-conflict = This item was changed elsewhere since you opened it; your edits were not saved
 error-kdf-downgrade = The server asks for a weaker master password encryption than this account used before, so the password was not sent. If you lowered it yourself, log out of this account in vaultkeeper and log in again
+error-other-server = This account is already on this device with the server address { $server }. If your server moved, log out of that account first, then log in here. If it didn't, don't trust this server
+error-unverified-address = “{ $login }” has a web address that can't be verified. Edit the login (restore it first if it is in the trash), type the address into the empty address field and save it, then try again
 error-pin-unavailable = PIN unlock is off for this account. Unlock with your master password and set a PIN in Settings
 error-account-v2-unsupported = { -app-name } can't open this account yet: it uses Bitwarden's newer account encryption. Update { -app-name }, or use the official Bitwarden apps for now
 error-key-algorithm-unsupported = This account's encryption key uses an algorithm { -app-name } doesn't support ({ $alg })
@@ -985,7 +987,6 @@ upgrade-blocked-no-master-password = the account has no master password
 upgrade-blocked-account-recovery = the account is enrolled in an organization's account recovery
 upgrade-blocked-emergency-access = the account gives emergency access to someone
 upgrade-blocked-item-not-convertible = an item holds data the new item format can't store, such as a date in an unusual form
-upgrade-blocked-unverified-address = a login has a web address that can't be verified; edit the login, type the address into the empty address field and save it
 item-newer-format = Item saved by a newer Bitwarden version
 
 ## Scheduled backups status & tray warnings
@@ -993,7 +994,7 @@ backup-tray-not-set-up = Backups are not set up — open Settings
 backup-tray-failed = Backup failed: { $error }
 backup-tray-no-backup-yet = No backup yet — unlock to back up
 backup-tray-days-ago = Last backup { $days } days ago
-backup-tray-skipped = Last backup left out { $count } unreadable items or files
+backup-tray-skipped = Last backup left out { $count } unreadable items, web addresses or files
 backup-password-mismatch = The two passwords differ
 backup-password-too-short = Use at least 8 characters
 backup-status-failed = Last backup failed: { $error }
@@ -1425,7 +1426,7 @@ sidebar-offline-folders = Folders can't be changed while offline
 settings-backup-unchanged = Nothing changed since the last backup
 settings-backup-saved-both = Saved { $file } and { $attachments }
 settings-backup-saved-one = Saved { $file }
-settings-backup-left-out = { $saved }. Left out: { $items } items and { $attachments } attachments that could not be read
+settings-backup-left-out = { $saved }. Left out: { $items } items or web addresses and { $attachments } attachments that could not be read or verified
 settings-backup-restored = Restored { $items } items, { $folders } folders and { $attachments } attachments
 # Two sentences of one restore result.
 settings-backup-sentences = { $first }. { $second }

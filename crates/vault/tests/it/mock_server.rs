@@ -1852,7 +1852,10 @@ async fn a_second_server_cannot_claim_the_user_id_of_a_known_account() {
     let hostile = Fake::start_as(&USER_ID.to_uppercase()).await;
     hostile.mount_sync(Vec::new()).await;
     let refused = harness.vault.login(hostile.request(), None, None).await;
-    assert!(refused.is_err());
+    assert!(
+        matches!(&refused, Err(Error::OtherServer(known)) if *known == fake.url().to_string()),
+        "{refused:?}"
+    );
     let stored = harness.memory.as_ref().unwrap();
     assert_eq!(
         stored

@@ -41,9 +41,9 @@ use crate::{
     Error, Result, UnsupportedEncryption, UpgradeBlocker,
     account_state::verify_account_state,
     blob::{self, seal_request, seal_request_from},
-    encrypt::REQUEST_OWNED,
+    encrypt::{REQUEST_OWNED, refuse_unverified_uris},
     keys::{copy_key, encrypt_text, parse},
-    passthrough::{Rekey, carry, has_unverified_uri},
+    passthrough::{Rekey, carry},
     store::KnownState,
 };
 
@@ -397,7 +397,10 @@ fn account_data(
         .map(|cipher| {
             rotate_cipher(cipher, sources, new_key).map_err(|error| {
                 tracing::warn!(item = %cipher.id, %error, "an item can't be upgraded");
-                blocked(item_blocker(&error))
+                match error {
+                    Error::UnverifiedAddress(_) => error,
+                    _ => blocked(item_blocker(&error)),
+                }
             })
         })
         .collect::<Result<_>>()?;
@@ -423,7 +426,6 @@ fn account_data(
 const fn item_blocker(error: &Error) -> UpgradeBlocker {
     match error {
         Error::Crypto(_) => UpgradeBlocker::ItemsUnreadable,
-        Error::UnsupportedEncryption(UnsupportedEncryption::UpgradeBlocked(blocker)) => *blocker,
         _ => UpgradeBlocker::ItemNotConvertible,
     }
 }
@@ -445,13 +447,7 @@ fn rotate_cipher(
         let item_key = parse(wrapped)?.unwrap_key(sources.old)?;
         // Sealing would give a URI the server moved a secret into a fresh, valid checksum, and
         // dropping it would lose a real address, so the user has to re-enter it first.
-        let uris = request
-            .login
-            .as_ref()
-            .and_then(|login| login.uris.as_deref());
-        if has_unverified_uri(uris, &item_key)? {
-            return Err(blocked(UpgradeBlocker::UnverifiedAddress));
-        }
+        refuse_unverified_uris(&request, &item_key)?;
         seal_request(&mut request, &item_key)?;
         (item_key, None)
     } else {

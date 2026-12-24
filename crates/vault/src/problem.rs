@@ -61,6 +61,17 @@ pub enum RestoreStop {
     RateLimited,
 }
 
+/// A login's name inside an error, for the user to find it. Vault content, so `Debug` (which goes
+/// to the log) leaves it out.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LoginName(pub String);
+
+impl std::fmt::Debug for LoginName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("LoginName(..)")
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
 pub enum DeviceLoginProblem {
     #[error(

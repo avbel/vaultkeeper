@@ -549,7 +549,10 @@ fn a_login_with_an_unverified_address_blocks_the_upgrade() {
         &account.sync(vec![login], Vec::new()),
         &KeyRotationData::default(),
     );
-    assert_eq!(rejected(result), UpgradeBlocker::UnverifiedAddress);
+    assert!(
+        matches!(&result, Err(Error::UnverifiedAddress(name)) if name.0 == "No checksum"),
+        "names the login to fix"
+    );
 }
 
 fn send_under(key: &SymmetricKey, seed: &[u8]) -> SendItem {

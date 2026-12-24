@@ -17,7 +17,7 @@ use vk_crypto::{EncString, SymmetricKey};
 use zeroize::Zeroizing;
 
 use crate::{
-    Error, Result, blob,
+    Error, LoginName, Result, blob,
     keys::{KeyRing, WriteMode, copy_key, decrypt_text, encrypt_opt, encrypt_text},
     model::{
         CLI_ACCESS_FIELD, CustomField, IdentityData, ItemData, ItemDraft, RecordData, RecordKind,
@@ -207,7 +207,7 @@ pub(crate) fn finish(
     request.data = None;
     if request.organization_id.is_none() && keys.personal_writes() == WriteMode::Blob {
         // The sealed form has no checksum of its own, so it would make the URI look verified.
-        refuse_unverified_uris(request.login.as_ref(), key)?;
+        refuse_unverified_uris(request, key)?;
         blob::seal_request(request, key)?;
     }
     Ok(())
@@ -294,7 +294,7 @@ pub(crate) fn prepare_share(
     shared.fields.retain(|field| field.name != CLI_ACCESS_FIELD);
     let request = build(&shared, Some(base), &item, Some(organization_id))?;
     // The other members hold this key, so a secret moved into the URI field would reach them.
-    refuse_unverified_uris(request.login.as_ref(), &item.key)?;
+    refuse_unverified_uris(&request, &item.key)?;
     Ok(request)
 }
 
@@ -485,14 +485,17 @@ fn login_request(login: &LoginParts<'_>, base: Option<&Cipher>, item: &ItemKeys)
     })
 }
 
-fn refuse_unverified_uris(login: Option<&Login>, key: &SymmetricKey) -> Result<()> {
-    if has_unverified_uri(login.and_then(|login| login.uris.as_deref()), key)? {
-        return Err(Error::unsupported(
-            "This login has a web address that can't be verified: \
-             type it into the empty address field and save the login first",
-        ));
+/// Fails for a login with a URI that does not verify under the item key `key`.
+pub(crate) fn refuse_unverified_uris(request: &CipherRequest, key: &SymmetricKey) -> Result<()> {
+    let uris = request
+        .login
+        .as_ref()
+        .and_then(|login| login.uris.as_deref());
+    if !has_unverified_uri(uris, key)? {
+        return Ok(());
     }
-    Ok(())
+    let name = decrypt_text(request.name.as_deref(), key)?;
+    Err(Error::UnverifiedAddress(LoginName(name.to_string())))
 }
 
 /// Blank URIs are dropped after pairing, so URI `i` keeps the match rule and extras of stored
@@ -1274,6 +1277,11 @@ mod tests {
 
         base.login.as_mut().unwrap().uris.as_mut().unwrap()[0].uri_checksum = None;
         let draft = reveal::draft(&base, &keys).unwrap();
-        assert!(prepare_share(&draft, &base, "org", &keys).is_err());
+        let refused = prepare_share(&draft, &base, "org", &keys).unwrap_err();
+        assert!(matches!(&refused, Error::UnverifiedAddress(name) if name.0 == "GitHub"));
+        assert!(
+            !format!("{refused:?} {refused}").contains("GitHub"),
+            "logged"
+        );
     }
 }

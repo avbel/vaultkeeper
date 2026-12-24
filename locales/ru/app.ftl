@@ -972,6 +972,8 @@ error-wrong-credentials = Неверная почта или мастер-пар
 error-offline = Нет сети: хранилище только для чтения, пока сервер недоступен
 error-conflict = Запись изменили в другом месте, пока она была открыта; ваши изменения не сохранены
 error-kdf-downgrade = Сервер запрашивает более слабое шифрование мастер-пароля, чем раньше у этого аккаунта, поэтому пароль не отправлен. Если вы сами его понизили, выйдите из этого аккаунта в vaultkeeper и войдите снова
+error-other-server = Этот аккаунт уже есть на этом устройстве с адресом сервера { $server }. Если ваш сервер переехал, сначала выйдите из того аккаунта, затем войдите здесь. Если нет, не доверяйте этому серверу
+error-unverified-address = У логина «{ $login }» есть веб-адрес, который не удаётся проверить. Откройте логин для правки (если он в корзине, сначала восстановите), введите адрес в пустое поле, сохраните и попробуйте снова
 error-pin-unavailable = Разблокировка по PIN выключена для этого аккаунта. Разблокируйте мастер-паролем и задайте PIN в Настройках
 error-account-v2-unsupported = { -app-name } пока не может открыть этот аккаунт: в нём новое шифрование Bitwarden. Обновите { -app-name } или пока используйте официальные приложения Bitwarden
 error-key-algorithm-unsupported = Ключ шифрования аккаунта использует алгоритм, который { -app-name } не поддерживает ({ $alg })
@@ -991,7 +993,6 @@ upgrade-blocked-no-master-password = у аккаунта нет мастер-п�
 upgrade-blocked-account-recovery = аккаунт подключён к восстановлению аккаунтов организации
 upgrade-blocked-emergency-access = аккаунт даёт кому-то экстренный доступ
 upgrade-blocked-item-not-convertible = в записи есть данные, которые новый формат не может сохранить, например дата в необычном виде
-upgrade-blocked-unverified-address = у логина есть веб-адрес, который не удаётся проверить; откройте логин для правки, введите адрес в пустое поле и сохраните
 item-newer-format = Запись сохранена более новой версией Bitwarden
 
 ## Scheduled backups status & tray warnings
@@ -999,7 +1000,7 @@ backup-tray-not-set-up = Резервные копии не настроены �
 backup-tray-failed = Копия не создана: { $error }
 backup-tray-no-backup-yet = Копий ещё нет — разблокируйте для создания
 backup-tray-days-ago = Последняя копия { $days } дн. назад
-backup-tray-skipped = В последнюю копию не вошло нечитаемых записей и файлов: { $count }
+backup-tray-skipped = В последнюю копию не вошло нечитаемых записей, веб-адресов и файлов: { $count }
 backup-password-mismatch = Пароли не совпадают
 backup-password-too-short = Не менее 8 символов
 backup-status-failed = Ошибка последней копии: { $error }
@@ -1462,7 +1463,7 @@ sidebar-offline-folders = Папки нельзя изменить без сет
 settings-backup-unchanged = С последней копии ничего не изменилось
 settings-backup-saved-both = Сохранено: { $file } и { $attachments }
 settings-backup-saved-one = Сохранено: { $file }
-settings-backup-left-out = { $saved }. Не удалось прочитать и пропущено: записей — { $items }, вложений — { $attachments }
+settings-backup-left-out = { $saved }. Не удалось прочитать или проверить и пропущено: записей и веб-адресов — { $items }, вложений — { $attachments }
 settings-backup-restored = Восстановлено: записей — { $items }, папок — { $folders }, вложений — { $attachments }
 # Two sentences of one restore result.
 settings-backup-sentences = { $first }. { $second }

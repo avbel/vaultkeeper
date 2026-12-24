@@ -966,6 +966,8 @@ error-wrong-credentials = E-Mail oder Master-Passwort falsch
 error-offline = Offline: Der Tresor ist schreibgeschützt, bis der Server erreichbar ist
 error-conflict = Dieser Eintrag wurde seit dem Öffnen anderswo geändert; Ihre Änderungen wurden nicht gespeichert
 error-kdf-downgrade = Der Server verlangt eine schwächere Verschlüsselung des Master-Passworts, als dieses Konto bisher verwendet hat; das Passwort wurde deshalb nicht gesendet. Wenn Sie sie selbst herabgesetzt haben, melden Sie sich in vaultkeeper von diesem Konto ab und wieder an
+error-other-server = Dieses Konto ist auf diesem Gerät bereits mit der Serveradresse { $server } vorhanden. Wenn Ihr Server umgezogen ist, melden Sie sich zuerst von diesem Konto ab und dann hier an. Andernfalls vertrauen Sie diesem Server nicht
+error-unverified-address = „{ $login }“ enthält eine Webadresse, die nicht überprüft werden kann. Bearbeiten Sie den Login (stellen Sie ihn zuerst wieder her, falls er im Papierkorb liegt), geben Sie die Adresse in das leere Adressfeld ein, speichern Sie und versuchen Sie es erneut
 error-pin-unavailable = Entsperren mit PIN ist für dieses Konto aus. Entsperren Sie mit Ihrem Master-Passwort und legen Sie in den Einstellungen eine PIN fest
 error-account-v2-unsupported = { -app-name } kann dieses Konto noch nicht öffnen: Es verwendet die neuere Kontoverschlüsselung von Bitwarden. Aktualisieren Sie { -app-name } oder nutzen Sie vorerst die offiziellen Bitwarden-Apps
 error-key-algorithm-unsupported = Der Verschlüsselungsschlüssel dieses Kontos verwendet einen Algorithmus, den { -app-name } nicht unterstützt ({ $alg })
@@ -985,7 +987,6 @@ upgrade-blocked-no-master-password = das Konto hat kein Master-Passwort
 upgrade-blocked-account-recovery = das Konto ist für die Kontowiederherstellung einer Organisation registriert
 upgrade-blocked-emergency-access = das Konto gewährt jemandem Notfallzugriff
 upgrade-blocked-item-not-convertible = ein Eintrag enthält Daten, die das neue Eintragsformat nicht speichern kann, etwa ein Datum in ungewöhnlicher Form
-upgrade-blocked-unverified-address = ein Login enthält eine Webadresse, die nicht überprüft werden kann; bearbeiten Sie ihn, geben Sie die Adresse in das leere Feld ein und speichern Sie
 item-newer-format = Eintrag mit einer neueren Bitwarden-Version gespeichert
 
 ## Scheduled backups status & tray warnings
@@ -993,7 +994,7 @@ backup-tray-not-set-up = Backups sind nicht eingerichtet – Einstellungen öffn
 backup-tray-failed = Backup fehlgeschlagen: { $error }
 backup-tray-no-backup-yet = Noch kein Backup – zum Sichern entsperren
 backup-tray-days-ago = Letztes Backup vor { $days } Tagen
-backup-tray-skipped = Im letzten Backup fehlen { $count } nicht lesbare Einträge oder Dateien
+backup-tray-skipped = Im letzten Backup fehlen { $count } nicht lesbare Einträge, Webadressen oder Dateien
 backup-password-mismatch = Passwörter sind verschieden
 backup-password-too-short = Verwenden Sie mindestens 8 Zeichen
 backup-status-failed = Letztes Backup fehlgeschlagen: { $error }
@@ -1425,7 +1426,7 @@ sidebar-offline-folders = Ordner können offline nicht geändert werden
 settings-backup-unchanged = Seit dem letzten Backup hat sich nichts geändert
 settings-backup-saved-both = { $file } und { $attachments } gespeichert
 settings-backup-saved-one = { $file } gespeichert
-settings-backup-left-out = { $saved }. Ausgelassen, da nicht lesbar: { $items } Einträge und { $attachments } Anhänge
+settings-backup-left-out = { $saved }. Ausgelassen, da nicht lesbar oder nicht überprüfbar: { $items } Einträge oder Webadressen und { $attachments } Anhänge
 settings-backup-restored = Wiederhergestellt: { $items } Einträge, { $folders } Ordner und { $attachments } Anhänge
 # Two sentences of one restore result.
 settings-backup-sentences = { $first }. { $second }

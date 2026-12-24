@@ -27,7 +27,7 @@ use crate::{
     model::{AccountView, LoginRequest, LoginStep, SessionState, TwoFactorAnswer},
     passthrough::is_keyed,
     secrets::{refresh_token_key, remember_token_key},
-    store::{AccountRecord, IndexEntry, KdfRecord, KnownState, key_commitment},
+    store::{AccountRecord, IndexEntry, KdfRecord, KnownState, key_commitment, same_server},
     util::unix_now,
 };
 
@@ -451,13 +451,10 @@ impl Inner {
         // server: it would take over that account's local record and, on macOS, its refresh
         // token. A legitimate email change on the same server keeps the id, so only the server
         // is compared.
-        if existing
-            .as_ref()
-            .is_some_and(|known| !crate::store::same_server(&known.server, account.server))
+        if let Some(known) = &existing
+            && !same_server(&known.server, account.server)
         {
-            return Err(Error::protocol(
-                "the server reports the id of an account that belongs to another server",
-            ));
+            return Err(Error::OtherServer(known.server.to_string()));
         }
         let kept_upgrade = self.store.kept_upgrade_token(&id).unwrap_or_else(|error| {
             tracing::warn!(%error, "the kept upgrade token can't be read");

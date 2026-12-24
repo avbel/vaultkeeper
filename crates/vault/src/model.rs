@@ -804,7 +804,8 @@ pub struct BackupStatus {
     pub last_success: Option<SystemTime>,
     /// The last scheduled run that failed, until one succeeds.
     pub last_error: Option<BackupFailure>,
-    /// Items and attachments the last scheduled backup could not read and left out.
+    /// Items, web addresses and attachments the last scheduled backup could not read or verify and
+    /// left out.
     pub skipped: usize,
 }
 
@@ -867,7 +868,8 @@ pub struct BackupOutcome {
     /// The AES zip of the attachments, when there were any.
     pub attachments_file: Option<PathBuf>,
     pub items: usize,
-    /// Items left out: undecryptable, or of a type this client does not know.
+    /// Items left out (undecryptable, or of a type this client does not know) or written without
+    /// a web address that can't be verified.
     pub skipped_items: usize,
     pub attachments: usize,
     /// Attachments that could not be downloaded or decrypted.

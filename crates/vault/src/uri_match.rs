@@ -7,7 +7,6 @@ pub enum MatchRule {
     Host,
     StartsWith,
     Exact,
-    Regex,
     Never,
 }
 #[derive(Clone, Copy, Debug)]
@@ -153,33 +152,24 @@ pub fn valid_rp_id(rp_id: &str, host: &str) -> bool {
 /// Match a stored Bitwarden URI rule (0..=5); unknown rules never match.
 #[must_use]
 pub fn matches(saved_uri: &str, rule: Option<u8>, default: DefaultMatch, page: &PageUrl) -> bool {
+    // Nothing authenticates a stored rule, so the server can change it. An explicit Domain or
+    // Regex rule therefore counts as the user's own default, never wider: a Domain rule must not
+    // loosen "exact host", and a Regex rule must not make a lookalike page the login's own site.
+    // A real pattern doesn't parse as a web address below and so never matches; the user can
+    // still pick the login as one saved for another site, which asks for confirmation.
     let rule = match rule {
-        None => match default {
+        None | Some(0 | 4) => match default {
             DefaultMatch::Domain => MatchRule::Domain,
             DefaultMatch::Host => MatchRule::Host,
-        },
-        // A server must not loosen a Host-default user's login to the whole registrable domain
-        // by setting an explicit Domain rule; cap it at Host for them.
-        Some(0) => match default {
-            DefaultMatch::Host => MatchRule::Host,
-            DefaultMatch::Domain => MatchRule::Domain,
         },
         Some(1) => MatchRule::Host,
         Some(2) => MatchRule::StartsWith,
         Some(3) => MatchRule::Exact,
-        Some(4) => MatchRule::Regex,
         _ => MatchRule::Never,
     };
     if matches!(rule, MatchRule::Never) {
         return false;
     }
-    // A Regex rule is never chosen on this device (there is no per-URI rule editor), so a server
-    // can flip a login to Regex to make a lookalike page count as the login's own site. Treat a
-    // Regex rule as an auto-match only when the saved text is itself a web URL whose registrable
-    // domain equals the page's: it falls through to the parse and the Domain comparison below. A
-    // genuine regex pattern does not parse as a URL and so never auto-matches; the user can still
-    // pick the login manually, which then requires the other-site confirmation and is not
-    // remembered.
     let parsed = if saved_uri.contains("://") {
         Url::parse(saved_uri)
     } else {
@@ -194,9 +184,7 @@ pub fn matches(saved_uri: &str, rule: Option<u8>, default: DefaultMatch, page: &
     saved.set_query(None);
     saved.set_fragment(None);
     match rule {
-        // Domain, and a Regex rule whose saved text parsed as a plain web URL, match only the
-        // registrable domain — a server-flipped Regex rule is never wider than Domain.
-        MatchRule::Domain | MatchRule::Regex => domain_key(&saved) == domain_key(&page.url),
+        MatchRule::Domain => domain_key(&saved) == domain_key(&page.url),
         MatchRule::Host => {
             saved.host_str().map(|host| host.trim_end_matches('.'))
                 == Some(page.host_ascii().trim_end_matches('.'))
@@ -443,6 +431,38 @@ mod downgrade_tests {
             DefaultMatch::Domain,
             &page
         ));
+    }
+
+    #[test]
+    fn no_stored_rule_widens_an_exact_host_default() {
+        let sibling = PageUrl::new("https://tenant.example.com", "/").unwrap();
+        let own = PageUrl::new("https://login.example.com", "/").unwrap();
+        for rule in [
+            None,
+            Some(0),
+            Some(1),
+            Some(2),
+            Some(3),
+            Some(4),
+            Some(5),
+            Some(9),
+        ] {
+            assert!(
+                !matches(
+                    "https://login.example.com",
+                    rule,
+                    DefaultMatch::Host,
+                    &sibling
+                ),
+                "{rule:?}"
+            );
+        }
+        for rule in [None, Some(0), Some(4)] {
+            assert!(
+                matches("https://login.example.com", rule, DefaultMatch::Host, &own),
+                "{rule:?}"
+            );
+        }
     }
 
     #[test]
