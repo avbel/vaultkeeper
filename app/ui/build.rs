@@ -7,8 +7,10 @@ use fluent_syntax::ast::{Entry, Expression, InlineExpression, Pattern, PatternEl
 
 fn main() {
     // slint-build reports the .slint files and icons it reads; the directory also catches a new
-    // file that nothing imports yet.
-    println!("cargo:rerun-if-changed=../../locales");
+    // file that nothing imports yet. i18n key validation only reads English Fluent files, so
+    // non-English locale edits do not trigger a full vk-ui rebuild.
+    println!("cargo:rerun-if-changed=../../locales/en/tray.ftl");
+    println!("cargo:rerun-if-changed=../../locales/en/app.ftl");
     println!("cargo:rerun-if-changed=.");
     validate_slint_i18n();
 
