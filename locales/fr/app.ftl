@@ -2042,6 +2042,12 @@ fix-runtime-dir = connectez-vous via un gestionnaire de session (logind) ou lanc
 fix-wayland-ubuntu = connectez-vous à la session « Ubuntu » (Wayland)
 fix-wayland-omarchy = lancez Hyprland via UWSM (par défaut sur Omarchy)
 fix-wayland = connectez-vous à une session Wayland ; X11 n'est pas pris en charge
+fix-bpf-omarchy = La liste LSM du noyau ({ $a }) ne contient pas bpf. Ajoutez-le avec un drop-in Limine, puis redémarrez l'ordinateur :
+fix-bpf-ubuntu = La liste LSM du noyau ({ $a }) ne contient pas bpf. Ajoutez lsm={ $b } à GRUB_CMDLINE_LINUX_DEFAULT dans /etc/default/grub, puis :
+fix-bpf-fedora = La liste LSM du noyau ({ $a }) ne contient pas bpf. Ajoutez-le, puis redémarrez l'ordinateur :
+fix-bpf-other = La liste LSM du noyau ({ $a }) ne contient pas bpf. Ajoutez bpf à la liste lsm= de la ligne de commande du noyau dans votre chargeur de démarrage (gardez les entrées présentes : lsm={ $b },bpf), redémarrez l'ordinateur et relancez l'installation.
+fix-bpf-install-again = Relancez ensuite l'installation.
+fix-bpf-reboot-install-again = Redémarrez l'ordinateur et relancez l'installation.
 why-clipboard-portal-stopped = le processus du portail du presse-papiers s'est arrêté
 why-clipboard-portal-silent = le portail du presse-papiers n'a pas répondu
 why-clipboard-owner-silent = le propriétaire du presse-papiers n'a pas répondu

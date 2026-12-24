@@ -2041,6 +2041,12 @@ fix-runtime-dir = log in through a session manager (logind) or export XDG_RUNTIM
 fix-wayland-ubuntu = log in to the "Ubuntu" (Wayland) session
 fix-wayland-omarchy = start Hyprland through UWSM (the Omarchy default)
 fix-wayland = log in to a Wayland session; X11 is not supported
+fix-bpf-omarchy = The kernel's LSM list ({ $a }) lacks bpf. Add it with a Limine drop-in, then reboot:
+fix-bpf-ubuntu = The kernel's LSM list ({ $a }) lacks bpf. Add lsm={ $b } to GRUB_CMDLINE_LINUX_DEFAULT in /etc/default/grub, then:
+fix-bpf-fedora = The kernel's LSM list ({ $a }) lacks bpf. Add it, then reboot:
+fix-bpf-other = The kernel's LSM list ({ $a }) lacks bpf. Add bpf to the lsm= list on your boot loader's kernel command line (keep the entries already there: lsm={ $b },bpf), reboot, and run this install again.
+fix-bpf-install-again = Then run this install again.
+fix-bpf-reboot-install-again = Reboot and run this install again.
 why-clipboard-portal-stopped = the clipboard portal worker stopped
 why-clipboard-portal-silent = the clipboard portal did not answer
 why-clipboard-owner-silent = the clipboard owner did not answer

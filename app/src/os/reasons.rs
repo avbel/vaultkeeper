@@ -142,6 +142,27 @@ const REASONS: &[(&str, &str)] = &[
         "fix-wayland",
     ),
     (
+        "The kernel's LSM list (*) lacks bpf. Add it with a Limine drop-in, then reboot:",
+        "fix-bpf-omarchy",
+    ),
+    (
+        "The kernel's LSM list (*) lacks bpf. Add lsm=* to GRUB_CMDLINE_LINUX_DEFAULT in /etc/default/grub, then:",
+        "fix-bpf-ubuntu",
+    ),
+    (
+        "The kernel's LSM list (*) lacks bpf. Add it, then reboot:",
+        "fix-bpf-fedora",
+    ),
+    (
+        "The kernel's LSM list (*) lacks bpf. Add bpf to the lsm= list on your boot loader's kernel command line (keep the entries already there: lsm=*,bpf), reboot, and run this install again.",
+        "fix-bpf-other",
+    ),
+    ("Then run this install again.", "fix-bpf-install-again"),
+    (
+        "Reboot and run this install again.",
+        "fix-bpf-reboot-install-again",
+    ),
+    (
         "the clipboard portal worker stopped",
         "why-clipboard-portal-stopped",
     ),
@@ -233,6 +254,11 @@ pub fn reason_message(why: &str) -> Message {
     why.into()
 }
 
+/// A fix of several lines, each as a message; a line with a command has none and shows as it came.
+pub fn fix_lines(fix: &str) -> impl Iterator<Item = Message> {
+    fix.lines().map(reason_message)
+}
+
 /// A platform error without the English prefix its `Display` adds.
 #[must_use]
 pub fn platform_message(error: &vk_platform::Error) -> Message {
@@ -277,14 +303,16 @@ mod tests {
         }
     }
 
-    /// Joins continued lines, unescapes quotes and turns every `{value}` into `*`.
+    /// Joins continued lines, unescapes quotes, quotes every line of a text with several and turns
+    /// every `{value}` into `*`.
     fn as_templates(source: &str) -> String {
         let mut joined = String::with_capacity(source.len());
         for (index, part) in source.replace("\r\n", "\n").split("\\\n").enumerate() {
             joined.push_str(if index == 0 { part } else { part.trim_start() });
         }
         let mut out = String::with_capacity(joined.len());
-        for line in joined.replace("\\\"", "\"").lines() {
+        let joined = joined.replace("\\\"", "\"").replace("\\n", "\"\n\"");
+        for line in joined.lines() {
             let mut rest = line;
             while let Some(open) = rest.find('{') {
                 let inside = &rest[open + 1..];

@@ -2042,6 +2042,12 @@ fix-runtime-dir = melden Sie sich über einen Sitzungsmanager (logind) an oder f
 fix-wayland-ubuntu = melden Sie sich in der Sitzung „Ubuntu“ (Wayland) an
 fix-wayland-omarchy = starten Sie Hyprland über UWSM (Standard bei Omarchy)
 fix-wayland = melden Sie sich in einer Wayland-Sitzung an; X11 wird nicht unterstützt
+fix-bpf-omarchy = In der LSM-Liste des Kernels ({ $a }) fehlt bpf. Ergänzen Sie es per Limine-Drop-in und starten Sie dann den Computer neu:
+fix-bpf-ubuntu = In der LSM-Liste des Kernels ({ $a }) fehlt bpf. Fügen Sie lsm={ $b } zu GRUB_CMDLINE_LINUX_DEFAULT in /etc/default/grub hinzu, dann:
+fix-bpf-fedora = In der LSM-Liste des Kernels ({ $a }) fehlt bpf. Ergänzen Sie es und starten Sie dann den Computer neu:
+fix-bpf-other = In der LSM-Liste des Kernels ({ $a }) fehlt bpf. Ergänzen Sie bpf in der Liste lsm= der Kernel-Befehlszeile Ihres Bootloaders (vorhandene Einträge behalten: lsm={ $b },bpf), starten Sie den Computer neu und führen Sie die Installation erneut aus.
+fix-bpf-install-again = Führen Sie dann die Installation erneut aus.
+fix-bpf-reboot-install-again = Starten Sie den Computer neu und führen Sie die Installation erneut aus.
 why-clipboard-portal-stopped = der Prozess für das Zwischenablage-Portal wurde beendet
 why-clipboard-portal-silent = das Zwischenablage-Portal hat nicht geantwortet
 why-clipboard-owner-silent = der Besitzer der Zwischenablage hat nicht geantwortet

@@ -2080,6 +2080,12 @@ fix-runtime-dir = войдите через менеджер сеансов (log
 fix-wayland-ubuntu = войдите в сеанс «Ubuntu» (Wayland)
 fix-wayland-omarchy = запустите Hyprland через UWSM (так по умолчанию в Omarchy)
 fix-wayland = войдите в сеанс Wayland; X11 не поддерживается
+fix-bpf-omarchy = В списке LSM ядра ({ $a }) нет bpf. Добавьте его через drop-in Limine и перезагрузите компьютер:
+fix-bpf-ubuntu = В списке LSM ядра ({ $a }) нет bpf. Добавьте lsm={ $b } в GRUB_CMDLINE_LINUX_DEFAULT в файле /etc/default/grub, затем:
+fix-bpf-fedora = В списке LSM ядра ({ $a }) нет bpf. Добавьте его и перезагрузите компьютер:
+fix-bpf-other = В списке LSM ядра ({ $a }) нет bpf. Добавьте bpf в список lsm= командной строки ядра в загрузчике (имеющиеся записи оставьте: lsm={ $b },bpf), перезагрузите компьютер и запустите установку снова.
+fix-bpf-install-again = Затем запустите установку снова.
+fix-bpf-reboot-install-again = Перезагрузите компьютер и запустите установку снова.
 why-clipboard-portal-stopped = процесс портала буфера обмена остановился
 why-clipboard-portal-silent = портал буфера обмена не ответил
 why-clipboard-owner-silent = владелец буфера обмена не ответил

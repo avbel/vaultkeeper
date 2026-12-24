@@ -520,6 +520,31 @@ fn the_bpf_reasons_match_the_probe() {
     );
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn the_missing_bpf_advice_is_translated_except_its_commands() {
+    use vk_i18n::Message;
+    use vk_linux::{bpf_advice::lsm_fix, distro::Distro};
+
+    for distro in [
+        Distro::Omarchy,
+        Distro::Ubuntu,
+        Distro::Fedora,
+        Distro::OtherArch,
+        Distro::Other,
+    ] {
+        let fix = lsm_fix(distro, "landlock,yama");
+        for (line, message) in fix.lines().zip(crate::os::reasons::fix_lines(&fix)) {
+            assert_eq!(
+                matches!(message, Message::Key { .. }),
+                !line.starts_with("  "),
+                "{line}"
+            );
+            assert_eq!(message.english(), line);
+        }
+    }
+}
+
 /// Both sides must keep the same words: a reworded reason would fall back to English.
 #[cfg(target_os = "linux")]
 #[test]

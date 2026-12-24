@@ -2042,6 +2042,12 @@ fix-runtime-dir = entre por um gerenciador de sessão (logind) ou execute export
 fix-wayland-ubuntu = entre na sessão “Ubuntu” (Wayland)
 fix-wayland-omarchy = inicie o Hyprland pelo UWSM (padrão no Omarchy)
 fix-wayland = entre em uma sessão Wayland; o X11 não é aceito
+fix-bpf-omarchy = Falta bpf na lista LSM do kernel ({ $a }). Adicione-o com um drop-in do Limine e reinicie o computador:
+fix-bpf-ubuntu = Falta bpf na lista LSM do kernel ({ $a }). Adicione lsm={ $b } a GRUB_CMDLINE_LINUX_DEFAULT em /etc/default/grub e depois:
+fix-bpf-fedora = Falta bpf na lista LSM do kernel ({ $a }). Adicione-o e reinicie o computador:
+fix-bpf-other = Falta bpf na lista LSM do kernel ({ $a }). Adicione bpf à lista lsm= da linha de comando do kernel no seu carregador de boot (mantenha as entradas já existentes: lsm={ $b },bpf), reinicie o computador e execute a instalação de novo.
+fix-bpf-install-again = Depois, execute a instalação de novo.
+fix-bpf-reboot-install-again = Reinicie o computador e execute a instalação de novo.
 why-clipboard-portal-stopped = o processo do portal da área de transferência parou
 why-clipboard-portal-silent = o portal da área de transferência não respondeu
 why-clipboard-owner-silent = o dono da área de transferência não respondeu

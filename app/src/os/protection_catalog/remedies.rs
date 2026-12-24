@@ -9,7 +9,7 @@ use super::{
     rows::{BpfKind, SandboxKind, bpf_kind, creds_mechanism, creds_why, sandbox_kind, why},
 };
 use crate::os::{
-    reasons::reason_message,
+    reasons::{fix_lines, reason_message},
     security_gate::Distro,
     tray_way::{session_desktop, tray_way},
 };
@@ -76,7 +76,7 @@ fn bpf(chain: &ChainDto, level: Level) -> Remedy {
         ),
         BpfKind::NoLsm => Remedy {
             title: vk_i18n::t("remedy-title-enable"),
-            notes: fix.lines().map(str::to_owned).collect(),
+            notes: fix_lines(&fix).map(|line| line.to_string()).collect(),
             ..Remedy::default()
         },
         BpfKind::Other => Remedy {
