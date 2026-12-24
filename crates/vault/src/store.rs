@@ -10,13 +10,15 @@ use std::{
     sync::{Mutex, MutexGuard, PoisonError},
 };
 
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest as _, Sha256};
 use url::Url;
 use vk_api::{
     key_rotation::V2UpgradeToken,
     models::{AccountKeys, PreloginResponse, SyncResponse},
 };
-use vk_crypto::Kdf;
+use vk_crypto::{Kdf, SymmetricKey};
 
 use crate::{Error, Result, backup::state::BackupState};
 
@@ -106,6 +108,18 @@ pub(crate) struct AccountRecord {
     /// settled. The token goes some time after it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upgraded_at: Option<u64>,
+    /// [`key_commitment`] of the user key a device login got through the server, until the master
+    /// password confirms it: nothing signs that key, so a server can answer with one of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unconfirmed_key: Option<String>,
+}
+
+/// Identifies a user key without revealing it: the key is random, so its hash can't be guessed.
+pub(crate) fn key_commitment(user_key: &SymmetricKey) -> String {
+    let mut hash = Sha256::new();
+    hash.update(b"vaultkeeper.device-login-key.v1");
+    hash.update(user_key.to_bytes().as_slice());
+    STANDARD.encode(hash.finalize())
 }
 
 /// The newest account state verified on this device. Account state only moves forward, so an
@@ -493,6 +507,7 @@ pub(crate) mod tests {
             verified: KnownState::default(),
             upgrade_token: None,
             upgraded_at: None,
+            unconfirmed_key: None,
         }
     }
 

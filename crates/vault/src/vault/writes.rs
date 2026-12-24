@@ -29,6 +29,7 @@ impl Inner {
         if self.is_offline() {
             return Err(Error::Offline);
         }
+        self.refuse_unconfirmed_key()?;
         // The server may hold some rows under the upgrade's new key already: anything written
         // under the old one now could end up under neither.
         if self.pending_upgrade_key(&ctx).is_some() {

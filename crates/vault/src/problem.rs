@@ -75,6 +75,18 @@ pub enum DeviceLoginProblem {
         "The request was approved by an app too old for this login. Approve it from an up-to-date Bitwarden app or web vault"
     )]
     OldApprover,
+    #[error(
+        "This device was logged in with another device, so your changes wait until the vault key is confirmed. Lock the vault and unlock it with your master password"
+    )]
+    Unconfirmed,
+    #[error(
+        "The vault key this device got at Log in with device is not the one your master password opens. The server may have answered the request itself, or the account's keys have changed since. Log out, then log in with your master password"
+    )]
+    KeyMismatch,
+    #[error(
+        "The approved key opens none of the items on the server, so the login was refused. Log in with your master password"
+    )]
+    WrongKey,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]

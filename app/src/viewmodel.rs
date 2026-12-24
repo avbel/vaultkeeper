@@ -577,6 +577,9 @@ fn device_login_problem_text(problem: DeviceLoginProblem) -> Message {
         DeviceLoginProblem::Denied => vk_i18n::msg("error-device-login-denied"),
         DeviceLoginProblem::Expired => vk_i18n::msg("error-device-login-expired"),
         DeviceLoginProblem::OldApprover => vk_i18n::msg("error-device-login-old-approver"),
+        DeviceLoginProblem::Unconfirmed => vk_i18n::msg("error-device-login-unconfirmed"),
+        DeviceLoginProblem::KeyMismatch => vk_i18n::msg("error-device-login-key-mismatch"),
+        DeviceLoginProblem::WrongKey => vk_i18n::msg("error-device-login-wrong-key"),
     }
 }
 

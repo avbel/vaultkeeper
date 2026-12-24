@@ -47,6 +47,7 @@ impl Inner {
         if !self.secrets.protects_offline() {
             return Err(Error::unsupported(NO_MACHINE_PROTECTION));
         }
+        self.refuse_unconfirmed_key()?;
         let _attempt = self.pin_lock.lock().await;
         let (record, user_key) = self.read_unlocked(|active, unlocked| {
             Ok((active.record.clone(), unlocked.keys.user().to_bytes()))

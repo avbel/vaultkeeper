@@ -248,6 +248,7 @@ async fn a_device_login_waits_for_approval_then_logs_in_with_the_sent_key() {
         LoginStep::Done
     );
     assert_eq!(names(vault), ["GitHub"]);
+    assert_unconfirmed(vault).await;
 
     let grant = &fake.requests_to("/identity/connect/token").await[0];
     let form = String::from_utf8_lossy(&grant.body);
@@ -270,6 +271,89 @@ async fn a_device_login_waits_for_approval_then_logs_in_with_the_sent_key() {
         .unlock_with_password(Zeroizing::new(common::PASSWORD.into()))
         .await
         .unwrap();
+    vault.user_key().unwrap();
+    vault.set_pin(pin("1234")).await.unwrap();
+}
+
+/// Nothing may be written or enrolled under a key the master password has not confirmed.
+async fn assert_unconfirmed(vault: &impl VaultService) {
+    fn refused<T>(result: &vk_vault::Result<T>) -> bool {
+        matches!(
+            result,
+            Err(Error::DeviceLogin(DeviceLoginProblem::Unconfirmed))
+        )
+    }
+    assert!(refused(&vault.create_folder("Work").await));
+    assert!(refused(&vault.set_pin(pin("1234")).await));
+    assert!(refused(&vault.user_key()));
+}
+
+/// Logs in with a device request the server answered itself, with a key of its own.
+async fn log_in_with_a_server_made_key(
+    fake: &Fake,
+    vault: &impl VaultService,
+) -> vk_vault::Result<LoginStep> {
+    let der = start_requested_login(fake, vault).await;
+    let sealed = PublicKey::from_spki_der(&der)
+        .unwrap()
+        .encrypt(&vk_crypto::SymmetricKey::generate().to_bytes())
+        .unwrap()
+        .to_string();
+    Mock::given(method("GET"))
+        .and(path(format!("/api/auth-requests/{REQUEST_ID}/response")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(auth_request(
+            &STANDARD.encode(&der),
+            Some(true),
+            Some(&sealed),
+        )))
+        .mount(&fake.server)
+        .await;
+    vault.device_login(None, None).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_login_key_that_opens_no_item_is_refused() {
+    let fake = Fake::start().await;
+    fake.mount_sync(vec![fake.login("c1", "GitHub", "pw")])
+        .await;
+    let harness = harness();
+    let step = log_in_with_a_server_made_key(&fake, &harness.vault).await;
+    assert!(
+        matches!(step, Err(Error::DeviceLogin(DeviceLoginProblem::WrongKey))),
+        "{step:?}"
+    );
+    assert_eq!(harness.vault.accounts().len(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_made_device_login_key_never_gets_past_the_master_password() {
+    // An emptied vault gives the first check nothing to try the key on.
+    let fake = Fake::start().await;
+    fake.mount_sync(Vec::new()).await;
+    let harness = harness();
+    let vault = &harness.vault;
+    assert_eq!(
+        log_in_with_a_server_made_key(&fake, vault).await.unwrap(),
+        LoginStep::Done
+    );
+    assert_unconfirmed(vault).await;
+
+    let mismatch = |result: &vk_vault::Result<()>| {
+        matches!(
+            result,
+            Err(Error::DeviceLogin(DeviceLoginProblem::KeyMismatch))
+        )
+    };
+    let password = || Zeroizing::new(common::PASSWORD.to_owned());
+    let checked = vault.verify_master_password(password()).await.map(drop);
+    assert!(mismatch(&checked), "{checked:?}");
+    assert!(
+        matches!(vault.user_key(), Err(Error::Locked)),
+        "a mismatch locks"
+    );
+    let unlocked = vault.unlock_with_password(password()).await;
+    assert!(mismatch(&unlocked), "{unlocked:?}");
+    assert!(matches!(vault.user_key(), Err(Error::Locked)));
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -9,7 +9,7 @@ use tokio::time::Instant;
 use url::Url;
 use vk_api::{
     Client, LoginOutcome, TwoFactorProvider, TwoFactorToken,
-    models::{Profile, SyncResponse, TokenResponse},
+    models::{Cipher, Profile, SyncResponse, TokenResponse},
 };
 use vk_crypto::{MasterKey, SymmetricKey};
 use zeroize::Zeroizing;
@@ -19,14 +19,15 @@ use super::{
     upgrade::{retire_old_upgrade_token, retired_user_key, upgraded_key},
 };
 use crate::{
-    Error, Result, UnsupportedEncryption,
+    DeviceLoginProblem, Error, Result, UnsupportedEncryption,
     account_state::verify_account_state,
     error::wrong_key_as_invalid_password,
     index::VaultData,
-    keys::{KeyRing, parse},
+    keys::{KeyRing, copy_key, decrypt_text, parse},
     model::{AccountView, LoginRequest, LoginStep, SessionState, TwoFactorAnswer},
+    passthrough::is_keyed,
     secrets::{refresh_token_key, remember_token_key},
-    store::{AccountRecord, IndexEntry, KdfRecord, KnownState},
+    store::{AccountRecord, IndexEntry, KdfRecord, KnownState, key_commitment},
     util::unix_now,
 };
 
@@ -65,6 +66,8 @@ pub(super) struct NewAccount<'a> {
     pub server: &'a Url,
     pub kdf: KdfRecord,
     pub client: &'a Arc<Client>,
+    /// The user key came from the approving device through the server, not from the password.
+    pub approved_by_device: bool,
 }
 
 /// A password grant either produced tokens or needs another round.
@@ -232,6 +235,7 @@ impl Inner {
                     server: &pending.server,
                     kdf: pending.kdf,
                     client: &pending.client,
+                    approved_by_device: false,
                 };
                 self.complete_login(&account, tokens, user_key).await?;
                 self.upgrade_if_requested(pending.password.clone());
@@ -492,6 +496,9 @@ impl Inner {
                 .await
                 .map_err(Error::task)??
         };
+        if account.approved_by_device && opens_no_personal_item(&user_key, &sync)? {
+            return Err(Error::DeviceLogin(DeviceLoginProblem::WrongKey));
+        }
         self.store.account_dir(&id)?;
         // The refresh token is sealed under the user key, so the store needs it before
         // `store_login_secrets` writes the token.
@@ -512,6 +519,9 @@ impl Inner {
             // Writes wait, and the upgrade retries after this login (`upgrade_if_requested`).
             upgrade_token: unfinished_upgrade,
             upgraded_at: None,
+            unconfirmed_key: account
+                .approved_by_device
+                .then(|| key_commitment(&user_key)),
         };
 
         let (keys, data) = self
@@ -644,10 +654,15 @@ impl Inner {
             return Ok(());
         };
         let user_key = self.derive_user_key(&record, password.clone()).await?;
+        // Before the account-state check, which would report a server-made state as changed keys.
+        confirm_key(&record, &user_key)?;
         let inner = Arc::clone(self);
         self.config
             .runtime
-            .spawn_blocking(move || inner.install_unlocked(epoch, &record, user_key))
+            .spawn_blocking(move || {
+                inner.install_unlocked(epoch, &record, user_key)?;
+                inner.key_confirmed(&record)
+            })
             .await
             .map_err(Error::task)??;
         self.upgrade_if_requested(password);
@@ -677,7 +692,13 @@ impl Inner {
             (state.epoch, record)
         };
         match self.derive_user_key(&record, password).await {
-            Ok(_) => {
+            Ok(user_key) => {
+                if let Err(error) = confirm_key(&record, &user_key) {
+                    self.lock_session();
+                    return Err(error);
+                }
+                self.blocking(move |inner| inner.key_confirmed(&record))
+                    .await??;
                 *lock(&self.password_verified) = Some((epoch, Instant::now()));
                 Ok(true)
             }
@@ -686,8 +707,39 @@ impl Inner {
         }
     }
 
+    /// The key for a PIN or biometric unlock to keep. An unconfirmed one is refused: it would
+    /// outlive the password unlock that exposes it.
     pub(crate) fn user_key(&self) -> Result<Zeroizing<Vec<u8>>> {
+        self.refuse_unconfirmed_key()?;
         self.read_unlocked(|_, unlocked| Ok(unlocked.keys.user().to_bytes()))
+    }
+
+    /// Fails while the user key came from a device login and no master password confirmed it.
+    pub(super) fn refuse_unconfirmed_key(&self) -> Result<()> {
+        self.read_unlocked(|active, _| match active.record.unconfirmed_key {
+            Some(_) => Err(Error::DeviceLogin(DeviceLoginProblem::Unconfirmed)),
+            None => Ok(()),
+        })
+    }
+
+    /// Lets the session write again after [`confirm_key`] accepted `checked`'s key.
+    fn key_confirmed(&self, checked: &AccountRecord) -> Result<()> {
+        if checked.unconfirmed_key.is_none() {
+            return Ok(());
+        }
+        let record = {
+            let mut state = self.write_state();
+            let active = state.active.as_mut().ok_or(Error::LoggedOut)?;
+            // A new login in the meantime brought a key of its own.
+            if active.record.id != checked.id
+                || active.record.unconfirmed_key != checked.unconfirmed_key
+            {
+                return Ok(());
+            }
+            active.record.unconfirmed_key = None;
+            active.record.clone()
+        };
+        self.store.save_account(&record)
     }
 
     /// `None` when already unlocked.
@@ -907,6 +959,31 @@ fn empty_profile(record: &AccountRecord) -> Profile {
         organizations: Vec::new(),
         account_keys: record.account_keys.clone(),
     }
+}
+
+/// Compares the key a device login got through the server with the one the master password opens.
+fn confirm_key(record: &AccountRecord, from_password: &SymmetricKey) -> Result<()> {
+    match &record.unconfirmed_key {
+        Some(known) if *known != key_commitment(from_password) => {
+            Err(Error::DeviceLogin(DeviceLoginProblem::KeyMismatch))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// True when the vault has personal items and `user_key` opens none of them.
+fn opens_no_personal_item(user_key: &SymmetricKey, sync: &SyncResponse) -> Result<bool> {
+    let keys = KeyRing::build(copy_key(user_key)?, None, &[], None)?;
+    let opens = |cipher: &Cipher| {
+        keys.cipher_key(cipher)
+            .is_ok_and(|key| is_keyed(cipher) || decrypt_text(cipher.name.as_deref(), &key).is_ok())
+    };
+    let mut personal = sync
+        .ciphers
+        .iter()
+        .filter(|cipher| cipher.organization_id.is_none())
+        .peekable();
+    Ok(personal.peek().is_some() && !personal.any(opens))
 }
 
 /// The server's user id as the canonical lowercase hyphenated UUID, so two spellings of the same

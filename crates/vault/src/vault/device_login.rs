@@ -198,6 +198,7 @@ impl Inner {
                     server: &pending.server,
                     kdf: pending.kdf,
                     client: &pending.client,
+                    approved_by_device: true,
                 };
                 self.complete_login(&account, tokens, user_key).await?;
                 Ok(LoginStep::Done)

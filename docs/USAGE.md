@@ -69,6 +69,11 @@ fresh prompt (each one is valid for 5 minutes). The older Duo iframe prompt is n
 you are logged in (web vault, mobile app, Bitwarden desktop or another Vaultkeeper) after checking
 that it shows the same phrase. Vaultkeeper asks every 3 seconds and logs in once it is approved;
 two-step login and a new-device code still follow if the account needs them. Notes:
+- The vault is read-only, and a PIN or biometric unlock can't be set, until you enter the master
+  password once on this device (lock and unlock, or any master password prompt). The vault key
+  arrives through the server and nothing signs it, so a hostile server could send its own key and
+  read what you save. The master password shows whether the key is yours; if it isn't, the vault
+  locks and asks you to log out. A key that opens none of your items is refused at login.
 - Vaultwarden accepts a request only from a device it already knows for the account, so this
   computer must have logged in with the master password once before.
 - Vaultwarden accepts an approval within 5 minutes of the request; Vaultkeeper keeps asking for
