@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { I18n } from "i18n.slint";
-import { Segmented, Toggle } from "kit.slint";
+import { Btn, BtnKind, Segmented, Toggle } from "kit.slint";
 import { Select } from "inputs.slint";
 import { SettingRow } from "setting_row.slint";
 
@@ -9,6 +9,8 @@ export component AppearanceTab inherits VerticalLayout {
     in property <[string]> language-options;
     in-out property <int> language-index;
     callback language-selected(int);
+    in property <bool> language-unverified;
+    callback report-translation();
     in-out property <int> theme-index;
     callback theme-selected(int);
     in property <string> tray-icon-label;
@@ -32,6 +34,26 @@ export component AppearanceTab inherits VerticalLayout {
             options: root.language-options;
             index <=> root.language-index;
             selected(i) => { root.language-selected(i); }
+        }
+    }
+    if root.language-unverified: HorizontalLayout {
+        spacing: Theme.gap;
+        Text {
+            text: I18n.t(I18n.rev, "settings-appearance-language-machine");
+            color: Theme.text-muted;
+            font-size: Theme.font-hint;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            wrap: word-wrap;
+        }
+        VerticalLayout {
+            horizontal-stretch: 0;
+            alignment: center;
+            Btn {
+                text: I18n.t(I18n.rev, "settings-appearance-language-report");
+                kind: BtnKind.ghost;
+                clicked => { root.report-translation(); }
+            }
         }
     }
     SettingRow {

@@ -229,7 +229,7 @@ row-auto-type-desc = Digita o usuário, Tab e a senha no app de trás
 row-auto-type-tooltip = Autodigitar login
 
 ## Password generator
-generator-title = Gerador
+generator-title = Gerador de senhas
 generator-close-label = Fechar gerador
 generator-type-label = Tipo de gerador
 generator-type-password = Senha
@@ -360,7 +360,7 @@ cancel-rejection-label = Cancelar rejeição
 
 ## Settings window & Generator window
 settings-window-title = { -app-name } — ajustes
-settings-generator-window-title = { -app-name } — gerador
+settings-generator-window-title = { -app-name } — gerador de senhas
 settings-sections-label = Seções dos ajustes
 settings-tab-general = Geral
 settings-tab-appearance = Aparência
@@ -400,6 +400,8 @@ settings-general-app-version = Versão do { -app-name }
 ## Settings — Appearance
 settings-appearance-language = Idioma
 settings-appearance-language-system = Sistema (padrão)
+settings-appearance-language-machine = Este idioma foi traduzido automaticamente. Relate os erros no GitHub.
+settings-appearance-language-report = Relatar um erro
 settings-appearance-theme = Tema
 settings-appearance-theme-system = Sistema
 settings-appearance-theme-light = Claro
@@ -461,9 +463,9 @@ settings-security-system-protection = PROTEÇÃO DO SISTEMA
 
 ## Settings — Shortcuts
 settings-shortcuts-note-label = Nota de { $label }
-settings-shortcuts-quick-panel = Atalho do Quick Panel
-settings-shortcuts-generator = Atalho do gerador
-settings-shortcuts-new-send = Atalho de novo Send
+settings-shortcuts-quick-panel = Quick Panel
+settings-shortcuts-generator = Gerador de senhas
+settings-shortcuts-new-send = Novo Send
 settings-shortcuts-open-system-tooltip = Abrir atalhos do sistema
 settings-shortcuts-change-system = Alterar nos ajustes do sistema…
 settings-shortcuts-binding-lines-label = Linhas de atalhos
@@ -1462,7 +1464,7 @@ settings-updates-managed = Gerenciado por { $manager } — execute { $command }
 
 ## Settings — Shortcuts
 settings-hotkey-slot-quick = Quick Panel
-settings-hotkey-slot-generator = Gerador
+settings-hotkey-slot-generator = Gerador de senhas
 settings-hotkey-slot-send = Novo Send
 settings-hotkey-hyprland-not-bound = Ainda não atribuído. Adicione a linha abaixo à sua configuração do Hyprland.
 settings-hotkey-hyprland-lua-hint = Adicione a ~/.config/hypr/bindings.lua e execute hyprctl reload (o Hyprland não tem janela de atalhos para apps):

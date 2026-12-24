@@ -14,8 +14,8 @@ use vaultkeeper::{
     settings::{DEFAULT_HOTKEY, Settings},
 };
 
-const QUICK: &str = "Quick Panel hotkey";
-const GENERATOR: &str = "Generator hotkey";
+const QUICK: &str = "Quick Panel";
+const GENERATOR: &str = "Password Generator";
 
 const DEFAULT_SYMBOLS: &str = if cfg!(not(target_os = "macos")) {
     "Ctrl+Shift+Space"

@@ -575,6 +575,28 @@ fn the_language_list_switches_and_saves_the_choice() {
 }
 
 #[test]
+fn a_machine_translation_says_so_and_links_to_the_issues() {
+    let _turn = my_turn();
+    vk_i18n::set_language(None);
+    let h = harness(Setup::default());
+    start(&h);
+    h.app.open_settings();
+    let window = settings_window(&h);
+    assert!(!window.get_language_unverified(), "English is the original");
+
+    switch_to(&h, Some("de"));
+    assert!(window.get_language_unverified());
+    window.invoke_report_translation();
+    assert_eq!(
+        *h.opener.opened.lock().expect("opened"),
+        ["https://github.com/avbel/vaultkeeper/issues"]
+    );
+
+    switch_to(&h, None);
+    assert!(!window.get_language_unverified());
+}
+
+#[test]
 fn the_quick_panel_and_the_generator() {
     assert_switches_live(
         Setup::default,

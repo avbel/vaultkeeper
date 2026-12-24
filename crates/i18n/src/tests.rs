@@ -10,6 +10,7 @@ fn russian() -> Bundle {
     build_bundle(&Locale {
         code: "ru",
         name: "Русский",
+        verified: false,
         tray: "",
         app: "items = { $count ->\n    [one] { $count } запись\n    [few] { $count } записи\n   *[many] { $count } записей\n}\n",
     })
@@ -47,6 +48,7 @@ fn variables_are_inserted_without_bidi_isolates() {
     let bundle = build_bundle(&Locale {
         code: "en",
         name: "English",
+        verified: false,
         tray: "",
         app: "hello = Hello { $name } from { $app }!\n",
     });
@@ -86,6 +88,7 @@ const fn shipped(code: &'static str) -> Locale {
     Locale {
         code,
         name: code,
+        verified: false,
         tray: "",
         app: "",
     }

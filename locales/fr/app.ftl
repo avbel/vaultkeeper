@@ -229,7 +229,7 @@ row-auto-type-desc = Saisit le nom d'utilisateur, Tab et le mot de passe dans l'
 row-auto-type-tooltip = Saisir l'identifiant
 
 ## Password generator
-generator-title = Générateur
+generator-title = Générateur de mots de passe
 generator-close-label = Fermer le générateur
 generator-type-label = Type de générateur
 generator-type-password = Mot de passe
@@ -360,7 +360,7 @@ cancel-rejection-label = Annuler le refus
 
 ## Settings window & Generator window
 settings-window-title = { -app-name } — réglages
-settings-generator-window-title = { -app-name } — générateur
+settings-generator-window-title = { -app-name } — générateur de mots de passe
 settings-sections-label = Sections des réglages
 settings-tab-general = Général
 settings-tab-appearance = Apparence
@@ -400,6 +400,8 @@ settings-general-app-version = Version de { -app-name }
 ## Settings — Appearance
 settings-appearance-language = Langue
 settings-appearance-language-system = Système (par défaut)
+settings-appearance-language-machine = Cette langue a été traduite automatiquement. Signalez les erreurs sur GitHub.
+settings-appearance-language-report = Signaler une erreur
 settings-appearance-theme = Thème
 settings-appearance-theme-system = Système
 settings-appearance-theme-light = Clair
@@ -461,9 +463,9 @@ settings-security-system-protection = PROTECTION DU SYSTÈME
 
 ## Settings — Shortcuts
 settings-shortcuts-note-label = Note sur { $label }
-settings-shortcuts-quick-panel = Raccourci Quick Panel
-settings-shortcuts-generator = Raccourci du générateur
-settings-shortcuts-new-send = Raccourci nouveau Send
+settings-shortcuts-quick-panel = Quick Panel
+settings-shortcuts-generator = Générateur de mots de passe
+settings-shortcuts-new-send = Nouveau Send
 settings-shortcuts-open-system-tooltip = Ouvrir les raccourcis du système
 settings-shortcuts-change-system = Modifier dans les réglages système…
 settings-shortcuts-binding-lines-label = Lignes de raccourcis
@@ -1462,7 +1464,7 @@ settings-updates-managed = Géré par { $manager } — lancez { $command }
 
 ## Settings — Shortcuts
 settings-hotkey-slot-quick = Quick Panel
-settings-hotkey-slot-generator = Générateur
+settings-hotkey-slot-generator = Générateur de mots de passe
 settings-hotkey-slot-send = Nouveau Send
 settings-hotkey-hyprland-not-bound = Pas encore attribué. Ajoutez la ligne ci-dessous à votre configuration Hyprland.
 settings-hotkey-hyprland-lua-hint = Ajoutez à ~/.config/hypr/bindings.lua, puis lancez hyprctl reload (Hyprland n'a pas de fenêtre de raccourcis pour les apps) :

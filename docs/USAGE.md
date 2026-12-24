@@ -114,7 +114,7 @@ clipboard if it holds a copied secret.
   link button or Enter copies it again. Recipients open the link in your server's web vault.
   Share any password separately. You can edit a Text Send and keep its link working.
   *Remove password* and *Delete* are available for both types.
-  The tray's *New Send*, the *New Send hotkey* (Settings → Shortcuts, none by default) and
+  The tray's *New Send*, the *New Send* hotkey (Settings → Shortcuts, none by default) and
   `vaultkeeper send` open the same form from anywhere. Given options or piped text,
   `vaultkeeper send` fills the form from them; with
   `--send-immediately` it creates the Send with no window, copies the link and prints it. That
@@ -123,7 +123,7 @@ clipboard if it holds a copied secret.
 - Copied secrets are hidden from clipboard history, and cleared after 30 s (configurable) if the
   clipboard still holds them. The background process does the clearing, so it happens even when
   the windows have closed, and also on lock, log out, account switch and Quit. Time asleep counts.
-- **Generator:** in the tray menu, its own global hotkey if you set one (Settings → Shortcuts), and
+- **Password Generator:** in the tray menu, its own global hotkey if you set one (Settings → Shortcuts), and
   the *Generate* button on the password field when editing an item.
 - **Settings:** tray menu → *Settings*, or ⌘, in the Manager.
 - **Sync:**
@@ -495,7 +495,7 @@ decision and every prompt are in Vaultkeeper's own windows.
    stops the offers for that site. Nothing is offered in private windows, on unencrypted sites other
    than local ones, or when the stored password is already the same.
 6. **New passwords:** on a sign-up or change-password form, click the shield in the new password
-   field and choose *Use a strong password*. Vaultkeeper generates one with your Generator settings,
+   field and choose *Use a strong password*. Vaultkeeper generates one with your Password Generator settings,
    fitted to the field's length limits (a passphrase that does not fit becomes a password), and fills
    it into the password and repeat-password fields. A locked vault shows the unlock window first.
    When you submit the form, *Save new login?* (or *Update password?* on a change form) appears even
@@ -508,9 +508,9 @@ decision and every prompt are in Vaultkeeper's own windows.
    the new one, and the submit offers *Save new login?*. If you leave the username empty,
    *Save password?* lets you choose *New login*. Keeping the old username would offer to update
    the existing login's password instead. In a private window
-   the password is filled and listed in the Generator, but no save is offered. Until a login holds it, the password is kept sealed with
+   the password is filled and listed in the Password Generator, but no save is offered. Until a login holds it, the password is kept sealed with
    your vault key for 24 hours, also through a lock, and listed under *Unsaved passwords from
-   websites* in the Generator window, where you can copy it, save it as a login or remove it. Log
+   websites* in the Password Generator window, where you can copy it, save it as a login or remove it. Log
    out, switching accounts and quitting the app drop the list. A page that changes the filled value
    gets a warning and no save offer. The page's `passwordrules` and `pattern` attributes are not
    read yet; only `minlength` and `maxlength` are.
@@ -722,11 +722,11 @@ the app waits 15 minutes before asking again, while a download cut short by lock
 retried by the next report. With no copy at all, *Breached* shows no count. While *Breached* is shown, a warning about
 its list comes before one about the password lookups.
 
-Settings → Shortcuts → *Quick Panel hotkey* / *Generator hotkey* / *New Send hotkey* are shortcut recorders: click one,
+Settings → Shortcuts → *Quick Panel* / *Password Generator* / *New Send* are shortcut recorders: click one,
 it shows *Press a shortcut…*, then press the combination. It needs ⌘, ⌥ or ⌃ (⇧ can be added, but
 not on its own) plus a letter, digit, Space, F1–F12, Return, Tab, an arrow or one of
 `` ` \ [ ] , - . ' ; / = ``. It is saved at once and works system-wide straight away. Esc or
-clicking elsewhere cancels; Delete or Backspace removes the Generator or New Send hotkey (the Quick
+clicking elsewhere cancels; Delete or Backspace removes the Password Generator or New Send hotkey (the Quick
 Panel always keeps one). No two can be the same shortcut. Keys are recorded by their position on the
 keyboard, as macOS matches global shortcuts, so ⌥ letters and non-Latin layouts record the key
 itself. While a recorder waits, Vaultkeeper's own global hotkeys are off, so pressing the current

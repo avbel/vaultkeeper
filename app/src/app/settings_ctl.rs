@@ -47,6 +47,9 @@ fn tilde_path(path: &std::path::Path, home: Option<&std::ffi::OsStr>) -> String 
         )
 }
 
+/// Where a wrong translation is reported.
+const ISSUES_URL: &str = "https://github.com/avbel/vaultkeeper/issues";
+
 /// "System", then every shipped language under its own name.
 fn fill_languages(window: &SettingsWindow, chosen: Option<&str>) {
     let mut names = vec![SharedString::from(vk_i18n::t(
@@ -59,6 +62,7 @@ fn fill_languages(window: &SettingsWindow, chosen: Option<&str>) {
         .and_then(|index| i32::try_from(index + 1).ok())
         .unwrap_or(0);
     window.set_language_index(index);
+    window.set_language_unverified(!vk_i18n::active_verified());
 }
 
 impl<S: VaultService> App<S> {
@@ -300,6 +304,9 @@ impl<S: VaultService> App<S> {
             }
         ));
         window.on_language_selected(handler!(self, |app, index| app.choose_language(index)));
+        window.on_report_translation(handler!(self, |app| {
+            app.report(app.hooks.opener.open(ISSUES_URL));
+        }));
         window.on_theme_selected(handler!(self, |app, index| {
             if let Some(theme) = ThemeChoice::from_index(index) {
                 app.set_theme(theme);

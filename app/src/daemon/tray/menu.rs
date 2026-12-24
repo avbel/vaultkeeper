@@ -172,7 +172,7 @@ mod tests {
             [
                 "Open vault",
                 "Quick search",
-                "Generator",
+                "Password Generator",
                 "New Send",
                 "Settings",
                 "Accounts",

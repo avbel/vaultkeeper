@@ -229,7 +229,7 @@ row-auto-type-desc = Tippt Benutzername, Tab und Passwort in die App dahinter
 row-auto-type-tooltip = Login per Auto-Type eingeben
 
 ## Password generator
-generator-title = Generator
+generator-title = Passwortgenerator
 generator-close-label = Generator schließen
 generator-type-label = Generatortyp
 generator-type-password = Passwort
@@ -360,7 +360,7 @@ cancel-rejection-label = Ablehnung abbrechen
 
 ## Settings window & Generator window
 settings-window-title = { -app-name } – Einstellungen
-settings-generator-window-title = { -app-name } – Generator
+settings-generator-window-title = { -app-name } – Passwortgenerator
 settings-sections-label = Einstellungsbereiche
 settings-tab-general = Allgemein
 settings-tab-appearance = Darstellung
@@ -400,6 +400,8 @@ settings-general-app-version = { -app-name }-Version
 ## Settings — Appearance
 settings-appearance-language = Sprache
 settings-appearance-language-system = System (Standard)
+settings-appearance-language-machine = Diese Sprache wurde maschinell übersetzt. Bitte melden Sie Fehler auf GitHub.
+settings-appearance-language-report = Fehler melden
 settings-appearance-theme = Design
 settings-appearance-theme-system = System
 settings-appearance-theme-light = Hell
@@ -461,9 +463,9 @@ settings-security-system-protection = SYSTEMSCHUTZ
 
 ## Settings — Shortcuts
 settings-shortcuts-note-label = Hinweis zu { $label }
-settings-shortcuts-quick-panel = Kürzel: Quick Panel
-settings-shortcuts-generator = Kürzel: Generator
-settings-shortcuts-new-send = Kürzel: Neues Send
+settings-shortcuts-quick-panel = Quick Panel
+settings-shortcuts-generator = Passwortgenerator
+settings-shortcuts-new-send = Neues Send
 settings-shortcuts-open-system-tooltip = Tastenkürzel des Systems öffnen
 settings-shortcuts-change-system = In Systemeinstellungen ändern…
 settings-shortcuts-binding-lines-label = Zeilen für Tastenkürzel
@@ -1462,7 +1464,7 @@ settings-updates-managed = Verwaltet durch { $manager } – führen Sie { $comma
 
 ## Settings — Shortcuts
 settings-hotkey-slot-quick = Quick Panel
-settings-hotkey-slot-generator = Generator
+settings-hotkey-slot-generator = Passwortgenerator
 settings-hotkey-slot-send = Neues Send
 settings-hotkey-hyprland-not-bound = Noch nicht zugewiesen. Fügen Sie die Zeile unten zu Ihrer Hyprland-Konfiguration hinzu.
 settings-hotkey-hyprland-lua-hint = Zu ~/.config/hypr/bindings.lua hinzufügen, dann hyprctl reload ausführen (Hyprland hat keinen Dialog für App-Tastenkürzel):

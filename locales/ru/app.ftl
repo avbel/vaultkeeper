@@ -145,7 +145,7 @@ common-copy-totp = Копировать TOTP
 common-copy-totp-code = Копировать код TOTP
 common-copy-value = Копировать: { $value }
 shortcut-press-prompt = Нажмите сочетание…
-shortcut-hint-clearable = Щёлкните и нажмите сочетание; Delete удаляет его
+shortcut-hint-clearable = Щёлкните и нажмите сочетание. Delete удаляет его
 shortcut-hint = Щёлкните и нажмите сочетание
 
 ## Security issues badge
@@ -226,11 +226,11 @@ quick-hint-edit = изменить
 
 ## Auto-type row button
 row-auto-type-label = Автоввод
-row-auto-type-desc = Вводит имя пользователя, Tab и пароль в приложение позади
+row-auto-type-desc = Вводит имя пользователя, Tab и пароль
 row-auto-type-tooltip = Автоввод логина
 
 ## Password generator
-generator-title = Генератор
+generator-title = Генератор паролей
 generator-close-label = Закрыть генератор
 generator-type-label = Тип генератора
 generator-type-password = Пароль
@@ -327,7 +327,7 @@ list-bar-one-item-hidden = 1 запись (не показано: { $hidden })
 list-bar-many-items-hidden = Записей: { $count } (не показано: { $hidden })
 
 ## System protection (Settings — Security)
-security-protection-intro = Что { -app-name } использует на этом компьютере, чтобы защитить хранилище от других программ.
+security-protection-intro = Что использует { -app-name } на этом компьютере, чтобы защитить хранилище от других программ.
 security-protection-summary-label = Системная защита: { $summary }
 security-recheck-tooltip = Проверить снова
 security-checking = Проверка…
@@ -364,14 +364,14 @@ cancel-rejection-label = Отменить отклонение
 
 ## Settings window & Generator window
 settings-window-title = { -app-name } — настройки
-settings-generator-window-title = { -app-name } — генератор
+settings-generator-window-title = { -app-name } — генератор паролей
 settings-sections-label = Разделы настроек
 settings-tab-general = Общие
 settings-tab-appearance = Вид
 settings-tab-security = Защита
 settings-tab-browsers = Браузеры
 settings-tab-shortcuts = Клавиши
-settings-tab-backup = Копии
+settings-tab-backup = Резервные копии
 settings-tab-ssh-cli = SSH и CLI
 settings-error-label = Ошибка настроек
 settings-auto-update-default-desc = Ежедневно проверяет GitHub и устанавливает, когда хранилище заблокировано
@@ -404,6 +404,8 @@ settings-general-app-version = Версия { -app-name }
 ## Settings — Appearance
 settings-appearance-language = Язык
 settings-appearance-language-system = Системный (по умолчанию)
+settings-appearance-language-machine = Этот язык переведён машиной. Сообщайте об ошибках на GitHub.
+settings-appearance-language-report = Сообщить об ошибке
 settings-appearance-theme = Тема
 settings-appearance-theme-system = Системная
 settings-appearance-theme-light = Светлая
@@ -465,9 +467,9 @@ settings-security-system-protection = СИСТЕМНАЯ ЗАЩИТА
 
 ## Settings — Shortcuts
 settings-shortcuts-note-label = Примечание: { $label }
-settings-shortcuts-quick-panel = Клавиши Quick Panel
-settings-shortcuts-generator = Клавиши генератора
-settings-shortcuts-new-send = Клавиши нового Send
+settings-shortcuts-quick-panel = Quick Panel
+settings-shortcuts-generator = Генератор паролей
+settings-shortcuts-new-send = Новый Send
 settings-shortcuts-open-system-tooltip = Открыть системные сочетания
 settings-shortcuts-change-system = Изменить в настройках системы…
 settings-shortcuts-binding-lines-label = Строки сочетаний
@@ -530,7 +532,7 @@ settings-backup-restore-error-label = Ошибка восстановления
 settings-backup-restore-cancel-tooltip = Отменить восстановление
 settings-backup-restore-cancel-label = Отменить восстановление
 settings-backup-restore-selected-tooltip = Восстановить выбранную копию
-settings-backup-auto = Автоматические копии
+settings-backup-auto = Автоматические резервные копии
 settings-backup-auto-desc = Пока хранилище разблокировано: файл Bitwarden JSON с паролем и zip с вложениями в выбранной вами папке
 settings-backup-folder = Папка
 settings-backup-none-chosen = Не выбрана
@@ -556,7 +558,7 @@ settings-backup-run-now = Создать копию
 settings-backup-export-once = Разовый экспорт
 settings-backup-export-tooltip = Экспорт хранилища в файл
 settings-backup-export-button = Экспорт…
-settings-backup-restore-row = Восстановить из копии
+settings-backup-restore-row = Восстановить из резервной копии
 settings-backup-restore-button = Восстановить…
 settings-backup-restore-choose-label = Выбрать копию для восстановления
 settings-backup-restore-note = Добавляет то, чего нет в этом хранилище, из экспорта Bitwarden (.json или .zip) или копии { -app-name } (.json и zip с вложениями рядом): записи, папки и вложения. Записи, которые уже есть, не меняются.
@@ -991,7 +993,7 @@ upgrade-blocked-item-not-convertible = в записи есть данные, к
 item-newer-format = Запись сохранена более новой версией Bitwarden
 
 ## Scheduled backups status & tray warnings
-backup-tray-not-set-up = Копии не настроены — откройте Настройки
+backup-tray-not-set-up = Резервные копии не настроены — откройте Настройки
 backup-tray-failed = Копия не создана: { $error }
 backup-tray-no-backup-yet = Копий ещё нет — разблокируйте для создания
 backup-tray-days-ago = Последняя копия { $days } дн. назад
@@ -1499,7 +1501,7 @@ settings-updates-managed = Управляет { $manager } — выполнит�
 
 ## Settings — Shortcuts
 settings-hotkey-slot-quick = Quick Panel
-settings-hotkey-slot-generator = Генератор
+settings-hotkey-slot-generator = Генератор паролей
 settings-hotkey-slot-send = Новый Send
 settings-hotkey-hyprland-not-bound = Ещё не назначено. Добавьте строку ниже в конфигурацию Hyprland.
 settings-hotkey-hyprland-lua-hint = Добавьте в ~/.config/hypr/bindings.lua и выполните hyprctl reload (в Hyprland нет окна горячих клавиш для приложений):
@@ -1826,15 +1828,15 @@ record-account-type-money-market = Денежный рынок
 record-account-type-other = Другой
 
 ## Backup, login with device and emergency access problems
-error-backup-already-running = Создание копии или восстановление уже идёт
+error-backup-already-running = Создание резервной копии или восстановление уже идёт
 error-backup-no-password = Сначала задайте пароль копии в Настройках
-error-backup-empty-password = Пароль копии не может быть пустым
+error-backup-empty-password = Пароль резервной копии не может быть пустым
 error-backup-unreadable-password = Сохранённый пароль копии больше не читается (ключ аккаунта изменился); задайте его снова в Настройках
 error-backup-folder-unavailable = Папка копий { $detail } недоступна
 error-backup-read-back-differs = Записанная копия не совпала при проверке
 error-backup-not-password-protected = Это не экспорт с паролем
-error-backup-not-afile = Выберите файл копии
-error-backup-not-an-export = Этот файл — не копия Bitwarden или { -app-name }
+error-backup-not-afile = Выберите файл резервной копии
+error-backup-not-an-export = Этот файл — не резервная копия Bitwarden или { -app-name }
 error-backup-too-large = Эта копия слишком велика для восстановления
 error-backup-own-zip = Этот zip — не экспорт Bitwarden. Для копии { -app-name } выберите файл .json: zip вложений найдётся рядом
 error-backup-unreadable-file = { -app-name } не может прочитать этот файл. При включённой песочнице (Linux) выберите файл в папке копий

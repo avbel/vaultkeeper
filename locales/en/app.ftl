@@ -229,7 +229,7 @@ row-auto-type-desc = Types the username, Tab and the password into the app behin
 row-auto-type-tooltip = Auto-type login
 
 ## Password generator
-generator-title = Generator
+generator-title = Password Generator
 generator-close-label = Close generator
 generator-type-label = Generator type
 generator-type-password = Password
@@ -360,7 +360,7 @@ cancel-rejection-label = Cancel rejection
 
 ## Settings window & Generator window
 settings-window-title = { -app-name } — settings
-settings-generator-window-title = { -app-name } — generator
+settings-generator-window-title = { -app-name } — password generator
 settings-sections-label = Settings sections
 settings-tab-general = General
 settings-tab-appearance = Appearance
@@ -400,6 +400,8 @@ settings-general-app-version = { -app-name } version
 ## Settings — Appearance
 settings-appearance-language = Language
 settings-appearance-language-system = System (default)
+settings-appearance-language-machine = This language was translated by a machine. Please report mistakes on GitHub.
+settings-appearance-language-report = Report a mistake
 settings-appearance-theme = Theme
 settings-appearance-theme-system = System
 settings-appearance-theme-light = Light
@@ -461,9 +463,9 @@ settings-security-system-protection = SYSTEM PROTECTION
 
 ## Settings — Shortcuts
 settings-shortcuts-note-label = { $label } note
-settings-shortcuts-quick-panel = Quick Panel hotkey
-settings-shortcuts-generator = Generator hotkey
-settings-shortcuts-new-send = New Send hotkey
+settings-shortcuts-quick-panel = Quick Panel
+settings-shortcuts-generator = Password Generator
+settings-shortcuts-new-send = New Send
 settings-shortcuts-open-system-tooltip = Open system shortcuts
 settings-shortcuts-change-system = Change in system settings…
 settings-shortcuts-binding-lines-label = Shortcut binding lines
@@ -1462,7 +1464,7 @@ settings-updates-managed = Managed by { $manager } — run { $command }
 
 ## Settings — Shortcuts
 settings-hotkey-slot-quick = Quick Panel
-settings-hotkey-slot-generator = Generator
+settings-hotkey-slot-generator = Password Generator
 settings-hotkey-slot-send = New Send
 settings-hotkey-hyprland-not-bound = Not bound yet. Add the line below to your Hyprland config.
 settings-hotkey-hyprland-lua-hint = Add to ~/.config/hypr/bindings.lua, then run hyprctl reload (Hyprland has no shortcut dialog for apps):

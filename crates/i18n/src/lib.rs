@@ -25,15 +25,21 @@ pub struct Locale {
     pub code: &'static str,
     /// The language's own name, so its speakers find it whatever the current language is.
     pub name: &'static str,
+    /// A native speaker has checked the text. Settings warns about a machine translation otherwise.
+    pub verified: bool,
     tray: &'static str,
     app: &'static str,
 }
 
 macro_rules! locale {
     ($code:literal, $name:literal) => {
+        locale!($code, $name, verified: false)
+    };
+    ($code:literal, $name:literal, verified: $verified:literal) => {
         Locale {
             code: $code,
             name: $name,
+            verified: $verified,
             tray: include_str!(concat!("../../../locales/", $code, "/tray.ftl")),
             app: include_str!(concat!("../../../locales/", $code, "/app.ftl")),
         }
@@ -42,12 +48,12 @@ macro_rules! locale {
 
 /// Every shipped language. English comes first: it is the fallback for a missing message.
 pub const LOCALES: &[Locale] = &[
-    locale!("en", "English"),
+    locale!("en", "English", verified: true),
     locale!("de", "Deutsch"),
     locale!("es", "Español"),
     locale!("fr", "Français"),
     locale!("pt", "Português"),
-    locale!("ru", "Русский"),
+    locale!("ru", "Русский", verified: true),
 ];
 
 /// English with accented letters inside `[!! … ~~ !!]`: shows untranslated text and layouts too
@@ -218,6 +224,15 @@ pub fn active_code() -> &'static str {
     LOCALES
         .get(ACTIVE.load(Ordering::Acquire))
         .map_or(PSEUDO.code, |locale| locale.code)
+}
+
+/// Whether a native speaker has checked the language texts are shown in now.
+#[must_use]
+pub fn active_verified() -> bool {
+    LOCALES
+        .get(ACTIVE.load(Ordering::Acquire))
+        .unwrap_or(&PSEUDO)
+        .verified
 }
 
 /// The first preferred language that is shipped: the exact tag, else the same language in another

@@ -6,7 +6,7 @@
 tray-tooltip = { -app-name }
 tray-open-vault = Open vault
 tray-quick-search = Quick search
-tray-generator = Generator
+tray-generator = Password Generator
 tray-new-send = New Send
 tray-settings = Settings
 tray-accounts = Accounts

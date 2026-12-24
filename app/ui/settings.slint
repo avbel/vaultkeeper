@@ -38,6 +38,8 @@ export component SettingsWindow inherits Window {
     in property <[string]> language-options;
     in-out property <int> language-index;
     callback language-selected(int);
+    in property <bool> language-unverified;
+    callback report-translation();
     in-out property <int> theme-index;
     in-out property <int> tray-icon-index;
     // "Tray icon" on Windows, "Menu bar icon" on macOS.
@@ -312,6 +314,8 @@ export component SettingsWindow inherits Window {
                         language-options: root.language-options;
                         language-index <=> root.language-index;
                         language-selected(a) => { root.language-selected(a); }
+                        language-unverified: root.language-unverified;
+                        report-translation => { root.report-translation(); }
                         theme-index <=> root.theme-index;
                         theme-selected(a) => { root.theme-selected(a); }
                         tray-icon-label: root.tray-icon-label;
