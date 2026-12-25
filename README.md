@@ -40,11 +40,32 @@ Screenshots show the demo vault (`vaultkeeper --mock`).
 
 ## Why not Bitwarden Desktop?
 
+It is a good app, and it works with Vaultwarden too. This is where they differ:
+
+| | Vaultkeeper | Bitwarden Desktop |
+|---|---|---|
+| Automatic backups | Daily or weekly, with a warning if one is late | Only by hand |
+| Search from any app with a shortcut | Yes | No |
+| Auto-type into other apps | macOS, Windows and Linux | Windows only |
+| Weak, reused and leaked password reports | In the app | Only in the web vault or browser extension |
+| Emergency access | In the app | Only in the web vault |
+| Command line access | Built in | A separate tool |
+| Memory use in the tray (macOS) | About 30 MB | About 310 MB |
+| Download size on Windows | 16 MB | 153 MB |
+| How it is built | Native Rust | Electron |
+| Free and open source | Yes | Yes |
+
+Checked on 25 December 2026 with Vaultkeeper 0.12.1 and Bitwarden Desktop 2026.11.2 (64-bit Windows installers). Memory
+is the physical footprint of all of an app's processes, measured on an M2 Max Mac with the same 300 logins, unlocked, with
+the window closed.
+
+What is behind the numbers:
+
 - **No Electron.** Electron apps ship a full Chromium and Node.js runtime. Vaultkeeper is a single Rust binary.
 - **No JavaScript.** The UI is written in Slint and drawn by its software renderer, with no web view.
 - **Small memory footprint.** A background daemon owns the tray icon, the vault, sync and the SSH agent. App windows run in a
-  separate UI process of the same binary, which exits about 120 s after the last window closes. When no window is open, memory
-  stays at the tray-only level.
+  separate UI process of the same binary, which exits about 120 s after the last window closes. After that, memory is
+  back at the tray-only level.
 - **Fast, native Rust.** Crypto, networking and the vault logic are plain Rust, and the Quick Panel stays warm for 120 s
   after use so repeated opens are instant.
 - **Automatic backups.** No Bitwarden client backs up a self-hosted vault on its own. Vaultkeeper writes password-protected
