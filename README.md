@@ -80,6 +80,8 @@ spike's window was dropped). See the "Step 0 result" section of
 - Quick Panel with a global hotkey and fuzzy search: copy password, username or TOTP code from the keyboard
 - Manager window: nested folders, Archive, password history with one-click restore, organizations and collections, moving
   items into an organization or between collections, attachments, trash
+- Batch actions in the Manager: select several items (or all) and move them to a folder, archive or unarchive them, move
+  them to the trash, restore them, or delete them permanently
 - Emergency access (grantor and grantee): invite trusted contacts, confirm fingerprints, request and approve recovery, view
   a grantor's items or take over an account
 - Password reports in the sidebar: reused and weak passwords (computed locally), and, only if you opt in, passwords found
