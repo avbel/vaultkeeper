@@ -10,5 +10,6 @@ mutants.out*/
 /CI_OPTIMIZE.md
 /CLAUDE_CODE.md
 /SECURITY_AUDIT.md
+/.plan/
 # Signing keys and any other PEM material (never commit the release key)
 *.pem
