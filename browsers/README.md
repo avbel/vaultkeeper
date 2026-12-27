@@ -2,9 +2,9 @@
 
 Thin client for the Vaultkeeper app (Chrome and other Chromium-based browsers, and Firefox; Manifest V3). One Chrome
 build serves every Chromium browser: the `key` in `manifest.chrome.json` fixes the extension id, so a Web Store or
-unpacked-zip install has the id the app's manifests allow. The app runs on macOS; Windows and Linux are
-coming soon. It never holds the vault, the master password or a
-list of logins; see `../BROWSERS.md` for the design, wire protocol and security model.
+unpacked-zip install has the id the app's manifests allow. The app runs on macOS, Windows
+and Linux. The extension never holds the vault, the master password or a list of logins; see
+`../docs/solutions/BROWSERS.md` for the design, wire protocol and security model.
 
 Layout: `src/background` (native messaging, pairing, router), `src/content` (page detection and fill), `src/ui` (popup,
 theme), `src/shared`, `manifest.*.json`, `scripts/`, `test/`.

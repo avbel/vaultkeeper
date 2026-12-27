@@ -77,7 +77,7 @@ real HTTPS sites beyond the ones tried, a normally installed (signed) Firefox ad
   (`crates/vault/src/vault/passkeys.rs`, Bitwarden's `fido2Credentials` format). Anything else answers
   `fallback` and the page script calls the browser's own WebAuthn. Deferred: conditional mediation,
   cross-origin iframes, Related Origin Requests.
-- On another computer: `BROWSERS.md` is untracked and `experiments/` is gitignored, so neither travels with `git`.
+- On another computer: `experiments/` is gitignored, so it does not travel with `git`.
 
 This document is written for an implementer who has not seen the design discussion. Follow it in phase order. Where it
 says **VERIFY**, check the fact against the real system or current vendor docs before writing code that depends on it, and
