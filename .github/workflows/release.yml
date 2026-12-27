@@ -560,6 +560,7 @@ jobs:
             exit 1
           fi
           scripts/sign-update-asset.sh "out/$asset" "$version"
+          scripts/sign-minisign.sh "out/$asset" "$version"
 
       - id: result
         shell: pwsh
@@ -582,6 +583,7 @@ jobs:
           path: |
             out/Vaultkeeper-v*-${{ matrix.arch }}-setup.exe
             out/Vaultkeeper-v*-${{ matrix.arch }}-setup.exe.minisig
+            out/Vaultkeeper-v*-${{ matrix.arch }}-setup.exe.sig
             out/Vaultkeeper-v*-${{ matrix.arch }}.zip
           if-no-files-found: error
 
@@ -661,10 +663,11 @@ jobs:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
         run: |
           if [ -z "$UPDATE_SIGNING_KEY" ]; then
-            echo "::warning::UPDATE_SIGNING_KEY is not set: the Linux tarball ships without a .minisig"
+            echo "::warning::UPDATE_SIGNING_KEY is not set: the Linux tarball ships without signatures"
             exit 0
           fi
           scripts/sign-update-asset.sh "out/vaultkeeper-v${TAG#v}-${{ matrix.target }}.tar.gz" "${TAG#v}"
+          scripts/sign-minisign.sh "out/vaultkeeper-v${TAG#v}-${{ matrix.target }}.tar.gz" "${TAG#v}"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -672,6 +675,7 @@ jobs:
           path: |
             out/vaultkeeper-v*-${{ matrix.target }}.tar.gz
             out/vaultkeeper-v*-${{ matrix.target }}.tar.gz.minisig
+            out/vaultkeeper-v*-${{ matrix.target }}.tar.gz.sig
             out/vaultkeeper_*.deb
             out/vaultkeeper-*.rpm
           if-no-files-found: error
@@ -714,6 +718,12 @@ jobs:
           pattern: linux-*
           merge-multiple: true
           path: out
+
+      - name: Verify the minisign signatures
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y minisign
+          scripts/check-minisign.sh out "${TAG#v}"
 
       - name: Render Arch PKGBUILD
         run: |

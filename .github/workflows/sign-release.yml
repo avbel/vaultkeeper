@@ -1,0 +1,53 @@
+name: Add minisign signatures to a release
+
+# For releases published before release.yml wrote .sig files. It only adds them: every asset must
+# first pass its existing .minisig, so a file swapped after the release never gets signed.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag (e.g. v0.12.1)
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  sign:
+    name: Sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install minisign
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y minisign
+
+      - name: Download and check the assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir out \
+            --pattern '*.tar.gz' --pattern '*-setup.exe' --pattern '*.minisig'
+          for asset in out/*.tar.gz out/*-setup.exe; do
+            scripts/check-update-signature.sh "$asset" "${TAG#v}"
+          done
+
+      - name: Sign
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          for asset in out/*.tar.gz out/*-setup.exe; do
+            scripts/sign-minisign.sh "$asset" "${TAG#v}"
+          done
+          scripts/check-minisign.sh out "${TAG#v}"
+
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" out/*.sig --repo "$GITHUB_REPOSITORY"

@@ -177,6 +177,18 @@ The app's built-in updater is off for `.deb`, `.rpm`, Arch (`pacman`), and Homeb
 package manager. Each release also has `vaultkeeper-v<version>-x86_64-unknown-linux-gnu.tar.gz` and
 `…-aarch64-unknown-linux-gnu.tar.gz`.
 
+### Verify a download
+
+Since 0.12.1, the Linux tarballs and Windows installers have a `.sig` file next to them, a standard
+[minisign](https://jedisct1.github.io/minisign/) signature:
+
+```sh
+minisign -Vm <file> -x <file>.sig -P RWQ/Qbtn0A1OmhE73r1n3KDRreOIPP+G9VUQDyZALbw3Nfjt+GjLcIp4
+```
+
+The trusted comment it prints must name the version and file you downloaded. The `.minisig` files are for the app's own
+updater, and `minisign` cannot read them.
+
 ### Browser extension
 
 Install the Vaultkeeper extension from the Chrome Web Store (Chrome and Edge) or
