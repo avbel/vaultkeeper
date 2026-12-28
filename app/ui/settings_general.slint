@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { I18n } from "i18n.slint";
-import { Btn, BtnKind, Divider, Field, SectionLabel, Toggle } from "kit.slint";
+import { Btn, BtnKind, Divider, Field, Icon, SectionLabel, Toggle } from "kit.slint";
 import { SettingRow } from "setting_row.slint";
 
 // A label with a muted, read-only value on the right.
@@ -58,6 +58,9 @@ export component GeneralTab inherits VerticalLayout {
     in-out property <string> upgrade-password;
     in-out property <string> upgrade-error;
     in property <bool> upgrade-busy;
+    // The upgrade just went through: the account's other apps need a new login. Stays until the
+    // window closes, since a toast is gone before the user has read what to do elsewhere.
+    in property <bool> relogin-notice;
     callback upgrade-encryption(string);
     in property <string> app-version;
     in-out property <bool> start-at-login;
@@ -139,6 +142,24 @@ export component GeneralTab inherits VerticalLayout {
                 kind: BtnKind.primary;
                 enabled: !root.upgrade-busy;
                 clicked => { root.upgrade-encryption(root.upgrade-password); }
+            }
+        }
+    }
+    if root.relogin-notice: Rectangle {
+        background: Theme.warn.with-alpha(0.12);
+        border-radius: Theme.radius-control;
+        HorizontalLayout {
+            padding: Theme.s2;
+            spacing: Theme.s2;
+            Icon { width: 14px; height: 14px; y: 2px; source: @image-url("icons/warning.svg"); tint: Theme.warn-text; }
+            Text {
+                text: I18n.t(I18n.rev, "settings-general-upgraded-relogin");
+                color: Theme.warn-text;
+                font-size: Theme.font-hint;
+                wrap: word-wrap;
+                accessible-role: AccessibleRole.text;
+                accessible-label: I18n.t(I18n.rev, "common-warning");
+                accessible-value: self.text;
             }
         }
     }

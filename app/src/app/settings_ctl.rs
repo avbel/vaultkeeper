@@ -618,6 +618,7 @@ impl<S: VaultService> App<S> {
                 Ok(()) => {
                     window.set_upgrade_editing(false);
                     window.set_upgrade_password(SharedString::new());
+                    window.set_relogin_notice(true);
                     self.fill_settings(window);
                 }
                 Err(error) => {
@@ -631,7 +632,13 @@ impl<S: VaultService> App<S> {
             }
         }
         if result.is_ok() {
-            self.toast(vk_i18n::msg("settings-general-upgraded"), false);
+            // With Settings closed meanwhile, the toast is the only place for the warning.
+            let message = if window.is_some() {
+                vk_i18n::msg("settings-general-upgraded")
+            } else {
+                vk_i18n::msg("settings-general-upgraded-relogin")
+            };
+            self.toast(message, false);
         }
     }
 

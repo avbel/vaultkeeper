@@ -33,6 +33,7 @@ export component SettingsWindow inherits Window {
     in-out property <string> upgrade-password;
     in-out property <string> upgrade-error;
     in property <bool> upgrade-busy;
+    in property <bool> relogin-notice;
     callback upgrade-encryption(string);
     in property <string> app-version;
     callback open-link(string);
@@ -300,6 +301,7 @@ export component SettingsWindow inherits Window {
                         upgrade-password <=> root.upgrade-password;
                         upgrade-error <=> root.upgrade-error;
                         upgrade-busy: root.upgrade-busy;
+                        relogin-notice: root.relogin-notice;
                         upgrade-encryption(a) => { root.upgrade-encryption(a); }
                         app-version: root.app-version;
                         open-link(url) => { root.open-link(url); }

@@ -2,8 +2,9 @@
 
 use crate::common;
 
-use common::{Setup, harness, pump, set_size};
+use common::{Setup, click, exists, harness, pump, set_size, type_into};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementRoot};
+use vaultkeeper::mock::MOCK_MASTER_PASSWORD;
 
 /// The row's value; the row's own label text carries the same accessible label but no value.
 fn row_value(root: &impl ElementRoot, label: &str) -> String {
@@ -54,4 +55,25 @@ fn about_links_open_the_site_and_the_repository() {
             "https://github.com/avbel/vaultkeeper"
         ]
     );
+}
+
+#[test]
+fn a_finished_upgrade_warns_that_other_apps_need_a_new_login() {
+    let h = harness(Setup::default());
+    h.app.start(false);
+    h.app.open_settings();
+    let settings = h.app.settings_window().expect("settings");
+    set_size(&settings, 520.0, 6000.0);
+    pump();
+    click(&settings, "Upgrade to the new encryption");
+
+    type_into(&settings, "Master password", "not the password");
+    click(&settings, "Upgrade to the new encryption");
+    assert_eq!(row_value(&settings, "Encryption"), "V1");
+    assert!(!exists(&settings, "Warning"));
+
+    type_into(&settings, "Master password", MOCK_MASTER_PASSWORD);
+    click(&settings, "Upgrade to the new encryption");
+    assert!(row_value(&settings, "Encryption").starts_with("V2"));
+    assert!(row_value(&settings, "Warning").contains("Log out and log in again"));
 }
