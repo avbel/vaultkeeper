@@ -242,7 +242,7 @@ jobs:
           date: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz')
           "@ | Set-Content out/vaultkeeper-windows-${{ matrix.arch }}/BUILD.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: vaultkeeper-windows-${{ matrix.arch }}
           path: out/vaultkeeper-windows-${{ matrix.arch }}/
