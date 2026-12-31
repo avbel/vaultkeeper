@@ -163,7 +163,7 @@ jobs:
         if: always()
         run: security delete-keychain "$KEYCHAIN" 2>/dev/null || true
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos
           path: |
@@ -220,7 +220,7 @@ jobs:
         with:
           package_json_file: browsers/package.json
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -244,13 +244,13 @@ jobs:
           # AMO reviewers rebuild the minified add-on from this source (see store/amo-metadata.json).
           git -C .. archive --format=zip -o store/firefox-source.zip HEAD browsers
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: extensions
           path: out/*
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: store
           path: |
@@ -270,11 +270,11 @@ jobs:
     environment: release
     continue-on-error: true
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           name: store
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
 
@@ -296,7 +296,7 @@ jobs:
           mkdir -p out
           mv signed/*.xpi "out/vaultkeeper-firefox-$TAG.xpi"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: firefox-xpi
           path: out/*.xpi
@@ -341,7 +341,7 @@ jobs:
         shell: pwsh
         run: scripts/bundle-windows.ps1 -Build -Arch ${{ matrix.arch }}
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-unsigned-${{ matrix.arch }}
           path: out/stage/vaultkeeper.exe
@@ -373,7 +373,7 @@ jobs:
 
       # Data, not code: this vaultkeeper.exe is what gets signed, so signing it vouches for the
       # tagged commit's build, which is inherent. Nothing from this artifact is executed here.
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           name: windows-unsigned-${{ matrix.arch }}
           path: out/stage
@@ -472,7 +472,7 @@ jobs:
       - name: Upload vaultkeeper.exe for SignPath
         id: exe-upload
         if: steps.signers.outputs.signpath == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-exe-to-sign-${{ matrix.arch }}
           path: out/stage/vaultkeeper.exe
@@ -481,7 +481,7 @@ jobs:
       # SignPath action v3.0
       - name: Sign vaultkeeper.exe (SignPath)
         if: steps.signers.outputs.signpath == 'true'
-        uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
@@ -520,7 +520,7 @@ jobs:
       - name: Upload setup exe for SignPath
         id: setup-upload
         if: steps.signers.outputs.signpath == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-setup-to-sign-${{ matrix.arch }}
           path: out/*-${{ matrix.arch }}-setup.exe
@@ -529,7 +529,7 @@ jobs:
       # SignPath action v3.0
       - name: Sign the setup exe (SignPath)
         if: steps.signers.outputs.signpath == 'true'
-        uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
@@ -577,7 +577,7 @@ jobs:
             "signed=false" >> $env:GITHUB_OUTPUT
           }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-package-${{ matrix.arch }}
           path: |
@@ -669,7 +669,7 @@ jobs:
           scripts/sign-update-asset.sh "out/vaultkeeper-v${TAG#v}-${{ matrix.target }}.tar.gz" "${TAG#v}"
           scripts/sign-minisign.sh "out/vaultkeeper-v${TAG#v}-${{ matrix.target }}.tar.gz" "${TAG#v}"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-${{ matrix.arch }}
           path: |
@@ -690,30 +690,30 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.version.outputs.sha }}
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           name: macos
           path: out
 
       # A pattern, not a name: a release whose .xpi signing failed has no such artifact.
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           pattern: firefox-xpi
           path: out
           merge-multiple: true
 
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           name: extensions
           path: out
 
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           pattern: windows-package-*
           merge-multiple: true
           path: out
 
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           pattern: linux-*
           merge-multiple: true
@@ -754,7 +754,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: release
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           name: store
 
@@ -779,11 +779,11 @@ jobs:
     runs-on: ubuntu-latest
     environment: release
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           name: store
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
 

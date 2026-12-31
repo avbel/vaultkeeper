@@ -45,7 +45,7 @@ vw-it = []
 anyhow.workspace = true
 base64.workspace = true
 # The updater's Ed25519 release signatures (daemon/update); already in the build through ssh-key.
-ed25519-dalek = "2.2.0"
+ed25519-dalek = "3.0.0"
 vk-release-sig.workspace = true
 hmac.workspace = true
 image.workspace = true
@@ -90,7 +90,7 @@ zeroize.workspace = true
 authenticator = { version = "0.5.0", default-features = false, features = ["crypto_rust"] }
 # PC/SC for NFC security keys, opened at run time so the binary links no libpcsclite
 # (os/security_key/nfc.rs); already in the tree through xkbcommon-dl.
-libloading = "0.8.9"
+libloading = "0.9.1"
 
 [target.'cfg(unix)'.dependencies]
 # O_NOFOLLOW/O_NONBLOCK and geteuid in os/early_log.rs; fcntl in daemon/launcher/linux.rs.
