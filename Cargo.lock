@@ -1747,6 +1747,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e7c1832837b905bbfb5101e07cc24c8deddf52f93225eee6ead5f4d63d53ddcb"
 dependencies = [
  "const-oid 0.9.6",
+ "pem-rfc7468 0.7.0",
  "zeroize",
 ]
 
@@ -2080,6 +2081,7 @@ dependencies = [
  "generic-array",
  "group 0.13.0",
  "hkdf 0.12.4",
+ "pem-rfc7468 0.7.0",
  "pkcs8 0.10.2",
  "rand_core 0.6.4",
  "sec1 0.7.3",
@@ -5084,20 +5086,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "p384"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d17b851e6b3e378ab4ecb07fa2ed23f4d15f075735f8fec9fa1e7bdce5f8301f"
-dependencies = [
- "ecdsa 0.17.0",
- "elliptic-curve 0.14.3",
- "fiat-crypto 0.3.0",
- "primefield",
- "primeorder 0.14.0",
- "sha2 0.11.3",
-]
-
-[[package]]
 name = "p521"
 version = "0.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6219,9 +6207,9 @@ dependencies = [
 
 [[package]]
 name = "rsa"
-version = "0.9.10"
+version = "0.9.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b8573f03f5883dcaebdfcf4725caa1ecb9c15b2ef50c43a07b816e06799bb12d"
+checksum = "5d0e5124fcb30e76a7e79bfee683a2746db83784b86289f6251b54b7950a0dfc"
 dependencies = [
  "const-oid 0.9.6",
  "digest 0.10.7",
@@ -7145,10 +7133,10 @@ dependencies = [
  "ed25519-dalek 2.2.0",
  "num-bigint-dig",
  "p256 0.13.2",
- "p384 0.13.1",
+ "p384",
  "p521",
  "rand_core 0.6.4",
- "rsa 0.9.10",
+ "rsa 0.9.6",
  "sec1 0.7.3",
  "sha2 0.10.9",
  "signature 2.2.0",
@@ -7170,11 +7158,11 @@ dependencies = [
  "mockall",
  "rand 0.10.5",
  "rkyv",
- "rsa 0.10.0",
+ "rsa 0.9.6",
  "secure_memory",
  "serial_test",
- "sha2 0.11.3",
- "signature 3.0.0",
+ "sha2 0.10.9",
+ "signature 2.2.0",
  "ssh-key",
  "sysinfo",
  "thiserror 2.0.24",
@@ -8353,10 +8341,10 @@ version = "0.12.2"
 dependencies = [
  "anyhow",
  "async-trait",
- "p256 0.14.0",
- "p384 0.14.0",
- "pkcs8 0.11.0",
- "rsa 0.10.0",
+ "p256 0.13.2",
+ "p384",
+ "pkcs8 0.10.2",
+ "rsa 0.9.6",
  "ssh-key",
  "ssh_agent",
  "tempfile",
