@@ -93,7 +93,9 @@ thin client.
 - The tray app (daemon) must be running; the extension can start it.
 - Every native window follows the app style and the app's light/dark theme. The small extension UI uses the same tokens.
 
-Non-goals for this plan: Safari, filling cards and identities, autofill on page load unless the user turns on
+Safari on macOS was a non-goal of this plan and was added later: section 16.
+
+Non-goals for this plan: filling cards and identities, autofill on page load unless the user turns on
 `browser_autofill` (D10), cross-origin
 iframes, Linux and Windows.
 
@@ -129,6 +131,7 @@ vaultkeeper --ui      → picker, pair prompt, save prompt (Slint)   app/ui/brow
 | D11 | A browser whose parent cannot be verified (pure Chromium on macOS and Windows, LibreWolf and Floorp on Windows, Zen and Waterfox outside Arch packages on Linux, portable or self-built forks) connects as `UnverifiedChromium` or `UnverifiedFirefox` **only while `browser_unverified` is on** (off by default; Settings warns while on). Such a connection never releases a login without the picker (no single-match fill, no remembered or persisted pick, `auto` is always `no_auto`), its pair prompt says "an unverified browser", and a key paired by a verified browser is refused from it with `denied` and no prompt. Until 2026-12-17 Firefox was never admitted unverified; the user extended D11 to the Firefox family when its forks were added. | Any program of this user could pose as such a browser; one approval click stays the limit of what it gets. |
 | D12 | A verified browser **started with a switch that loads or drives an extension** (`--load-extension`, `--disable-extensions-except`, `--remote-debugging-port`/`-pipe`, `--enable-unsafe-extension-debugging`, `--enable-automation`, `--headless`; Firefox `-marionette`, `-start-debugger-server`, `-remote-debugging-port`) **counts as unverified**: the host reads the parent's arguments (`/proc/<pid>/cmdline` under the pidfd on Linux, `KERN_PROCARGS2` after the signature check on macOS, the process's command line via `NtQueryInformationProcess` split with `CommandLineToArgvW` on Windows) and sends no browser (`app/src/browser_host/parent/launch.rs`). Matching is looser than the browsers' parsers (`--`, `-`, `/` on Windows, any case, `=value`). An unreadable command line keeps the browser verified on macOS and Windows (logged) so a failing call cannot lock users out; on Linux the record fails closed like its other fields. | The extension id comes from the public key in its manifest, so anyone can build a copy with our id. Non-branded Chromium builds accept `--load-extension` (verified with Chrome for Testing, section 14), which would run that copy inside a process whose signature checks out. |
 | D13 | The **lone-match shortcut** (`browser_fill_single`) applies only on a site where the user already **picked a login in the native picker with this pairing key** (also a confirmed login saved for another site, which is not remembered). Approvals live in `browser-choices.json` beside the remembered logins (`approved`: key → origins, 256 per key), survive locks, restarts and reconnects, and go with log out, an account switch and removing the pairing. A remembered choice counts as an approval. | Code of this user that took over a pairing (a copied profile key, an extension planted through the profile) could otherwise collect every site's only login, one silent request per site. Now it gets silently only what the user already filled in that browser; every other site shows the picker. Costs one click on the first fill of each site. |
+| D14 | **Safari** connects through an app extension inside our own bundle, over a **socket of its own** in an App Group container. The daemon pins that extension's cdhash, names the browser Safari itself and ignores what the peer claims; `browser.sock` refuses a Safari caller, and the Safari socket refuses every other. | Safari has no native messaging host and its extension process is sandboxed: it cannot reach the data dir and its parent is `launchd`, so D1 and D6 cannot apply. The extension cannot prove that Safari called it; what stands in for D6 is that macOS refuses to start a Safari extension for a process without Apple's private entitlements (tested with an ordinary program, `SAFARI_EXPERIMENT.md`), and the user approves every pairing (D5). |
 | D10 | No autofill on page load unless the user turned on `browser_autofill` (off by default). Then only the pick remembered for this paired browser and origin is filled: top frame, https, vault unlocked, `browser_touch_id` off, no window of any kind, at most 3 per origin and minute. Every other fill needs a user gesture. | A filled password is readable by page script, so the user opts in and the envelope stays as narrow as a silent fill can be. |
 
 ## 3. Wire protocols
@@ -958,8 +961,8 @@ Id-consistency test (section 9).
 
 ## 11. Phase 10 — packaging, log, docs
 
-- `scripts/bundle-macos.sh`: no change. The host is the bundled binary itself. The extension is built separately with
-  `pnpm -C browsers build`.
+- `scripts/bundle-macos.sh`: no change for Chrome and Firefox. The host is the bundled binary itself. Their extension is
+  built separately with `pnpm -C browsers build`; the Safari one ships inside the app (section 16).
 - Activity log: a bounded log file `browser` through the existing `BoundedLog` (`app/src/os/log_file.rs`), lines as in
   step 9 of the fill flow plus pairings, removals, refused connections and restored manifests.
 - `docs/USAGE.md`: a new section "Browsers" — enabling, installing the extension, pairing and the code, filling, choosing
@@ -1127,3 +1130,33 @@ Facts learned:
   `app/tests/browser_daemon/autofill.rs` and `browsers/test/content-autofill.test.ts`. Not tried by hand on real sites:
   sites that build the form late or in a shadow root, and the first fill right after a browser restart (the wait for the start-up handshake is covered by `browsers/test/router.test.ts`).
 - Not logged in `browser.log`: pairings, removals and refused connections (only fills and restored manifests are).
+
+## 16. Safari (added 2027-01-01)
+
+Measurements and the experiments behind this section: `SAFARI_EXPERIMENT.md` (Safari 27.3.1, macOS 27.3.1).
+
+```
+extension background ── sendNativeMessage ──► VaultkeeperSafari.appex ── App Group socket ──► daemon
+```
+
+- **Daemon:** `app/src/os/safari.rs` finds the extension and the socket (`<group container>/ipc/browser.sock`);
+  `BrowserControl` starts a second listener with `BrowserSource::SafariExtension`. The sessions, pairing, picker and limits
+  are the same as for every other browser, and the limit of four sessions covers both listeners together. The switch is `browser_safari`, off by default; its Settings row shows only in a
+  bundle that contains the extension.
+- **App extension** (`packaging/macos/safari`): relays frames by request id. Safari takes one reply per message, so events
+  wait for the next reply. It closes a connection that is idle for 45 s, because Safari drops an idle background without
+  closing its port and the daemon serves four connections.
+- **Starting the app:** when nothing listens, the extension starts the app it is inside. macOS drops launch arguments from
+  a sandboxed process, so it leaves a `launch-tray` file beside the socket; a start that finds a fresh one opens no window.
+  The daemon keeps an `enabled` file there while Safari is switched on; without it the extension starts nothing.
+- **Fill on page load** (D10) uses only a connection that is already up. In Safari that connection ends after 45 s without
+  use, so the first page after a pause needs a click.
+- **Extension scripts** (`browsers/src/background/safari-port.ts`): emulate a port over `sendNativeMessage` and hold an
+  unused native port while a request waits, since Safari otherwise unloads the background after 30 s and the reply is lost.
+  Safari also refuses a message target with both a frame and a document id, and forgets context menus when it quits.
+- **Packaging:** `scripts/bundle-safari-extension.sh`, called by `bundle-macos.sh` for a Developer ID identity only. The
+  App Group carries the Team ID, which needs no provisioning profile. The release workflow builds its scripts in a job without signing keys. Safari hides the extension until the app is notarized.
+- **Known limit:** the extension does not check who listens on its socket. A program of the same user could take the
+  socket's place and receive logins offered for saving, as with a replaced native messaging host (section 4).
+- **Not supported:** passkeys (Safari's own stay in charge). Unverified: what a Safari driven by WebDriver may do with the
+  extension (the counterpart of D12).

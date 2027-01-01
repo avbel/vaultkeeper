@@ -42,8 +42,8 @@ Safari quirks found and worked around:
    connections").
    - **Fix verified live:** Arm a **45 s idle close timer** in `DaemonConnection` whenever
      `waiting.isEmpty`, plus evict idle connections in `Bridge.open` when `connections.count >= 2`.
-     Even when macOS App Nap suspends the idle `.appex`, the overdue timer fires on wake before the
-     new connection opens and frees the stale slot cleanly. If a still-live background ever hits a
+     In the live test macOS App Nap suspended the idle `.appex`, and the overdue timer freed the
+     stale slot on wake. The code does not guarantee that it does so before a new connection opens. If a still-live background ever hits a
      closed slot, `Bridge.find` replies `extension_restarted` and `Session` reconnects transparently.
 
 ## What I tried that the safety guard stopped
@@ -68,8 +68,8 @@ extension (or the daemon) to reach the vault.
     `com.apple.private.can-interact-with-any-Safari-extension`) can start a Safari web extension,
     and Apple signs those for Safari only.
   - **Second vector** (connect straight to the daemon socket, bypassing the `.appex`) is also
-    closed: the socket dir is `0700` inside the group container, and the daemon pins the `.appex`
-    **cdhash** (`SameExecutable`), so other code is rejected (`unverified_parent` — observed earlier
+    closed by the daemon pinning the `.appex` **cdhash** (the `0700` socket dir keeps out only other
+    users) (`SameExecutable`), so other code is rejected (`unverified_parent` — observed earlier
     in the session).
   - **Residual risk:** the guarantee rests on Apple's OS-level entitlement gate, not an app-level
     attestation, because the `.appex` still can't prove Safari is its caller. Pairing approval
@@ -148,24 +148,19 @@ All five open verification items were tested end-to-end in notarized prototype b
 
 ## What is left to decide / build for the production extension
 
-**Decision (owner):** accept that trust rests on the OS entitlement gate plus pairing approval, or
+**Decision (owner), recorded as D14:** accept that trust rests on the OS entitlement gate plus pairing approval, or
 require an additional app-level check. Current recommendation: accept; no extra anti-spoof work for
 v1.
 
 **Still to build**
 
-- [ ] Start the app from Safari when the daemon isn't up: use `NSWorkspace.shared.openApplication`
-      from `.appex` (`activates = false`, guarding with `NSRunningApplication.runningApplications`),
-      plus an App Group `ipc/launch-tray` marker file read/deleted at daemon startup so LaunchServices
-      stripping `config.arguments` still starts the daemon silently in the tray.
-- [ ] Fold the verified prototype fixes (`popup.ts` Safari site-access bypass, `icon.ts` 40 px Safari
-      inset, `Bridge` 45 s idle-socket close + idle eviction) into production code + tests.
-- [ ] A Safari switch in Settings (`browser_safari`), shown only on macOS.
-- [ ] Fold the `.appex` into the real release build + notarization (today only
-      `scripts/safari-prototype.sh` builds it; the release bundle has no Safari extension).
-- [ ] Update `docs/solutions/BROWSERS.md`, which still lists Safari as a non-goal.
+- [x] Start the app from Safari when the daemon isn't up (`AppLauncher.swift`, `app/src/os/safari.rs`).
+- [x] Fold the verified prototype fixes into production code. The idle close now answers
+      `extension_restarted`, so a message that arrives during it reconnects instead of failing.
+- [x] A Safari switch in Settings (`browser_safari`), shown only when the bundle has the extension.
+- [x] Build the `.appex` in `scripts/bundle-macos.sh` and the release workflow.
+- [x] `docs/solutions/BROWSERS.md`: decision D14 and section 16.
 - [ ] Passkeys for Safari (left out of the prototype entirely).
 
-**Unrelated, but blocks merge confidence:** 18 of 43 `browser_daemon` tests fail on unmodified
-`main` (4996f44) on this Mac. They cover fill/save — the area this work touches — so they should be
-fixed before a security review / PR, otherwise they can't catch a regression here.
+**The 18 `browser_daemon` tests that failed on `main`** had one cause in the test harness: its fake
+vault sent addresses without `uriChecksum`, which the vault ignores since `8bf6126`. Fixed there.
