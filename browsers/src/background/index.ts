@@ -1,5 +1,5 @@
 import { api } from "../shared/api.ts";
-import { isSafari } from "../shared/browser.ts";
+import { isSafari, messageTarget } from "../shared/browser.ts";
 import { t } from "../shared/i18n.ts";
 import { NATIVE_HOST_NAME } from "../shared/ids.ts";
 import {
@@ -69,7 +69,7 @@ const router = createRouter({
   runtimeId: api.runtime.id,
   getTab: (tabId) => api.tabs.get(tabId),
   sendToTab: (tabId, message, frameId, documentId) =>
-    api.tabs.sendMessage(tabId, message, documentId ? { frameId, documentId } : { frameId }),
+    api.tabs.sendMessage(tabId, message, messageTarget(isSafari(api.runtime), frameId, documentId)),
   injectContent: async (tabId) => {
     await api.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ["content.js"] });
   },
@@ -143,7 +143,14 @@ api.runtime.onStartup.addListener(() => {
     .catch(() => undefined);
 });
 
-api.runtime.onInstalled.addListener(() => {
+let menusAdded = false;
+
+function addMenus(): void {
+  // An update can raise both events in one start, and a second round would repeat the ids.
+  if (menusAdded) {
+    return;
+  }
+  menusAdded = true;
   api.contextMenus.removeAll(() => {
     api.contextMenus.create({
       id: MENU_FILL,
@@ -161,4 +168,11 @@ api.runtime.onInstalled.addListener(() => {
       contexts: ["editable"],
     });
   });
-});
+}
+
+api.runtime.onInstalled.addListener(addMenus);
+
+// Safari forgets the menus when it quits; the other browsers keep them.
+if (isSafari(api.runtime)) {
+  api.runtime.onStartup.addListener(addMenus);
+}
