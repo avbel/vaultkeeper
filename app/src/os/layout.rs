@@ -10,6 +10,13 @@ const UI_SOCKET: &str = "ui.sock";
 const CLI_SOCKET: &str = "cli.sock";
 const BROWSER_SOCKET: &str = "browser.sock";
 const SSH_SOCKET: &str = "ssh-agent.sock";
+/// In a folder of its own: the listener makes the socket's folder private, and the container
+/// itself is the system's to manage.
+#[cfg(target_os = "macos")]
+const SAFARI_SOCKET: &str = "ipc/browser.sock";
+#[cfg(target_os = "macos")]
+const SAFARI_EXTENSION_EXE: &str =
+    "PlugIns/VaultkeeperSafari.appex/Contents/MacOS/VaultkeeperSafari";
 #[cfg(any(windows, test))]
 const OPENSSH_AGENT_PIPE: &str = r"\\.\pipe\openssh-ssh-agent";
 pub const BROWSER_PAIRINGS_FILE: &str = "browsers.json";
@@ -93,6 +100,46 @@ pub fn browser_endpoint(data_dir: &Path) -> Endpoint {
     {
         Endpoint::path(socket_dir(data_dir).join(BROWSER_SOCKET))
     }
+}
+
+/// The Safari app extension of this bundle and the socket its sandbox can reach.
+#[derive(Debug, Clone)]
+pub struct SafariExtension {
+    pub executable: PathBuf,
+    pub socket: Endpoint,
+}
+
+/// `None` in a build without `VAULTKEEPER_SAFARI_APP_GROUP`, and outside macOS.
+#[must_use]
+pub fn safari_extension() -> Option<SafariExtension> {
+    #[cfg(target_os = "macos")]
+    {
+        let group =
+            option_env!("VAULTKEEPER_SAFARI_APP_GROUP").filter(|group| !group.is_empty())?;
+        let Some(container) = group_container(group) else {
+            tracing::warn!(group, "no App Group container for the Safari extension");
+            return None;
+        };
+        let contents = std::env::current_exe().ok()?.parent()?.parent()?.to_owned();
+        Some(SafariExtension {
+            executable: contents.join(SAFARI_EXTENSION_EXE),
+            socket: Endpoint::path(container.join(SAFARI_SOCKET)),
+        })
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}
+
+/// Asks the system rather than building the path: the call also creates the container.
+#[cfg(target_os = "macos")]
+fn group_container(group: &str) -> Option<PathBuf> {
+    use objc2_foundation::{NSFileManager, NSString};
+    NSFileManager::defaultManager()
+        .containerURLForSecurityApplicationGroupIdentifier(&NSString::from_str(group))?
+        .path()
+        .map(|path| PathBuf::from(path.to_string()))
 }
 
 /// The single-instance rendezvous. Unix keeps it in `vk-platform`, which names its own files.

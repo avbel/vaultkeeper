@@ -1,5 +1,6 @@
 import type { PopupStatus } from "../shared/popup.ts";
 import type { RequestMap, RequestType, Theme } from "../shared/protocol.ts";
+import { SAFARI_EXTENSION_RESTARTED } from "../shared/ids.ts";
 import { NativeError, type NativeClient } from "./native.ts";
 import { exportPublicKey, fingerprint, fromBase64, signProof, toBase64 } from "./pairing.ts";
 
@@ -10,6 +11,18 @@ export interface SessionDeps {
   caller: string;
   extensionVersion: string;
   onChange(status: PopupStatus): void;
+}
+
+/**
+ * Safari may end the app extension between two messages, and its socket with it. It says so
+ * without passing the request on, so sending it again cannot run it twice.
+ */
+function isExtensionRestart(error: unknown): boolean {
+  return (
+    error instanceof NativeError &&
+    error.code === "unavailable" &&
+    error.reason === SAFARI_EXTENSION_RESTARTED
+  );
 }
 
 const INITIAL: PopupStatus = {
@@ -77,7 +90,13 @@ export class Session {
     fields: RequestMap[T]["fields"],
   ): Promise<RequestMap[T]["result"]> {
     await this.ensureReady();
-    const result = await this.#deps.native.request(type, fields);
+    const result = await this.#deps.native.request(type, fields).catch(async (error: unknown) => {
+      if (!isExtensionRestart(error)) {
+        throw error;
+      }
+      await this.ensureReady();
+      return this.#deps.native.request(type, fields);
+    });
     this.#adoptState(type, result);
     return result;
   }

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
-import { mergeManifest, workspaceVersion } from "../scripts/build.mjs";
+import { entriesFor, mergeManifest, selectTargets, workspaceVersion } from "../scripts/build.mjs";
 
 describe("workspaceVersion", () => {
   it("reads [workspace.package] and ignores versions in other sections", () => {
@@ -32,5 +32,21 @@ it("the manifest takes the workspace version", () => {
     name: "x",
     key: "k",
     version: "1.2.3",
+  });
+});
+
+describe("build targets", () => {
+  it("builds chrome and firefox unless targets are named", () => {
+    expect(selectTargets([])).toEqual(["chrome", "firefox"]);
+    expect(selectTargets(["safari"])).toEqual(["safari"]);
+    expect(() => selectTargets(["edge"])).toThrow(/unknown target edge/);
+  });
+
+  it("leaves the passkey scripts out of safari only", () => {
+    const files = (target: string) => entriesFor(target).map((spec) => spec.file);
+    expect(files("safari")).not.toContain("passkey-page.js");
+    expect(files("safari")).not.toContain("passkey-relay.js");
+    expect(files("chrome")).toContain("passkey-page.js");
+    expect(files("firefox")).toContain("passkey-relay.js");
   });
 });

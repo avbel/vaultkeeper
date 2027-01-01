@@ -1,5 +1,7 @@
 import { api } from "../shared/api.ts";
+import { isSafari } from "../shared/browser.ts";
 import { t } from "../shared/i18n.ts";
+import { NATIVE_HOST_NAME } from "../shared/ids.ts";
 import {
   POPUP_KINDS,
   type PopupPush,
@@ -11,6 +13,7 @@ import { NativeClient } from "./native.ts";
 import { callerString, getOrCreateKeyPair, hasKeyPair, resetPairing } from "./pairing.ts";
 import { createPopupHandler } from "./popup-handler.ts";
 import { createRouter, type SenderLike } from "./router.ts";
+import { createSafariPort } from "./safari-port.ts";
 import { Session } from "./session.ts";
 
 const MENU_FILL = "vaultkeeper-fill";
@@ -20,7 +23,13 @@ const MENU_FILL_CARD = "vaultkeeper-fill-card";
 let lastTheme: Theme | null = null;
 
 const native = new NativeClient({
-  connectNative: (name) => api.runtime.connectNative(name) as never,
+  connectNative: (name) =>
+    isSafari(api.runtime)
+      ? createSafariPort({
+          sendNativeMessage: (message) => api.runtime.sendNativeMessage(NATIVE_HOST_NAME, message),
+          holdBackground: () => api.runtime.connectNative(NATIVE_HOST_NAME),
+        })
+      : (api.runtime.connectNative(name) as never),
   lastError: () => api.runtime.lastError?.message,
 });
 

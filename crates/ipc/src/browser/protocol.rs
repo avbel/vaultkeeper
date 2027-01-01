@@ -20,8 +20,14 @@ pub struct HostHello {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Caller {
-    Chromium { origin: String },
-    Firefox { extension_id: String },
+    Chromium {
+        origin: String,
+    },
+    Firefox {
+        extension_id: String,
+    },
+    /// The app extension inside our own bundle. Only the listener that pins its code accepts it.
+    Safari,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -59,6 +65,7 @@ pub enum KnownBrowser {
     /// A Firefox-based browser whose process could not be verified, admitted only while the user
     /// allows unverified browsers.
     UnverifiedFirefox,
+    Safari,
 }
 
 /// The one browser name that is not a brand, so the screen translates it.
@@ -82,6 +89,7 @@ impl KnownBrowser {
             Self::Zen => "Zen Browser",
             Self::Floorp => "Floorp",
             Self::IceCat => "GNU IceCat",
+            Self::Safari => "Safari",
             Self::UnverifiedChromium | Self::UnverifiedFirefox => UNVERIFIED_BROWSER,
         }
     }
@@ -112,17 +120,19 @@ impl KnownBrowser {
     #[must_use]
     pub const fn serves(self, caller: &Caller) -> bool {
         match caller {
-            Caller::Chromium { .. } => !self.is_gecko(),
+            Caller::Chromium { .. } => !self.is_gecko() && !matches!(self, Self::Safari),
             Caller::Firefox { .. } => self.is_gecko(),
+            Caller::Safari => matches!(self, Self::Safari),
         }
     }
 
-    /// The identity of a caller whose parent could not be verified.
+    /// The identity of a caller whose parent could not be verified; Safari is verified or refused.
     #[must_use]
-    pub const fn unverified(caller: &Caller) -> Self {
+    pub const fn unverified(caller: &Caller) -> Option<Self> {
         match caller {
-            Caller::Chromium { .. } => Self::UnverifiedChromium,
-            Caller::Firefox { .. } => Self::UnverifiedFirefox,
+            Caller::Chromium { .. } => Some(Self::UnverifiedChromium),
+            Caller::Firefox { .. } => Some(Self::UnverifiedFirefox),
+            Caller::Safari => None,
         }
     }
 }
@@ -430,11 +440,26 @@ mod tests {
     fn an_unverified_caller_gets_the_unverified_identity_of_its_family() {
         assert_eq!(
             KnownBrowser::unverified(&chromium()),
-            KnownBrowser::UnverifiedChromium
+            Some(KnownBrowser::UnverifiedChromium)
         );
         assert_eq!(
             KnownBrowser::unverified(&firefox()),
-            KnownBrowser::UnverifiedFirefox
+            Some(KnownBrowser::UnverifiedFirefox)
+        );
+        assert_eq!(KnownBrowser::unverified(&Caller::Safari), None);
+    }
+
+    #[test]
+    fn safari_serves_only_its_own_extension() {
+        assert!(KnownBrowser::Safari.serves(&Caller::Safari));
+        assert!(!KnownBrowser::Safari.serves(&chromium()));
+        assert!(!KnownBrowser::Safari.serves(&firefox()));
+        for browser in CHROMIUM_FAMILY.into_iter().chain(FIREFOX_FAMILY) {
+            assert!(!browser.serves(&Caller::Safari), "{browser:?}");
+        }
+        assert_eq!(
+            serde_json::to_value(KnownBrowser::Safari).expect("name"),
+            "safari"
         );
     }
 

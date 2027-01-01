@@ -15,7 +15,7 @@ use tokio::{
 };
 use vk_ipc::{
     PeerCredentials,
-    browser::{BROWSER_MAX_FRAME, BrowserServeOptions, serve_browser},
+    browser::{BROWSER_MAX_FRAME, BrowserServeOptions, BrowserSource, serve_browser},
 };
 use zeroize::Zeroizing;
 
@@ -48,6 +48,7 @@ async fn browser_socket_handshake_limits_and_relay() {
     let server = serve_browser(
         path.clone(),
         BrowserServeOptions {
+            source: BrowserSource::NativeHost,
             verifier: Arc::new(|_: &PeerCredentials| true),
             require_verified_parent: true,
             allow_unverified: Arc::new(AtomicBool::new(false)),
@@ -136,6 +137,7 @@ async fn the_unverified_browser_switch_applies_to_the_next_handshake() {
     let _server = serve_browser(
         path.clone(),
         BrowserServeOptions {
+            source: BrowserSource::NativeHost,
             verifier: Arc::new(|_: &PeerCredentials| true),
             require_verified_parent: true,
             allow_unverified: Arc::clone(&allow),

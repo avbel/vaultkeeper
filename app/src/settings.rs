@@ -233,6 +233,9 @@ pub struct Settings {
     pub browser_zen: bool,
     pub browser_floorp: bool,
     pub browser_icecat: bool,
+    /// Serves the extension inside the app bundle; there is no manifest to write for Safari, so it
+    /// is not a `ManifestBrowser`.
+    pub browser_safari: bool,
     /// Admit a browser whose process cannot be verified. Off by default: any program of this
     /// user could then pose as a browser and ask to pair.
     pub browser_unverified: bool,
@@ -308,6 +311,7 @@ impl Default for Settings {
             browser_zen: false,
             browser_floorp: false,
             browser_icecat: false,
+            browser_safari: false,
             browser_unverified: false,
             browser_touch_id: false,
             browser_save_prompts: true,
@@ -969,6 +973,7 @@ mod tests {
             browser_zen: true,
             browser_floorp: false,
             browser_icecat: true,
+            browser_safari: true,
             browser_unverified: true,
             browser_touch_id: true,
             browser_save_prompts: false,

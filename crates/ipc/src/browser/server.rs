@@ -17,7 +17,7 @@ use zeroize::Zeroizing;
 
 use super::{
     BROWSER_MAX_FRAME,
-    protocol::{HostHello, KnownBrowser, PROTOCOL_VERSION, Refusal},
+    protocol::{Caller, HostHello, KnownBrowser, PROTOCOL_VERSION, ParentInfo, Refusal},
 };
 #[cfg(unix)]
 use crate::peer;
@@ -35,7 +35,36 @@ pub struct BrowserConnection {
     pub outgoing: mpsc::Sender<Zeroizing<Vec<u8>>>,
 }
 
+/// Who connects to a browser socket, which decides whose word counts for the browser's name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrowserSource {
+    /// Our native messaging host, which names the browser it verified.
+    NativeHost,
+    /// The Safari app extension: `verifier` pins its code, so the socket itself names Safari and
+    /// whatever the extension says about its parent is ignored.
+    SafariExtension,
+}
+
+impl BrowserSource {
+    /// The hello as the daemon may believe it; `None` for a caller that has no place here.
+    fn vouch(self, hello: HostHello, peer: &PeerCredentials) -> Option<HostHello> {
+        let safari = matches!(hello.caller, Caller::Safari);
+        match self {
+            Self::NativeHost => (!safari).then_some(hello),
+            Self::SafariExtension => safari.then(|| HostHello {
+                parent: ParentInfo {
+                    pid: peer.pid,
+                    executable: peer.executable.display().to_string(),
+                    browser: Some(KnownBrowser::Safari),
+                },
+                ..hello
+            }),
+        }
+    }
+}
+
 pub struct BrowserServeOptions {
+    pub source: BrowserSource,
     pub verifier: Arc<dyn PeerVerifier>,
     pub require_verified_parent: bool,
     /// Read for every handshake, so the setting applies without restarting the listener: while
@@ -159,6 +188,10 @@ async fn handle(
     let Ok(hello) = serde_json::from_slice::<HostHello>(&body) else {
         return;
     };
+    let Some(hello) = options.source.vouch(hello, &peer) else {
+        tracing::warn!(source = ?options.source, pid = peer.pid, "browser caller on the wrong socket");
+        return;
+    };
     let refusal = if hello.protocol != PROTOCOL_VERSION {
         Some(Refusal::Version)
     } else if options.require_verified_parent && !admitted_parent(&hello, &options) {
@@ -252,6 +285,7 @@ mod tests {
 
     fn options(verdict: bool) -> BrowserServeOptions {
         BrowserServeOptions {
+            source: BrowserSource::NativeHost,
             verifier: Arc::new(move |_: &PeerCredentials| verdict),
             require_verified_parent: false,
             allow_unverified: Arc::new(AtomicBool::new(false)),
@@ -304,6 +338,34 @@ mod tests {
             &options
         ));
         assert!(admitted_parent(&hello(firefox(), None), &options));
+    }
+
+    #[tokio::test]
+    async fn each_socket_takes_only_its_own_callers_and_the_safari_one_names_safari_itself() {
+        let peer = real_peer();
+        let firefox = || Caller::Firefox {
+            extension_id: "x@y".to_owned(),
+        };
+        let claims_safari = hello(Caller::Safari, Some(KnownBrowser::Safari));
+        assert!(
+            BrowserSource::NativeHost
+                .vouch(claims_safari, &peer)
+                .is_none()
+        );
+        assert!(
+            BrowserSource::SafariExtension
+                .vouch(hello(firefox(), Some(KnownBrowser::Firefox)), &peer)
+                .is_none()
+        );
+        let vouched = BrowserSource::SafariExtension
+            .vouch(hello(Caller::Safari, Some(KnownBrowser::Chrome)), &peer)
+            .expect("the extension");
+        assert_eq!(vouched.parent.browser, Some(KnownBrowser::Safari));
+        assert_eq!(vouched.parent.pid, peer.pid);
+        let kept = BrowserSource::NativeHost
+            .vouch(hello(firefox(), None), &peer)
+            .expect("a host");
+        assert_eq!(kept.parent.browser, None);
     }
 
     #[tokio::test]

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vite-plus/test";
-import { CHROME_EXTENSION_ID, FIREFOX_EXTENSION_ID } from "../src/shared/ids.ts";
+import { CHROME_EXTENSION_ID, FIREFOX_EXTENSION_ID, SAFARI_CALLER } from "../src/shared/ids.ts";
 
 const RUST = resolve(import.meta.dirname, "../../app/src/daemon/browser/ids.rs");
 
@@ -16,6 +16,7 @@ describe("extension ids", () => {
   it("match the Rust constants", () => {
     expect(rustConst(rust, "CHROME_EXTENSION_ID")).toBe(CHROME_EXTENSION_ID);
     expect(rustConst(rust, "FIREFOX_EXTENSION_ID")).toBe(FIREFOX_EXTENSION_ID);
+    expect(rustConst(rust, "SAFARI_CALLER")).toBe(SAFARI_CALLER);
   });
 
   it("chrome id is derived from the manifest key", () => {

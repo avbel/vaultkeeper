@@ -1,0 +1,127 @@
+import Foundation
+
+/// One socket to the daemon. All state belongs to `queue`; only the blocking reads happen on a
+/// thread of their own.
+final class DaemonConnection {
+    private static let protocolVersion = 1
+
+    private let queue = DispatchQueue(label: "org.vaultkeeper.safari.connection")
+    private let onClose: () -> Void
+    private var socket: FrameSocket?
+    private var waiting: [Int: Reply] = [:]
+    private var events: [Any] = []
+    private var closedReason: String?
+
+    init(onClose: @escaping () -> Void) {
+        self.onClose = onClose
+    }
+
+    func start() {
+        queue.async { self.connect() }
+    }
+
+    func send(_ body: [String: Any], id: Int, reply: @escaping Reply) {
+        queue.async {
+            guard let socket = self.socket, self.closedReason == nil else {
+                reply(self.closedReply())
+                return
+            }
+            self.waiting[id] = reply
+            do {
+                try socket.write(body)
+            } catch FrameError.tooLarge {
+                self.waiting[id] = nil
+                reply(["frames": [["id": id, "ok": false, "error": "bad_request"]]])
+            } catch {
+                self.finish(reason: "disconnected")
+            }
+        }
+    }
+
+    func close(reason: String) {
+        queue.async { self.finish(reason: reason) }
+    }
+
+    private func connect() {
+        do {
+            let socket = try FrameSocket(path: Self.socketPath())
+            let hello: [String: Any] = [
+                "protocol": Self.protocolVersion,
+                "caller": ["kind": "safari"],
+                // The daemon fills this in itself: it trusts our signature, not our word.
+                "parent": ["pid": 0, "executable": "", "browser": NSNull()],
+            ]
+            try socket.write(hello)
+            guard let welcome = try socket.read() else {
+                log.error("the daemon refused this extension's code")
+                finish(reason: "unverified_parent")
+                return
+            }
+            guard welcome["ok"] as? Bool == true else {
+                finish(reason: welcome["reason"] as? String ?? "internal")
+                return
+            }
+            log.info("connected to the daemon")
+            self.socket = socket
+            Thread.detachNewThread { self.readLoop(socket) }
+        } catch {
+            log.error("cannot reach the daemon: \(String(describing: error), privacy: .public)")
+            finish(reason: "not_running")
+        }
+    }
+
+    private func readLoop(_ socket: FrameSocket) {
+        while let frame = try? socket.read() {
+            queue.async { self.receive(frame) }
+        }
+        queue.async { self.finish(reason: "disconnected") }
+    }
+
+    /// Events wait for the next reply: nothing here can push to the extension's scripts.
+    private func receive(_ frame: [String: Any]) {
+        guard let id = frame["id"] as? Int else {
+            events.append(frame)
+            return
+        }
+        guard let reply = waiting.removeValue(forKey: id) else {
+            return
+        }
+        reply(["frames": drainEvents() + [frame]])
+    }
+
+    private func finish(reason: String) {
+        guard closedReason == nil else {
+            return
+        }
+        closedReason = reason
+        log.info("connection closed: \(reason, privacy: .public)")
+        socket?.shutdown()
+        socket = nil
+        let abandoned = waiting.values
+        waiting = [:]
+        for reply in abandoned {
+            reply(closedReply())
+        }
+        onClose()
+    }
+
+    private func closedReply() -> [String: Any] {
+        ["closed": closedReason ?? "disconnected", "frames": drainEvents()]
+    }
+
+    private func drainEvents() -> [Any] {
+        defer { events = [] }
+        return events
+    }
+
+    private static func socketPath() throws -> String {
+        guard
+            let group = Bundle.main.object(forInfoDictionaryKey: "VaultkeeperAppGroup") as? String,
+            let container = FileManager.default
+                .containerURL(forSecurityApplicationGroupIdentifier: group)
+        else {
+            throw FrameError.noContainer
+        }
+        return container.appendingPathComponent("ipc/browser.sock").path
+    }
+}

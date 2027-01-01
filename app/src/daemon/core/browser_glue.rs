@@ -132,10 +132,11 @@ fn app_support(data_dir: &std::path::Path) -> PathBuf {
 /// identity has "Allow unverified browsers" for its switch. Read on every request, so turning a
 /// switch off stops the browser's open sessions too.
 fn browser_enabled(settings: &Settings, browser: KnownBrowser) -> bool {
-    let switched_on = ManifestBrowser::for_identity(browser)
-        .map_or(settings.browser_unverified, |target| {
-            target.switch(settings)
-        });
+    let switched_on = match ManifestBrowser::for_identity(browser) {
+        Some(target) => target.switch(settings),
+        None if browser == KnownBrowser::Safari => settings.browser_safari,
+        None => settings.browser_unverified,
+    };
     settings.browser_integration && switched_on
 }
 
@@ -206,6 +207,7 @@ impl Daemon {
                 socket,
                 daemon.data_dir.join(BROWSER_PAIRINGS_FILE),
                 Arc::clone(&daemon.browser.allow_unverified),
+                crate::os::layout::safari_extension(),
             )
             .await
             {
@@ -804,6 +806,19 @@ mod tests {
             *browser.switch_mut(&mut settings) = true;
         }
         settings
+    }
+
+    #[test]
+    fn safari_follows_its_own_switch_and_not_the_unverified_one() {
+        let mut settings = Settings {
+            browser_unverified: true,
+            ..on()
+        };
+        assert!(!browser_enabled(&settings, KnownBrowser::Safari));
+        settings.browser_safari = true;
+        assert!(browser_enabled(&settings, KnownBrowser::Safari));
+        settings.browser_integration = false;
+        assert!(!browser_enabled(&settings, KnownBrowser::Safari));
     }
 
     #[test]

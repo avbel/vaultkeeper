@@ -13,16 +13,20 @@ use tokio::{
 };
 use vk_ipc::{
     SameExecutable,
-    browser::{BrowserConnection, BrowserServeOptions, BrowserServerHandle, serve_browser},
+    browser::{
+        BrowserConnection, BrowserServeOptions, BrowserServerHandle, BrowserSource, serve_browser,
+    },
     transport::Endpoint,
 };
 
 use super::pairing::PairingStore;
+use crate::os::layout::SafariExtension;
 
 const MAX_SESSIONS: usize = 4;
 
 pub struct BrowserControl {
     _server: BrowserServerHandle,
+    _safari: Option<BrowserServerHandle>,
     connections: mpsc::Receiver<BrowserConnection>,
     store: Arc<Mutex<PairingStore>>,
 }
@@ -35,6 +39,7 @@ impl BrowserControl {
         socket: Endpoint,
         store_path: PathBuf,
         allow_unverified: Arc<AtomicBool>,
+        safari: Option<SafariExtension>,
     ) -> anyhow::Result<Self> {
         if let Some(reason) = crate::browser_status::start_blocker() {
             bail!("browser integration refused: {reason}");
@@ -45,17 +50,26 @@ impl BrowserControl {
         let server = serve_browser(
             socket,
             BrowserServeOptions {
+                source: BrowserSource::NativeHost,
                 verifier: Arc::new(verifier),
                 require_verified_parent: !dev_browser_enabled(),
                 allow_unverified,
                 max_connections: MAX_SESSIONS,
             },
-            sender,
+            sender.clone(),
         )
         .await
         .context("start browser listener")?;
+        let safari = match safari {
+            Some(extension) => serve_safari(extension, sender)
+                .await
+                .inspect_err(|error| tracing::warn!(?error, "Safari extension not served"))
+                .ok(),
+            None => None,
+        };
         Ok(Self {
             _server: server,
+            _safari: safari,
             connections,
             store: Arc::new(Mutex::new(store)),
         })
@@ -96,6 +110,31 @@ impl BrowserControl {
     }
 }
 
+/// The extension's code is pinned when the listener starts, like the daemon's own: an app updated
+/// on disk serves its new extension only after the daemon restarts.
+async fn serve_safari(
+    extension: SafariExtension,
+    connections: mpsc::Sender<BrowserConnection>,
+) -> anyhow::Result<BrowserServerHandle> {
+    let verifier =
+        SameExecutable::new(&extension.executable).context("identify the Safari extension")?;
+    let server = serve_browser(
+        extension.socket,
+        BrowserServeOptions {
+            source: BrowserSource::SafariExtension,
+            verifier: Arc::new(verifier),
+            require_verified_parent: true,
+            allow_unverified: Arc::new(AtomicBool::new(false)),
+            max_connections: MAX_SESSIONS,
+        },
+        connections,
+    )
+    .await
+    .context("start the Safari listener")?;
+    tracing::info!("Safari extension listener started");
+    Ok(server)
+}
+
 fn report_session_end(result: Result<(), tokio::task::JoinError>) {
     if let Err(error) = result
         && error.is_panic()
@@ -127,6 +166,7 @@ mod tests {
             Endpoint::path(socket.clone()),
             dir.path().join("browsers.json"),
             Arc::new(AtomicBool::new(false)),
+            None,
         )
         .await
         .expect("start");
@@ -185,6 +225,7 @@ mod tests {
             Endpoint::path(socket.clone()),
             store.clone(),
             Arc::clone(&allow_unverified),
+            None,
         )
         .await
         .expect("start");
@@ -193,9 +234,14 @@ mod tests {
         assert!(!socket.exists());
         std::fs::write(&store, b"not json").expect("corrupt store");
         assert!(
-            BrowserControl::start(Endpoint::path(socket.clone()), store, allow_unverified)
-                .await
-                .is_err()
+            BrowserControl::start(
+                Endpoint::path(socket.clone()),
+                store,
+                allow_unverified,
+                None
+            )
+            .await
+            .is_err()
         );
         assert!(!socket.exists());
     }
