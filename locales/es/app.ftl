@@ -1449,6 +1449,7 @@ settings-browser-last-used = Último uso: { $time }
 settings-browser-never-used = Nunca usado
 settings-browser-not-used-since-update = Sin uso desde la actualización
 settings-browser-unverifiable = No se puede verificar en este sistema: solo se conecta si se permiten navegadores no verificados
+settings-browser-safari-note = Activa también { -app-name } en Safari → Ajustes → Extensiones
 
 ## Settings — General, Appearance, SSH, CLI, Security
 settings-tray-icon-label = Icono de la bandeja

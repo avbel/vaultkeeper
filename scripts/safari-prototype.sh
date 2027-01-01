@@ -2,9 +2,8 @@
 # Builds and starts the Safari extension prototype next to an installed Vaultkeeper:
 #   scripts/safari-prototype.sh build | run | stop
 #
-# It has its own bundle id, App Group, data dir and keychain prefix (a `vw-it` build), so the real
-# app and vault are never touched. Release builds use scripts/bundle-macos.sh and have no Safari
-# extension.
+# It has its own bundle id, App Group, data dir and keychain prefix (`safari-prototype` feature), so the real
+# app and vault are never touched. Release builds use scripts/bundle-macos.sh.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -14,49 +13,27 @@ APP_GROUP=$TEAM.org.vaultkeeper.proto
 TARGET=aarch64-apple-darwin
 NAME="Vaultkeeper Safari Prototype"
 APP="$PWD/target/safari-prototype/$NAME.app"
-APPEX="$APP/Contents/PlugIns/VaultkeeperSafari.appex"
 DATA_DIR="$HOME/Library/Application Support/vaultkeeper-safari-prototype"
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-SOURCES=packaging/macos/safari
-
-fill() {
-  sed -e "s/@VERSION@/$(scripts/version.sh)/g" -e "s/@BUNDLE_ID@/$BUNDLE_ID/g" \
-    -e "s/@APP_GROUP@/$APP_GROUP/g" "$1"
-}
-
-sign() {
-  codesign --force --options runtime --timestamp --entitlements "$1" \
-    --sign "Developer ID Application" "$2"
-}
 
 build() {
-  (cd browsers && node scripts/build.mjs safari)
   VAULTKEEPER_SAFARI_APP_GROUP=$APP_GROUP cargo build --release --locked --target $TARGET \
-    -p vaultkeeper --bin vaultkeeper --features vw-it
+    -p vaultkeeper --bin vaultkeeper --features safari-prototype
 
   rm -rf "$APP"
-  mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APPEX/Contents/MacOS"
+  mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
   cp "${CARGO_TARGET_DIR:-target}/$TARGET/release/vaultkeeper" "$APP/Contents/MacOS/vaultkeeper"
   sed "s/@VERSION@/$(scripts/version.sh)/g" packaging/macos/Info.plist > "$APP/Contents/Info.plist"
   plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$APP/Contents/Info.plist"
   plutil -replace CFBundleName -string "$NAME" "$APP/Contents/Info.plist"
   plutil -replace CFBundleDisplayName -string "$NAME" "$APP/Contents/Info.plist"
 
-  cp -R browsers/dist/safari "$APPEX/Contents/Resources"
-  fill $SOURCES/Info.plist > "$APPEX/Contents/Info.plist"
-  # An app extension has no main(): the system enters it through NSExtensionMain.
-  xcrun swiftc -O -swift-version 5 -target arm64-apple-macos13.0 -application-extension \
-    -module-name VaultkeeperSafari -Xlinker -e -Xlinker _NSExtensionMain \
-    -framework Foundation -framework SafariServices \
-    $SOURCES/*.swift -o "$APPEX/Contents/MacOS/VaultkeeperSafari"
-
-  local entitlements
-  entitlements=$(mktemp -d)
-  fill $SOURCES/app.entitlements > "$entitlements/app"
-  fill $SOURCES/extension.entitlements > "$entitlements/extension"
-  # Inside out: the app's signature seals the extension's.
-  sign "$entitlements/extension" "$APPEX"
-  sign "$entitlements/app" "$APP"
+  local entitlements identity="Developer ID Application"
+  entitlements=$(mktemp)
+  scripts/bundle-safari-extension.sh "$APP" "$BUNDLE_ID" "$APP_GROUP" "$identity" "$entitlements"
+  codesign --force --options runtime --timestamp --entitlements "$entitlements" \
+    --sign "$identity" "$APP"
+  rm -f "$entitlements"
   codesign --verify --strict --deep "$APP"
   echo "built $APP"
 }
@@ -78,8 +55,7 @@ run() {
 JSON
   fi
   "$LSREGISTER" -f "$APP"
-  open -n "$APP" --env "VAULTKEEPER_TEST_DATA_DIR=$DATA_DIR" \
-    --env "VAULTKEEPER_TEST_KEYCHAIN_PREFIX=safari-prototype"
+  open -n "$APP"
   echo "log: $DATA_DIR/logs; extension: log stream --predicate 'subsystem == \"org.vaultkeeper.safari\"'"
 }
 

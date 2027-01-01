@@ -19,6 +19,7 @@ pub mod log_file;
 mod misc;
 pub mod protection_catalog;
 pub mod reasons;
+pub mod safari;
 pub mod security_gate;
 mod security_key;
 pub mod security_requirements;

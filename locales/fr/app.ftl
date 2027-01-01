@@ -1449,6 +1449,7 @@ settings-browser-last-used = Dernière utilisation : { $time }
 settings-browser-never-used = Jamais utilisé
 settings-browser-not-used-since-update = Inutilisé depuis la mise à jour
 settings-browser-unverifiable = Vérification impossible sur ce système : ne se connecte que si les navigateurs non vérifiés sont autorisés
+settings-browser-safari-note = Activez aussi { -app-name } dans Safari → Réglages → Extensions
 
 ## Settings — General, Appearance, SSH, CLI, Security
 settings-tray-icon-label = Icône de la barre système

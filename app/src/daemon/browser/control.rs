@@ -8,7 +8,7 @@ use std::{
 
 use anyhow::{Context, bail};
 use tokio::{
-    sync::{Mutex, mpsc},
+    sync::{Mutex, Semaphore, mpsc},
     task::JoinSet,
 };
 use vk_ipc::{
@@ -20,7 +20,7 @@ use vk_ipc::{
 };
 
 use super::pairing::PairingStore;
-use crate::os::layout::SafariExtension;
+use crate::os::safari::SafariExtension;
 
 const MAX_SESSIONS: usize = 4;
 
@@ -47,6 +47,7 @@ impl BrowserControl {
         let store = PairingStore::load(&store_path).context("load browser pairings")?;
         let verifier = SameExecutable::current().context("identify browser host executable")?;
         let (sender, connections) = mpsc::channel(4);
+        let slots = Arc::new(Semaphore::new(MAX_SESSIONS));
         let server = serve_browser(
             socket,
             BrowserServeOptions {
@@ -54,14 +55,14 @@ impl BrowserControl {
                 verifier: Arc::new(verifier),
                 require_verified_parent: !dev_browser_enabled(),
                 allow_unverified,
-                max_connections: MAX_SESSIONS,
+                slots: Arc::clone(&slots),
             },
             sender.clone(),
         )
         .await
         .context("start browser listener")?;
         let safari = match safari {
-            Some(extension) => serve_safari(extension, sender)
+            Some(extension) => serve_safari(extension, slots, sender)
                 .await
                 .inspect_err(|error| tracing::warn!(?error, "Safari extension not served"))
                 .ok(),
@@ -114,6 +115,7 @@ impl BrowserControl {
 /// on disk serves its new extension only after the daemon restarts.
 async fn serve_safari(
     extension: SafariExtension,
+    slots: Arc<Semaphore>,
     connections: mpsc::Sender<BrowserConnection>,
 ) -> anyhow::Result<BrowserServerHandle> {
     let verifier =
@@ -125,7 +127,7 @@ async fn serve_safari(
             verifier: Arc::new(verifier),
             require_verified_parent: true,
             allow_unverified: Arc::new(AtomicBool::new(false)),
-            max_connections: MAX_SESSIONS,
+            slots,
         },
         connections,
     )

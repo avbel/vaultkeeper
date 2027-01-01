@@ -72,6 +72,43 @@ describe("Session over the Safari app extension", () => {
     expect(session.status).toMatchObject({ phase: "ready", state: "locked" });
   });
 
+  it("never connects for a request nobody asked for", async () => {
+    const extension = fakeAppExtension(LOCKED);
+    const session = sessionOver(extension.send);
+    const quiet = () => session.request("status", {}, { reconnect: false });
+    await expect(quiet()).rejects.toMatchObject({ code: "unavailable" });
+    expect(extension.served).toEqual([]);
+
+    await session.ensureReady();
+    extension.restart();
+    await expect(quiet()).rejects.toMatchObject({ code: "unavailable" });
+    await expect(quiet()).rejects.toMatchObject({ code: "unavailable" });
+    expect(extension.served).toEqual(["hello", "prove"]);
+  });
+
+  it("lets a request the daemon has finish before it repeats one it never got", async () => {
+    let finishFirst: (() => void) | undefined;
+    const extension = fakeAppExtension((body) =>
+      finishFirst
+        ? LOCKED(body)
+        : new Promise((resolve) => {
+            finishFirst = () => resolve(LOCKED(body));
+          }),
+    );
+    const session = sessionOver(extension.send);
+    await session.ensureReady();
+    const first = session.request("status", {});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    extension.restart();
+    const second = session.request("status", {});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    finishFirst?.();
+
+    await expect(first).resolves.toMatchObject({ state: "locked" });
+    await expect(second).resolves.toMatchObject({ state: "locked" });
+    expect(extension.served).toEqual(["hello", "prove", "status", "hello", "prove", "status"]);
+  });
+
   it("does not repeat a request the daemon may have seen", async () => {
     const extension = fakeAppExtension(() => ({ closed: "disconnected" }));
     const session = sessionOver(extension.send);

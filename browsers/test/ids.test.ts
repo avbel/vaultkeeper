@@ -2,7 +2,12 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vite-plus/test";
-import { CHROME_EXTENSION_ID, FIREFOX_EXTENSION_ID, SAFARI_CALLER } from "../src/shared/ids.ts";
+import {
+  CHROME_EXTENSION_ID,
+  FIREFOX_EXTENSION_ID,
+  SAFARI_CALLER,
+  SAFARI_EXTENSION_RESTARTED,
+} from "../src/shared/ids.ts";
 
 const RUST = resolve(import.meta.dirname, "../../app/src/daemon/browser/ids.rs");
 
@@ -17,6 +22,25 @@ describe("extension ids", () => {
     expect(rustConst(rust, "CHROME_EXTENSION_ID")).toBe(CHROME_EXTENSION_ID);
     expect(rustConst(rust, "FIREFOX_EXTENSION_ID")).toBe(FIREFOX_EXTENSION_ID);
     expect(rustConst(rust, "SAFARI_CALLER")).toBe(SAFARI_CALLER);
+  });
+
+  it("the app, its Safari extension and the scripts agree on their shared names", () => {
+    const read = (path: string) =>
+      readFileSync(resolve(import.meta.dirname, "../..", path), "utf8");
+    const app = read("app/src/os/safari.rs");
+    const launcher = read("packaging/macos/safari/AppLauncher.swift");
+    const connection = read("packaging/macos/safari/DaemonConnection.swift");
+    const handler = read("packaging/macos/safari/SafariWebExtensionHandler.swift");
+    const named = (name: string) => new RegExp(`const ${name}: &str = "([^"]*)";`).exec(app)?.[1];
+    expect(launcher).toContain(`trayRequest = "${named("LAUNCH_REQUEST")}"`);
+    expect(launcher).toContain(`enabledFlag = "${named("ENABLED")}"`);
+    expect(launcher).toContain(`"${named("SOCKET")}"`);
+    expect(connection).toContain(`appendingPathComponent("${named("SHARED_DIR")}")`);
+    expect(connection).toContain(`idleReason = "${SAFARI_EXTENSION_RESTARTED}"`);
+    expect(handler).toContain(`"${SAFARI_EXTENSION_RESTARTED}"`);
+    expect(read("scripts/bundle-safari-extension.sh")).toContain(
+      `${named("EXTENSION_EXE")?.split("/")[1]}`,
+    );
   });
 
   it("chrome id is derived from the manifest key", () => {

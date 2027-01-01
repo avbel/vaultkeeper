@@ -40,6 +40,9 @@ required-features = ["vw-it"]
 # with it accept the test process as its UI peer and skip the keychain's real item names; release
 # builds never have it.
 vw-it = []
+# scripts/safari-prototype.sh: a signed build with its own fixed data folder and keychain items,
+# and none of the switches of `vw-it`.
+safari-prototype = []
 
 [dependencies]
 anyhow.workspace = true

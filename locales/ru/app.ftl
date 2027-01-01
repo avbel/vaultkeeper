@@ -1486,6 +1486,7 @@ settings-browser-last-used = Использован: { $time }
 settings-browser-never-used = Не использовался
 settings-browser-not-used-since-update = Не использовался после обновления
 settings-browser-unverifiable = Нельзя проверить в этой системе: подключается, только если разрешены непроверенные браузеры
+settings-browser-safari-note = Также включите { -app-name } в Safari → Настройки → Расширения
 
 ## Settings — General, Appearance, SSH, CLI, Security
 settings-tray-icon-label = Значок в трее

@@ -1,3 +1,4 @@
+import { SAFARI_EXTENSION_RESTARTED } from "../shared/ids.ts";
 import type { PortLike } from "./native.ts";
 
 export type SafariRequest =
@@ -55,6 +56,7 @@ export function createSafariPort(
   let opened = false;
   let finished = false;
   let waiting = 0;
+  let restarted = false;
   let hold: { disconnect(): void } | undefined;
   let renewal: ReturnType<typeof setInterval> | undefined;
 
@@ -80,6 +82,9 @@ export function createSafariPort(
       void deliver({ session, open, body }).then(() => {
         waiting -= 1;
         if (waiting === 0) {
+          if (restarted) {
+            fail(SAFARI_EXTENSION_RESTARTED);
+          }
           releaseHold();
         }
       });
@@ -150,6 +155,12 @@ export function createSafariPort(
       for (const listener of messageListeners) {
         listener(frame);
       }
+    }
+    if (reply.closed === SAFARI_EXTENSION_RESTARTED) {
+      // Failing the port fails every request with a reason that means "send again", so those the
+      // daemon may already have are answered first.
+      restarted = true;
+      return;
     }
     if (reply.closed !== undefined) {
       fail(reply.closed);

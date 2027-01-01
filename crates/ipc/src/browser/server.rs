@@ -63,6 +63,9 @@ impl BrowserSource {
     }
 }
 
+/// Sessions and unfinished handshakes of one listener together.
+const MAX_TASKS: usize = 20;
+
 pub struct BrowserServeOptions {
     pub source: BrowserSource,
     pub verifier: Arc<dyn PeerVerifier>,
@@ -70,7 +73,9 @@ pub struct BrowserServeOptions {
     /// Read for every handshake, so the setting applies without restarting the listener: while
     /// set, a caller whose parent could not be verified is admitted anyway.
     pub allow_unverified: Arc<AtomicBool>,
-    pub max_connections: usize,
+    /// One permit per session. Listeners given the same semaphore share its limit, and a caller
+    /// past it is refused as `busy`.
+    pub slots: Arc<Semaphore>,
 }
 
 #[must_use = "dropping the handle stops the browser server"]
@@ -126,7 +131,6 @@ async fn accept_loop(
     connections: mpsc::Sender<BrowserConnection>,
 ) {
     let options = Arc::new(options);
-    let slots = Arc::new(Semaphore::new(options.max_connections));
     let ids = Arc::new(AtomicU64::new(1));
     let mut tasks = JoinSet::new();
     loop {
@@ -140,8 +144,8 @@ async fn accept_loop(
             accepted = listener.accept() => match accepted {
                 Ok((stream, peer)) => {
                     // Bound pending handshakes as well as established sessions.
-                    if tasks.len() >= options.max_connections.saturating_add(16) { continue; }
-                    tasks.spawn(handle(stream, peer, Arc::clone(&options), Arc::clone(&slots), Arc::clone(&ids), connections.clone()));
+                    if tasks.len() >= MAX_TASKS { continue; }
+                    tasks.spawn(handle(stream, peer, Arc::clone(&options), Arc::clone(&ids), connections.clone()));
                 }
                 Err(error) => {
                     tracing::warn!(%error, "browser accept failed");
@@ -170,7 +174,6 @@ async fn handle(
     mut stream: Stream,
     peer: PeerCredentials,
     options: Arc<BrowserServeOptions>,
-    slots: Arc<Semaphore>,
     ids: Arc<AtomicU64>,
     connections: mpsc::Sender<BrowserConnection>,
 ) {
@@ -207,7 +210,7 @@ async fn handle(
         .await;
         return;
     }
-    let Ok(_permit) = slots.try_acquire_owned() else {
+    let Ok(_permit) = Arc::clone(&options.slots).try_acquire_owned() else {
         let _ = write_json(
             &mut stream,
             &serde_json::json!({"ok": false, "reason": "busy"}),
@@ -289,7 +292,7 @@ mod tests {
             verifier: Arc::new(move |_: &PeerCredentials| verdict),
             require_verified_parent: false,
             allow_unverified: Arc::new(AtomicBool::new(false)),
-            max_connections: 1,
+            slots: Arc::new(Semaphore::new(1)),
         }
     }
 

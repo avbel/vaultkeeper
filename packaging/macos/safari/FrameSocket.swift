@@ -2,6 +2,7 @@ import Foundation
 
 enum FrameError: Error {
     case noContainer
+    case switchedOff
     case pathTooLong
     case tooLarge
     case notAnObject
@@ -20,17 +21,15 @@ final class FrameSocket {
         guard descriptor >= 0 else {
             throw FrameError.system("socket", errno)
         }
-        do {
-            try connect(to: path)
-        } catch {
-            Darwin.close(descriptor)
-            throw error
-        }
+        // A throw from here on still runs `deinit`, which closes the descriptor.
+        try connect(to: path)
     }
 
     /// Runs only once the reader thread has let go, so its descriptor is never reused under it.
     deinit {
-        Darwin.close(descriptor)
+        if descriptor >= 0 {
+            Darwin.close(descriptor)
+        }
     }
 
     /// Wakes a reader blocked in `read`.

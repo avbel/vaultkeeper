@@ -4,7 +4,11 @@ import Foundation
 /// thread of their own.
 final class DaemonConnection {
     private static let protocolVersion = 1
+    /// Safari drops an idle background without closing its port, and the daemon serves only a few
+    /// connections, so one nobody uses must not stay open. Longer than Safari's own 30 s.
     private static let idleTimeoutSeconds: TimeInterval = 45
+    /// A message that still arrives was never sent, so the script may connect and repeat it.
+    private static let idleReason = "extension_restarted"
 
     private let queue = DispatchQueue(label: "org.vaultkeeper.safari.connection")
     private let onClose: () -> Void
@@ -54,9 +58,17 @@ final class DaemonConnection {
         queue.async { self.finish(reason: reason) }
     }
 
+    func closeIfIdle() {
+        queue.async {
+            if self.waiting.isEmpty {
+                self.finish(reason: Self.idleReason)
+            }
+        }
+    }
+
     private func connect() {
         do {
-            let socket = try FrameSocket(path: Self.socketPath())
+            let socket = try AppLauncher.connect(sharedFolder: Self.sharedFolder())
             let hello: [String: Any] = [
                 "protocol": Self.protocolVersion,
                 "caller": ["kind": "safari"],
@@ -66,7 +78,7 @@ final class DaemonConnection {
             try socket.write(hello)
             guard let welcome = try socket.read() else {
                 log.error("the daemon refused this extension's code")
-                finish(reason: "unverified_parent")
+                finish(reason: "untrusted_extension")
                 return
             }
             guard welcome["ok"] as? Bool == true else {
@@ -77,6 +89,8 @@ final class DaemonConnection {
             self.socket = socket
             armIdleTimerIfNeeded()
             Thread.detachNewThread { self.readLoop(socket) }
+        } catch FrameError.switchedOff {
+            finish(reason: "disabled")
         } catch {
             log.error("cannot reach the daemon: \(String(describing: error), privacy: .public)")
             finish(reason: "not_running")
@@ -141,7 +155,7 @@ final class DaemonConnection {
             guard let self, self.closedReason == nil, self.waiting.isEmpty else {
                 return
             }
-            self.finish(reason: "idle_timeout")
+            self.finish(reason: Self.idleReason)
         }
         idleWork = work
         queue.asyncAfter(deadline: .now() + Self.idleTimeoutSeconds, execute: work)
@@ -156,7 +170,7 @@ final class DaemonConnection {
         return events
     }
 
-    private static func socketPath() throws -> String {
+    private static func sharedFolder() throws -> URL {
         guard
             let group = Bundle.main.object(forInfoDictionaryKey: "VaultkeeperAppGroup") as? String,
             let container = FileManager.default
@@ -164,6 +178,6 @@ final class DaemonConnection {
         else {
             throw FrameError.noContainer
         }
-        return container.appendingPathComponent("ipc/browser.sock").path
+        return container.appendingPathComponent("ipc")
     }
 }

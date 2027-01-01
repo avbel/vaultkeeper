@@ -11,7 +11,7 @@ use std::{
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::UnixStream,
-    sync::mpsc,
+    sync::{Semaphore, mpsc},
 };
 use vk_ipc::{
     PeerCredentials,
@@ -52,7 +52,7 @@ async fn browser_socket_handshake_limits_and_relay() {
             verifier: Arc::new(|_: &PeerCredentials| true),
             require_verified_parent: true,
             allow_unverified: Arc::new(AtomicBool::new(false)),
-            max_connections: 4,
+            slots: Arc::new(Semaphore::new(4)),
         },
         tx,
     )
@@ -129,6 +129,41 @@ async fn browser_socket_handshake_limits_and_relay() {
 }
 
 #[tokio::test]
+async fn listeners_given_the_same_slots_share_one_session_limit() {
+    let dir = common::SocketDir::new();
+    let slots = Arc::new(Semaphore::new(1));
+    let (tx, mut rx) = mpsc::channel(8);
+    let listen = |name: &str, source| {
+        serve_browser(
+            dir.path().join(name),
+            BrowserServeOptions {
+                source,
+                verifier: Arc::new(|_: &PeerCredentials| true),
+                require_verified_parent: true,
+                allow_unverified: Arc::new(AtomicBool::new(false)),
+                slots: Arc::clone(&slots),
+            },
+            tx.clone(),
+        )
+    };
+    let native = listen("browser.sock", BrowserSource::NativeHost)
+        .await
+        .expect("native listener");
+    let safari = listen("safari.sock", BrowserSource::SafariExtension)
+        .await
+        .expect("Safari listener");
+
+    let mut first = UnixStream::connect(native.path()).await.expect("connect");
+    send(&mut first, br#"{"protocol":1,"caller":{"kind":"firefox","extension_id":"test"},"parent":{"pid":1,"executable":"browser","browser":"firefox"}}"#).await;
+    assert_eq!(recv(&mut first).await["ok"], true);
+    let _session = rx.recv().await.expect("session");
+
+    let mut second = UnixStream::connect(safari.path()).await.expect("connect");
+    send(&mut second, br#"{"protocol":1,"caller":{"kind":"safari"},"parent":{"pid":0,"executable":"","browser":null}}"#).await;
+    assert_eq!(recv(&mut second).await["reason"], "busy");
+}
+
+#[tokio::test]
 async fn the_unverified_browser_switch_applies_to_the_next_handshake() {
     let dir = common::SocketDir::new();
     let path = dir.path().join("browser.sock");
@@ -141,7 +176,7 @@ async fn the_unverified_browser_switch_applies_to_the_next_handshake() {
             verifier: Arc::new(|_: &PeerCredentials| true),
             require_verified_parent: true,
             allow_unverified: Arc::clone(&allow),
-            max_connections: 4,
+            slots: Arc::new(Semaphore::new(4)),
         },
         tx,
     )

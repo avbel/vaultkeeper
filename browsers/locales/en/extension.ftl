@@ -54,6 +54,8 @@ unavailable-busy-hint = Close other browser windows and try again.
 unavailable-unverified-parent-text = { -app-name } could not verify this browser.
 # References the desktop app UI path: Settings → Browsers → Allow unverified browsers.
 unavailable-unverified-parent-hint = Settings → Browsers → Allow unverified browsers lets it connect, with weaker security.
+unavailable-untrusted-extension-text = { -app-name } did not recognize its Safari extension.
+unavailable-untrusted-extension-hint = Quit Safari and { -app-name }, then open both again.
 
 ## In-page toasts (shown by the content script)
 toast-locked = { -app-name } is locked

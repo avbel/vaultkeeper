@@ -66,7 +66,7 @@ final class Bridge {
             return connections.count >= 2 ? idle : []
         }
         for old in stale {
-            old.close(reason: "evicted_idle")
+            old.closeIfIdle()
         }
         let connection = DaemonConnection { [weak self] in _ = self?.take(session) }
         lock.withLock { connections[session] = connection }

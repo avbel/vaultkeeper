@@ -27,6 +27,10 @@ const MESSAGES: Record<string, Unavailable> = {
     text: t("unavailable_unverified_parent_text"),
     hint: t("unavailable_unverified_parent_hint"),
   },
+  untrusted_extension: {
+    text: t("unavailable_untrusted_extension_text"),
+    hint: t("unavailable_untrusted_extension_hint"),
+  },
 };
 
 export function unavailableMessage(reason: string): Unavailable | undefined {

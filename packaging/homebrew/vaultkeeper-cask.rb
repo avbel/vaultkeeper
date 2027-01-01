@@ -20,6 +20,7 @@ cask "vaultkeeper" do
             quit:      "org.vaultkeeper.desktop"
 
   zap trash: [
+    "~/Library/Group Containers/CDKE67FT62.org.vaultkeeper",
     "~/Library/Application Support/Google/Chrome/NativeMessagingHosts/org.vaultkeeper.browser.json",
     "~/Library/Application Support/Google/Chrome Beta/NativeMessagingHosts/org.vaultkeeper.browser.json",
     "~/Library/Application Support/Google/Chrome Dev/NativeMessagingHosts/org.vaultkeeper.browser.json",

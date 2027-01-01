@@ -4,6 +4,11 @@ import { SAFARI_EXTENSION_RESTARTED } from "../shared/ids.ts";
 import { NativeError, type NativeClient } from "./native.ts";
 import { exportPublicKey, fingerprint, fromBase64, signProof, toBase64 } from "./pairing.ts";
 
+export interface RequestOptions {
+  /** False for a request nobody asked for: connecting may start the app or ask to pair. */
+  reconnect?: boolean;
+}
+
 export interface SessionDeps {
   native: NativeClient;
   keys(): Promise<CryptoKeyPair>;
@@ -88,7 +93,14 @@ export class Session {
   async request<T extends RequestType>(
     type: T,
     fields: RequestMap[T]["fields"],
+    { reconnect = true }: RequestOptions = {},
   ): Promise<RequestMap[T]["result"]> {
+    if (!reconnect) {
+      if (this.#status.phase !== "ready" || !this.#deps.native.connected) {
+        throw new NativeError("unavailable", "not_connected");
+      }
+      return this.#deps.native.request(type, fields);
+    }
     await this.ensureReady();
     const result = await this.#deps.native.request(type, fields).catch(async (error: unknown) => {
       if (!isExtensionRestart(error)) {

@@ -159,6 +159,7 @@ impl Daemon {
         self.browser
             .allow_unverified
             .store(wanted && settings.browser_unverified, Ordering::SeqCst);
+        crate::os::safari::publish_enabled(browser_enabled(&settings, KnownBrowser::Safari));
         let (present, running) = {
             let run = guard(&self.browser.run);
             (
@@ -207,7 +208,7 @@ impl Daemon {
                 socket,
                 daemon.data_dir.join(BROWSER_PAIRINGS_FILE),
                 Arc::clone(&daemon.browser.allow_unverified),
-                crate::os::layout::safari_extension(),
+                crate::os::safari::extension(),
             )
             .await
             {

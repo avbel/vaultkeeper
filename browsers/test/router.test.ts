@@ -78,13 +78,17 @@ describe("router sender checks", () => {
     const forged = { ...FILL, origin: "https://evil.example", path: "/evil" };
     expect(await router.handleContentMessage(forged, sender())).toEqual({ accepted: true });
     await router.idle();
-    expect(request).toHaveBeenCalledWith("fill", {
-      origin: "https://shop.example",
-      path: "/login",
-      choose: false,
-      auto: false,
-      fields: { username: true, password: true },
-    });
+    expect(request).toHaveBeenCalledWith(
+      "fill",
+      {
+        origin: "https://shop.example",
+        path: "/login",
+        choose: false,
+        auto: false,
+        fields: { username: true, password: true },
+      },
+      { reconnect: true },
+    );
   });
 
   it("refuses a frame whose origin differs from the tab origin", async () => {
@@ -198,13 +202,17 @@ describe("automatic fill", () => {
     const { router, request, sent } = setup();
     await router.handleContentMessage(AUTO, sender());
     await router.idle();
-    expect(request).toHaveBeenCalledWith("fill", {
-      origin: "https://shop.example",
-      path: "/login",
-      choose: false,
-      auto: true,
-      fields: { username: true, password: true },
-    });
+    expect(request).toHaveBeenCalledWith(
+      "fill",
+      {
+        origin: "https://shop.example",
+        path: "/login",
+        choose: false,
+        auto: true,
+        fields: { username: true, password: true },
+      },
+      { reconnect: false },
+    );
     expect(sent[0]?.message).toMatchObject({ kind: "fill_result", username: "alice" });
   });
 
@@ -295,7 +303,9 @@ describe("automatic fill", () => {
     await router.handleContentMessage(FILL, sender());
     await router.idle();
     expect(request).toHaveBeenCalledTimes(1);
-    expect(request).toHaveBeenCalledWith("fill", expect.objectContaining({ auto: false }));
+    expect(request).toHaveBeenCalledWith("fill", expect.objectContaining({ auto: false }), {
+      reconnect: true,
+    });
   });
 });
 
