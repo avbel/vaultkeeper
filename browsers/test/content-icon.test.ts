@@ -151,3 +151,18 @@ test("a menu with several choices runs only the one clicked", () => {
   expect(fill).not.toHaveBeenCalled();
   expect(icon.host.shadowRoot!.querySelector<HTMLElement>(".menu")!.hidden).toBe(true);
 });
+
+test("custom edgeInset shifts the icon left and clamps inside narrow fields", () => {
+  const icon = createIcon({ shadowMode: "open", edgeInset: 40 });
+  document.body.append(icon.host);
+  const field = document.createElement("input");
+  document.body.append(field);
+  field.getClientRects = () => [{}] as unknown as DOMRectList;
+  field.getBoundingClientRect = () => ({ left: 0, right: 300, top: 100, height: 30 }) as DOMRect;
+  icon.show(field, () => undefined);
+  expect(parts(icon).button.style.left).toBe("240px");
+
+  field.getBoundingClientRect = () => ({ left: 250, right: 300, top: 100, height: 30 }) as DOMRect;
+  icon.reposition();
+  expect(parts(icon).button.style.left).toBe("254px");
+});

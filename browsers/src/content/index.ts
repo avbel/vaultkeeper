@@ -1,4 +1,5 @@
 import { api } from "../shared/api.ts";
+import { isSafari } from "../shared/browser.ts";
 import type { Theme, ToBackground, ToContent } from "../shared/messages.ts";
 import { sameOriginWithAncestors } from "../shared/origin.ts";
 import { forwardToBackground } from "../shared/send.ts";
@@ -51,10 +52,14 @@ function runtimeGone(): boolean {
   }
 }
 
+const SAFARI_ICON_EDGE_INSET = 40;
+
 function main(): void {
   let forms: LoginForm[] = [];
   let cardForms: CardForm[] = [];
-  const icon = createIcon();
+  const icon = createIcon({
+    edgeInset: isSafari(api.runtime) ? SAFARI_ICON_EDGE_INSET : undefined,
+  });
   const filledValues = new WeakMap<HTMLInputElement, string>();
 
   const send = createSend({

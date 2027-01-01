@@ -4,6 +4,7 @@ import Foundation
 /// thread of their own.
 final class DaemonConnection {
     private static let protocolVersion = 1
+    private static let idleTimeoutSeconds: TimeInterval = 45
 
     private let queue = DispatchQueue(label: "org.vaultkeeper.safari.connection")
     private let onClose: () -> Void
@@ -11,6 +12,13 @@ final class DaemonConnection {
     private var waiting: [Int: Reply] = [:]
     private var events: [Any] = []
     private var closedReason: String?
+    private var idleWork: DispatchWorkItem?
+    private let stateLock = NSLock()
+    private var _isIdle = true
+
+    var isIdle: Bool {
+        stateLock.withLock { _isIdle }
+    }
 
     init(onClose: @escaping () -> Void) {
         self.onClose = onClose
@@ -26,11 +34,15 @@ final class DaemonConnection {
                 reply(self.closedReply())
                 return
             }
+            self.cancelIdleTimer()
             self.waiting[id] = reply
+            self.updateIdleFlag()
             do {
                 try socket.write(body)
             } catch FrameError.tooLarge {
                 self.waiting[id] = nil
+                self.updateIdleFlag()
+                self.armIdleTimerIfNeeded()
                 reply(["frames": [["id": id, "ok": false, "error": "bad_request"]]])
             } catch {
                 self.finish(reason: "disconnected")
@@ -63,6 +75,7 @@ final class DaemonConnection {
             }
             log.info("connected to the daemon")
             self.socket = socket
+            armIdleTimerIfNeeded()
             Thread.detachNewThread { self.readLoop(socket) }
         } catch {
             log.error("cannot reach the daemon: \(String(describing: error), privacy: .public)")
@@ -86,6 +99,8 @@ final class DaemonConnection {
         guard let reply = waiting.removeValue(forKey: id) else {
             return
         }
+        updateIdleFlag()
+        armIdleTimerIfNeeded()
         reply(["frames": drainEvents() + [frame]])
     }
 
@@ -93,16 +108,43 @@ final class DaemonConnection {
         guard closedReason == nil else {
             return
         }
+        cancelIdleTimer()
         closedReason = reason
         log.info("connection closed: \(reason, privacy: .public)")
         socket?.shutdown()
         socket = nil
         let abandoned = waiting.values
         waiting = [:]
+        updateIdleFlag()
         for reply in abandoned {
             reply(closedReply())
         }
         onClose()
+    }
+
+    private func updateIdleFlag() {
+        let idle = waiting.isEmpty
+        stateLock.withLock { _isIdle = idle }
+    }
+
+    private func cancelIdleTimer() {
+        idleWork?.cancel()
+        idleWork = nil
+    }
+
+    private func armIdleTimerIfNeeded() {
+        guard closedReason == nil, waiting.isEmpty else {
+            return
+        }
+        cancelIdleTimer()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.closedReason == nil, self.waiting.isEmpty else {
+                return
+            }
+            self.finish(reason: "idle_timeout")
+        }
+        idleWork = work
+        queue.asyncAfter(deadline: .now() + Self.idleTimeoutSeconds, execute: work)
     }
 
     private func closedReply() -> [String: Any] {

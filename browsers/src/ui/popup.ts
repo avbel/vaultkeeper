@@ -1,4 +1,5 @@
 import { api } from "../shared/api.ts";
+import { isSafari } from "../shared/browser.ts";
 import { t } from "../shared/i18n.ts";
 import type { PopupPush, PopupRequest, PopupStatus } from "../shared/popup.ts";
 import { NOTICE_NO_RESPONSE, replyNotice } from "./notice.ts";
@@ -212,9 +213,9 @@ api.runtime.onMessage.addListener((message: unknown, sender) => {
 
 async function start(): Promise<void> {
   render();
-  siteAccess = await Promise.resolve(api.permissions.contains({ origins: SITE_ORIGINS })).catch(
-    () => true,
-  );
+  siteAccess = isSafari(api.runtime)
+    ? true
+    : await Promise.resolve(api.permissions.contains({ origins: SITE_ORIGINS })).catch(() => true);
   render();
   if (siteAccess) {
     await refresh();
