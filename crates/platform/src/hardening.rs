@@ -15,6 +15,46 @@ pub enum Role {
     Runner,
 }
 
+/// Points standard input, output and error at /dev/null where they are sockets. Whoever started
+/// the daemon may hold the other end, and the peer checks of both sides rely on what a process
+/// does with its sockets. Only for the background app: a command's output may well be a socket.
+#[cfg(unix)]
+pub fn drop_inherited_sockets() {
+    for descriptor in 0..=2 {
+        if is_socket(descriptor)
+            && let Err(error) = point_at_null(descriptor)
+        {
+            tracing::warn!(%error, descriptor, "cannot drop an inherited socket");
+        }
+    }
+}
+
+#[cfg(unix)]
+fn is_socket(descriptor: std::os::fd::RawFd) -> bool {
+    let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
+    // SAFETY: fstat only writes to `stat`, which is large enough; a closed descriptor is an error.
+    if unsafe { libc::fstat(descriptor, stat.as_mut_ptr()) } != 0 {
+        return false;
+    }
+    // SAFETY: fstat succeeded, so it filled `stat`.
+    let mode = unsafe { stat.assume_init() }.st_mode;
+    mode & libc::S_IFMT == libc::S_IFSOCK
+}
+
+#[cfg(unix)]
+fn point_at_null(descriptor: std::os::fd::RawFd) -> std::io::Result<()> {
+    use std::os::fd::AsRawFd;
+    let null = std::fs::File::options()
+        .read(true)
+        .write(true)
+        .open("/dev/null")?;
+    // SAFETY: both descriptors are open; dup2 replaces `descriptor` in one step.
+    if unsafe { libc::dup2(null.as_raw_fd(), descriptor) } < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
 /// Call once, first thing in `main`. Failures are logged, not fatal: the app still works,
 /// just with a weaker posture.
 pub fn harden_process(role: Role) {
@@ -304,5 +344,29 @@ mod tests {
     fn hardening_twice_is_harmless() {
         harden_process(Role::Daemon);
         harden_process(Role::Ui);
+    }
+}
+
+#[cfg(all(test, unix))]
+mod inherited_sockets {
+    use std::os::{
+        fd::{AsRawFd, IntoRawFd},
+        unix::net::UnixStream,
+    };
+
+    use super::*;
+
+    #[test]
+    fn a_socket_is_replaced_and_its_other_end_sees_it_close() {
+        use std::io::Read;
+        let (ours, mut theirs) = UnixStream::pair().expect("pair");
+        let descriptor = ours.into_raw_fd();
+        assert!(is_socket(descriptor));
+        point_at_null(descriptor).expect("replace");
+        assert!(!is_socket(descriptor));
+        assert_eq!(theirs.read(&mut [0; 1]).expect("end of stream"), 0);
+
+        let file = tempfile::tempfile().expect("file");
+        assert!(!is_socket(file.as_raw_fd()));
     }
 }

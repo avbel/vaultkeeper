@@ -1746,6 +1746,7 @@ daemon-ssh-purpose-forwarded = { $signing } через пересылку аге
 daemon-ssh-purpose-agent-forwarding = пересылка агента
 daemon-ssh-start-failed = Не удалось запустить агент SSH: { $error }
 daemon-browser-start-failed = Не удалось запустить интеграцию с браузерами: { $error }
+daemon-safari-socket-taken = Возможно, другая программа вмешивается в соединение с Safari. Если сообщение появится снова, отключите Safari в настройках браузеров.
 daemon-browser-unverified = непроверенный браузер
 daemon-browser-reason-fill-card = заполнить карту ({ $browser })
 daemon-browser-reason-passkey = использовать passkey ({ $browser })

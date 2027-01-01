@@ -9,6 +9,7 @@ final class DaemonConnection {
     private static let idleTimeoutSeconds: TimeInterval = 45
     /// A message that still arrives was never sent, so the script may connect and repeat it.
     private static let idleReason = "extension_restarted"
+    private static let untrustedReason = "untrusted_daemon"
 
     private let queue = DispatchQueue(label: "org.vaultkeeper.safari.connection")
     private let onClose: () -> Void
@@ -42,6 +43,10 @@ final class DaemonConnection {
             self.waiting[id] = reply
             self.updateIdleFlag()
             do {
+                guard try self.isDaemon(socket) else {
+                    self.finish(reason: Self.untrustedReason)
+                    return
+                }
                 try socket.write(body)
             } catch FrameError.tooLarge {
                 self.waiting[id] = nil
@@ -85,6 +90,10 @@ final class DaemonConnection {
                 finish(reason: welcome["reason"] as? String ?? "internal")
                 return
             }
+            guard try isDaemon(socket) else {
+                finish(reason: Self.untrustedReason)
+                return
+            }
             log.info("connected to the daemon")
             self.socket = socket
             armIdleTimerIfNeeded()
@@ -95,6 +104,16 @@ final class DaemonConnection {
             log.error("cannot reach the daemon: \(String(describing: error), privacy: .public)")
             finish(reason: "not_running")
         }
+    }
+
+    private func isDaemon(_ socket: FrameSocket) throws -> Bool {
+        let peer = try socket.peer()
+        guard let app = ListenerCheck.containingApp, ListenerCheck.isRunning(app, behind: peer)
+        else {
+            log.error("pid \(peer.val.5) answers for the daemon but is not this app")
+            return false
+        }
+        return true
     }
 
     private func readLoop(_ socket: FrameSocket) {

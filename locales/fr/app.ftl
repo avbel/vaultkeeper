@@ -1708,6 +1708,7 @@ daemon-ssh-purpose-forwarded = { $signing } via transfert d'agent
 daemon-ssh-purpose-agent-forwarding = transfert d'agent
 daemon-ssh-start-failed = L'agent SSH n'a pas pu démarrer : { $error }
 daemon-browser-start-failed = L'intégration aux navigateurs n'a pas pu démarrer : { $error }
+daemon-safari-socket-taken = Un autre programme perturbe peut-être la connexion à Safari. Si ce message réapparaît, désactivez Safari dans les réglages des navigateurs.
 daemon-browser-unverified = un navigateur non vérifié
 daemon-browser-reason-fill-card = remplir une carte dans { $browser }
 daemon-browser-reason-passkey = utiliser une passkey dans { $browser }

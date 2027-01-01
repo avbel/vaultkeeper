@@ -33,6 +33,8 @@
 		<key>NSExtensionPrincipalClass</key>
 		<string>SafariWebExtensionHandler</string>
 	</dict>
+	<key>VaultkeeperAppIdentifier</key>
+	<string>@BUNDLE_ID@</string>
 	<key>VaultkeeperAppGroup</key>
 	<string>@APP_GROUP@</string>
 </dict>

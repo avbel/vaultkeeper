@@ -81,7 +81,17 @@ pub struct BrowserServeOptions {
 #[must_use = "dropping the handle stops the browser server"]
 pub struct BrowserServerHandle {
     endpoint: Endpoint,
+    #[cfg(unix)]
+    socket_file: Option<(u64, u64)>,
     task: JoinHandle<()>,
+}
+
+/// Device and inode, which a file put in the socket's place does not share.
+#[cfg(unix)]
+fn socket_file(endpoint: &Endpoint) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    let file = std::fs::symlink_metadata(endpoint.as_path()?).ok()?;
+    Some((file.dev(), file.ino()))
 }
 
 impl Drop for BrowserServerHandle {
@@ -96,6 +106,21 @@ impl Drop for BrowserServerHandle {
 }
 
 impl BrowserServerHandle {
+    /// Whether the socket's path still leads to this listener. Another program of the same user
+    /// can put its own socket there; this listener then hears nothing.
+    #[must_use]
+    pub fn owns_socket(&self) -> bool {
+        #[cfg(unix)]
+        {
+            self.socket_file.is_some() && socket_file(&self.endpoint) == self.socket_file
+        }
+        // A pipe name stays with the process that created it.
+        #[cfg(not(unix))]
+        {
+            true
+        }
+    }
+
     #[must_use]
     pub fn path(&self) -> &Path {
         self.endpoint
@@ -120,8 +145,15 @@ pub async fn serve_browser(
     let endpoint = endpoint.into();
     server::prepare_endpoint(&endpoint)?;
     let listener = server::bind_endpoint(&endpoint)?;
+    #[cfg(unix)]
+    let socket_file = socket_file(&endpoint);
     let task = tokio::spawn(accept_loop(listener, options, connections));
-    Ok(BrowserServerHandle { endpoint, task })
+    Ok(BrowserServerHandle {
+        endpoint,
+        #[cfg(unix)]
+        socket_file,
+        task,
+    })
 }
 
 // Cancel-safe: dropping the loop aborts its owned connection tasks.

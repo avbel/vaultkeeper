@@ -4,6 +4,7 @@ use std::{
     future::Future,
     path::PathBuf,
     sync::{Arc, atomic::AtomicBool},
+    time::Duration,
 };
 
 use anyhow::{Context, bail};
@@ -19,14 +20,18 @@ use vk_ipc::{
     transport::Endpoint,
 };
 
-use super::pairing::PairingStore;
+use super::{
+    pairing::PairingStore,
+    safari_listener::{OnTaken, SafariListener},
+};
 use crate::os::safari::SafariExtension;
 
 const MAX_SESSIONS: usize = 4;
+const SOCKET_CHECK: Duration = Duration::from_secs(60);
 
 pub struct BrowserControl {
     _server: BrowserServerHandle,
-    _safari: Option<BrowserServerHandle>,
+    safari: Option<SafariListener>,
     connections: mpsc::Receiver<BrowserConnection>,
     store: Arc<Mutex<PairingStore>>,
 }
@@ -39,7 +44,7 @@ impl BrowserControl {
         socket: Endpoint,
         store_path: PathBuf,
         allow_unverified: Arc<AtomicBool>,
-        safari: Option<SafariExtension>,
+        safari: Option<(SafariExtension, OnTaken)>,
     ) -> anyhow::Result<Self> {
         if let Some(reason) = crate::browser_status::start_blocker() {
             bail!("browser integration refused: {reason}");
@@ -62,15 +67,14 @@ impl BrowserControl {
         .await
         .context("start browser listener")?;
         let safari = match safari {
-            Some(extension) => serve_safari(extension, slots, sender)
-                .await
-                .inspect_err(|error| tracing::warn!(?error, "Safari extension not served"))
-                .ok(),
+            Some((extension, on_taken)) => {
+                Some(SafariListener::start(extension, slots, sender, on_taken).await)
+            }
             None => None,
         };
         Ok(Self {
             _server: server,
-            _safari: safari,
+            safari,
             connections,
             store: Arc::new(Mutex::new(store)),
         })
@@ -88,8 +92,14 @@ impl BrowserControl {
         Fut: Future<Output = ()> + Send + 'static,
     {
         let mut sessions = JoinSet::new();
+        let mut socket_check = tokio::time::interval(SOCKET_CHECK);
         loop {
             tokio::select! {
+                _ = socket_check.tick(), if self.safari.is_some() => {
+                    if let Some(safari) = &mut self.safari {
+                        safari.check_socket().await;
+                    }
+                }
                 connection = self.connections.recv() => {
                     let Some(connection) = connection else {
                         break;
@@ -109,32 +119,6 @@ impl BrowserControl {
             }
         }
     }
-}
-
-/// The extension's code is pinned when the listener starts, like the daemon's own: an app updated
-/// on disk serves its new extension only after the daemon restarts.
-async fn serve_safari(
-    extension: SafariExtension,
-    slots: Arc<Semaphore>,
-    connections: mpsc::Sender<BrowserConnection>,
-) -> anyhow::Result<BrowserServerHandle> {
-    let verifier =
-        SameExecutable::new(&extension.executable).context("identify the Safari extension")?;
-    let server = serve_browser(
-        extension.socket,
-        BrowserServeOptions {
-            source: BrowserSource::SafariExtension,
-            verifier: Arc::new(verifier),
-            require_verified_parent: true,
-            allow_unverified: Arc::new(AtomicBool::new(false)),
-            slots,
-        },
-        connections,
-    )
-    .await
-    .context("start the Safari listener")?;
-    tracing::info!("Safari extension listener started");
-    Ok(server)
 }
 
 fn report_session_end(result: Result<(), tokio::task::JoinError>) {

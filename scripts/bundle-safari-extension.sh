@@ -40,7 +40,7 @@ fill Info.plist > "$APPEX/Contents/Info.plist"
 # An app extension has no main(): the system enters it through NSExtensionMain.
 xcrun swiftc -O -swift-version 5 -target arm64-apple-macos13.0 -application-extension \
   -module-name VaultkeeperSafari -Xlinker -e -Xlinker _NSExtensionMain \
-  -framework AppKit -framework Foundation -framework SafariServices \
+  -framework AppKit -framework Foundation -framework SafariServices -framework Security \
   "$SOURCES"/*.swift -o "$APPEX/Contents/MacOS/VaultkeeperSafari"
 
 ENTITLEMENTS=$(mktemp)

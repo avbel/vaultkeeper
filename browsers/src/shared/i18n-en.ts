@@ -45,6 +45,9 @@ export const EN_MESSAGES = {
   unavailable_unverified_parent_text: "Vaultkeeper could not verify this browser.",
   unavailable_unverified_parent_hint:
     "Settings → Browsers → Allow unverified browsers lets it connect, with weaker security.",
+  unavailable_untrusted_daemon_text: "Another program answered in place of Vaultkeeper.",
+  unavailable_untrusted_daemon_hint:
+    "Nothing was sent to it. Quit Vaultkeeper, then open it again.",
   unavailable_untrusted_extension_text: "Vaultkeeper did not recognize its Safari extension.",
   unavailable_untrusted_extension_hint: "Quit Safari and Vaultkeeper, then open both again.",
   toast_locked: "Vaultkeeper is locked",

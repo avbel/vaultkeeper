@@ -89,6 +89,10 @@ fn run() -> anyhow::Result<()> {
         vaultkeeper::os::early_log::note("arguments parsed");
     }
     let mode = args.mode();
+    #[cfg(unix)]
+    if matches!(mode, Mode::Daemon(_)) {
+        vk_platform::hardening::drop_inherited_sockets();
+    }
     #[cfg(windows)]
     if matches!(mode, Mode::Daemon(_)) {
         match vaultkeeper::os::detached::relaunch_if_attached(&raw_args, args.detached) {

@@ -9,6 +9,12 @@ enum AppLauncher {
     /// `ENABLED` in app/src/os/safari.rs.
     private static let enabledFlag = "enabled"
 
+    /// Vaultkeeper.app/Contents/PlugIns/VaultkeeperSafari.appex
+    static var appURL: URL {
+        Bundle.main.bundleURL
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    }
+
     /// Connects, starting the app first if nothing listens. Blocks for up to `launchWait`.
     static func connect(sharedFolder: URL) throws -> FrameSocket {
         guard
@@ -39,9 +45,7 @@ enum AppLauncher {
     /// An app that runs without a listener is still starting or could not open it: opening it
     /// again would only bring up its window.
     private static func launchUnlessRunning(sharedFolder: URL) {
-        // Vaultkeeper.app/Contents/PlugIns/VaultkeeperSafari.appex
-        let app = Bundle.main.bundleURL
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let app = appURL
         guard let identifier = Bundle(url: app)?.bundleIdentifier else {
             log.error("the extension is not inside an app")
             return

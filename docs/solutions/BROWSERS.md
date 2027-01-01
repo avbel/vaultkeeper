@@ -1156,7 +1156,14 @@ extension background ── sendNativeMessage ──► VaultkeeperSafari.appex 
   Safari also refuses a message target with both a frame and a document id, and forgets context menus when it quits.
 - **Packaging:** `scripts/bundle-safari-extension.sh`, called by `bundle-macos.sh` for a Developer ID identity only. The
   App Group carries the Team ID, which needs no provisioning profile. The release workflow builds its scripts in a job without signing keys. Safari hides the extension until the app is notarized.
-- **Known limit:** the extension does not check who listens on its socket. A program of the same user could take the
-  socket's place and receive logins offered for saving, as with a replaced native messaging host (section 4).
+- **Who answers on the socket:** any program of the same user can put its own socket at that path. Before every message
+  the extension asks the kernel for the cdhash and status of the process at the other end (`ListenerCheck.swift`) and
+  compares it with the app it sits in, read when the extension process started; otherwise it sends nothing but the
+  greeting and says so in the popup. `SecCode` is not used for the running process: after an in-place update it refuses
+  the daemon that still runs. The daemon checks once a minute that the socket file is still its own, takes it back once
+  and shows a message. Test: `scripts/test-safari-listener.sh`.
+- **What that does not prove:** a socket names the process that last used its other end, not its owner, so this is a
+  barrier and not a trust boundary. A channel with per-message sender identity needs a Mach service with signing
+  requirements on both sides. A program of the same user can also still block the connection.
 - **Not supported:** passkeys (Safari's own stay in charge). Unverified: what a Safari driven by WebDriver may do with the
   extension (the counterpart of D12).

@@ -37,6 +37,7 @@ use crate::{
         manifests::{self, ExtensionIds, ManifestBrowser, Outcome},
         pairing::PairingStore,
         passkey::PasskeyVerification,
+        safari_listener::OnTaken,
         save::{Outcome as SaveOutcome, SaveError, SaveManager, SaveSettings},
         usage::UsageStore,
     },
@@ -204,11 +205,13 @@ impl Daemon {
                 let _ = previous.await;
             }
             let socket = browser_endpoint(&daemon.data_dir);
+            let warned = Arc::clone(&daemon);
+            let on_taken: OnTaken = Arc::new(move || warned.safari_socket_taken());
             let control = match BrowserControl::start(
                 socket,
                 daemon.data_dir.join(BROWSER_PAIRINGS_FILE),
                 Arc::clone(&daemon.browser.allow_unverified),
-                crate::os::safari::extension(),
+                crate::os::safari::extension().map(|extension| (extension, on_taken)),
             )
             .await
             {
@@ -247,6 +250,16 @@ impl Daemon {
         }
         self.send_command(UiCommand::Toast {
             text: vk_i18n::msg("daemon-browser-start-failed").with("error", format!("{error:#}")),
+            error: true,
+        });
+    }
+
+    fn safari_socket_taken(self: &Arc<Self>) {
+        if !self.settings().browser_safari {
+            return;
+        }
+        self.send_command(UiCommand::Toast {
+            text: vk_i18n::msg("daemon-safari-socket-taken"),
             error: true,
         });
     }

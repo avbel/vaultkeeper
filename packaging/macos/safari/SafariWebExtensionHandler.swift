@@ -35,6 +35,8 @@ final class Bridge {
 
     private init() {
         log.info("extension process started, pid \(getpid())")
+        // Now, while the app on disk is still the one this process came from.
+        _ = ListenerCheck.containingApp
     }
 
     func handle(_ message: [String: Any], reply: @escaping Reply) {

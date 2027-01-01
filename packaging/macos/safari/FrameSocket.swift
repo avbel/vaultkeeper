@@ -37,6 +37,16 @@ final class FrameSocket {
         Darwin.shutdown(descriptor, SHUT_RDWR)
     }
 
+    /// The process that last used the other end; before the daemon accepts, the one listening.
+    func peer() throws -> audit_token_t {
+        var token = audit_token_t()
+        var size = socklen_t(MemoryLayout<audit_token_t>.size)
+        guard getsockopt(descriptor, SOL_LOCAL, LOCAL_PEERTOKEN, &token, &size) == 0 else {
+            throw FrameError.system("peer", errno)
+        }
+        return token
+    }
+
     func write(_ object: [String: Any]) throws {
         let body = try JSONSerialization.data(withJSONObject: object)
         guard body.count <= Self.maxFrame else {
