@@ -341,6 +341,8 @@ impl Fake {
                 password: Self::enc(&key, item.password),
                 uris: Some(vec![LoginUri {
                     uri: Self::enc(&key, item.uri),
+                    // The vault ignores an address without a checksum under a per-item key.
+                    uri_checksum: Self::enc(&key, &STANDARD.encode(Sha256::digest(item.uri))),
                     ..LoginUri::default()
                 }]),
                 ..Login::default()
