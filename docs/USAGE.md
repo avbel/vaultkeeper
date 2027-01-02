@@ -870,7 +870,7 @@ start-at-login entries keep running; Vaultkeeper rewrites its own start-at-login
 ## Development
 
 ```sh
-scripts/check.sh                                     # fmt + clippy (also the pre-commit hook)
-SLINT_BACKEND=winit-software cargo test --workspace  # unit + integration tests
-scripts/e2e.sh                                       # e2e against docker Vaultwarden + Mailpit
+scripts/check.sh                                            # fmt + clippy (also the pre-commit hook)
+SLINT_BACKEND=winit-software cargo nextest run --workspace  # unit + integration tests (needs cargo-nextest)
+scripts/e2e.sh                                              # e2e against docker Vaultwarden + Mailpit
 ```

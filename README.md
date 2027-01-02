@@ -382,9 +382,12 @@ Cargo workspace (Rust edition 2024):
 
 ```sh
 scripts/check.sh    # cargo fmt --check, clippy with -D warnings; also the pre-commit hook in .githooks
-SLINT_BACKEND=winit-software cargo test --workspace
+SLINT_BACKEND=winit-software cargo nextest run --workspace
 scripts/e2e.sh      # end-to-end tests against Docker Vaultwarden + Mailpit
 ```
+
+The tests need [cargo-nextest](https://nexte.st) (`cargo install cargo-nextest --locked`), which runs each test in its own
+process, as CI does. With plain `cargo test`, the tests that switch the app's language make others fail at random.
 
 `scripts/e2e.sh` starts a disposable Vaultwarden and Mailpit with Docker Compose, runs the vault scenarios and then the
 app's own, which start a real daemon process and drive it over IPC. Docker is required.
