@@ -49,6 +49,8 @@ export component SettingsWindow inherits Window {
     in-out property <int> scale-index;
     in property <[string]> lock-options;
     in-out property <int> lock-index;
+    in property <bool> lock-timer;
+    in-out property <bool> logout-on-timeout;
     in property <[string]> clipboard-options;
     in-out property <int> clipboard-index;
     in-out property <bool> start-at-login;
@@ -163,6 +165,7 @@ export component SettingsWindow inherits Window {
     callback auto-update-toggled(bool);
     callback ask-unlock-toggled(bool);
     callback lock-on-sleep-toggled(bool);
+    callback logout-on-timeout-toggled(bool);
     callback check-exposed-passwords-toggled(bool);
     callback check-site-breaches-toggled(bool);
     callback require-master-password-toggled(bool);
@@ -335,6 +338,9 @@ export component SettingsWindow inherits Window {
                     if root.tab == 2: SecurityTab {
                         lock-options: root.lock-options;
                         lock-index <=> root.lock-index;
+                        lock-timer: root.lock-timer;
+                        logout-on-timeout <=> root.logout-on-timeout;
+                        logout-on-timeout-toggled(a) => { root.logout-on-timeout-toggled(a); }
                         lock-selected(a) => { root.lock-selected(a); }
                         lock-on-sleep <=> root.lock-on-sleep;
                         lock-on-sleep-toggled(a) => { root.lock-on-sleep-toggled(a); }

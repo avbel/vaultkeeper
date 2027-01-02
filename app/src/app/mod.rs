@@ -29,6 +29,7 @@ mod manager_report;
 mod manager_send;
 mod manager_share;
 mod manager_trash;
+mod master_password;
 mod quick;
 mod reprompt;
 mod security_ctl;
@@ -348,16 +349,39 @@ impl<S: VaultService> App<S> {
         }
         let switched = previous.account() != phase.account();
         let had_window = self.manager.borrow().is_some() || self.quick.borrow().is_some();
+        // The daemon's timeout can log out while no window is open; none opens for that.
+        let logged_out = self.is_logged_out(&previous);
+        let used = had_window
+            || self.lock_window.borrow().is_some()
+            || self.settings_window.borrow().is_some()
+            || self.target.get() != Target::None;
         if switched || matches!(phase, Phase::LoggedOut) {
             self.clear_account_ui();
         } else if matches!(phase, Phase::Locked(_)) {
             self.on_locked();
         }
         match phase {
+            Phase::LoggedOut if logged_out && !used => {}
             Phase::LoggedOut => self.show_login_for_state(),
-            Phase::Locked(_) => self.show_lock_if_needed(had_window || switched),
+            Phase::Locked(_) => {
+                self.show_lock_if_needed(if logged_out {
+                    used
+                } else {
+                    had_window || switched
+                });
+            }
             Phase::Unlocked(_) => self.on_unlocked(),
         }
+    }
+
+    /// The account of `previous` is gone from this computer, as opposed to locked or switched
+    /// away from.
+    fn is_logged_out(&self, previous: &Phase) -> bool {
+        previous.account().is_some_and(|account| {
+            !self.vault.accounts().iter().any(|known| {
+                known.logged_in && account_key(&known.server, &known.email) == *account
+            })
+        })
     }
 
     fn refresh_open_views(&self) {
@@ -410,6 +434,7 @@ impl<S: VaultService> App<S> {
         self.deny_all_ssh();
         self.deny_all_browser();
         self.forget_reprompts();
+        self.close_password_change();
         self.hooks.autotype.cancel();
         if had_window && self.target.get() == Target::None {
             self.set_target(Target::Manager);

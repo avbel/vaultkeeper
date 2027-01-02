@@ -17,7 +17,7 @@ use crate::dto::{
     SendSummaryDto, SessionStateDto, TotpCodeDto, TwoFactorAnswerDto, WireError,
 };
 
-pub const PROTOCOL_VERSION: u32 = 45;
+pub const PROTOCOL_VERSION: u32 = 46;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Login waits on the KDF and the server, sync and attachments on transfers, a Touch ID unlock
@@ -31,6 +31,10 @@ const RESTORE_TIMEOUT: Duration = Duration::from_hours(4);
 /// under its key), about twice that after a 409, plus the KDF. The daemon finishes it even after
 /// the client stops waiting.
 const UPGRADE_TIMEOUT: Duration = Duration::from_hours(3);
+/// A password change waits for a sync in progress and then runs its own, each allowed 10 minutes,
+/// before the change and the new login. Giving up earlier would leave the user unsure which
+/// password is the right one.
+const PASSWORD_CHANGE_TIMEOUT: Duration = Duration::from_mins(30);
 
 /// On Linux a first copy waits for the user to answer the desktop's clipboard permission dialog;
 /// the daemon gives up on that after four minutes and must be the one to say so.
@@ -572,6 +576,17 @@ pub enum Call {
     VerifyMasterPassword(Zeroizing<String>),
     /// Upgrades the active account to V2 encryption with its master password.
     UpgradeEncryption(Zeroizing<String>),
+    /// Changes the active account's master password; answered with [`Reply::PasswordChanged`].
+    ChangeMasterPassword {
+        current: Zeroizing<String>,
+        new: Zeroizing<String>,
+        hint: String,
+    },
+    /// Asks a server for the master password hint; answered with [`Reply::PasswordHint`].
+    RequestPasswordHint {
+        server: String,
+        email: String,
+    },
     Lock,
     Logout,
     Accounts,
@@ -710,6 +725,7 @@ impl Call {
             | Self::SetPin(_)
             | Self::UnlockWithPassword(_)
             | Self::VerifyMasterPassword(_)
+            | Self::RequestPasswordHint { .. }
             | Self::EnrollTouchId { .. }
             | Self::UnlockWithTouchId { .. }
             | Self::Sync
@@ -725,6 +741,7 @@ impl Call {
             | Self::Batch { .. } => LONG_TIMEOUT,
             Self::RestoreBackup { .. } => RESTORE_TIMEOUT,
             Self::UpgradeEncryption(_) => UPGRADE_TIMEOUT,
+            Self::ChangeMasterPassword { .. } => PASSWORD_CHANGE_TIMEOUT,
             Self::CopyToClipboard { .. } => CLIPBOARD_TIMEOUT,
             _ => DEFAULT_TIMEOUT,
         }
@@ -740,6 +757,7 @@ impl Call {
                 | Self::Changes
                 | Self::EnrollTouchId { .. }
                 | Self::VerifyMasterPassword(_)
+                | Self::RequestPasswordHint { .. }
                 | Self::Accounts
                 | Self::IsOffline
                 | Self::Search { .. }
@@ -819,6 +837,11 @@ pub enum Reply {
     Backup(BackupOutcomeDto),
     Count(u64),
     RestoreBackup(RestoreOutcomeDto),
+    PasswordChanged {
+        signed_in: bool,
+    },
+    /// The hint when the server shows it; `None` when it sends it by email.
+    PasswordHint(Option<String>),
 }
 
 #[cfg(test)]

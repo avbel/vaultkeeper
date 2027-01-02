@@ -16,6 +16,7 @@ impl Inner {
             let previous = state.active.take().ok_or(Error::LoggedOut)?;
             state.epoch += 1;
             state.index.remove(&previous.id);
+            state.unlocked_at.remove(&previous.id);
             (previous, state.index.clone())
         };
         let id = Arc::clone(&previous.id);

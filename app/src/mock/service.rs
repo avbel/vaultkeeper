@@ -12,17 +12,18 @@ use vk_vault::{
         AccountEncryption, AccountView, AttachmentView, AuthRequestView, BackupMode, BackupOutcome,
         BackupRequest, BackupStatus, BatchAction, CollectionView, CopyField, EmergencyReply,
         EmergencyRequest, Filter, FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemSummary,
-        LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry, PasswordReport,
-        ReportChecks, RestoreOutcome, RestoreRequest, SendDraft, SendKind, SendSummary,
-        ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
+        LoginRequest, LoginStep, MasterPasswordChange, OrganizationView, PasswordChanged,
+        PasswordHint, PasswordHistoryEntry, PasswordReport, ReportChecks, RestoreOutcome,
+        RestoreRequest, SendDraft, SendKind, SendSummary, ServerProbe, SessionState,
+        SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
 
 use super::{
     Account, DeviceLogin, Inner, MOCK_2FA_CODE, MOCK_BACKUP_PASSWORD, MOCK_DEVICE_CODE,
-    MOCK_DUO_ANSWER, MOCK_DUO_AUTH_URL, MOCK_FINGERPRINT, MOCK_KEY_ID, MOCK_MASTER_PASSWORD,
-    MOCK_SERVER_VERSION, MockCall, MockVault,
+    MOCK_DUO_ANSWER, MOCK_DUO_AUTH_URL, MOCK_FINGERPRINT, MOCK_KEY_ID, MOCK_SERVER_VERSION,
+    MockCall, MockVault,
     data::{self, AccountData, MockItem},
     emergency::MockEmergency,
     sends::{MockSend, summarize as summarize_send},
@@ -112,7 +113,16 @@ impl MockVault {
         inner.unlocked = true;
     }
 
+    fn is_master_password(&self, typed: &str) -> bool {
+        *self
+            .master_password
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            == typed
+    }
+
     fn check_login(
+        &self,
         request: &LoginRequest,
         two_factor: Option<&TwoFactorAnswer>,
         new_device_otp: Option<&str>,
@@ -124,7 +134,7 @@ impl MockVault {
         if host.contains("notbitwarden") {
             return Err(not_bitwarden());
         }
-        if request.password.as_str() != MOCK_MASTER_PASSWORD {
+        if !self.is_master_password(&request.password) {
             return Err(Error::InvalidPassword);
         }
         let security_key = request.email.contains("key");
@@ -232,7 +242,7 @@ impl VaultService for MockVault {
             email: request.email.clone(),
         });
         if let Some(step) =
-            Self::check_login(&request, two_factor.as_ref(), new_device_otp.as_deref())?
+            self.check_login(&request, two_factor.as_ref(), new_device_otp.as_deref())?
         {
             return Ok(step);
         }
@@ -278,11 +288,16 @@ impl VaultService for MockVault {
             LoginRequest {
                 server: pending.server.clone(),
                 email: pending.email.clone(),
-                password: Zeroizing::new(MOCK_MASTER_PASSWORD.to_owned()),
+                password: Zeroizing::new(
+                    self.master_password
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .clone(),
+                ),
             }
         };
         if let Some(step) =
-            Self::check_login(&request, two_factor.as_ref(), new_device_otp.as_deref())?
+            self.check_login(&request, two_factor.as_ref(), new_device_otp.as_deref())?
         {
             return Ok(step);
         }
@@ -398,7 +413,7 @@ impl VaultService for MockVault {
         self.delay().await;
         let mut inner = self.guard();
         inner.active()?;
-        if password.as_str() != MOCK_MASTER_PASSWORD {
+        if !self.is_master_password(&password) {
             return Err(Error::InvalidPassword);
         }
         inner.unlocked = true;
@@ -427,13 +442,13 @@ impl VaultService for MockVault {
     async fn verify_master_password(&self, password: Zeroizing<String>) -> Result<bool> {
         self.delay().await;
         self.guard().data()?;
-        Ok(password.as_str() == MOCK_MASTER_PASSWORD)
+        Ok(self.is_master_password(&password))
     }
 
     async fn upgrade_encryption(&self, password: Zeroizing<String>) -> Result<()> {
         self.delay().await;
         self.guard().data()?;
-        if password.as_str() != MOCK_MASTER_PASSWORD {
+        if !self.is_master_password(&password) {
             return Err(Error::InvalidPassword);
         }
         self.record(MockCall::UpgradeEncryption);
@@ -443,6 +458,58 @@ impl VaultService for MockVault {
         drop(inner);
         self.bump();
         Ok(())
+    }
+
+    /// Like a server with two-step login, the accounts whose email asks for a second factor have
+    /// to log in again.
+    async fn change_master_password(
+        &self,
+        change: MasterPasswordChange,
+    ) -> Result<PasswordChanged> {
+        self.delay().await;
+        self.online()?;
+        let email = {
+            let inner = self.guard();
+            inner.data()?;
+            Arc::clone(&inner.active()?.email)
+        };
+        if !self.is_master_password(&change.current) {
+            return Err(Error::InvalidPassword);
+        }
+        if self.lose_password_changes.load(Ordering::SeqCst) {
+            self.lock();
+            return Err(Error::PasswordChangeUnconfirmed);
+        }
+        self.record(MockCall::ChangeMasterPassword { hint: change.hint });
+        *self
+            .master_password
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = change.new.to_string();
+        Ok(if email.contains("2fa") {
+            PasswordChanged::LoginNeeded
+        } else {
+            PasswordChanged::SignedIn
+        })
+    }
+
+    /// Hosts containing "nomail" show the hint; "unreachable" fails like `check_login` does.
+    async fn request_password_hint(&self, server: url::Url, email: String) -> Result<PasswordHint> {
+        self.delay().await;
+        self.online()?;
+        let host = server.host_str().unwrap_or_default();
+        if host.contains("unreachable") {
+            return Err(unreachable());
+        }
+        let shown = host.contains("nomail");
+        self.record(MockCall::RequestPasswordHint {
+            server: server.to_string(),
+            email,
+        });
+        Ok(if shown {
+            PasswordHint::Shown("it is mock".to_owned())
+        } else {
+            PasswordHint::Emailed
+        })
     }
 
     fn lock(&self) {
@@ -1070,7 +1137,7 @@ impl VaultService for MockVault {
         password: Option<Zeroizing<String>>,
     ) -> Result<()> {
         self.delay().await;
-        if master_password.as_str() != MOCK_MASTER_PASSWORD {
+        if !self.is_master_password(&master_password) {
             return Err(Error::InvalidPassword);
         }
         let mut inner = self.guard();
@@ -1092,7 +1159,7 @@ impl VaultService for MockVault {
             BackupMode::Export {
                 master_password, ..
             } => {
-                if master_password.as_str() != MOCK_MASTER_PASSWORD {
+                if !self.is_master_password(&master_password) {
                     return Err(Error::InvalidPassword);
                 }
                 true
@@ -1230,6 +1297,7 @@ mod tests {
     use url::Url;
 
     use super::*;
+    use crate::mock::MOCK_MASTER_PASSWORD;
     use crate::mock::MockConfig;
 
     fn runtime() -> tokio::runtime::Runtime {

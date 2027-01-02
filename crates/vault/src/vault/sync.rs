@@ -344,7 +344,7 @@ impl Inner {
 
     /// Lock clears the token, so a refresh that was in flight when the vault locked (or the
     /// session changed) must not put a live bearer token back.
-    fn install_token(&self, ctx: &Ctx, access: &Zeroizing<String>, expires_in: u64) {
+    pub(super) fn install_token(&self, ctx: &Ctx, access: &Zeroizing<String>, expires_in: u64) {
         let mut state = self.write_state();
         if state.epoch != ctx.epoch {
             return;

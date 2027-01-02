@@ -8,6 +8,7 @@ mod e2e_batch;
 mod e2e_collections;
 mod e2e_emergency;
 mod e2e_login;
+mod e2e_master_password;
 mod e2e_passkeys;
 mod e2e_password_report;
 mod e2e_restore;

@@ -11,9 +11,9 @@ use crate::{
         AccountView, AttachmentView, AuthRequestView, BackupOutcome, BackupRequest, BackupStatus,
         BatchAction, CollectionView, CopyField, EmergencyReply, EmergencyRequest, Filter,
         FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
-        OrganizationView, PasswordHistoryEntry, PasswordReport, ReportChecks, RestoreOutcome,
-        RestoreRequest, SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial,
-        TwoFactorAnswer,
+        MasterPasswordChange, OrganizationView, PasswordChanged, PasswordHint,
+        PasswordHistoryEntry, PasswordReport, ReportChecks, RestoreOutcome, RestoreRequest,
+        SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
     reveal,
     util::unix_now,
@@ -57,6 +57,10 @@ impl VaultService for Vault {
         self.inner.cancel_device_login();
     }
 
+    async fn request_password_hint(&self, server: url::Url, email: String) -> Result<PasswordHint> {
+        self.inner.request_password_hint(server, &email).await
+    }
+
     async fn unlock_with_password(&self, password: Zeroizing<String>) -> Result<()> {
         self.inner.unlock_with_password(password).await
     }
@@ -83,6 +87,13 @@ impl VaultService for Vault {
 
     async fn upgrade_encryption(&self, password: Zeroizing<String>) -> Result<()> {
         self.inner.upgrade_encryption(password).await
+    }
+
+    async fn change_master_password(
+        &self,
+        change: MasterPasswordChange,
+    ) -> Result<PasswordChanged> {
+        self.inner.change_master_password(change).await
     }
 
     async fn verify_master_password(&self, password: Zeroizing<String>) -> Result<bool> {

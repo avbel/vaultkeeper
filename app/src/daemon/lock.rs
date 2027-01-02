@@ -1,5 +1,6 @@
 //! When the daemon locks the vault: after `lock_timeout` without user activity (wall clock, so
 //! time asleep counts), and on sleep or screen lock when `lock_on_sleep` is set, independently.
+//! With `logout_on_timeout` the timeout logs the account out instead.
 
 use std::{
     sync::atomic::{AtomicU64, Ordering},
@@ -7,21 +8,39 @@ use std::{
 };
 
 use vk_platform::power::PowerEvent;
+use vk_vault::LastUnlock;
 
-use crate::settings::LockTimeout;
+use crate::settings::{LockTimeout, Settings};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LockCheck {
     LockNow,
+    LogOutNow,
     /// Look again after this long (the activity may have moved on by then).
     After(Duration),
-    /// No timer (locked, or the timeout is "never").
+    /// No timer (nothing to lock or log out, or the timeout is "never").
     Never,
 }
 
+/// The settings the timer follows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TimeoutRule {
+    pub after: LockTimeout,
+    pub log_out: bool,
+}
+
+impl From<&Settings> for TimeoutRule {
+    fn from(settings: &Settings) -> Self {
+        Self {
+            after: settings.lock_timeout,
+            log_out: settings.logout_on_timeout,
+        }
+    }
+}
+
 #[must_use]
-pub fn check(timeout: LockTimeout, last_activity: SystemTime, now: SystemTime) -> LockCheck {
-    let LockTimeout::Minutes(minutes) = timeout else {
+pub fn check(rule: TimeoutRule, last_activity: SystemTime, now: SystemTime) -> LockCheck {
+    let LockTimeout::Minutes(minutes) = rule.after else {
         return LockCheck::Never;
     };
     let limit = Duration::from_secs(u64::from(minutes) * 60);
@@ -29,42 +48,34 @@ pub fn check(timeout: LockTimeout, last_activity: SystemTime, now: SystemTime) -
     let idle = now.duration_since(last_activity).unwrap_or_default();
     match limit.checked_sub(idle) {
         Some(left) if !left.is_zero() => LockCheck::After(left),
+        _ if rule.log_out => LockCheck::LogOutNow,
         _ => LockCheck::LockNow,
     }
 }
 
-/// The lock timer's view of the session between two looks. An unlock it has not seen yet counts
-/// as activity before the timeout is evaluated, so an unlock without keyboard or mouse input (an
-/// SSH request answered with Touch ID after a long idle) never locks again at once, whichever of
-/// the timer and the state loop runs first.
-#[derive(Debug, Default)]
-pub struct LockWatch {
-    saw_unlocked: bool,
-}
-
-impl LockWatch {
-    #[must_use]
-    pub fn look(
-        &mut self,
-        unlocked: bool,
-        timeout: LockTimeout,
-        activity: &Activity,
-        now: SystemTime,
-    ) -> LockCheck {
-        let newly_unlocked = unlocked && !self.saw_unlocked;
-        self.saw_unlocked = unlocked;
-        if !unlocked {
-            return LockCheck::Never;
+/// What the timer has to do about the active account.
+///
+/// The unlock counts as activity before the timeout is evaluated, so an unlock without keyboard or
+/// mouse input (an SSH request answered with Touch ID after a long idle) never locks again at once,
+/// whichever of the timer and the state loop runs first.
+///
+/// When the timeout logs out, it goes on after a lock: most sessions are locked by sleep or the
+/// screen lock before the timeout, and would otherwise never be logged out. An account not unlocked
+/// since the start has no `unlock`, so one that waits locked after a login to the computer stays
+/// logged in.
+#[must_use]
+pub fn look(
+    unlock: Option<LastUnlock>,
+    rule: TimeoutRule,
+    activity: &Activity,
+    now: SystemTime,
+) -> LockCheck {
+    match unlock {
+        Some(unlock) if unlock.open || rule.log_out => {
+            activity.touch_at(unlock.at);
+            check(rule, activity.last(), now)
         }
-        if newly_unlocked {
-            activity.touch_at(now);
-        }
-        check(timeout, activity.last(), now)
-    }
-
-    /// The timer locked the vault itself.
-    pub const fn locked(&mut self) {
-        self.saw_unlocked = false;
+        _ => LockCheck::Never,
     }
 }
 
@@ -118,9 +129,37 @@ mod tests {
         UNIX_EPOCH + Duration::from_secs(1_762_600_000 + seconds)
     }
 
+    const fn lock_after(minutes: u16) -> TimeoutRule {
+        TimeoutRule {
+            after: LockTimeout::Minutes(minutes),
+            log_out: false,
+        }
+    }
+
+    const fn log_out_after(minutes: u16) -> TimeoutRule {
+        TimeoutRule {
+            after: LockTimeout::Minutes(minutes),
+            log_out: true,
+        }
+    }
+
+    fn open_since(seconds: u64) -> LastUnlock {
+        LastUnlock {
+            at: at(seconds),
+            open: true,
+        }
+    }
+
+    fn locked_after_unlock_at(seconds: u64) -> LastUnlock {
+        LastUnlock {
+            at: at(seconds),
+            open: false,
+        }
+    }
+
     #[test]
     fn minutes_count_from_the_last_activity() {
-        let fifteen = LockTimeout::Minutes(15);
+        let fifteen = lock_after(15);
         assert_eq!(
             check(fifteen, at(0), at(0)),
             LockCheck::After(Duration::from_mins(15))
@@ -136,7 +175,7 @@ mod tests {
             "asleep for two hours"
         );
         assert_eq!(
-            check(LockTimeout::Minutes(1), at(30), at(0)),
+            check(lock_after(1), at(30), at(0)),
             LockCheck::After(Duration::from_mins(1)),
             "a clock set back never locks"
         );
@@ -145,7 +184,14 @@ mod tests {
     #[test]
     fn never_has_no_timer() {
         assert_eq!(
-            check(LockTimeout::Never, at(0), at(99_999)),
+            check(
+                TimeoutRule {
+                    after: LockTimeout::Never,
+                    log_out: true
+                },
+                at(0),
+                at(99_999)
+            ),
             LockCheck::Never
         );
     }
@@ -168,22 +214,18 @@ mod tests {
 
     #[test]
     fn an_unlock_after_a_long_idle_restarts_the_timeout() {
-        let fifteen = LockTimeout::Minutes(15);
+        let fifteen = lock_after(15);
         let activity = idle_since(at(0));
-        let mut watch = LockWatch::default();
-        assert_eq!(
-            watch.look(false, fifteen, &activity, at(1200)),
-            LockCheck::Never
-        );
+        assert_eq!(look(None, fifteen, &activity, at(1200)), LockCheck::Never);
         // The state loop has not touched the activity yet: the timer must not lock on the
         // 20-minute-old value.
         assert_eq!(
-            watch.look(true, fifteen, &activity, at(1200)),
+            look(Some(open_since(1200)), fifteen, &activity, at(1200)),
             LockCheck::After(Duration::from_mins(15))
         );
         assert_eq!(activity.last(), at(1200));
         assert_eq!(
-            watch.look(true, fifteen, &activity, at(1200 + 900)),
+            look(Some(open_since(1200)), fifteen, &activity, at(1200 + 900)),
             LockCheck::LockNow,
             "idle for the timeout after the unlock"
         );
@@ -191,22 +233,77 @@ mod tests {
 
     #[test]
     fn an_unlock_seen_before_is_not_activity_again() {
-        let fifteen = LockTimeout::Minutes(15);
+        let fifteen = lock_after(15);
         let activity = idle_since(at(0));
-        let mut watch = LockWatch::default();
         assert_eq!(
-            watch.look(true, fifteen, &activity, at(60)),
+            look(Some(open_since(60)), fifteen, &activity, at(60)),
             LockCheck::After(Duration::from_mins(15))
         );
         assert_eq!(
-            watch.look(true, fifteen, &activity, at(960)),
+            look(Some(open_since(60)), fifteen, &activity, at(960)),
             LockCheck::LockNow
         );
-        watch.locked();
         assert_eq!(
-            watch.look(true, fifteen, &activity, at(2000)),
+            look(Some(open_since(2000)), fifteen, &activity, at(2000)),
             LockCheck::After(Duration::from_mins(15)),
             "the next unlock counts again"
+        );
+    }
+
+    #[test]
+    fn with_log_out_the_timeout_logs_out_an_unlocked_vault() {
+        let activity = idle_since(at(0));
+        assert_eq!(
+            look(Some(open_since(0)), log_out_after(15), &activity, at(0)),
+            LockCheck::After(Duration::from_mins(15))
+        );
+        assert_eq!(
+            look(Some(open_since(0)), log_out_after(15), &activity, at(900)),
+            LockCheck::LogOutNow
+        );
+    }
+
+    #[test]
+    fn with_log_out_the_timeout_goes_on_after_a_lock() {
+        let activity = idle_since(at(0));
+        let locked = Some(locked_after_unlock_at(0));
+        assert_eq!(
+            look(locked, log_out_after(15), &activity, at(300)),
+            LockCheck::After(Duration::from_mins(10)),
+            "locked by sleep after five minutes"
+        );
+        assert_eq!(
+            look(locked, log_out_after(15), &activity, at(7200)),
+            LockCheck::LogOutNow,
+            "woken two hours later"
+        );
+        assert_eq!(
+            look(locked, lock_after(15), &activity, at(7200)),
+            LockCheck::Never,
+            "without the option a locked vault has no timer"
+        );
+    }
+
+    #[test]
+    fn a_lock_right_after_the_unlock_still_counts_the_timeout_from_the_unlock() {
+        let activity = idle_since(at(0));
+        assert_eq!(
+            look(
+                Some(locked_after_unlock_at(7200)),
+                log_out_after(15),
+                &activity,
+                at(7260)
+            ),
+            LockCheck::After(Duration::from_mins(14))
+        );
+    }
+
+    #[test]
+    fn an_account_not_unlocked_since_the_start_is_not_logged_out() {
+        let activity = idle_since(at(0));
+        assert_eq!(
+            look(None, log_out_after(15), &activity, at(7200)),
+            LockCheck::Never
         );
     }
 

@@ -365,7 +365,7 @@ impl Inner {
 /// A 4xx: the request is over on the server, refused before Vaultwarden's handler ran (a body
 /// too large, a rate limit), refused by it before any write, or ended by a database error after
 /// some (also 400). No answer, or a 5xx a proxy gives while Vaultwarden still works on it, is not.
-fn is_answered(error: &Error) -> bool {
+pub(super) fn is_answered(error: &Error) -> bool {
     match error {
         Error::Api(vk_api::Error::Server { status, .. }) => (400..500).contains(status),
         Error::Api(vk_api::Error::Unauthorized) => true,

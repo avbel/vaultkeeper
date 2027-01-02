@@ -19,7 +19,8 @@ use vk_vault::{
     Error, TotpCode, TwoFactorProvider, VaultService,
     model::{
         BatchAction, CopyField, Filter, ItemData, ItemId, ItemKind, LoginRequest, LoginStep,
-        SendKind, SessionState, TwoFactorAnswer,
+        MasterPasswordChange, PasswordChanged, PasswordHint, SendKind, SessionState,
+        TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -338,6 +339,50 @@ async fn the_encryption_upgrade_reaches_the_daemon_and_its_refusal_comes_back() 
         daemon.fake.log().last().map(String::as_str),
         Some("upgrade_encryption")
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_master_password_change_and_a_hint_request_reach_the_daemon() {
+    let (daemon, vault) = unlocked_pair().await;
+    let change = |current: &str, new: &str| MasterPasswordChange {
+        current: secret(current),
+        new: secret(new),
+        hint: "the usual".to_owned(),
+    };
+    let refused = vault
+        .change_master_password(change("x", "new one"))
+        .await
+        .expect_err("wrong password");
+    assert!(matches!(refused, Error::InvalidPassword), "{refused:?}");
+    for (new, expected) in [
+        ("new one", PasswordChanged::SignedIn),
+        ("new 2fa one", PasswordChanged::LoginNeeded),
+    ] {
+        let changed = vault
+            .change_master_password(change(PASSWORD, new))
+            .await
+            .expect("change");
+        assert_eq!(changed, expected);
+        assert_eq!(
+            daemon.fake.log().last().cloned(),
+            Some(format!("change_master_password {new} the usual"))
+        );
+    }
+
+    for (server, expected) in [
+        ("https://vault.example/", PasswordHint::Emailed),
+        (
+            "https://nomail.example/",
+            PasswordHint::Shown("the usual".to_owned()),
+        ),
+    ] {
+        let server = url::Url::parse(server).expect("url");
+        let hint = vault
+            .request_password_hint(server, "a@b.c".to_owned())
+            .await
+            .expect("hint");
+        assert_eq!(hint, expected);
+    }
 }
 
 /// Touch ID or Windows Hello enrolled before the upgrade unlocks with the old key; the daemon

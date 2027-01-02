@@ -24,7 +24,7 @@ use tokio::process::{Child, Command};
 use url::Url;
 use vaultkeeper::{
     os::{DaemonBiometrics, settings_file::SettingsFile},
-    settings::{Settings, SshApproval},
+    settings::{LockTimeout, Settings, SshApproval},
 };
 use vk_crypto::{EncString, Kdf, MasterKey, SymmetricKey};
 use vk_ipc::{
@@ -669,6 +669,65 @@ async fn sleep_and_screen_lock_lock_only_when_the_setting_says_so() {
     daemon.power_event(PowerEvent::DidWake);
     vault.logout().await.unwrap();
     drop(client);
+    daemon.shutdown().await;
+}
+
+/// Takes the minute that is the shortest timeout: nothing else runs the timer's own log out.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn the_timeout_logs_out_a_vault_that_sleep_locked_when_the_setting_says_so() {
+    use vaultkeeper::daemon::{Daemon, DaemonConfig, Peers};
+    use vk_platform::power::PowerEvent;
+
+    const TIMEOUT: Duration = Duration::from_mins(1);
+
+    let server = server();
+    let account = register(&server).await;
+    let sandbox = Sandbox::new();
+    SettingsFile::write(
+        &sandbox.dir.join("settings.json"),
+        &Settings {
+            lock_timeout: LockTimeout::Minutes(1),
+            logout_on_timeout: true,
+            ..Settings::default()
+        },
+    )
+    .unwrap();
+    let secrets = Arc::new(vk_vault::MemorySecretStore::new());
+    let mut config = DaemonConfig::new(sandbox.dir.clone(), Arc::clone(&secrets) as _);
+    config.peers = Peers::AnyOfThisUser;
+    let daemon = Daemon::start(config).await.unwrap();
+    let vault = Arc::clone(daemon.vault());
+    let started = tokio::time::Instant::now();
+    log_in(vault.as_ref(), &server, &account).await;
+    let account_dir = sandbox
+        .dir
+        .join("accounts")
+        .join(&*vault.active_account_id().unwrap());
+    assert!(account_dir.exists());
+    assert_ne!(secrets.keys(), Vec::<String>::new());
+
+    daemon.power_event(PowerEvent::WillSleep);
+    daemon.power_event(PowerEvent::DidWake);
+    assert!(
+        matches!(vault.state(), SessionState::Locked { .. }),
+        "before the timeout sleep only locks"
+    );
+    while vault.state() != SessionState::LoggedOut || account_dir.exists() {
+        assert!(started.elapsed() < TIMEOUT + WAIT, "not logged out");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    // The activity clock counts whole seconds.
+    assert!(started.elapsed() + Duration::from_secs(1) >= TIMEOUT);
+    assert_eq!(vault.accounts(), Vec::new());
+    let deadline = tokio::time::Instant::now() + WAIT;
+    while !secrets.keys().is_empty() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "{:?}",
+            secrets.keys()
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     daemon.shutdown().await;
 }
 

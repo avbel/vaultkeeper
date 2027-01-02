@@ -19,6 +19,7 @@ mod i18n_keys;
 mod language_switch;
 mod linked_and_passkeys;
 mod manager;
+mod master_password;
 mod new_folder_move;
 mod password_history;
 mod password_reports;

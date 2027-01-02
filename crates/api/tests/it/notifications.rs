@@ -200,7 +200,7 @@ async fn several_messages_in_one_frame_are_delivered_in_order() {
 }
 
 #[tokio::test]
-async fn notifications_caused_by_this_device_are_dropped_except_log_out() {
+async fn notifications_caused_by_this_device_are_dropped_and_its_log_out_is_a_sync() {
     let frames = vec![
         invocation(0, "mine", Some("device-1")),
         invocation(0, "theirs", Some("device-2")),
@@ -220,22 +220,23 @@ async fn notifications_caused_by_this_device_are_dropped_except_log_out() {
             id: "theirs".into()
         }
     );
-    assert_eq!(next(&mut rx).await, Notification::LogOut);
+    assert_eq!(next(&mut rx).await, Notification::VaultChanged);
     task.abort();
 }
 
-/// Upgrading to V2 makes the server send a log out with the key-rotation reason to every device.
-/// The upgrading device already switched keys, so only its own copy is dropped; another
-/// device's, and a plain log out of this device, still get through.
+/// Upgrading to V2 (with the key-rotation reason) and changing the master password (without one)
+/// make the server send a log out to every device. The device that did it goes on with its new
+/// key or session, so only its own copy is turned into a sync; another device's gets through.
 #[tokio::test]
-async fn this_devices_own_upgrade_log_out_asks_for_a_sync_instead() {
+async fn a_log_out_this_device_caused_asks_for_a_sync_instead() {
     const KEY_ROTATION: Option<u8> = Some(1);
     let frames = vec![
         invocation(0, "own-edit", Some("device-1")),
         invocation_with_reason(11, "mine", Some("device-1"), KEY_ROTATION),
         invocation(0, "after-mine", Some("device-2")),
         invocation_with_reason(11, "theirs", Some("device-2"), KEY_ROTATION),
-        invocation_with_reason(11, "plain", Some("device-1"), None),
+        invocation_with_reason(11, "my-password", Some("device-1"), None),
+        invocation_with_reason(11, "their-password", Some("device-2"), None),
     ];
     let hub = hub::spawn(move |_, socket| serve_updates(socket, frames.clone())).await;
     let options = ListenOptions {
@@ -253,6 +254,7 @@ async fn this_devices_own_upgrade_log_out_asks_for_a_sync_instead() {
         }
     );
     assert_eq!(next(&mut rx).await, Notification::LogOut);
+    assert_eq!(next(&mut rx).await, Notification::VaultChanged);
     assert_eq!(next(&mut rx).await, Notification::LogOut);
     task.abort();
 }

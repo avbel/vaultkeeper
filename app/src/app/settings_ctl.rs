@@ -9,8 +9,8 @@ use super::{App, handler, hide, retire, show};
 use crate::{
     os::shell_path,
     settings::{
-        CLIPBOARD_OPTIONS, LOCK_OPTIONS, Settings, SshApproval, TextScale, ThemeChoice,
-        TrayIconChoice, option_at, option_index,
+        CLIPBOARD_OPTIONS, LOCK_OPTIONS, LockTimeout, Settings, SshApproval, TextScale,
+        ThemeChoice, TrayIconChoice, option_at, option_index,
     },
     ui::SettingsWindow,
     viewmodel::{self, host},
@@ -175,6 +175,8 @@ impl<S: VaultService> App<S> {
             .collect();
         window.set_lock_options(ModelRc::new(VecModel::from(lock_labels)));
         window.set_lock_index(option_index(&LOCK_OPTIONS, &settings.lock_timeout));
+        window.set_lock_timer(settings.lock_timeout != LockTimeout::Never);
+        window.set_logout_on_timeout(settings.logout_on_timeout);
         window.set_lock_on_sleep(settings.lock_on_sleep);
         window.set_check_exposed_passwords(settings.check_exposed_passwords);
         window.set_check_site_breaches(settings.check_site_breaches);
@@ -329,17 +331,10 @@ impl<S: VaultService> App<S> {
                 app.schedule_site_icons();
             }
         }));
-        window.on_lock_selected(handler!(self, |app, index| {
-            if let Some(timeout) = option_at(&LOCK_OPTIONS, index) {
-                app.update_settings(|settings| settings.lock_timeout = timeout);
-            }
-        }));
+        self.bind_lock_settings(window);
         window.on_hide_from_capture_toggled(handler!(self, |app, enabled| {
             app.update_settings(|settings| settings.hide_from_capture = enabled);
             crate::os::ui_window::set_capture_exclusion(enabled);
-        }));
-        window.on_lock_on_sleep_toggled(handler!(self, |app, enabled| {
-            app.update_settings(|settings| settings.lock_on_sleep = enabled);
         }));
         window.on_check_exposed_passwords_toggled(handler!(self, |app, enabled| {
             app.update_settings(|settings| settings.check_exposed_passwords = enabled);
@@ -391,7 +386,25 @@ impl<S: VaultService> App<S> {
         self.bind_hotkeys(window);
         self.bind_browser_settings(window);
         self.bind_backup_settings(window);
+        self.bind_master_password(window);
         self.bind_security(window);
+    }
+
+    fn bind_lock_settings(&self, window: &SettingsWindow) {
+        window.on_lock_selected(handler!(self, |app, index| {
+            if let Some(timeout) = option_at(&LOCK_OPTIONS, index) {
+                app.update_settings(|settings| settings.lock_timeout = timeout);
+                if let Some(window) = app.settings_window() {
+                    window.set_lock_timer(timeout != LockTimeout::Never);
+                }
+            }
+        }));
+        window.on_logout_on_timeout_toggled(handler!(self, |app, enabled| {
+            app.update_settings(|settings| settings.logout_on_timeout = enabled);
+        }));
+        window.on_lock_on_sleep_toggled(handler!(self, |app, enabled| {
+            app.update_settings(|settings| settings.lock_on_sleep = enabled);
+        }));
     }
 
     fn bind_cli_settings(&self, window: &SettingsWindow) {

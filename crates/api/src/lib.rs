@@ -25,7 +25,7 @@ mod token;
 pub use client::key_rotation;
 pub use client::{
     AuthRequestLogin, BULK_LIMIT, BulkChange, Client, DeviceInfo, DuoPrompt, LoginOutcome,
-    TwoFactorProvider, TwoFactorToken,
+    MasterPasswordChange, TwoFactorProvider, TwoFactorToken,
 };
 pub use error::{Error, Result};
 pub use http::HttpTimeouts;

@@ -67,6 +67,7 @@ pub enum WireError {
     Offline,
     Conflict,
     KdfDowngrade,
+    PasswordChangeUnconfirmed,
     OtherServer(String),
     UnverifiedAddress(LoginName),
     Logout(Vec<WireError>),
@@ -276,6 +277,7 @@ impl From<&Error> for WireError {
             Error::Offline => Self::Offline,
             Error::Conflict => Self::Conflict,
             Error::KdfDowngrade => Self::KdfDowngrade,
+            Error::PasswordChangeUnconfirmed => Self::PasswordChangeUnconfirmed,
             Error::OtherServer(server) => Self::OtherServer(server.clone()),
             Error::UnverifiedAddress(login) => Self::UnverifiedAddress(login.clone()),
             Error::Logout(errors) => Self::Logout(errors.0.iter().map(Self::from).collect()),
@@ -302,6 +304,7 @@ impl From<WireError> for Error {
             WireError::ReadOnly => Self::ReadOnly,
             WireError::Conflict => Self::Conflict,
             WireError::KdfDowngrade => Self::KdfDowngrade,
+            WireError::PasswordChangeUnconfirmed => Self::PasswordChangeUnconfirmed,
             WireError::OtherServer(server) => Self::OtherServer(server),
             WireError::UnverifiedAddress(login) => Self::UnverifiedAddress(login),
             WireError::InvalidPin { attempts_left } => Self::InvalidPin { attempts_left },
@@ -582,6 +585,7 @@ mod tests {
             Error::NoSuchField,
             Error::ReadOnly,
             Error::KdfDowngrade,
+            Error::PasswordChangeUnconfirmed,
         ] {
             let back = proxied(&error);
             assert_eq!(

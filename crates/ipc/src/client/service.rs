@@ -7,9 +7,9 @@ use vk_vault::{
         AccountView, AttachmentView, AuthRequestView, BackupMode, BackupOutcome, BackupRequest,
         BackupStatus, BatchAction, CollectionView, CopyField, EmergencyReply, EmergencyRequest,
         Filter, FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
-        OrganizationView, PasswordHistoryEntry, PasswordReport, ReportChecks, RestoreOutcome,
-        RestoreRequest, SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial,
-        TwoFactorAnswer,
+        MasterPasswordChange, OrganizationView, PasswordChanged, PasswordHint,
+        PasswordHistoryEntry, PasswordReport, ReportChecks, RestoreOutcome, RestoreRequest,
+        SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -147,6 +147,31 @@ impl VaultService for RemoteVault {
     async fn upgrade_encryption(&self, password: Zeroizing<String>) -> Result<()> {
         match self.call(Call::UpgradeEncryption(password)).await? {
             Reply::Unit => Ok(()),
+            _ => Err(unexpected()),
+        }
+    }
+
+    async fn change_master_password(
+        &self,
+        change: MasterPasswordChange,
+    ) -> Result<PasswordChanged> {
+        let MasterPasswordChange { current, new, hint } = change;
+        let call = Call::ChangeMasterPassword { current, new, hint };
+        match self.call(call).await? {
+            Reply::PasswordChanged { signed_in: true } => Ok(PasswordChanged::SignedIn),
+            Reply::PasswordChanged { signed_in: false } => Ok(PasswordChanged::LoginNeeded),
+            _ => Err(unexpected()),
+        }
+    }
+
+    async fn request_password_hint(&self, server: url::Url, email: String) -> Result<PasswordHint> {
+        let call = Call::RequestPasswordHint {
+            server: server.into(),
+            email,
+        };
+        match self.call(call).await? {
+            Reply::PasswordHint(Some(hint)) => Ok(PasswordHint::Shown(hint)),
+            Reply::PasswordHint(None) => Ok(PasswordHint::Emailed),
             _ => Err(unexpected()),
         }
     }

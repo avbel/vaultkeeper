@@ -50,8 +50,8 @@ pub use sends::MAX_SEND_FILE_BYTES;
 pub use service::VaultService;
 pub use vault::{
     BackgroundStatus, BrowserCard, BrowserCardFields, BrowserCredentials, BrowserFields,
-    BrowserSnapshot, LoginMatch, NewPasskey, PasskeyMatch, PasskeySecret, PasskeyTarget, Vault,
-    credential_id_text,
+    BrowserSnapshot, LastUnlock, LoginMatch, NewPasskey, PasskeyMatch, PasskeySecret,
+    PasskeyTarget, Vault, credential_id_text,
 };
 pub use vk_api::{DeviceInfo, DuoPrompt, TwoFactorProvider};
 pub use vk_gen::totp::TotpCode;

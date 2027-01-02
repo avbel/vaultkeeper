@@ -26,8 +26,10 @@ use crate::{
 mod bulk;
 mod emergency;
 pub mod key_rotation;
+mod master_password;
 
 pub use bulk::{BULK_LIMIT, BulkChange};
+pub use master_password::MasterPasswordChange;
 
 const CLIENT_ID: &str = "desktop";
 const SCOPE: &str = "api offline_access";

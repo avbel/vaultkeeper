@@ -5,8 +5,8 @@ use std::{sync::Arc, time::Duration};
 use vk_vault::{
     VaultService,
     model::{
-        BackupMode, BackupRequest, ItemId, LoginRequest, ReportChecks, RestoreRequest,
-        TwoFactorAnswer,
+        BackupMode, BackupRequest, ItemId, LoginRequest, MasterPasswordChange, PasswordChanged,
+        PasswordHint, ReportChecks, RestoreRequest, TwoFactorAnswer,
     },
 };
 
@@ -48,6 +48,8 @@ pub(super) async fn dispatch<S: VaultService>(
         | Call::RemovePin
         | Call::VerifyMasterPassword(_)
         | Call::UpgradeEncryption(_)
+        | Call::ChangeMasterPassword { .. }
+        | Call::RequestPasswordHint { .. }
         | Call::AuthRequests
         | Call::AnswerAuthRequest { .. }) => sign_in_call(service.as_ref(), call).await,
         call @ (Call::EnrollTouchId { .. } | Call::UnlockWithTouchId { .. }) => {
@@ -198,6 +200,23 @@ async fn sign_in_call<S: VaultService>(service: &S, call: Call) -> Result<Reply,
             reply(service.verify_master_password(password).await, Reply::Bool)
         }
         Call::UpgradeEncryption(password) => unit(service.upgrade_encryption(password).await),
+        Call::ChangeMasterPassword { current, new, hint } => {
+            let change = MasterPasswordChange { current, new, hint };
+            reply(service.change_master_password(change).await, |changed| {
+                Reply::PasswordChanged {
+                    signed_in: changed == PasswordChanged::SignedIn,
+                }
+            })
+        }
+        Call::RequestPasswordHint { server, email } => {
+            let server = url::Url::parse(&server).map_err(crate::ConvertError::Url)?;
+            reply(service.request_password_hint(server, email).await, |hint| {
+                Reply::PasswordHint(match hint {
+                    PasswordHint::Emailed => None,
+                    PasswordHint::Shown(hint) => Some(hint),
+                })
+            })
+        }
         Call::StartDeviceLogin { server, email } => {
             let server = url::Url::parse(&server).map_err(crate::ConvertError::Url)?;
             reply(service.start_device_login(server, email).await, Reply::Text)

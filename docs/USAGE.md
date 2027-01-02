@@ -86,6 +86,10 @@ two-step login and a new-device code still follow if the account needs them. Not
 - A device that approves with the old method (sending the master password hash instead of the
   key) is refused; update that app.
 
+**Forgotten master password.** *Get password hint* in the login and lock windows asks the server
+for the hint you saved with the password. The server emails it; a Vaultwarden without mail shows it
+right in the window, if its admin allows that. Nobody can read or reset the password itself.
+
 More accounts: tray menu or sidebar account switcher → *Add account*. *Log out* removes all of that
 account's local data: cache, keychain items, Touch ID enrollment, SSH keys in the agent and the
 clipboard if it holds a copied secret.
@@ -157,6 +161,12 @@ clipboard if it holds a copied secret.
   sleep or screen lock while *Lock on sleep or screen lock* is on (the default), or from the tray.
   A settings file from an older version with *On sleep / screen lock* becomes *Never* plus that
   switch.
+- **Log out on timeout:** *Log out instead of locking* (Settings → Security, off by default) logs
+  the account in use out once *Lock after* has passed, with everything *Log out* removes, PIN and
+  Touch ID enrollment included. The time goes on after a lock, so a computer that slept or a vault
+  you locked yourself is logged out too; an account you have not unlocked since Vaultkeeper started
+  is not, nor are your other accounts. Logging in again needs the server, so you can't open the
+  vault offline after that. Backups resume once you log in.
 - **Broken settings file:** if `settings.json` cannot be read, Vaultkeeper starts with the defaults,
   keeps the old file as `settings.json.broken` and says so once in a window toast.
 
@@ -327,6 +337,25 @@ characters.
 - With *Require master password on app start* on, the first unlock after launch needs the master
   password, as for Touch ID. On Linux the setting shows once a PIN is set.
 - *Change PIN* replaces it, *Remove* deletes it. Logging out deletes it too.
+
+## Changing the master password
+
+Settings → Security → *Change master password* (while unlocked and online). Enter the current
+password, the new one twice (at least 12 characters) and, if you like, a hint.
+- The server logs out your other devices, browser extensions and web vault sessions; they need the
+  new password. This computer logs in again by itself. With two-step login the login window opens at
+  the code.
+- Your items are not encrypted again: only the account key is, under the new password. PIN, Touch ID
+  and Windows Hello keep working here, and so do your backups, which have their own password. If
+  someone else may have had the old password, also rotate the account's encryption key in the web
+  vault.
+- The hint replaces the one on the server; an empty one removes it. Anyone who knows your email
+  address can ask the server to send you the hint, or see it on a Vaultwarden that shows hints, so it
+  must not give the password away.
+- If the connection breaks at the wrong moment, Vaultkeeper tries the new password to find out
+  whether the server saved it. When it can't tell, it says so: log in with the new password first,
+  then with the old one.
+- Password rules of an organization are not checked.
 
 ## Backups and export
 
@@ -811,8 +840,8 @@ Compared with the official Bitwarden clients, Vaultkeeper does not do the follow
 
 - **Two-step login:** the older Duo prompt shown inside the page (Duo's iframe, before the Universal Prompt) is
   not supported; every other method works (see *Log in* above).
-- **Account management:** creating an account, changing the master password or KDF settings, and setting up or
-  changing two-step login. Do these in the web vault.
+- **Account management:** creating an account, changing the KDF settings, rotating the encryption key, and setting up
+  or changing two-step login. Do these in the web vault.
 - **Import** from another password manager without a file (signing in to it), or from formats other than those under
   *Importing from another app* above. Use the web vault or another Bitwarden client for those.
 - **Organization administration:** policies, members, groups and the admin console. Vaultkeeper only reads

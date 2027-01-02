@@ -837,6 +837,15 @@ async fn mails(env: &Env, to: &str) -> Value {
 
 /// Waits for more than `before` mails to `to` and returns the 6-digit code of the newest one.
 pub async fn wait_for_code(env: &Env, to: &str, before: u64) -> String {
+    let text = mail_text(env, to, before).await;
+    text.split(|c: char| !c.is_ascii_digit())
+        .find(|word| word.len() == 6)
+        .unwrap_or_else(|| panic!("no code in mail: {text}"))
+        .to_owned()
+}
+
+/// Waits for more than `before` mails to `to` and returns the text of the newest one.
+pub async fn mail_text(env: &Env, to: &str, before: u64) -> String {
     let search = eventually(|| async {
         let found = mails(env, to).await;
         (found["messages_count"].as_u64().unwrap_or(0) > before).then_some(found)
@@ -852,11 +861,7 @@ pub async fn wait_for_code(env: &Env, to: &str, before: u64) -> String {
         .json()
         .await
         .unwrap();
-    let text = message["Text"].as_str().unwrap();
-    text.split(|c: char| !c.is_ascii_digit())
-        .find(|word| word.len() == 6)
-        .unwrap_or_else(|| panic!("no code in mail: {text}"))
-        .to_owned()
+    message["Text"].as_str().unwrap().to_owned()
 }
 
 /// Polls `check` until it yields a value or [`WAIT`] passes.

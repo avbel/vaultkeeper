@@ -77,9 +77,9 @@ pub(super) enum Grant {
 }
 
 pub(super) struct LoginTokens {
-    access: Zeroizing<String>,
-    expires_in: u64,
-    refresh: Option<Zeroizing<String>>,
+    pub(super) access: Zeroizing<String>,
+    pub(super) expires_in: u64,
+    pub(super) refresh: Option<Zeroizing<String>>,
     key: Option<String>,
     private_key: Option<String>,
     remember: Option<Zeroizing<String>>,
@@ -619,6 +619,9 @@ impl Inner {
             let mut state = self.write_state();
             state.epoch += 1;
             state.index.touch(entry);
+            state
+                .unlocked_at
+                .insert(Arc::clone(&active.id), SystemTime::now());
             let previous = state.active.replace(active);
             (previous, state.index.clone(), state.epoch)
         };
@@ -850,6 +853,8 @@ impl Inner {
             active.record.verified = merged;
             let retired = retire_old_upgrade_token(&mut active.record, unix_now());
             let raised = (raised || retired).then(|| active.record.clone());
+            let id = Arc::clone(&active.id);
+            state.unlocked_at.insert(id, SystemTime::now());
             state.epoch += 1;
             (state.epoch, raised)
         };

@@ -126,6 +126,14 @@ pub enum MockCall {
     },
     Logout,
     UpgradeEncryption,
+    /// The passwords themselves are never recorded.
+    ChangeMasterPassword {
+        hint: String,
+    },
+    RequestPasswordHint {
+        server: String,
+        email: String,
+    },
     Sync,
     PasswordReport {
         exposed: bool,
@@ -207,6 +215,8 @@ pub struct MockVault {
     offline: AtomicBool,
     /// The server refuses new folders, for tests of a failed create.
     refuse_folders: AtomicBool,
+    /// The vault locks during the next password changes, which get no answer.
+    lose_password_changes: AtomicBool,
     latency: Duration,
     changes: watch::Sender<u64>,
     calls: Mutex<Vec<MockCall>>,
@@ -214,6 +224,8 @@ pub struct MockVault {
     last_sync: Mutex<Option<std::time::SystemTime>>,
     searches: AtomicUsize,
     site_list: Mutex<MockSiteList>,
+    /// Of every account; [`MOCK_MASTER_PASSWORD`] until it is changed.
+    master_password: Mutex<String>,
 }
 
 /// What the mock's breached-sites list looks like to a report.
@@ -288,6 +300,7 @@ impl MockVault {
             }),
             offline: AtomicBool::new(config.offline),
             refuse_folders: AtomicBool::new(false),
+            lose_password_changes: AtomicBool::new(false),
             latency: config.latency,
             changes: watch::channel(0).0,
             calls: Mutex::new(Vec::new()),
@@ -295,6 +308,7 @@ impl MockVault {
             last_sync: Mutex::new(None),
             searches: AtomicUsize::new(0),
             site_list: Mutex::new(MockSiteList::default()),
+            master_password: Mutex::new(MOCK_MASTER_PASSWORD.to_owned()),
         }
     }
 
@@ -321,6 +335,10 @@ impl MockVault {
     pub fn set_offline(&self, offline: bool) {
         self.offline.store(offline, Ordering::SeqCst);
         self.bump();
+    }
+
+    pub fn lose_password_changes(&self) {
+        self.lose_password_changes.store(true, Ordering::SeqCst);
     }
 
     pub fn refuse_folders(&self, refuse: bool) {

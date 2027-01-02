@@ -19,6 +19,7 @@ mod emergency;
 mod exposed;
 mod logout;
 mod markers;
+mod master_password;
 mod passkeys;
 mod pin;
 mod probe;
@@ -129,6 +130,17 @@ pub(crate) struct State {
     epoch: u64,
     index: AccountsIndex,
     active: Option<Active>,
+    /// When each account was last unlocked by this process; a log out forgets its account.
+    unlocked_at: HashMap<Arc<str>, SystemTime>,
+}
+
+/// The active account's last unlock since this process started. Recorded with the unlock itself,
+/// so a lock that follows at once doesn't hide it from someone who only watches the state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LastUnlock {
+    pub at: SystemTime,
+    /// Not locked since.
+    pub open: bool,
 }
 
 pub(crate) struct Active {
@@ -198,6 +210,7 @@ impl Vault {
                 epoch: 0,
                 index,
                 active,
+                unlocked_at: HashMap::new(),
             }),
             changes: tokio::sync::watch::Sender::new(0),
             ssh_changes: tokio::sync::watch::Sender::new(0),
@@ -284,6 +297,17 @@ impl Vault {
     pub fn active_account_id(&self) -> Option<Arc<str>> {
         let state = self.inner.read_state();
         state.active.as_ref().map(|active| Arc::clone(&active.id))
+    }
+
+    /// `None` without an active account, and for one not unlocked since this process started.
+    #[must_use]
+    pub fn last_unlock(&self) -> Option<LastUnlock> {
+        let state = self.inner.read_state();
+        let active = state.active.as_ref()?;
+        Some(LastUnlock {
+            at: *state.unlocked_at.get(&active.id)?,
+            open: active.unlocked.is_some(),
+        })
     }
 
     /// The app's per-account preferences stored in `account.json`.

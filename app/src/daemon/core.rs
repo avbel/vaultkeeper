@@ -30,14 +30,16 @@ use vk_ipc::{
 };
 use vk_platform::{network::NetworkEvent, power::PowerEvent};
 use vk_ssh::{ApprovalKind, ApprovalRequest};
-use vk_vault::{SecretStore, Timings, Vault, VaultConfig, VaultService, model::SessionState};
+use vk_vault::{
+    LastUnlock, SecretStore, Timings, Vault, VaultConfig, VaultService, model::SessionState,
+};
 
 use super::{
     browser::manifests::ManifestBrowser,
     device,
     hotkey_pause::{HotkeyIssues, HotkeyPause, PAUSE_LIMIT},
     launcher::{Hang, Launcher, judge, restart_after_exit},
-    lock::{self, Activity, LockCheck, LockWatch},
+    lock::{self, Activity, LockCheck, TimeoutRule},
     routing::Effect,
     site_icons::{IconHost, SiteIcons},
     ssh::{SshControl, purpose, remember_window, start_failure_message},
@@ -208,6 +210,8 @@ pub struct Daemon {
     frontmost: Arc<dyn FrontmostApp>,
     /// The account the vault was last seen unlocked for; a change means lock, logout or switch.
     unlocked_as: Mutex<Option<Identity>>,
+    /// What the lock timer was last woken for.
+    last_unlock: Mutex<Option<LastUnlock>>,
     /// One Touch ID sheet at a time; concurrent sign requests wait their turn.
     presence: tokio::sync::Mutex<()>,
     tasks: Mutex<Vec<JoinHandle<()>>>,
@@ -401,6 +405,7 @@ impl Daemon {
             clipboard,
             frontmost,
             unlocked_as: Mutex::new(None),
+            last_unlock: Mutex::new(None),
             presence: tokio::sync::Mutex::new(()),
             tasks: Mutex::new(Vec::new()),
             setup_issues: Mutex::new(SetupIssues::default()),
@@ -861,7 +866,7 @@ impl Daemon {
         if current.ssh_approval == SshApproval::Always {
             self.ssh.forget_approvals();
         }
-        if previous.lock_timeout != current.lock_timeout {
+        if TimeoutRule::from(&*previous) != TimeoutRule::from(&*current) {
             self.lock_wake.notify_one();
         }
         if previous.cli_access != current.cli_access {
@@ -1036,13 +1041,16 @@ impl Daemon {
         if unlocked && !was {
             self.unlocked_once.store(true, Ordering::SeqCst);
             self.activity.touch();
-            self.lock_wake.notify_one();
             self.browser_unlocked();
         }
         if !unlocked && was {
             self.ssh.forget_approvals();
             self.ssh.clear();
-            // Lets the timer see the lock now, so it notices the next unlock as a new session.
+        }
+        // After the activity above. Not from `was_unlocked`: an unlock and a lock in quick
+        // succession arrive here as no change at all.
+        let unlock = self.vault.last_unlock();
+        if std::mem::replace(&mut *guard(&self.last_unlock), unlock) != unlock {
             self.lock_wake.notify_one();
         }
         // Unlocks, finished syncs and backups all change the vault; the schedule re-reads it.
@@ -1366,12 +1374,10 @@ async fn approvals_loop(daemon: Arc<Daemon>, mut approvals: mpsc::Receiver<Appro
 /// recorded; it does not follow vault changes itself, which raced the state loop's activity
 /// update and could lock right after an unlock.
 async fn lock_timer(daemon: Arc<Daemon>) {
-    let mut watch = LockWatch::default();
     loop {
-        let unlocked = matches!(daemon.vault.state(), SessionState::Unlocked { .. });
-        let check = watch.look(
-            unlocked,
-            daemon.settings().lock_timeout,
+        let check = lock::look(
+            daemon.vault.last_unlock(),
+            TimeoutRule::from(&*daemon.settings()),
             &daemon.activity,
             SystemTime::now(),
         );
@@ -1379,7 +1385,13 @@ async fn lock_timer(daemon: Arc<Daemon>) {
             LockCheck::LockNow => {
                 tracing::info!("lock timeout reached");
                 daemon.vault.lock();
-                watch.locked();
+                continue;
+            }
+            LockCheck::LogOutNow => {
+                tracing::info!("lock timeout reached; logging out");
+                if let Err(error) = daemon.vault.logout().await {
+                    tracing::warn!(%error, "the log out after the lock timeout left something behind");
+                }
                 continue;
             }
             LockCheck::After(wait) => Some(wait),

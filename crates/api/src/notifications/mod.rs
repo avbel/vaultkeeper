@@ -77,7 +77,7 @@ pub struct ListenOptions {
     /// Covers TCP connect, TLS, the WebSocket upgrade and the SignalR handshake together.
     pub handshake_timeout: Duration,
     /// Drop notifications caused by this device (Vaultwarden's `ContextId`): our own writes
-    /// already updated local state. `LogOut` is never dropped.
+    /// already updated local state. A `LogOut` becomes [`Notification::VaultChanged`].
     pub own_device_id: Option<String>,
 }
 

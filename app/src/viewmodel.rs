@@ -498,6 +498,7 @@ pub fn error_text(error: &Error) -> Message {
         Error::Offline => vk_i18n::msg("error-offline"),
         Error::Conflict => vk_i18n::msg("error-conflict"),
         Error::KdfDowngrade => vk_i18n::msg("error-kdf-downgrade"),
+        Error::PasswordChangeUnconfirmed => vk_i18n::msg("error-password-change-unconfirmed"),
         Error::OtherServer(server) => {
             vk_i18n::msg("error-other-server").with("server", server.as_str())
         }

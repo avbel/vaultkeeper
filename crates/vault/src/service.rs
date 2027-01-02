@@ -9,9 +9,9 @@ use crate::{
         AccountView, AttachmentView, AuthRequestView, BackupOutcome, BackupRequest, BackupStatus,
         BatchAction, CollectionView, CopyField, EmergencyReply, EmergencyRequest, Filter,
         FolderView, ItemCounts, ItemDraft, ItemId, ItemSummary, LoginRequest, LoginStep,
-        OrganizationView, PasswordHistoryEntry, PasswordReport, ReportChecks, RestoreOutcome,
-        RestoreRequest, SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial,
-        TwoFactorAnswer,
+        MasterPasswordChange, OrganizationView, PasswordChanged, PasswordHint,
+        PasswordHistoryEntry, PasswordReport, ReportChecks, RestoreOutcome, RestoreRequest,
+        SendDraft, SendSummary, ServerProbe, SessionState, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 
@@ -57,6 +57,14 @@ pub trait VaultService: Send + Sync + 'static {
     /// Abandons the device login in progress.
     fn cancel_device_login(&self);
 
+    /// Asks `server` for the master password hint of `email`. Works in any session state and
+    /// changes nothing.
+    fn request_password_hint(
+        &self,
+        server: url::Url,
+        email: String,
+    ) -> impl Future<Output = Result<PasswordHint>> + Send;
+
     /// Offline: derives the master key from the cached KDF settings.
     fn unlock_with_password(
         &self,
@@ -86,6 +94,14 @@ pub trait VaultService: Send + Sync + 'static {
         &self,
         password: Zeroizing<String>,
     ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Changes the master password of the active, unlocked account. A wrong current password is
+    /// [`crate::Error::InvalidPassword`]. The account's other sessions end; this one goes on
+    /// unless the result says otherwise, and PIN and biometric unlock keep working.
+    fn change_master_password(
+        &self,
+        change: MasterPasswordChange,
+    ) -> impl Future<Output = Result<PasswordChanged>> + Send;
 
     /// Re-prompt check for items with `reprompt`; does not change the session.
     fn verify_master_password(

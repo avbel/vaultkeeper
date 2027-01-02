@@ -500,6 +500,32 @@ pub struct LoginRequest {
     pub password: Zeroizing<String>,
 }
 
+/// A new master password for the active account.
+pub struct MasterPasswordChange {
+    pub current: Zeroizing<String>,
+    pub new: Zeroizing<String>,
+    /// Replaces the hint the server holds; empty removes it.
+    pub hint: String,
+}
+
+/// The server ends every session of the account with the change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PasswordChanged {
+    /// This device signed in again by itself.
+    SignedIn,
+    /// The server wants a second factor, or could not be asked: log in with the new password.
+    LoginNeeded,
+}
+
+/// What a request for the master password hint led to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PasswordHint {
+    /// Sent by email, if the account exists and has one; the server doesn't say.
+    Emailed,
+    /// The server sends no mail and answered with the hint itself.
+    Shown(String),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LoginStep {
     Done,

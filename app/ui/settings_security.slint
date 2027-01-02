@@ -2,6 +2,7 @@ import { Theme } from "theme.slint";
 import { I18n } from "i18n.slint";
 import { Btn, BtnKind, Divider, Field, SectionLabel, Select, Toggle } from "kit.slint";
 import { SettingRow } from "setting_row.slint";
+import { MasterPasswordSection } from "master_password.slint";
 import { SystemProtection, ProtectionRow, SummarySegment, AcceptedIssueRow } from "security.slint";
 
 /// The Security tab of Settings: locking, unlock methods, breach checks and, on Linux, system protection.
@@ -9,6 +10,10 @@ export component SecurityTab inherits VerticalLayout {
     in property <[string]> lock-options;
     in-out property <int> lock-index;
     callback lock-selected(int);
+    // "Lock after" names a time, so there is a timeout that could log out instead.
+    in property <bool> lock-timer;
+    in-out property <bool> logout-on-timeout;
+    callback logout-on-timeout-toggled(bool);
     in-out property <bool> lock-on-sleep;
     callback lock-on-sleep-toggled(bool);
     in property <[string]> clipboard-options;
@@ -74,6 +79,13 @@ export component SecurityTab inherits VerticalLayout {
             selected(i) => { root.lock-selected(i); }
         }
     }
+    Toggle {
+        text: I18n.t(I18n.rev, "settings-security-logout-on-timeout");
+        description: I18n.t(I18n.rev, "settings-security-logout-on-timeout-desc");
+        enabled: root.lock-timer;
+        checked <=> root.logout-on-timeout;
+        toggled(v) => { root.logout-on-timeout-toggled(v); }
+    }
     Toggle { text: I18n.t(I18n.rev, "settings-security-lock-on-sleep"); checked <=> root.lock-on-sleep; toggled(v) => { root.lock-on-sleep-toggled(v); } }
     SettingRow {
         text: I18n.t(I18n.rev, "settings-security-clear-clipboard");
@@ -95,6 +107,7 @@ export component SecurityTab inherits VerticalLayout {
     }
     Divider { }
     SectionLabel { text: I18n.t(I18n.rev, "settings-security-unlock"); }
+    MasterPasswordSection { unlocked: root.unlocked; }
     if !root.no-biometric-platform || root.pin-enabled: Toggle {
         text: I18n.t(I18n.rev, "settings-security-require-master");
         description: I18n.t1(I18n.rev, "settings-security-require-master-desc", "method", root.quick-unlock);

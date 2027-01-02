@@ -38,6 +38,9 @@ export component LockWindow inherits Window {
     in-out property <bool> confirm-logout;
     in-out property <string> password;
     in property <string> error-text;
+    // What came of asking for the password hint.
+    in property <string> info-text;
+    in property <bool> hint-busy;
     in property <int> failed-attempts;
     in property <bool> busy;
     in property <bool> biometric-available;
@@ -48,6 +51,7 @@ export component LockWindow inherits Window {
     callback unlock(string);
     callback unlock-pin(string);
     callback unlock-biometric();
+    callback request-hint();
     callback logout-confirmed();
     callback open-settings();
     callback switch-account(int);
@@ -172,6 +176,23 @@ export component LockWindow inherits Window {
                 }
             }
         }
+        if !root.pin-mode: HorizontalLayout {
+            alignment: center;
+            LinkText {
+                text: I18n.t(I18n.rev, "auth-get-hint");
+                enabled: !root.busy && !root.hint-busy;
+                clicked => { root.request-hint(); }
+            }
+        }
+        if root.info-text != "": Text {
+            text: root.info-text;
+            color: Theme.text-muted;
+            font-size: Theme.font-hint;
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.text;
+            accessible-label: I18n.t(I18n.rev, "auth-info-label");
+            accessible-value: self.text;
+        }
         if root.error-text != "": Text {
             text: root.error-text;
             color: Theme.danger;
@@ -266,6 +287,9 @@ export component LoginWindow inherits Window {
     in-out property <string> code;
     in-out property <bool> remember: false;
     in property <string> error-text;
+    // What came of asking for the password hint, or why the login was opened.
+    in property <string> info-text;
+    in property <bool> hint-busy;
     in property <bool> busy;
     in property <bool> can-cancel;
     // "Log in with device": the phrase the approving device must show too.
@@ -274,6 +298,7 @@ export component LoginWindow inherits Window {
     callback server-edited(string);
     callback submit-credentials();
     callback login-with-device();
+    callback request-hint();
     callback submit-two-factor();
     callback submit-new-device();
     callback send-email-code();
@@ -394,6 +419,14 @@ export component LoginWindow inherits Window {
                 text <=> root.password;
                 accepted => { root.submit-credentials(); }
             }
+            HorizontalLayout {
+                alignment: start;
+                LinkText {
+                    text: I18n.t(I18n.rev, "auth-get-hint");
+                    enabled: !root.busy && !root.hint-busy;
+                    clicked => { root.request-hint(); }
+                }
+            }
         }
         if root.step == 1: VerticalLayout {
             spacing: Theme.s2;
@@ -512,6 +545,15 @@ export component LoginWindow inherits Window {
                     vertical-alignment: center;
                 }
             }
+        }
+        if root.info-text != "": Text {
+            text: root.info-text;
+            color: Theme.text-muted;
+            font-size: Theme.font-hint;
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.text;
+            accessible-label: I18n.t(I18n.rev, "auth-info-label");
+            accessible-value: self.text;
         }
         if root.error-text != "": Text {
             text: root.error-text;

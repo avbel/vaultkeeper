@@ -177,6 +177,8 @@ pub struct Settings {
     pub hide_from_capture: bool,
     pub manager_geometry: Option<WindowGeometry>,
     pub lock_timeout: LockTimeout,
+    /// Log out instead of locking once `lock_timeout` passed.
+    pub logout_on_timeout: bool,
     /// Lock when the Mac sleeps or the screen locks, whatever the timeout.
     pub lock_on_sleep: bool,
     /// The Exposed report asks api.pwnedpasswords.com about each password, sending only the
@@ -283,6 +285,7 @@ impl Default for Settings {
             hide_from_capture: true,
             manager_geometry: None,
             lock_timeout: LockTimeout::Minutes(15),
+            logout_on_timeout: false,
             lock_on_sleep: true,
             check_exposed_passwords: false,
             check_site_breaches: false,
@@ -945,6 +948,7 @@ mod tests {
                 sidebar_collapsed: true,
             }),
             lock_timeout: LockTimeout::Never,
+            logout_on_timeout: true,
             lock_on_sleep: false,
             check_exposed_passwords: true,
             check_site_breaches: true,
@@ -1073,6 +1077,10 @@ mod tests {
         let defaults = Settings::default();
         assert!(defaults.lock_on_sleep);
         assert_eq!(defaults.lock_timeout, LockTimeout::Minutes(15));
+        assert!(
+            !defaults.logout_on_timeout,
+            "the timeout locks unless asked to log out"
+        );
     }
 
     #[test]

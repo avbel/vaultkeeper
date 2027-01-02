@@ -29,6 +29,10 @@ pub enum Error {
     /// was derived or sent.
     #[error("{KDF_DOWNGRADE_MESSAGE}")]
     KdfDowngrade,
+    /// The server didn't answer a master password change, and then didn't accept the new
+    /// password either: it may still save it.
+    #[error("the server didn't confirm the new master password")]
+    PasswordChangeUnconfirmed,
     /// The server reports the user id of an account this device holds under another address (the
     /// one here): the server moved, or it claims an account that isn't its own.
     #[error("this account is already on this device under another server address")]

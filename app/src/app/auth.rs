@@ -121,6 +121,11 @@ impl<S: VaultService> App<S> {
         let state = self.vault.state();
         let accounts = self.vault.accounts();
         if let SessionState::Locked { server, email } = &state {
+            if window.get_server() != host(server) || window.get_email() != email {
+                // They are about the account shown before.
+                window.set_info_text(SharedString::new());
+                window.set_error_text(SharedString::new());
+            }
             window.set_server(host(server).into());
             window.set_email(email.as_str().into());
             window.set_initial(initial(email).into());
@@ -156,6 +161,7 @@ impl<S: VaultService> App<S> {
         window.on_unlock_biometric(handler!(self, |app| {
             app.unlock_touch_id();
         }));
+        window.on_request_hint(handler!(self, |app| app.request_lock_hint()));
         window.on_logout_confirmed(handler!(self, |app| app.logout()));
         window.on_open_settings(handler!(self, |app| app.open_settings()));
         window.on_switch_account(handler!(self, |app, index| app.switch_account_at(index)));
@@ -422,7 +428,14 @@ impl<S: VaultService> App<S> {
 
     /// "Add account": the login screen opens prefilled with the current server, with Cancel.
     pub(super) fn add_account(&self) {
-        let previous = self.active_account();
+        self.leave_for_login(self.active_account());
+        if let Some(login) = self.login.borrow_mut().as_mut() {
+            login.adding = true;
+        }
+    }
+
+    /// Opens the login screen over the active account, which is locked; Cancel returns to it.
+    fn leave_for_login(&self, previous: Option<AccountView>) {
         self.vault.begin_add_account();
         *self.phase.borrow_mut() = super::Phase::of(&SessionState::LoggedOut);
         self.clear_account_ui();
@@ -431,10 +444,31 @@ impl<S: VaultService> App<S> {
             .as_ref()
             .map(|account| server_url::display(&account.server));
         self.open_login(server.as_deref(), previous.map(|account| account.id));
-        if let Some(login) = self.login.borrow_mut().as_mut() {
-            login.adding = true;
-        }
         self.update_tray(&SessionState::LoggedOut);
+    }
+
+    /// The master password changed and the server wants more than the new one (a two-step code)
+    /// to let this device back in: the login continues from there.
+    pub(super) fn log_in_with_new_password(&self, password: Zeroizing<String>) {
+        let Some(account) = self.active_account() else {
+            return;
+        };
+        let (server, email) = (account.server.clone(), account.email.to_string());
+        self.leave_for_login(Some(account));
+        let Some(window) = self.login_window() else {
+            return;
+        };
+        window.set_email(email.as_str().into());
+        self.show_text(
+            &window,
+            LoginWindow::get_info_text,
+            LoginWindow::set_info_text,
+            vk_i18n::msg("password-change-log-in"),
+        );
+        if let Some(login) = self.login.borrow_mut().as_mut() {
+            login.pending = Some((server, email, password));
+        }
+        self.run_login(None, None);
     }
 
     /// Login for `LoggedOut`: prefilled from a logged-out active account, cancellable when
@@ -601,6 +635,7 @@ impl<S: VaultService> App<S> {
         window.on_open_duo(handler!(self, |app| app.open_duo()));
         window.on_submit_key_pin(handler!(self, |app| app.submit_key_pin()));
         window.on_login_with_device(handler!(self, |app| app.start_device_login()));
+        window.on_request_hint(handler!(self, |app| app.request_login_hint()));
         window.on_back(handler!(self, |app| {
             app.cancel_key();
             app.cancel_device_login();
@@ -643,6 +678,7 @@ impl<S: VaultService> App<S> {
             return;
         }
         window.set_password(SharedString::new());
+        window.set_info_text(SharedString::new());
         self.remember_last_login(&server, &email);
         if let Some(login) = self.login.borrow_mut().as_mut() {
             login.pending = Some((server, email, password));

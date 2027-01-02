@@ -32,10 +32,10 @@ use vk_vault::{
         BackupRequest, BackupStatus, BatchAction, CollectionView, CopyField, CustomField,
         EmergencyAccessType, EmergencyGrant, EmergencyOverview, EmergencyReply, EmergencyRequest,
         EmergencyStatus, Filter, FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemKind,
-        ItemSummary, ItemUri, LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry,
-        PasswordReport, PasswordReportItem, ReportChecks, RestoreOutcome, RestoreRequest,
-        SendDraft, SendKind, SendSummary, ServerProbe, SessionState, SiteBreachHit, SshKeyMaterial,
-        TwoFactorAnswer,
+        ItemSummary, ItemUri, LoginRequest, LoginStep, MasterPasswordChange, OrganizationView,
+        PasswordChanged, PasswordHint, PasswordHistoryEntry, PasswordReport, PasswordReportItem,
+        ReportChecks, RestoreOutcome, RestoreRequest, SendDraft, SendKind, SendSummary,
+        ServerProbe, SessionState, SiteBreachHit, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::Zeroizing;
@@ -586,6 +586,35 @@ impl VaultService for FakeVault {
         self.record("upgrade_encryption".to_owned());
         self.upgraded.store(true, Ordering::SeqCst);
         Ok(())
+    }
+
+    async fn change_master_password(
+        &self,
+        change: MasterPasswordChange,
+    ) -> Result<PasswordChanged> {
+        self.require_unlocked()?;
+        if change.current.as_str() != PASSWORD {
+            return Err(Error::InvalidPassword);
+        }
+        self.record(format!(
+            "change_master_password {} {}",
+            change.new.as_str(),
+            change.hint
+        ));
+        Ok(if change.new.contains("2fa") {
+            PasswordChanged::LoginNeeded
+        } else {
+            PasswordChanged::SignedIn
+        })
+    }
+
+    async fn request_password_hint(&self, server: Url, email: String) -> Result<PasswordHint> {
+        self.record(format!("request_password_hint {server} {email}"));
+        Ok(if server.host_str() == Some("nomail.example") {
+            PasswordHint::Shown("the usual".to_owned())
+        } else {
+            PasswordHint::Emailed
+        })
     }
 
     fn lock(&self) {
