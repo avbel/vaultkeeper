@@ -32,6 +32,9 @@ expect() {
   done
   answer=$("$WORK/client" check "$socket" "$(cdhash "$3")")
   if [ "$answer" != "$1" ]; then
+    sw_vers --productVersion >&2
+    csrutil status >&2 || true
+    codesign --display --verbose=3 "$WORK/$2" 2>&1 | grep -E "^CDHash|^CodeDirectory" >&2
     echo "$2 listening, $3 expected: got $answer, want $1" >&2
     exit 1
   fi

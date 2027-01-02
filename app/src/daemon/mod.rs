@@ -346,6 +346,7 @@ pub fn run(launch: Launch, wait_for: Option<i32>) -> anyhow::Result<()> {
     let launch = if from_safari { Launch::Tray } else { launch };
     let (data_dir, socket_dir) = prepare_dirs()?;
     // A forwarded launch always shows the Manager, which nobody asked for here.
+    #[cfg(target_os = "macos")]
     if from_safari && single_instance::running_in(&socket_dir) {
         return Ok(());
     }

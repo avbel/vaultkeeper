@@ -114,7 +114,9 @@ final class DaemonConnection {
         let peer = try socket.peer()
         guard let app = ListenerCheck.containingApp, ListenerCheck.isRunning(app, behind: peer)
         else {
-            log.error("pid \(peer.val.5) answers for the daemon but is not this app")
+            let code = ListenerCheck.runningCode(behind: peer)?.description ?? "gone"
+            log.error(
+                "pid \(peer.val.5) answers for the daemon but is not this app: \(code, privacy: .public)")
             return false
         }
         return true

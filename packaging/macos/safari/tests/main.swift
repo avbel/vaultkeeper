@@ -36,7 +36,10 @@ func answersAs(_ cdhash: String, at path: String) throws -> Bool {
     let expected = stride(from: 0, to: digits.count, by: 2).compactMap {
         UInt8(String(digits[$0...$0 + 1]), radix: 16)
     }
-    return ListenerCheck.isRunning(Data(expected), behind: try socket.peer())
+    let peer = try socket.peer()
+    let code = ListenerCheck.runningCode(behind: peer)?.description ?? "errno \(errno)"
+    FileHandle.standardError.write(Data("  pid \(peer.val.5): \(code)\n".utf8))
+    return ListenerCheck.isRunning(Data(expected), behind: peer)
 }
 
 let arguments = CommandLine.arguments

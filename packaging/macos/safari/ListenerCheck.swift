@@ -33,21 +33,37 @@ enum ListenerCheck {
         }
     }()
 
+    struct RunningCode: CustomStringConvertible {
+        let status: UInt32
+        let cdhash: Data
+
+        var description: String {
+            let digits = cdhash.map { String(format: "%02x", $0) }.joined()
+            return "status 0x\(String(status, radix: 16)), cdhash \(digits)"
+        }
+    }
+
     static func isRunning(_ cdhash: Data, behind token: audit_token_t) -> Bool {
+        guard let code = runningCode(behind: token) else {
+            return false
+        }
+        return code.status & requiredStatus == requiredStatus && code.cdhash == cdhash
+    }
+
+    static func runningCode(behind token: audit_token_t) -> RunningCode? {
         var token = token
         let pid = pid_t(bitPattern: token.val.5)
         var status: UInt32 = 0
         guard
-            csops_audittoken(pid, statusOperation, &status, MemoryLayout<UInt32>.size, &token) == 0,
-            status & requiredStatus == requiredStatus
+            csops_audittoken(pid, statusOperation, &status, MemoryLayout<UInt32>.size, &token) == 0
         else {
-            return false
+            return nil
         }
         var running = [UInt8](repeating: 0, count: cdhashLength)
         guard csops_audittoken(pid, cdhashOperation, &running, cdhashLength, &token) == 0 else {
-            return false
+            return nil
         }
-        return Data(running) == cdhash
+        return RunningCode(status: status, cdhash: Data(running))
     }
 
     private static func cdhashOfContainingApp() throws -> Data {
