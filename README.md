@@ -106,6 +106,7 @@ spike's window was dropped). See the "Step 0 result" section of
 - Scheduled encrypted backups: a password-protected Bitwarden JSON file, plus an AES-encrypted zip of the attachments,
   written daily or weekly to a folder you choose (iCloud, Syncthing, a USB drive), keeping the last N; the tray warns when
   the newest is stale. The same export can be made once from Settings
+- Import from a KeePass database (`.kdbx`) or a CSV export of a browser or another password manager
 - Multiple accounts
 - Offline mode from an encrypted local cache
 - Live sync over the server websocket

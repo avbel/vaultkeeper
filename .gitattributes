@@ -3,6 +3,7 @@
 *.ico binary
 *.png binary
 *.der binary
+*.kdbx binary
 *.bin binary
 *.icns binary
 *.jpg binary

@@ -24,9 +24,11 @@ pub enum BackupProblem {
     NotPasswordProtected,
     #[error("Choose a backup file")]
     NotAFile,
-    #[error("This file is not a Bitwarden or Vaultkeeper backup")]
+    #[error(
+        "This file is not a Bitwarden or Vaultkeeper backup, a KeePass database or a CSV export"
+    )]
     NotAnExport,
-    #[error("This backup is too large to restore")]
+    #[error("This file is too large")]
     TooLarge,
     #[error(
         "This zip is not a Bitwarden export. For a Vaultkeeper backup choose its .json file: the attachments zip is found next to it"
@@ -46,6 +48,23 @@ pub enum BackupProblem {
     ZipCompression,
     #[error("The zip can't be read: {0}")]
     ZipUnreadable(String),
+    #[error(
+        "Vaultkeeper does not know this CSV file's columns. Its first row must name them, with at least a password and a name, username or url"
+    )]
+    CsvColumns,
+    /// The number of the row, counting the header.
+    #[error("Row {0} of this CSV file has a quote that is never closed")]
+    CsvQuote(usize),
+    #[error(
+        "Only KeePass 2 databases (.kdbx version 3 or 4) can be imported; save it in that format first"
+    )]
+    KeePassVersion,
+    #[error("This KeePass database is damaged or uses a feature Vaultkeeper does not know")]
+    KeePassUnreadable,
+    #[error(
+        "This KeePass database takes too long or too much memory to unlock. Lower its key derivation settings in KeePass and save it again"
+    )]
+    KeePassKdf,
 }
 
 /// Why a restore ended before the last item; running it again continues.

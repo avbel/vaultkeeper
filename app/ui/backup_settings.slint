@@ -50,7 +50,7 @@ export global BackupState {
     callback back-up-now();
     // Master password, export password, repeat; a folder dialog follows.
     callback export-vault(string, string, string);
-    // A file dialog follows; the password is asked only when the file needs one.
+    // Restores a backup or imports another app's export. A file dialog follows; the password is asked only when the file needs one.
     callback restore-backup();
     callback restore-with-password(string);
 }
@@ -221,7 +221,7 @@ component RestoreForm inherits VerticalLayout {
         }
         Btn {
             tooltip: I18n.t(I18n.rev, "settings-backup-restore-selected-tooltip");
-            text: I18n.t(I18n.rev, "common-restore");
+            text: I18n.t(I18n.rev, "auth-continue");
             kind: BtnKind.primary;
             enabled: !BackupState.busy;
             clicked => { BackupState.restore-with-password(BackupState.restore-password); }

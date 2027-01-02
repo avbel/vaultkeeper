@@ -160,30 +160,30 @@ fn a_restore_asks_for_the_password_only_when_the_file_needs_one() {
     };
 
     *h.files.open.lock().expect("lock") = Some(PathBuf::from("/b/bitwarden_export.json"));
-    click(&window, "Choose a backup to restore");
+    click(&window, "Choose a file to restore or import");
     assert!(restored("/b/bitwarden_export.json"));
     assert!(!state.get_restore_asking());
     assert_eq!(
         state.get_export_result(),
-        "Restored 3 items, 1 folders and 0 attachments. Already in the vault: 2"
+        "Added 3 items, 1 folders and 0 attachments. Already in the vault: 2"
     );
 
     *h.files.open.lock().expect("lock") = Some(PathBuf::from("/b/protected.json"));
-    click(&window, "Choose a backup to restore");
+    click(&window, "Choose a file to restore or import");
     assert!(state.get_restore_asking());
     assert_eq!(state.get_restore_file(), "protected.json");
     assert_eq!(
         state.get_restore_error(),
-        "Enter the password this backup was saved with"
+        "Enter the password this file was saved with"
     );
     assert!(!restored("/b/protected.json"));
 
-    type_into(&window, "Backup file password", "wrong");
-    click(&window, "Restore");
-    assert_eq!(state.get_restore_error(), "Wrong password for this backup");
+    type_into(&window, "File password", "wrong");
+    click(&window, "Continue");
+    assert_eq!(state.get_restore_error(), "Wrong password for this file");
 
-    type_into(&window, "Backup file password", MOCK_BACKUP_PASSWORD);
-    click(&window, "Restore");
+    type_into(&window, "File password", MOCK_BACKUP_PASSWORD);
+    click(&window, "Continue");
     assert!(restored("/b/protected.json"));
     assert!(!state.get_restore_asking());
     assert_eq!(

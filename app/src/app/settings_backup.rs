@@ -470,7 +470,7 @@ mod tests {
         };
         assert_eq!(
             restore_text(&plain).to_string(),
-            "Restored 12 items, 2 folders and 3 attachments"
+            "Added 12 items, 2 folders and 3 attachments"
         );
         let full = RestoreOutcome {
             already_present: 30,
@@ -483,7 +483,7 @@ mod tests {
         };
         assert_eq!(
             restore_text(&full).to_string(),
-            "Restore stopped because the vault was locked; run it again to continue. Restored 12 \
+            "Stopped because the vault was locked; choose the file again to continue. Added 12 \
              items, 2 folders and 3 attachments. Already in the vault: 30. In the trash: 1 \
              (restore them from there). Left out: 2 items and 1 attachments that could not be \
              read or matched. The attachments zip was not found next to the backup under its original \

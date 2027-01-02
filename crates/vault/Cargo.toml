@@ -32,6 +32,7 @@ hkdf.workspace = true
 vk-api.workspace = true
 vk-crypto.workspace = true
 vk-gen.workspace = true
+keepass.workspace = true
 # Fuzzy search fallback (the matcher Helix uses): fzf-style scoring, no other dependencies.
 nucleo-matcher = "0.3.1"
 # `Body` for streaming attachment uploads and the offline probe's `GET /alive`; same version and

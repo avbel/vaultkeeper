@@ -43,6 +43,21 @@ fn file_items() -> Value {
     ])
 }
 
+fn csv_file() -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("vk-import-{}", uuid::Uuid::new_v4().simple()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("passwords.csv");
+    std::fs::write(
+        &file,
+        "name,url,username,password,note,folder,pin\n\
+         Bank,https://bank.example,ada,s3cret,,Money,1234\n\
+         Note,,,,body,,\n\
+         Broken,https://x.example,ada,a,b,c,d,e\n",
+    )
+    .unwrap();
+    file
+}
+
 /// What the server answers a create with: the request, stored under a new id.
 fn stored(request: &Request) -> ResponseTemplate {
     let mut body: Value = serde_json::from_slice(&request.body).unwrap();
@@ -169,4 +184,69 @@ async fn a_server_that_goes_down_stops_the_run_instead_of_skipping_items() {
     assert_eq!(outcome.restored, 0);
     assert_eq!(outcome.skipped_items, 0, "nothing is counted as unreadable");
     assert_eq!(outcome.stopped, Some(vk_vault::RestoreStop::Offline));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_csv_or_keepass_import_creates_the_entries_once() {
+    let fixture =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/import/keepass3.kdbx");
+    let cases = [
+        // file, password, restored, folders, left out items and attachments, names
+        (csv_file(), None, 2, 1, (1, 0), vec!["Bank", "Mail", "Note"]),
+        (
+            fixture,
+            Some("fixture pass"),
+            3,
+            2,
+            (0, 1),
+            vec!["Mail", "Mail", "Router", "Safe code"],
+        ),
+    ];
+    for (file, password, restored, folders, skipped, expected) in cases {
+        let fake = Fake::start().await;
+        let existing = fake.login("item-1", "Mail", "pw2");
+        let harness = logged_in(&fake, vec![existing.clone()]).await;
+        keep_what_is_sent(&fake, &existing).await;
+        let request = || RestoreRequest {
+            file: file.clone(),
+            password: password.map(|password: &str| password.to_owned().into()),
+        };
+
+        let first = harness.vault.restore_backup(request()).await.unwrap();
+        assert_eq!(
+            (first.restored, first.folders_created, first.stopped),
+            (restored, folders, None),
+            "{first:?}"
+        );
+        assert_eq!((first.skipped_items, first.skipped_attachments), skipped);
+        let mut names = common::names(&harness.vault);
+        names.sort();
+        assert_eq!(names, expected);
+
+        let second = harness.vault.restore_backup(request()).await.unwrap();
+        assert_eq!(
+            (second.restored, second.already_present),
+            (0, restored),
+            "{second:?}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_keepass_database_asks_for_its_password() {
+    let fake = Fake::start().await;
+    let harness = logged_in(&fake, vec![]).await;
+    let file =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/import/keepass4.kdbx");
+    for password in [None, Some("wrong".to_owned().into())] {
+        let refused = harness
+            .vault
+            .restore_backup(RestoreRequest {
+                file: file.clone(),
+                password,
+            })
+            .await;
+        assert!(matches!(refused, Err(vk_vault::Error::InvalidPassword)));
+    }
+    assert!(fake.requests_to("/api/ciphers").await.is_empty());
 }

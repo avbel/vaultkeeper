@@ -1,5 +1,6 @@
 //! Opening the file the user picked: a Bitwarden JSON export in any of its three forms, a
-//! Vaultkeeper backup with the attachments zip next to it, or Bitwarden's zip with attachments.
+//! Vaultkeeper backup with the attachments zip next to it, Bitwarden's zip with attachments, or
+//! another app's export: a CSV file or a KeePass database.
 //! The file is untrusted: it must be a regular file, and everything read from it is capped.
 
 use std::{
@@ -15,7 +16,11 @@ use vk_crypto::{SymmetricKey, enc_buffer};
 use zeroize::{Zeroize, Zeroizing};
 use zip::{ZipArchive, result::ZipError};
 
-use super::document::{DocItem, Document, Text, filled};
+use super::{
+    csv,
+    document::{DocItem, Document, Text, filled},
+    keepass,
+};
 use crate::{
     BackupProblem, Error, Result,
     backup::{
@@ -31,7 +36,7 @@ use crate::{
 };
 
 /// The plaintext, the sealed text and the parsed items are all in memory at once.
-const MAX_JSON_BYTES: u64 = 64 << 20;
+const MAX_FILE_BYTES: u64 = 64 << 20;
 const MAX_ZIP_ENTRIES: usize = 10_000;
 /// Bitwarden's own attachment limit is 500 MB.
 pub(crate) const MAX_ATTACHMENT_BYTES: u64 = 500 << 20;
@@ -67,8 +72,10 @@ pub(crate) struct Opened {
     pub attachments: Option<AttachmentSource>,
     /// A Vaultkeeper backup whose attachments zip is not next to it.
     pub attachments_missing: bool,
-    /// Items of an account-restricted export that did not decrypt.
+    /// Items of an account-restricted export that did not decrypt, or broken rows of a CSV file.
     pub unreadable: usize,
+    /// Attachments the file holds and restore does not read (KeePass).
+    pub skipped_attachments: usize,
 }
 
 pub(crate) struct Passwords<'a> {
@@ -92,7 +99,14 @@ pub(crate) fn open(path: &Path, passwords: &Passwords<'_>, keys: &KeyRing) -> Re
         return open_bitwarden_zip(path, passwords, keys);
     }
     let file = File::open(path).map_err(unreadable)?;
-    let text = read_capped(file, MAX_JSON_BYTES)?;
+    if head == magic.len() && &magic == keepass::MAGIC {
+        let data = read_bytes(file, MAX_FILE_BYTES)?;
+        return open_keepass(&data, passwords);
+    }
+    let text = read_capped(file, MAX_FILE_BYTES)?;
+    if !text.trim_start().starts_with('{') {
+        return open_csv(path, &text);
+    }
     let decoded = decode_json(&text, passwords, keys)?;
     drop(text);
     let mut opened = Opened {
@@ -101,9 +115,45 @@ pub(crate) fn open(path: &Path, passwords: &Passwords<'_>, keys: &KeyRing) -> Re
         attachments: None,
         attachments_missing: false,
         unreadable: decoded.unreadable,
+        skipped_attachments: 0,
     };
     attach_own_archive(path, &mut opened)?;
     Ok(opened)
+}
+
+/// The stored backup password is never tried: a database is not one of this app's backups.
+fn open_keepass(data: &[u8], passwords: &Passwords<'_>) -> Result<Opened> {
+    let parsed = keepass::parse(data, passwords.given)?;
+    Ok(Opened {
+        doc: parsed.doc,
+        trusted: false,
+        attachments: None,
+        attachments_missing: false,
+        unreadable: 0,
+        skipped_attachments: parsed.attachments,
+    })
+}
+
+fn open_csv(path: &Path, text: &str) -> Result<Opened> {
+    let parsed = csv::parse(text).map_err(|problem| {
+        let named_csv = path
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("csv"));
+        // Any other text is not a CSV file with the wrong columns, just not an export.
+        if problem == BackupProblem::CsvColumns && !named_csv {
+            not_an_export()
+        } else {
+            Error::Backup(problem)
+        }
+    })?;
+    Ok(Opened {
+        doc: parsed.doc,
+        trusted: false,
+        attachments: None,
+        attachments_missing: false,
+        unreadable: parsed.unreadable,
+        skipped_attachments: 0,
+    })
 }
 
 fn read_head(file: &mut File, buffer: &mut [u8]) -> Result<usize> {
@@ -284,7 +334,7 @@ fn find_archive_note(items: &[DocItem], zip_name: &str) -> Option<(usize, Text)>
 fn open_bitwarden_zip(path: &Path, passwords: &Passwords<'_>, keys: &KeyRing) -> Result<Opened> {
     let mut archive = open_zip(path)?;
     let data = match archive.by_name(BITWARDEN_DATA) {
-        Ok(data) if !data.encrypted() => read_capped(data, MAX_JSON_BYTES)?,
+        Ok(data) if !data.encrypted() => read_capped(data, MAX_FILE_BYTES)?,
         Ok(_) | Err(ZipError::FileNotFound | ZipError::UnsupportedArchive(_)) => {
             return Err(Error::Backup(BackupProblem::OwnZip));
         }
@@ -307,6 +357,7 @@ fn open_bitwarden_zip(path: &Path, passwords: &Passwords<'_>, keys: &KeyRing) ->
         }),
         attachments_missing: false,
         unreadable: decoded.unreadable,
+        skipped_attachments: 0,
     })
 }
 
@@ -388,7 +439,7 @@ impl<R: Read> Read for Capped<R> {
     }
 }
 
-fn read_capped(reader: impl Read, cap: u64) -> Result<Zeroizing<String>> {
+fn read_bytes(reader: impl Read, cap: u64) -> Result<Zeroizing<Vec<u8>>> {
     let mut bytes = Zeroizing::new(Vec::new());
     reader
         .take(cap.saturating_add(1))
@@ -397,6 +448,11 @@ fn read_capped(reader: impl Read, cap: u64) -> Result<Zeroizing<String>> {
     if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > cap {
         return Err(Error::Backup(BackupProblem::TooLarge));
     }
+    Ok(bytes)
+}
+
+fn read_capped(reader: impl Read, cap: u64) -> Result<Zeroizing<String>> {
+    let mut bytes = read_bytes(reader, cap)?;
     String::from_utf8(std::mem::take(&mut *bytes))
         .map(Zeroizing::new)
         .map_err(|error| {

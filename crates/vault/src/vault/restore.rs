@@ -515,9 +515,11 @@ impl Run {
             attachments,
             attachments_missing,
             unreadable,
+            skipped_attachments,
         } = opened;
         let mut outcome = RestoreOutcome {
             skipped_items: unreadable,
+            skipped_attachments,
             attachments_missing,
             ..RestoreOutcome::default()
         };

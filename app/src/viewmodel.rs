@@ -564,6 +564,12 @@ pub fn backup_problem_text(problem: &BackupProblem) -> Message {
         BackupProblem::ZipUnreadable(detail) => {
             vk_i18n::msg("error-backup-zip-unreadable").with("detail", detail.as_str())
         }
+        BackupProblem::CsvColumns => vk_i18n::msg("error-backup-csv-columns"),
+        BackupProblem::CsvQuote(row) => vk_i18n::msg("error-backup-csv-quote")
+            .with("row", i64::try_from(*row).unwrap_or(i64::MAX)),
+        BackupProblem::KeePassVersion => vk_i18n::msg("error-backup-keepass-version"),
+        BackupProblem::KeePassUnreadable => vk_i18n::msg("error-backup-keepass-unreadable"),
+        BackupProblem::KeePassKdf => vk_i18n::msg("error-backup-keepass-kdf"),
     }
 }
 

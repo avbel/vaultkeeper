@@ -687,7 +687,8 @@ pub struct BackupRequest {
 }
 
 pub struct RestoreRequest {
-    /// A Bitwarden JSON export, a Vaultkeeper backup's JSON, or Bitwarden's zip with attachments.
+    /// A Bitwarden JSON export, a Vaultkeeper backup's JSON, Bitwarden's zip with attachments,
+    /// another app's CSV export or a KeePass `.kdbx` database.
     pub file: PathBuf,
     /// The file's password. `None` (or empty) tries the stored backup password; a protected file
     /// it doesn't open is [`crate::Error::InvalidPassword`].

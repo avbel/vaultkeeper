@@ -69,6 +69,8 @@ image = { version = "0.25.10", default-features = false, features = ["bmp", "gif
 interprocess = "2.4.11"
 # V2 accounts sign their public key and security state with ML-DSA-44 (FIPS 204).
 ml-dsa = { version = "0.1.3", default-features = false, features = ["alloc", "rand_core", "zeroize"] }
+# Reads KeePass databases for the import; nothing is ever written in that format.
+keepass = { version = "0.20.1", default-features = false }
 objc2-local-authentication = "0.3.2"
 psl = "2.1.271"
 regex = "1.13.2"

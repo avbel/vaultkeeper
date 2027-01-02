@@ -362,10 +362,11 @@ one of an emptied vault. Changing the backup password makes a new backup due at 
 account's e-mail and server to anyone who can see the folder; the item names, attachment contents and everything else
 are encrypted. Item ids and attachment file names are visible in the zip's listing.
 
-**Restoring in Vaultkeeper.** Settings → Backup → *Restore…*, then choose the file:
+**Restoring in Vaultkeeper.** Settings → Backup → *Restore or import* → *Choose file…*, then pick the file:
 - a Vaultkeeper backup's `.json` (its `_attachments.zip` is found next to it, and its attachments are restored too);
 - a Bitwarden export: `.json` (plain, password protected, or "account restricted" when it comes from this same
-  account) or the `.zip` with attachments.
+  account) or the `.zip` with attachments;
+- a file of another password manager (see *Importing from another app* below).
 
 Vaultkeeper asks for the file's password only when it needs one; for its own scheduled backups it tries the stored
 backup password first. Restore only adds: items already in the vault (the same item, or one with the same content) are
@@ -374,6 +375,20 @@ matched by name. Organization items land in your personal vault. Running a resto
 still missing, and gives an item an earlier restore created the attachments that run left out. A restore stops when
 the vault locks or the server can't be reached; run it again to continue. Keep a Vaultkeeper backup's file names as
 they are: the attachments zip is found by its name.
+
+**Importing from another app.** The same *Choose file…* button takes:
+- a CSV export of Chrome, Edge, Firefox, Safari, Bitwarden, LastPass, 1Password, Dashlane, NordPass, Proton Pass,
+  KeePass or KeePassXC. Any other CSV file works too when its first row names the columns in English, with at least
+  `password` and one of `name`, `username`, `email` or `url`. Values of columns Vaultkeeper does not know become hidden
+  custom fields. A row with more values than the first row has columns is left out and counted.
+- a KeePass database (`.kdbx` version 3 or 4). Vaultkeeper asks for its password. Groups become folders, and TOTP secrets,
+  additional addresses, custom strings, tags and the last 5 old passwords come along. Left out: the Recycle Bin, expiry
+  dates, icons and attachments (the attachments are counted in the result).
+
+An entry without a username, password, address or TOTP secret becomes a secure note. As with a restore, entries already in
+the vault are left as they are, so importing the same file twice adds nothing. Databases that also need a key file or a
+hardware key, KeePass 1 files (`.kdb`) and KeePass XML exports can't be imported: save the database as `.kdbx` with only a
+password first. A CSV file holds your passwords unencrypted, so delete it once the import is done.
 
 **Restoring elsewhere.**
 1. In the web vault of a Bitwarden or Vaultwarden server: *Tools* → *Import data*, format *Bitwarden (json)*, choose the
@@ -788,8 +803,8 @@ Compared with the official Bitwarden clients, Vaultkeeper does not do the follow
   not supported; every other method works (see *Log in* above).
 - **Account management:** creating an account, changing the master password or KDF settings, and setting up or
   changing two-step login. Do these in the web vault.
-- **Import** of a vault file. Use the web vault or another Bitwarden client (see *Backups and export* above for
-  exporting).
+- **Import** from another password manager without a file (signing in to it), or from formats other than those under
+  *Importing from another app* above. Use the web vault or another Bitwarden client for those.
 - **Organization administration:** policies, members, groups and the admin console. Vaultkeeper only reads
   organizations and assigns items to their collections.
 - **Other sign-in methods:** SSO and API-key login. Use the master password or *Log in with device*.
