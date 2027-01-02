@@ -96,7 +96,7 @@ spike's window was dropped). See the "Step 0 result" section of
 - Auto-type of username and password into the previous app (key presses, no clipboard)
 - SSH agent for the vault's SSH keys, with approval prompts, optional biometric verification, time-limited "don't ask again" approvals per key (5 minutes to until lock), and per-key "Use without approval"
 - [CLI access](#cli-access): read individual logins you choose to share (TOTP codes included), inject `vk://` secrets into commands with `vaultkeeper run`, check, lock and sync the vault, generate passwords, and create Sends
-- Chrome, Edge and Firefox extension that fills logins, passkeys, and bank cards (with explicit confirmation) and saves new logins through native Vaultkeeper windows (see `docs/USAGE.md`); Safari on macOS is coming soon
+- Chrome, Edge and Firefox extension that fills logins, passkeys, and bank cards (with explicit confirmation) and saves new logins through native Vaultkeeper windows (see `docs/USAGE.md`); Safari on macOS fills logins
 - Two-step login: authenticator app, email, Duo (Universal Prompt), YubiKey OTP, recovery codes, and hardware security keys over USB, NFC, and Bluetooth (Linux and macOS)
 - Quick unlock with Touch ID on macOS or Windows Hello on Windows, or with a PIN on every platform (five wrong PINs
   turn it off)
@@ -196,8 +196,9 @@ Install the Vaultkeeper extension from the Chrome Web Store (Chrome and Edge) or
 app's settings. Each GitHub release also carries a Mozilla-signed `vaultkeeper-firefox-v<version>.xpi`: open it in
 Firefox to install the add-on without the store (its version ends in `.1`; install a newer release's `.xpi` to update it).
 
-Safari on macOS is coming soon. Its extension will come inside the Vaultkeeper app, with nothing to download; passkeys
-will stay with Safari.
+On macOS the Safari extension comes inside the Vaultkeeper app (0.12.4 or newer), with nothing to download. Keep the app
+in the Applications folder, turn on *Use with Safari* in Settings → Browsers, then tick Vaultkeeper in Safari → Settings
+→ Extensions. Passkeys stay with Safari.
 
 Each release lists SHA-256 checksums in `SHA256SUMS`.
 
