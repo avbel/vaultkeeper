@@ -322,8 +322,16 @@ async fn an_account_upgraded_here_keeps_every_item_here_and_on_a_fresh_device() 
     vault.set_pin(Zeroizing::new(PIN.into())).await.unwrap();
     vault.sync().await.unwrap();
 
-    let before = read_state(vault, &work).await;
+    let mut before = read_state(vault, &work).await;
     assert_eq!(before.items.len(), 13);
+    // The upgrade gives the old-style item its own key, the one change a summary may show.
+    let keyless_flag = &mut before
+        .items
+        .get_mut("Keyless login")
+        .unwrap()
+        .summary
+        .keyless;
+    assert!(std::mem::replace(keyless_flag, false));
     let org_before = serde_json::to_value(server.cipher(&shared.0).await).unwrap();
 
     // The upgrade.

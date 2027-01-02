@@ -614,12 +614,17 @@ async fn a_v2_upgrade_elsewhere_locks_the_vault_and_forgets_the_pin() {
     let other = raw_session(&env, &account).await;
     let new_key = upgrade_to_v2(&env, &other, &account, &vector).await;
 
-    // The live sync the server pushes may get there first; either way the vault locks.
+    // The server's push may get there first, also while this sync waits for its reply, which is
+    // then dropped as `Ok`; either way the vault locks.
     let synced = vault.sync().await;
     assert!(
         matches!(
             synced,
-            Err(Error::UnsupportedEncryption(UnsupportedEncryption::KeysChanged) | Error::Locked)
+            Ok(())
+                | Err(
+                    Error::UnsupportedEncryption(UnsupportedEncryption::KeysChanged)
+                        | Error::Locked
+                )
         ),
         "{synced:?}"
     );
