@@ -82,6 +82,8 @@ spike's window was dropped). See the "Step 0 result" section of
   items into an organization or between collections, attachments, trash
 - Batch actions in the Manager: select several items (or all) and move them to a folder, archive or unarchive them, move
   them to the trash, restore them, or delete them permanently
+- Item editing: clone an item, choose a match rule for each web address, add custom fields linked to a login, card or
+  identity field, and remove a passkey from a login
 - Emergency access (grantor and grantee): invite trusted contacts, confirm fingerprints, request and approve recovery, view
   a grantor's items or take over an account
 - Password reports in the sidebar: reused and weak passwords (computed locally), and, only if you opt in, passwords found
@@ -106,7 +108,10 @@ spike's window was dropped). See the "Step 0 result" section of
 - Scheduled encrypted backups: a password-protected Bitwarden JSON file, plus an AES-encrypted zip of the attachments,
   written daily or weekly to a folder you choose (iCloud, Syncthing, a USB drive), keeping the last N; the tray warns when
   the newest is stale. The same export can be made once from Settings
-- Import from a KeePass database (`.kdbx`) or a CSV export of a browser or another password manager
+- Import from a KeePass database (`.kdbx`) or a CSV export of Chrome, Edge, Firefox, Safari, 1Password, LastPass and other
+  password managers; importing the same file twice adds nothing
+- Change the master password in Settings, and ask the server for your password hint when you can't log in
+- Lock after a set time, or log out instead
 - Multiple accounts
 - Offline mode from an encrypted local cache
 - Live sync over the server websocket
