@@ -313,6 +313,7 @@ fn login_draft(name: &str, password: &str) -> ItemDraft {
             uris: vec!["https://github.com".to_owned()],
         },
         revision_date: None,
+        passkey: None,
     }
 }
 

@@ -153,6 +153,7 @@ mod tests {
     use crate::{
         encrypt::prepare,
         keys::{KeyRing, decrypt_text, parse},
+        model::DraftPasskey,
         reveal,
         testutil::{self, card, identity, login, note, ring, ssh},
     };
@@ -358,6 +359,53 @@ mod tests {
             serde_json::to_string(&raw["passwordHistory"]).unwrap(),
             "same key and password: the history goes back as stored"
         );
+    }
+
+    #[test]
+    fn removing_the_passkey_drops_it_and_nothing_else() {
+        let keys = ring();
+        let item = SymmetricKey::generate();
+        let raw = raw_login(&item, Some(&wrap(&item, &keys)));
+        let base: Cipher = serde_json::from_value(raw.clone()).unwrap();
+        let mut draft = reveal::draft(&base, &keys).unwrap();
+        let passkey = draft.passkey.as_mut().expect("the login's passkey");
+        assert_eq!(passkey.created.as_deref(), Some(PASSKEY_CREATED));
+        assert!(!passkey.remove);
+        passkey.remove = true;
+        let request = prepare(&draft, Some(&base), &keys).unwrap().request;
+        let body = serde_json::to_value(&request).unwrap();
+        assert!(body["login"].get("fido2Credentials").is_none());
+        let rewritten = ["username", "password", "totp", "uris", "uri"];
+        let skip: Vec<&str> = rewritten.into_iter().chain(["fido2Credentials"]).collect();
+        assert_eq!(
+            without(&body["login"], &rewritten),
+            without(&raw["login"], &skip)
+        );
+    }
+
+    #[test]
+    fn a_member_who_may_not_see_the_password_cannot_remove_the_passkey() {
+        let keys = ring();
+        let item = SymmetricKey::generate();
+        let raw = raw_login(&item, Some(&wrap(&item, &keys)));
+        let mut base: Cipher = serde_json::from_value(raw.clone()).unwrap();
+        base.view_password = false;
+        let mut draft = reveal::draft(&base, &keys).unwrap();
+        assert!(draft.passkey.is_none());
+        // Left out of the draft, the stored one still goes back with the save.
+        let kept = serde_json::to_value(renamed(&base, &keys).unwrap()).unwrap();
+        assert_eq!(
+            kept["login"]["fido2Credentials"],
+            raw["login"]["fido2Credentials"]
+        );
+        draft.passkey = Some(DraftPasskey {
+            created: None,
+            remove: true,
+        });
+        assert!(matches!(
+            prepare(&draft, Some(&base), &keys),
+            Err(Error::ReadOnly)
+        ));
     }
 
     #[test]

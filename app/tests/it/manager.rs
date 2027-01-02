@@ -1290,9 +1290,11 @@ fn a_hidden_custom_field_without_a_visible_value_has_no_reveal_or_copy() {
             field_type: 1,
             source_index: None,
             withheld: true,
+            linked_id: None,
         }],
         data: ItemData::SecureNote,
         revision_date: None,
+        passkey: None,
     };
     block_on(h.vault.save(None, draft)).expect("save");
     h.app.on_vault_changed();
@@ -1316,6 +1318,7 @@ fn a_long_hidden_custom_field_scrolls_inside_a_capped_editor() {
         field_type: 1,
         source_index: None,
         withheld: false,
+        linked_id: None,
     };
     let draft = vk_vault::model::ItemDraft {
         name: "Key blob".to_owned(),
@@ -1331,6 +1334,7 @@ fn a_long_hidden_custom_field_scrolls_inside_a_capped_editor() {
         ],
         data: ItemData::SecureNote,
         revision_date: None,
+        passkey: None,
     };
     block_on(h.vault.save(None, draft)).expect("save");
     h.app.on_vault_changed();

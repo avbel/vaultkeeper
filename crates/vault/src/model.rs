@@ -246,6 +246,17 @@ pub struct CustomField {
     pub field_type: u8,
     pub source_index: Option<usize>,
     pub withheld: bool,
+    /// What a linked field points at (upstream's `LinkedIdType`); `None` for the other types.
+    pub linked_id: Option<u32>,
+}
+
+/// The passkey of a login being edited.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftPasskey {
+    /// RFC 3339 time, as stored.
+    pub created: Option<Arc<str>>,
+    /// Saving the draft deletes the login's passkeys.
+    pub remove: bool,
 }
 
 /// Reserved encrypted Bitwarden custom field used by the login editor and CLI access policy.
@@ -264,6 +275,8 @@ pub const RESERVED_FIELDS: [&str; 3] = [
     SSH_SKIP_APPROVAL_FORWARDING_FIELD,
 ];
 pub(crate) const BOOLEAN_FIELD: u8 = 2;
+/// A custom field that points at one of the item's own fields through [`CustomField::linked_id`].
+pub const LINKED_FIELD: u8 = 3;
 
 #[derive(Serialize, Deserialize)]
 pub struct CliLoginKey {
@@ -311,6 +324,9 @@ pub struct ItemDraft {
     /// Saving an update whose revision is no longer the cached one is refused with
     /// [`crate::Error::Conflict`], so an edit never silently overwrites a change from elsewhere.
     pub revision_date: Option<Arc<str>>,
+    /// `None` keeps whatever the stored item holds, so a draft built without reading it can never
+    /// delete a passkey by leaving it out.
+    pub passkey: Option<DraftPasskey>,
 }
 
 /// A login password that was replaced, newest first in [`crate::VaultService::password_history`].
@@ -401,6 +417,7 @@ impl ItemDraft {
                 field_type: BOOLEAN_FIELD,
                 source_index,
                 withheld: false,
+                linked_id: None,
             });
         }
     }
@@ -778,6 +795,7 @@ mod tests {
                 fingerprint: String::new(),
             },
             revision_date: None,
+            passkey: None,
         }
     }
 

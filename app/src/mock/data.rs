@@ -136,6 +136,7 @@ pub(super) fn empty_draft(name: &str, data: ItemData) -> ItemDraft {
         fields: Vec::new(),
         data,
         revision_date: Some(Arc::from(SEED_REVISION)),
+        passkey: None,
     }
 }
 
@@ -354,6 +355,7 @@ fn push_logins(data: &mut AccountData, prng: &mut Prng, ids: &mut Ids, folders: 
                     field_type: 1,
                     source_index: None,
                     withheld: false,
+                    linked_id: None,
                 });
             }
             let mut item = MockItem::new(&ids.next(), draft, true, false);

@@ -1184,6 +1184,7 @@ fn saved_form(mut draft: ItemDraft) -> ItemDraft {
     if let ItemData::Login { uris, .. } = &mut draft.data {
         uris.retain(|uri| !uri.trim().is_empty());
     }
+    draft.passkey = draft.passkey.filter(|passkey| !passkey.remove);
     draft
 }
 

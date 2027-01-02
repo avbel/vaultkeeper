@@ -392,6 +392,7 @@ mod tests {
             fields: Vec::new(),
             data: ItemData::Record(passport.clone()),
             revision_date: None,
+            passkey: None,
         };
         let request = prepare(&draft, None, &keys).unwrap().request;
         assert_eq!(request.r#type, 8);

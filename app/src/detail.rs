@@ -1,6 +1,6 @@
 //! Detail pane: which fields an item shows, masked until revealed.
 
-use vk_vault::model::{CopyField, IdentityData, ItemData, ItemDraft, RecordData};
+use vk_vault::model::{CopyField, IdentityData, ItemData, ItemDraft, LINKED_FIELD, RecordData};
 
 use crate::{
     ui::DetailField,
@@ -460,6 +460,11 @@ pub fn fields(draft: &ItemDraft) -> Vec<FieldSpec> {
             let mut checkbox = FieldSpec::plain(&field.name, &value, None);
             checkbox.copyable = false;
             out.push(checkbox);
+        } else if field.field_type == LINKED_FIELD {
+            let value = crate::linked::describe(&draft.data, field.linked_id);
+            let mut linked = FieldSpec::plain(&field.name, &value, None);
+            linked.copyable = false;
+            out.push(linked);
         } else {
             out.push(
                 FieldSpec::plain(&field.name, &field.value, copy).with_kind(FieldKind::Multiline),
@@ -500,6 +505,7 @@ mod tests {
             fields: Vec::new(),
             data,
             revision_date: None,
+            passkey: None,
         }
     }
 
@@ -601,6 +607,7 @@ mod tests {
                 field_type: 1,
                 source_index: None,
                 withheld: false,
+                linked_id: None,
             },
             CustomField {
                 name: "Region".to_owned(),
@@ -609,6 +616,7 @@ mod tests {
                 field_type: 0,
                 source_index: None,
                 withheld: false,
+                linked_id: None,
             },
         ];
         let specs = fields(&item);
@@ -634,6 +642,7 @@ mod tests {
                 field_type: 1,
                 source_index: None,
                 withheld: true,
+                linked_id: None,
             },
             CustomField {
                 name: "Token".to_owned(),
@@ -642,6 +651,7 @@ mod tests {
                 field_type: 1,
                 source_index: None,
                 withheld: false,
+                linked_id: None,
             },
         ];
         let specs = fields(&item);

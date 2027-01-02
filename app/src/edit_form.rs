@@ -67,6 +67,7 @@ fn field(key: &str, label: &str, value: &str, spec: Spec) -> EditField {
         custom_type: 0,
         custom_name: "".into(),
         withheld: false,
+        linked_index: 0,
     }
 }
 
@@ -298,6 +299,7 @@ pub fn edit_fields(draft: &ItemDraft) -> Vec<EditField> {
         row.custom = true;
         row.custom_type = i32::from(custom.field_type);
         row.custom_name = custom.name.as_str().into();
+        row.linked_index = crate::linked::index_of(&draft.data, custom.linked_id);
         out.push(row);
     }
     out.push(field(
@@ -472,6 +474,7 @@ pub fn new_draft(
         fields: Vec::new(),
         data,
         revision_date: None,
+        passkey: None,
     })
 }
 
@@ -497,6 +500,7 @@ mod tests {
             field_type: 1,
             source_index: None,
             withheld: false,
+            linked_id: None,
         }];
         draft
     }

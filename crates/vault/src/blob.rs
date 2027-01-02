@@ -958,7 +958,7 @@ mod tests {
 
     use super::*;
     use crate::{
-        model::ItemData,
+        model::{CustomField, ItemData},
         reveal,
         testutil::{
             self,
@@ -1104,6 +1104,49 @@ mod tests {
                 "{label}"
             );
         }
+    }
+
+    #[test]
+    fn a_sealed_login_loses_a_removed_passkey_and_keeps_a_new_link() {
+        let user = v2_user();
+        let ring = v2_ring(&user);
+        let vectors = load("cipher-blob/v1-envelopes.json");
+        let mut edited = 0;
+        for vector in vectors["vectors"].as_array().unwrap() {
+            let label = text(vector, "/name");
+            let (_, kind, ..) = UPSTREAM.iter().find(|(n, ..)| *n == label).unwrap();
+            let cek =
+                ContentKey::from_bytes(&STANDARD.decode(text(vector, "/cek")).unwrap()).unwrap();
+            let cipher = sealed_cipher(*kind, &cek, text(vector, "/envelope"), &ring);
+            let projected = project(&cipher, &ring).unwrap().unwrap();
+            let mut draft = reveal::draft(&projected, &ring).unwrap();
+            let Some(passkey) = &mut draft.passkey else {
+                continue;
+            };
+            passkey.remove = true;
+            draft.fields.push(CustomField {
+                name: "user".to_owned(),
+                value: Zeroizing::default(),
+                hidden: false,
+                field_type: 3,
+                source_index: None,
+                withheld: false,
+                linked_id: Some(100),
+            });
+            let request = crate::encrypt::prepare(&draft, Some(&projected), &ring)
+                .unwrap()
+                .request;
+            let mut stored = cipher.clone();
+            stored
+                .extra
+                .insert(DATA.to_owned(), Value::String(request.data.unwrap()));
+            let reread = project(&stored, &ring).unwrap().unwrap();
+            let again = reveal::draft(&reread, &ring).unwrap();
+            assert!(again.passkey.is_none(), "{label}");
+            assert_eq!(again.fields.last().unwrap().linked_id, Some(100), "{label}");
+            edited += 1;
+        }
+        assert!(edited > 0, "no vector holds a passkey");
     }
 
     /// What a sealed request holds, read as plain CBOR: upstream's container, version tag and

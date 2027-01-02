@@ -20,7 +20,8 @@ use crate::{
     Error, LoginName, Result, blob,
     keys::{KeyRing, WriteMode, copy_key, decrypt_text, encrypt_opt, encrypt_text},
     model::{
-        CLI_ACCESS_FIELD, CustomField, IdentityData, ItemData, ItemDraft, RecordData, RecordKind,
+        CLI_ACCESS_FIELD, CustomField, IdentityData, ItemData, ItemDraft, LINKED_FIELD, RecordData,
+        RecordKind,
     },
     passthrough::{Rekey, carry, has_unverified_uri, is_keyed, uri_checksum},
     record,
@@ -31,7 +32,6 @@ const PASSWORD_HISTORY_LIMIT: usize = 5;
 const FIELD_HIDDEN: u8 = 1;
 #[cfg(test)]
 const FIELD_BOOLEAN: u8 = 2;
-const FIELD_LINKED: u8 = 3;
 /// Typed on the request; a copy from the stored cipher would be serialized after, and win over,
 /// the typed value. A carried `data` (the server's copy of a legacy item) would also make the
 /// request look like a sealed blob.
@@ -323,10 +323,24 @@ fn build(
         ..CipherRequest::default()
     };
     fill_type_data(&mut request, &draft.data, base, item)?;
+    if draft.passkey.as_ref().is_some_and(|passkey| passkey.remove) {
+        remove_passkeys(&mut request, base)?;
+    }
     if request.password_history.is_none() {
         request.password_history = carried_history(base, item)?;
     }
     Ok(request)
+}
+
+/// Upstream's clients delete a passkey by sending the login without the property.
+fn remove_passkeys(request: &mut CipherRequest, base: Option<&Cipher>) -> Result<()> {
+    if base.is_some_and(|base| !base.view_password) {
+        return Err(Error::ReadOnly);
+    }
+    if let Some(login) = &mut request.login {
+        login.extra.remove(PASSKEYS);
+    }
+    Ok(())
 }
 
 fn top_level_extra(base: Option<&Cipher>, item: &ItemKeys) -> Result<Extra> {
@@ -638,8 +652,6 @@ fn fields(
                 // draft would erase it. Upstream disables these fields for such members.
                 return Err(Error::ReadOnly);
             }
-            let kept = known
-                .filter(|known| known.r#type == FIELD_LINKED && field.field_type == FIELD_LINKED);
             let r#type = if field.hidden {
                 FIELD_HIDDEN
             } else {
@@ -649,7 +661,7 @@ fn fields(
                 r#type,
                 name: encrypt_opt(&field.name, key)?,
                 value: encrypt_opt(&field.value, key)?,
-                linked_id: kept.and_then(|known| known.linked_id),
+                linked_id: field.linked_id.filter(|_| r#type == LINKED_FIELD),
                 extra: item.carry(known.map(|known| &known.extra))?,
             })
         })
@@ -765,6 +777,7 @@ mod tests {
                 field_type: 1,
                 source_index: None,
                 withheld: false,
+                linked_id: None,
             }],
             data: ItemData::Login {
                 username: "me".into(),
@@ -773,6 +786,7 @@ mod tests {
                 uris: vec!["https://a.example".into(), "  ".into()],
             },
             revision_date: None,
+            passkey: None,
         }
     }
 
@@ -849,6 +863,7 @@ mod tests {
             field_type: 0,
             source_index: None,
             withheld: false,
+            linked_id: None,
         });
         draft.fields.push(CustomField {
             name: "secret".into(),
@@ -857,6 +872,7 @@ mod tests {
             field_type: 1,
             source_index: None,
             withheld: false,
+            linked_id: None,
         });
         let request = prepare(&draft, Some(&base), &keys).unwrap().request;
         let fields = request.fields.as_ref().unwrap();
@@ -868,6 +884,44 @@ mod tests {
         assert_eq!(reread.fields[0].value.as_str(), "true");
         assert_eq!(reread.fields[1].value.as_str(), "line one\nline two");
         assert_eq!(reread.fields[2].value.as_str(), "hidden\nvalue");
+    }
+
+    #[test]
+    fn linked_fields_store_what_the_draft_points_them_at() {
+        let keys = ring();
+        let linked = |name: &str, field_type: u8, linked_id: u32| CustomField {
+            name: name.into(),
+            value: Zeroizing::default(),
+            hidden: false,
+            field_type,
+            source_index: None,
+            withheld: false,
+            linked_id: Some(linked_id),
+        };
+        let mut draft = sample_draft();
+        draft.fields = vec![
+            linked("kept", 3, 100),
+            linked("moved", 3, 100),
+            linked("text", 0, 100),
+        ];
+        let created = prepare(&draft, None, &keys).unwrap().request;
+        let base = stored(&created, "l1");
+        let links = |cipher: &Cipher| -> Vec<(u8, Option<u32>)> {
+            let fields = cipher.fields.as_deref().unwrap();
+            fields
+                .iter()
+                .map(|field| (field.r#type, field.linked_id))
+                .collect()
+        };
+        assert_eq!(links(&base), [(3, Some(100)), (3, Some(100)), (0, None)]);
+
+        let mut edited = reveal::draft(&base, &keys).unwrap();
+        edited.fields[1].linked_id = Some(101);
+        let updated = prepare(&edited, Some(&base), &keys).unwrap().request;
+        assert_eq!(
+            links(&stored(&updated, "l1")),
+            [(3, Some(100)), (3, Some(101)), (0, None)]
+        );
     }
 
     #[test]

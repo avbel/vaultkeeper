@@ -5,12 +5,12 @@ use std::rc::Rc;
 use slint::{Model, ModelRc, SharedString, VecModel};
 use vk_vault::{
     VaultService,
-    model::{ItemData, ItemDraft, ItemId, ItemKind},
+    model::{DraftPasskey, ItemData, ItemDraft, ItemId, ItemKind, LINKED_FIELD},
 };
 
 use super::{App, handler};
 use crate::{
-    edit_form,
+    edit_form, linked,
     sidebar::SidebarKey,
     ui::{EditField, ManagerWindow},
     viewmodel::NEW_KINDS,
@@ -50,6 +50,30 @@ pub(super) struct Edit {
     /// The picked folder by id: the picker's index points into a list rebuilt in name order on
     /// every folder change.
     pub(super) folder_id: Option<std::sync::Arc<str>>,
+}
+
+/// The passkey row's text; empty hides the row.
+fn passkey_text(draft: &ItemDraft) -> String {
+    match &draft.passkey {
+        None => String::new(),
+        Some(DraftPasskey {
+            created: Some(created),
+            ..
+        }) => {
+            let date = super::manager_history::history_date(created, &chrono::Local);
+            vk_i18n::t1("detail-passkey-created", "date", date)
+        }
+        Some(_) => vk_i18n::t("detail-passkey-saved"),
+    }
+}
+
+fn show_form_labels(window: &ManagerWindow, draft: &ItemDraft) {
+    let linkable: Vec<SharedString> = linked::labels(&draft.data)
+        .into_iter()
+        .map(SharedString::from)
+        .collect();
+    window.set_edit_linked_options(ModelRc::from(Rc::new(VecModel::from(linkable))));
+    window.set_edit_passkey(passkey_text(draft).into());
 }
 
 fn folder_index(
@@ -185,6 +209,8 @@ impl<S: VaultService> App<S> {
         window.set_edit_skip_ssh_approval_forwarding(draft.skips_ssh_approval_when_forwarded());
         window.set_edit_ssh_biometric(self.settings.borrow().ssh_touch_id);
         window.set_edit_folder_index(folder_index);
+        window.set_edit_passkey_remove(false);
+        show_form_labels(window, &draft);
         window.set_can_add_uri(matches!(draft.data, ItemData::Login { .. }));
         // Organization keys always ask (`Vault::ssh_skips_approval`), so they get no option.
         window.set_can_skip_ssh_approval(
@@ -214,6 +240,7 @@ impl<S: VaultService> App<S> {
             edit_form::relabel(&edit.fields, &edit.base);
             let title = edit_title(edit.kind, edit.id.is_none());
             manager.window.set_edit_title(title.into());
+            show_form_labels(&manager.window, &edit.base);
         }
     }
 
@@ -369,6 +396,13 @@ impl<S: VaultService> App<S> {
                         .strip_prefix("custom:")
                         .and_then(|n| n.parse::<usize>().ok())
                         .and_then(|i| edit.base.fields.get(i));
+                    // A link this version can't show stays as it is until another one is picked.
+                    let linked_id = (row.custom_type == i32::from(LINKED_FIELD))
+                        .then(|| {
+                            linked::id_at(&edit.base.data, row.linked_index)
+                                .or_else(|| old.and_then(|field| field.linked_id))
+                        })
+                        .flatten();
                     vk_vault::model::CustomField {
                         name: row.custom_name.to_string(),
                         value: zeroize::Zeroizing::new(row.value.to_string()),
@@ -376,6 +410,7 @@ impl<S: VaultService> App<S> {
                         field_type: u8::try_from(row.custom_type).unwrap_or(0),
                         source_index: old.and_then(|field| field.source_index),
                         withheld: old.is_some_and(|field| field.withheld),
+                        linked_id,
                     }
                 })
                 .collect();
@@ -396,6 +431,9 @@ impl<S: VaultService> App<S> {
                     window.get_edit_skip_ssh_approval() && !reprompt,
                     window.get_edit_skip_ssh_approval_forwarding(),
                 );
+            }
+            if let Some(passkey) = &mut draft.passkey {
+                passkey.remove = window.get_edit_passkey_remove();
             }
             ItemDraft {
                 favorite: window.get_edit_favorite(),
@@ -571,7 +609,7 @@ impl<S: VaultService> App<S> {
     }
 
     fn add_custom_field(&self, kind: i32) {
-        if !(0..=2).contains(&kind) {
+        if !(0..=i32::from(LINKED_FIELD)).contains(&kind) {
             return;
         }
         let guard = self.manager.borrow();

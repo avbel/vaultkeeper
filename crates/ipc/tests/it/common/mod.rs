@@ -240,6 +240,7 @@ pub fn draft() -> ItemDraft {
             field_type: 1,
             source_index: None,
             withheld: false,
+            linked_id: None,
         }],
         data: ItemData::Login {
             username: "alice".to_owned(),
@@ -248,6 +249,7 @@ pub fn draft() -> ItemDraft {
             uris: vec!["https://bank.example".to_owned()],
         },
         revision_date: Some("2026-11-08T17:00:59.321Z".into()),
+        passkey: None,
     }
 }
 

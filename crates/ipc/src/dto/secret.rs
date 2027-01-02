@@ -11,8 +11,8 @@ use url::Url;
 use vk_vault::{
     TotpCode,
     model::{
-        CustomField, IdentityData, ItemData, ItemDraft, LoginRequest, PasswordHistoryEntry,
-        RecordData, SshKeyMaterial, TwoFactorAnswer,
+        CustomField, DraftPasskey, IdentityData, ItemData, ItemDraft, LoginRequest,
+        PasswordHistoryEntry, RecordData, SshKeyMaterial, TwoFactorAnswer,
     },
 };
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
@@ -38,6 +38,8 @@ pub struct ItemDraftDto {
     pub data: ItemDataDto,
     #[zeroize(skip)]
     pub revision_date: Option<Arc<str>>,
+    #[zeroize(skip)]
+    pub passkey: Option<DraftPasskey>,
 }
 
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
@@ -51,6 +53,8 @@ pub struct CustomFieldDto {
     pub source_index: Option<usize>,
     #[serde(default)]
     pub withheld: bool,
+    #[serde(default)]
+    pub linked_id: Option<u32>,
 }
 
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
@@ -120,6 +124,7 @@ impl From<ItemDraft> for ItemDraftDto {
             fields: draft.fields.into_iter().map(CustomFieldDto::from).collect(),
             data: draft.data.into(),
             revision_date: draft.revision_date,
+            passkey: draft.passkey,
         }
     }
 }
@@ -140,6 +145,7 @@ impl From<ItemDraftDto> for ItemDraft {
                 .collect(),
             data: mem::take(&mut draft.data).into(),
             revision_date: draft.revision_date.take(),
+            passkey: draft.passkey.take(),
         }
     }
 }
@@ -153,6 +159,7 @@ impl From<CustomField> for CustomFieldDto {
             field_type: field.field_type,
             source_index: field.source_index,
             withheld: field.withheld,
+            linked_id: field.linked_id,
         }
     }
 }
@@ -166,6 +173,7 @@ impl From<CustomFieldDto> for CustomField {
             field_type: field.field_type,
             source_index: field.source_index,
             withheld: field.withheld,
+            linked_id: field.linked_id,
         }
     }
 }
@@ -488,6 +496,16 @@ mod tests {
                     field_type: 1,
                     source_index: None,
                     withheld: false,
+                    linked_id: None,
+                },
+                CustomField {
+                    name: "login".to_owned(),
+                    value: secret(""),
+                    hidden: false,
+                    field_type: 3,
+                    source_index: Some(4),
+                    withheld: false,
+                    linked_id: Some(101),
                 },
                 CustomField {
                     name: "branch".to_owned(),
@@ -496,10 +514,15 @@ mod tests {
                     field_type: 0,
                     source_index: None,
                     withheld: false,
+                    linked_id: None,
                 },
             ],
             data,
             revision_date: Some("2026-11-08T17:00:59.321Z".into()),
+            passkey: Some(DraftPasskey {
+                created: Some("2026-11-08T16:00:00.000Z".into()),
+                remove: true,
+            }),
         }
     }
 
@@ -582,6 +605,7 @@ mod tests {
             fields: Vec::new(),
             data: ItemData::SecureNote,
             revision_date: None,
+            passkey: None,
         };
         let back = ItemDraft::from(over_the_wire(&ItemDraftDto::from(draft.clone())));
         assert!(back == draft);

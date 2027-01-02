@@ -922,6 +922,7 @@ pub mod drafts {
             fields: Vec::new(),
             data,
             revision_date: None,
+            passkey: None,
         }
     }
 
@@ -947,6 +948,7 @@ pub mod drafts {
                 field_type: 1,
                 source_index: None,
                 withheld: false,
+                linked_id: None,
             },
             CustomField {
                 name: "plain".into(),
@@ -955,6 +957,7 @@ pub mod drafts {
                 field_type: 0,
                 source_index: None,
                 withheld: false,
+                linked_id: None,
             },
         ];
         draft

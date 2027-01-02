@@ -92,6 +92,7 @@ fn draft() -> ItemDraftDto {
             field_type: 1,
             source_index: None,
             withheld: false,
+            linked_id: None,
         }],
         data: ItemDataDto::Login {
             username: plain(),
@@ -100,6 +101,7 @@ fn draft() -> ItemDraftDto {
             uris: vec![plain()],
         },
         revision_date: None,
+        passkey: None,
     }
 }
 

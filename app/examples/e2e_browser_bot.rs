@@ -103,6 +103,7 @@ fn login_draft(name: &str, username: &str, password: &str, uris: Vec<String>) ->
             uris,
         },
         revision_date: None,
+        passkey: None,
     }
 }
 

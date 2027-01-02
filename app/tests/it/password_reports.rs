@@ -112,6 +112,7 @@ fn save_login(h: &Harness, name: &str, password: &str) {
             uris: Vec::new(),
         },
         revision_date: None,
+        passkey: None,
     };
     block_on(h.vault.save(None, draft)).expect("save");
     h.app.on_vault_changed();

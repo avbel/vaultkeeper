@@ -26,6 +26,7 @@ pub mod hotkey_recorder;
 pub mod i18n;
 pub mod keymap;
 pub mod last_login;
+pub mod linked;
 pub mod mock;
 pub mod os;
 pub mod refusal;

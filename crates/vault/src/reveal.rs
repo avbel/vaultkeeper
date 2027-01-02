@@ -9,8 +9,12 @@ use zeroize::Zeroizing;
 
 use crate::{
     Error, Result,
+    encrypt::PASSKEYS,
     keys::{KeyRing, decrypt_text},
-    model::{CopyField, CustomField, IdentityData, ItemData, ItemDraft, PasswordHistoryEntry},
+    model::{
+        CopyField, CustomField, DraftPasskey, IdentityData, ItemData, ItemDraft,
+        PasswordHistoryEntry,
+    },
     passthrough::readable_uri,
     record::{self, RecordKind},
 };
@@ -198,6 +202,7 @@ pub(crate) fn draft(cipher: &Cipher, keys: &KeyRing) -> Result<ItemDraft> {
                 field_type: field.r#type,
                 source_index: Some(index),
                 withheld: hidden && !cipher.view_password,
+                linked_id: field.linked_id,
             })
         })
         .collect::<Result<Vec<_>>>()?;
@@ -216,6 +221,24 @@ pub(crate) fn draft(cipher: &Cipher, keys: &KeyRing) -> Result<ItemDraft> {
         fields,
         data,
         revision_date: Some(Arc::from(cipher.revision_date.as_str())),
+        passkey: draft_passkey(cipher),
+    })
+}
+
+/// Left out for "can edit, except passwords" members: the server keeps a passkey they remove, as
+/// it keeps the password.
+fn draft_passkey(cipher: &Cipher) -> Option<DraftPasskey> {
+    if !cipher.view_password {
+        return None;
+    }
+    let login = cipher.login.as_ref()?;
+    let first = login.extra.get(PASSKEYS)?.as_array()?.first()?;
+    Some(DraftPasskey {
+        created: first
+            .get("creationDate")
+            .and_then(serde_json::Value::as_str)
+            .map(Arc::from),
+        remove: false,
     })
 }
 

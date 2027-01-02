@@ -90,6 +90,7 @@ fn a_login_without_a_username_types_only_the_password() {
             uris: Vec::new(),
         },
         revision_date: None,
+        passkey: None,
     };
     block_on(h.vault.save(None, draft)).expect("save");
     let panel = hotkey(&h);
@@ -117,6 +118,7 @@ fn a_login_with_a_line_break_is_refused_with_a_message() {
             uris: Vec::new(),
         },
         revision_date: None,
+        passkey: None,
     };
     block_on(h.vault.save(None, draft)).expect("save");
     let panel = hotkey(&h);

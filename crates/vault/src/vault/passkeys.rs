@@ -356,6 +356,7 @@ impl Inner {
                         uris: vec![uri.clone()],
                     },
                     revision_date: None,
+                    passkey: None,
                 };
                 encrypt::prepare_with_passkeys(&draft, None, &unlocked.keys, edit)
             }

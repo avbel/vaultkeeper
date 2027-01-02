@@ -63,6 +63,8 @@ export struct EditField {
     custom-type: int,
     custom-name: string,
     withheld: bool,
+    // Of a linked field: what it points at, in the form's `linked-options`; -1 when unknown.
+    linked-index: int,
 }
 
 component DetailFieldRow inherits Rectangle {
@@ -854,6 +856,11 @@ export component EditForm inherits Rectangle {
     in-out property <int> folder-index;
     in property <bool> saving;
     in property <bool> can-add-uri;
+    // The item's own fields a linked field can point at; empty when its kind has none.
+    in property <[string]> linked-options;
+    // When the login's passkey was made; empty for an item without one.
+    in property <string> passkey;
+    in-out property <bool> passkey-remove;
     in property <bool> confirm-leave;
     callback leave-save();
     callback leave-discard();
@@ -974,7 +981,17 @@ export component EditForm inherits Rectangle {
                         clicked => { root.generate(i); }
                     }
                 }
-                if field.multiline && (!field.custom || field.custom-type != 2): MultiField {
+                if field.custom && field.custom-type == 3 && root.linked-options.length > 0: HorizontalLayout {
+                    alignment: start;
+                    Select {
+                        min-width: 220px * Theme.scale;
+                        max-width: 340px * Theme.scale;
+                        label: I18n.t(I18n.rev, "detail-linked-target");
+                        options: root.linked-options;
+                        index <=> field.linked-index;
+                    }
+                }
+                if field.multiline && (!field.custom || field.custom-type < 2): MultiField {
                     label: field.label;
                     text <=> field.value;
                     mono: field.mono;
@@ -988,6 +1005,36 @@ export component EditForm inherits Rectangle {
                     }
                     enabled: !field.withheld;
                     edited(text) => { root.field-edited(i, text); }
+                }
+            }
+            if root.passkey != "": VerticalLayout {
+                spacing: Theme.s1;
+                Text {
+                    text: I18n.t(I18n.rev, "detail-passkey");
+                    color: Theme.text-muted;
+                    font-size: Theme.font-hint;
+                    font-weight: 500;
+                }
+                HorizontalLayout {
+                    spacing: Theme.s1;
+                    Text {
+                        text: root.passkey-remove ? I18n.t(I18n.rev, "detail-passkey-removed") : root.passkey;
+                        color: root.passkey-remove ? Theme.danger : Theme.text;
+                        font-size: Theme.font-body;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        wrap: word-wrap;
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: I18n.t(I18n.rev, "detail-passkey");
+                        accessible-value: self.text;
+                    }
+                    Btn {
+                        y: (parent.height - self.height) / 2;
+                        tooltip: root.passkey-remove ? I18n.t(I18n.rev, "detail-passkey-keep-tooltip") : I18n.t(I18n.rev, "detail-passkey-remove-tooltip");
+                        text: root.passkey-remove ? I18n.t(I18n.rev, "detail-passkey-keep") : I18n.t(I18n.rev, "common-remove");
+                        label: root.passkey-remove ? I18n.t(I18n.rev, "detail-passkey-keep-tooltip") : I18n.t(I18n.rev, "detail-passkey-remove-tooltip");
+                        clicked => { root.passkey-remove = !root.passkey-remove; }
+                    }
                 }
             }
             if root.can-add-uri: HorizontalLayout {
@@ -1025,6 +1072,14 @@ export component EditForm inherits Rectangle {
                     clicked => {
                         root.focus-new-custom = true;
                         root.add-custom(2);
+                    }
+                }
+                if root.linked-options.length > 0: Btn {
+                    tooltip: I18n.t(I18n.rev, "detail-add-linked-tooltip");
+                    text: I18n.t(I18n.rev, "detail-add-linked");
+                    clicked => {
+                        root.focus-new-custom = true;
+                        root.add-custom(3);
                     }
                 }
             }

@@ -4,7 +4,9 @@
 
 use std::borrow::Cow;
 
-use vk_vault::model::{CustomField, ItemData, ItemDraft, ItemSummary, RESERVED_FIELDS, SendDraft};
+use vk_vault::model::{
+    CustomField, ItemData, ItemDraft, ItemSummary, LINKED_FIELD, RESERVED_FIELDS, SendDraft,
+};
 use zeroize::Zeroizing;
 
 use crate::viewmodel::{record_display_value, record_field_label};
@@ -16,8 +18,6 @@ pub const SHARE_LIFETIME_SECS: i64 = 86_400;
 /// (`SendTextModel.Text`, `[EncryptedStringLength(1000)]`); Vaultwarden takes more, but a share
 /// must work on both.
 const MAX_ENCRYPTED_TEXT_CHARS: usize = 1000;
-
-const LINKED_FIELD: u8 = 3;
 
 /// The text to share, or `None` when the item is not offered for sharing: a note or identity, an
 /// item that asks for the master password, one whose password the
@@ -206,6 +206,7 @@ mod tests {
             field_type,
             source_index: None,
             withheld,
+            linked_id: None,
         }
     }
 
@@ -221,6 +222,7 @@ mod tests {
             fields,
             data,
             revision_date: None,
+            passkey: None,
         }
     }
 

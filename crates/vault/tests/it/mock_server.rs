@@ -40,6 +40,7 @@ fn note_draft(name: &str) -> ItemDraft {
         fields: Vec::new(),
         data: ItemData::SecureNote,
         revision_date: None,
+        passkey: None,
     }
 }
 

@@ -338,6 +338,9 @@ export component ManagerWindow inherits Window {
     callback edit-add-uri();
     callback edit-add-custom(int);
     callback edit-remove-custom(int);
+    in property <[string]> edit-linked-options;
+    in property <string> edit-passkey;
+    in-out property <bool> edit-passkey-remove;
     callback edit-save();
     callback edit-cancel();
     callback leave-save();
@@ -738,6 +741,9 @@ export component ManagerWindow inherits Window {
                         folder-index <=> root.edit-folder-index;
                         saving: root.saving;
                         can-add-uri: root.can-add-uri;
+                        linked-options: root.edit-linked-options;
+                        passkey: root.edit-passkey;
+                        passkey-remove <=> root.edit-passkey-remove;
                         confirm-leave: root.confirm-leave;
                         leave-save => { root.leave-save(); }
                         leave-discard => { root.leave-discard(); }

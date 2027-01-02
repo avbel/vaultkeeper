@@ -89,7 +89,7 @@ impl History {
 
 /// Calendar date of an RFC 3339 time in `zone`; the server's text as it is when it does not
 /// parse.
-fn history_date<Tz: TimeZone>(rfc3339: &str, zone: &Tz) -> String
+pub(super) fn history_date<Tz: TimeZone>(rfc3339: &str, zone: &Tz) -> String
 where
     Tz::Offset: std::fmt::Display,
 {
@@ -356,6 +356,7 @@ mod tests {
                 uris: vec!["https://github.com".to_owned()],
             },
             revision_date: Some(Arc::from("rev-1")),
+            passkey: None,
         };
         let restored = with_password(&draft, &Zeroizing::new("older".to_owned())).expect("a login");
         let expected = ItemDraft {

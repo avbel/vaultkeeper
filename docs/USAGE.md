@@ -151,6 +151,17 @@ clipboard if it holds a copied secret.
 - **Broken settings file:** if `settings.json` cannot be read, Vaultkeeper starts with the defaults,
   keeps the old file as `settings.json.broken` and says so once in a window toast.
 
+### Linked fields and passkeys of an item
+
+*+ Linked field* in the edit form of a login, card or identity adds a custom field that points at
+one of the item's own fields, such as the username. Name it after the page's input (its `id`,
+`name` or label): the Bitwarden browser extension then fills the linked value there. Vaultkeeper's
+own extension does not fill custom fields.
+
+A login that holds a passkey shows when it was made in the edit form. *Remove* next to it deletes
+the passkey once you save; until then *Keep* takes that back. The website still lists the passkey in
+your account there, so first make sure that you can sign in another way, and remove it there too.
+
 ## Auto-type
 
 Open the Quick Panel with the hotkey (or the tray) while the login form is in front, pick the

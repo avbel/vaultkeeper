@@ -520,6 +520,7 @@ pub(super) fn new_login(host: &str, origin: &str, username: &str, password: &str
             uris: vec![origin.to_owned()],
         },
         revision_date: None,
+        passkey: None,
     }
 }
 
