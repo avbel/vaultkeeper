@@ -419,6 +419,8 @@ they are: the attachments zip is found by its name.
   KeePass or KeePassXC. Any other CSV file works too when its first row names the columns in English, with at least
   `password` and one of `name`, `username`, `email` or `url`. Values of columns Vaultkeeper does not know become hidden
   custom fields. A row with more values than the first row has columns is left out and counted.
+  KeePassXC also writes deleted entries to its CSV, and they are imported into a folder named `Recycle Bin`: empty the
+  bin before the export, or import the `.kdbx` file instead.
 - a KeePass database (`.kdbx` version 3 or 4). Vaultkeeper asks for its password. Groups become folders, and TOTP secrets,
   additional addresses, custom strings, tags and the last 5 old passwords come along. Left out: the Recycle Bin, expiry
   dates, icons and attachments (the attachments are counted in the result). A database over 64 MB is refused; its
