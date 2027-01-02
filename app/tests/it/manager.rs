@@ -728,6 +728,67 @@ fn folders_create_rename_and_delete_inline() {
 }
 
 #[test]
+fn a_type_leaves_the_sidebar_with_its_last_item_and_returns_with_the_next_one() {
+    let (h, manager) = open();
+    click(&manager, "Passports");
+    assert_eq!(row_names(&manager), ["Passport"]);
+    let passport = item_id(&h, "Passport");
+
+    block_on(h.vault.trash(&passport)).expect("trash");
+    h.app.on_vault_changed();
+    pump();
+    assert!(!control_exists(&manager, "Passports"));
+    assert_eq!(
+        manager.get_sidebar_selected(),
+        sidebar_index(&manager, "All items")
+    );
+    assert_eq!(
+        manager.get_rows().row_count().to_string(),
+        sidebar_count(&manager, "All items"),
+        "the list follows the selection"
+    );
+
+    block_on(h.vault.restore(&passport)).expect("restore");
+    h.app.on_vault_changed();
+    pump();
+    assert_eq!(sidebar_count(&manager, "Passports"), "1");
+}
+
+#[test]
+fn an_open_folder_rename_or_delete_stays_on_its_folder_when_a_type_disappears() {
+    let (h, manager) = open();
+    let passport = item_id(&h, "Passport");
+    let dev = sidebar_index(&manager, "Dev");
+    manager.set_sidebar_confirm_delete(dev);
+    pump();
+
+    block_on(h.vault.trash(&passport)).expect("trash elsewhere");
+    h.app.on_vault_changed();
+    pump();
+    assert_eq!(sidebar_index(&manager, "Dev"), dev - 1);
+    assert_eq!(manager.get_sidebar_confirm_delete(), dev - 1);
+    assert_eq!(manager.get_sidebar_renaming(), -1);
+
+    manager.set_sidebar_confirm_delete(-1);
+    manager.set_sidebar_renaming(dev - 1);
+    block_on(h.vault.restore(&passport)).expect("restore elsewhere");
+    h.app.on_vault_changed();
+    pump();
+    assert_eq!(manager.get_sidebar_renaming(), dev);
+    assert_eq!(manager.get_sidebar_confirm_delete(), -1);
+
+    manager.set_sidebar_renaming(-1);
+    manager.set_sidebar_confirm_delete(dev);
+    pump();
+    click(&manager, "Confirm delete folder");
+    assert!(
+        h.vault
+            .calls()
+            .contains(&MockCall::DeleteFolder("f-dev".to_owned()))
+    );
+}
+
+#[test]
 fn sidebar_collapses_with_cmd_backslash() {
     let (_h, manager) = open();
     assert!(!manager.get_sidebar_collapsed());

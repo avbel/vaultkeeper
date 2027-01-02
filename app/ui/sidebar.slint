@@ -278,6 +278,10 @@ export component Sidebar inherits Rectangle {
     callback delete-folder(int);
     callback toggle();
 
+    pure function is-type(entry: SidebarEntry) -> bool {
+        return entry.kind == 1 && ((entry.icon >= 2 && entry.icon <= 6) || (entry.icon >= 15 && entry.icon <= 17));
+    }
+
     public function cancel-editing() {
         renaming = -1;
         adding = false;
@@ -314,11 +318,12 @@ export component Sidebar inherits Rectangle {
         alignment: start;
         for entry[i] in root.entries: VerticalLayout {
             spacing: Theme.s1;
-            if entry.kind == 1 && entry.icon == 2: Rectangle {
+            // Above the first type shown, whichever that is.
+            if root.is-type(entry) && i > 0 && root.entries[i - 1].kind == 0: Rectangle {
                 height: 1px;
                 background: Theme.border;
             }
-            if entry.kind == 1 && (entry.icon <= 6 || entry.icon == 11 || (entry.icon >= 15 && entry.icon <= 17)): RailEntry {
+            if entry.kind == 1 && (entry.icon <= 1 || entry.icon == 11 || root.is-type(entry)): RailEntry {
                 entry: entry;
                 selected: i == root.selected;
                 clicked => {

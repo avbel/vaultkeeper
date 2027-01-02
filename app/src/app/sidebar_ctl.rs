@@ -52,7 +52,21 @@ impl<S: VaultService> App<S> {
             manager.filter = Filter::default();
             0
         });
+        // Entries come and go with the item counts, so an open rename or delete confirmation has to
+        // follow its folder: left at the old index, it would act on a neighbouring one.
+        let moved = |index: i32| {
+            usize::try_from(index)
+                .ok()
+                .and_then(|index| manager.sidebar.keys.get(index))
+                .and_then(|key| data.index_of(key))
+                .and_then(|index| i32::try_from(index).ok())
+                .unwrap_or(-1)
+        };
+        let renaming = moved(manager.window.get_sidebar_renaming());
+        let confirm_delete = moved(manager.window.get_sidebar_confirm_delete());
         manager.sidebar_model.set_vec(data.entries.clone());
+        manager.window.set_sidebar_renaming(renaming);
+        manager.window.set_sidebar_confirm_delete(confirm_delete);
         manager
             .window
             .set_sidebar_selected(i32::try_from(selected).unwrap_or(0));

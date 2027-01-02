@@ -103,7 +103,7 @@ clipboard if it holds a copied secret.
   refused with a message; your typed values stay in the form, Cancel loads the latest version.
 - **Manager window:** every row has one-click copy buttons for username, password and TOTP (with a
   countdown ring). The sidebar has folders (create, rename, delete), organizations and collections,
-  and kinds. The detail pane edits items and attachments.
+  and the item types you have items of. The detail pane edits items and attachments.
 - **Password reports:** the sidebar's *Reports* group lists *Reused* (the same password on several logins) and *Weak*
   (zxcvbn score 0 to 2, which counts the login's username against the password). Selecting an entry runs the report
   and narrows the list to what it found; switching to another entry reuses that report, selecting the shown entry

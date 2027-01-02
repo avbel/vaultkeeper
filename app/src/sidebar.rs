@@ -253,6 +253,32 @@ fn push_organizations(
     }
 }
 
+/// Only the kinds the vault has items of; without any, the group is left out altogether.
+fn push_kinds(data: &mut SidebarData, counts: &ItemCounts) {
+    // The kinds without a ⌘ shortcut follow the ones that have one.
+    let present: Vec<(ItemKind, usize)> = SHORTCUT_KINDS
+        .into_iter()
+        .chain(RecordKind::ALL.map(ItemKind::Record))
+        .filter_map(|kind| {
+            let count = counts.kinds.get(&kind).copied().unwrap_or(0);
+            (count > 0).then_some((kind, count))
+        })
+        .collect();
+    if present.is_empty() {
+        return;
+    }
+    data.header(&vk_i18n::t("sidebar-types-header"));
+    for (kind, count) in present {
+        data.push(
+            SidebarKey::Kind(kind),
+            1,
+            &kind_plural(kind),
+            Some(count),
+            kind_icon(kind),
+        );
+    }
+}
+
 #[must_use]
 pub fn build(
     folders: &[FolderView],
@@ -276,19 +302,7 @@ pub fn build(
         Some(counts.favorites),
         ICON_FAVORITES,
     );
-    data.header(&vk_i18n::t("sidebar-types-header"));
-    // The kinds without a ⌘ shortcut follow the ones that have one.
-    let record_kinds = RecordKind::ALL.map(ItemKind::Record);
-    for kind in SHORTCUT_KINDS.into_iter().chain(record_kinds) {
-        let count = counts.kinds.get(&kind).copied().unwrap_or(0);
-        data.push(
-            SidebarKey::Kind(kind),
-            1,
-            &kind_plural(kind),
-            Some(count),
-            kind_icon(kind),
-        );
-    }
+    push_kinds(&mut data, counts);
     data.folders_header(&vk_i18n::t("sidebar-folders-header"));
     data.push(
         SidebarKey::NoFolder,
@@ -461,7 +475,21 @@ mod tests {
 
     #[test]
     fn build_orders_sections_and_sorts_folders() {
-        let items = [item(ItemKind::Login, Some("b"), Some("o"), false)];
+        let items = [
+            item(ItemKind::Login, Some("b"), Some("o"), false),
+            item(ItemKind::Card, None, None, false),
+            item(ItemKind::Identity, None, None, false),
+            item(ItemKind::SecureNote, None, None, false),
+            item(ItemKind::SshKey, None, None, false),
+            item(ItemKind::Record(RecordKind::BankAccount), None, None, false),
+            item(
+                ItemKind::Record(RecordKind::DriversLicense),
+                None,
+                None,
+                false,
+            ),
+            item(ItemKind::Record(RecordKind::Passport), None, None, false),
+        ];
         let counts = ItemCounts::tally(&items, 3);
         let data = build(
             &[folder("b", "work"), folder("a", "Finance")],
@@ -530,6 +558,41 @@ mod tests {
         let send = data.index_of(&SidebarKey::Send).expect("send");
         assert_eq!(data.entries[send].count, "3");
         assert_eq!(data.entries[send].icon, ICON_SEND);
+    }
+
+    #[test]
+    fn types_without_live_items_are_left_out_with_their_empty_header() {
+        let kinds = |items: &[ItemSummary]| -> Vec<(String, String)> {
+            build(&[], &[], &[], &ItemCounts::tally(items, 0), NO_REPORTS)
+                .entries
+                .iter()
+                .skip_while(|entry| entry.label != "Types")
+                .take_while(|entry| entry.label != "Folders")
+                .map(|entry| (entry.label.to_string(), entry.count.to_string()))
+                .collect()
+        };
+        let row = |label: &str, count: &str| (label.to_owned(), count.to_owned());
+        let trashed = ItemSummary {
+            deleted: true,
+            ..item(ItemKind::Identity, None, None, false)
+        };
+        let archived = ItemSummary {
+            archived: true,
+            ..item(ItemKind::SshKey, None, None, false)
+        };
+        let passport = item(ItemKind::Record(RecordKind::Passport), None, None, false);
+        let card = item(ItemKind::Card, None, None, false);
+        assert_eq!(
+            kinds(&[
+                passport,
+                card.clone(),
+                card,
+                trashed.clone(),
+                archived.clone()
+            ]),
+            [row("Types", ""), row("Cards", "2"), row("Passports", "1")]
+        );
+        assert_eq!(kinds(&[trashed, archived]), []);
     }
 
     #[test]
