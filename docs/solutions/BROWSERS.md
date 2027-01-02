@@ -1162,6 +1162,8 @@ extension background ── sendNativeMessage ──► VaultkeeperSafari.appex 
   greeting and says so in the popup. `SecCode` is not used for the running process: after an in-place update it refuses
   the daemon that still runs. The daemon checks once a minute that the socket file is still its own, takes it back once
   and shows a message. Test: `scripts/test-safari-listener.sh`.
+- **Where the app may be:** the sandbox lets the extension read its app in `/Applications`, and refused it below the
+  user's home (Safari 27.3.1). There the popup asks to move the app, and nothing connects.
 - **What that does not prove:** a socket names the process that last used its other end, not its owner, so this is a
   barrier and not a trust boundary. A channel with per-message sender identity needs a Mach service with signing
   requirements on both sides. A program of the same user can also still block the connection.

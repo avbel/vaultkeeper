@@ -72,6 +72,10 @@ final class DaemonConnection {
     }
 
     private func connect() {
+        guard ListenerCheck.containingApp != nil else {
+            finish(reason: "app_unreadable")
+            return
+        }
         do {
             let socket = try AppLauncher.connect(sharedFolder: Self.sharedFolder())
             let hello: [String: Any] = [

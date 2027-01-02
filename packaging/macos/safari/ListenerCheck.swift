@@ -21,7 +21,8 @@ enum ListenerCheck {
     /// cannot have been injected into.
     private static let requiredStatus: UInt32 = 0x1 | 0x100 | 0x200 | 0x10000
 
-    /// The app around this extension, read once: an update on disk must not change what the
+    /// The app around this extension, or nil where the sandbox does not let us read it, as in the
+    /// user's own folders (it does in /Applications). Read once: an update on disk must not change what the
     /// extension process that belongs to the running daemon expects.
     static let containingApp: Data? = {
         do {
@@ -50,10 +51,7 @@ enum ListenerCheck {
     }
 
     private static func cdhashOfContainingApp() throws -> Data {
-        guard
-            let identifier = Bundle.main.object(
-                forInfoDictionaryKey: "VaultkeeperAppIdentifier") as? String
-        else {
+        guard let identifier = AppLauncher.appIdentifier else {
             throw FrameError.system("VaultkeeperAppIdentifier", 0)
         }
         var ownCode: SecCode?

@@ -15,6 +15,11 @@ enum AppLauncher {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
 
+    /// From our own Info.plist: the sandbox may not let us read the app's.
+    static var appIdentifier: String? {
+        Bundle.main.object(forInfoDictionaryKey: "VaultkeeperAppIdentifier") as? String
+    }
+
     /// Connects, starting the app first if nothing listens. Blocks for up to `launchWait`.
     static func connect(sharedFolder: URL) throws -> FrameSocket {
         guard
@@ -46,8 +51,8 @@ enum AppLauncher {
     /// again would only bring up its window.
     private static func launchUnlessRunning(sharedFolder: URL) {
         let app = appURL
-        guard let identifier = Bundle(url: app)?.bundleIdentifier else {
-            log.error("the extension is not inside an app")
+        guard let identifier = appIdentifier else {
+            log.error("the extension does not name its app")
             return
         }
         guard NSRunningApplication.runningApplications(withBundleIdentifier: identifier).isEmpty

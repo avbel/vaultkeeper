@@ -160,6 +160,11 @@ v1.
 - [x] A Safari switch in Settings (`browser_safari`), shown only when the bundle has the extension.
 - [x] Build the `.appex` in `scripts/bundle-macos.sh` and the release workflow.
 - [x] `docs/solutions/BROWSERS.md`: decision D14 and section 16.
+- [x] The extension checks who answers on its socket (`ListenerCheck.swift`). Its sandbox could not
+      read the app below the user's home (`file-read-data` denied), which also broke starting the
+      app there; in `/Applications` both work.
+- [x] Live in Safari 27.3.1 with the notarized prototype (2027-01-02): Safari started the app and
+      connected in 0.7 s, a login filled, and the Settings switch turned the extension off.
 - [ ] Passkeys for Safari (left out of the prototype entirely).
 
 **The 18 `browser_daemon` tests that failed on `main`** had one cause in the test harness: its fake

@@ -485,7 +485,7 @@ decision and every prompt are in Vaultkeeper's own windows.
    *Connect <browser>?* window with a code. Check that it matches the code in the extension popup,
    then click *Connect*. *Deny* is the default; Return does not approve.
 
-   **Safari** (macOS, coming with the next release) needs no download: its extension comes with the app. Turn on *Use with Safari*, then tick
+   **Safari** (macOS, coming with the next release) needs no download: its extension comes with the app, which must be in the Applications folder. Turn on *Use with Safari*, then tick
    Vaultkeeper in Safari → Settings → Extensions, and click its toolbar button. Safari asks for each website whether
    the extension may read it; *Always Allow on This Website* is enough to fill there, and pairing needs no website at
    all. Passkeys are left to Safari.

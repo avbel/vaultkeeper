@@ -5,6 +5,7 @@
 ext-name = { -app-name }
 ext-short-name = { -app-name }
 ext-description = Fill logins and passkeys from the { -app-name } app and offer to save new passwords.
+ext-description-safari = Fill logins from the { -app-name } app and offer to save new passwords.
 command-fill-description = Fill this page with { -app-name }
 
 ## Context menu items (browser right-click menu on editable fields)
@@ -54,6 +55,8 @@ unavailable-busy-hint = Close other browser windows and try again.
 unavailable-unverified-parent-text = { -app-name } could not verify this browser.
 # References the desktop app UI path: Settings → Browsers → Allow unverified browsers.
 unavailable-unverified-parent-hint = Settings → Browsers → Allow unverified browsers lets it connect, with weaker security.
+unavailable-app-unreadable-text = Safari cannot check the { -app-name } app where it is now.
+unavailable-app-unreadable-hint = Move { -app-name } to the Applications folder, then reopen it and Safari.
 unavailable-untrusted-daemon-text = Another program answered in place of { -app-name }.
 unavailable-untrusted-daemon-hint = Nothing was sent to it. Quit { -app-name }, then open it again.
 unavailable-untrusted-extension-text = { -app-name } did not recognize its Safari extension.

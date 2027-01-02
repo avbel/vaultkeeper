@@ -12,7 +12,8 @@ BUNDLE_ID=org.vaultkeeper.desktop.safariproto
 APP_GROUP=$TEAM.org.vaultkeeper.proto
 TARGET=aarch64-apple-darwin
 NAME="Vaultkeeper Safari Prototype"
-APP="$PWD/target/safari-prototype/$NAME.app"
+# Safari lets the extension read its app there, and not in the user's own folders.
+APP="/Applications/$NAME.app"
 DATA_DIR="$HOME/Library/Application Support/vaultkeeper-safari-prototype"
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
