@@ -32,7 +32,7 @@ use vk_vault::{
         BackupRequest, BackupStatus, BatchAction, CollectionView, CopyField, CustomField,
         EmergencyAccessType, EmergencyGrant, EmergencyOverview, EmergencyReply, EmergencyRequest,
         EmergencyStatus, Filter, FolderView, ItemCounts, ItemData, ItemDraft, ItemId, ItemKind,
-        ItemSummary, LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry,
+        ItemSummary, ItemUri, LoginRequest, LoginStep, OrganizationView, PasswordHistoryEntry,
         PasswordReport, PasswordReportItem, ReportChecks, RestoreOutcome, RestoreRequest,
         SendDraft, SendKind, SendSummary, ServerProbe, SessionState, SiteBreachHit, SshKeyMaterial,
         TwoFactorAnswer,
@@ -246,7 +246,10 @@ pub fn draft() -> ItemDraft {
             username: "alice".to_owned(),
             password: secret("hunter2"),
             totp: secret("JBSWY3DPEHPK3PXP"),
-            uris: vec!["https://bank.example".to_owned()],
+            uris: vec![ItemUri {
+                uri: "https://bank.example".to_owned(),
+                match_rule: Some(3),
+            }],
         },
         revision_date: Some("2026-11-08T17:00:59.321Z".into()),
         passkey: None,
@@ -747,6 +750,19 @@ impl VaultService for FakeVault {
         ));
         self.bump();
         Ok(id.unwrap_or_else(|| ItemId("item-new".into())))
+    }
+
+    async fn save_clone(&self, source: &ItemId, draft: ItemDraft) -> Result<ItemId> {
+        let rules = match &draft.data {
+            ItemData::Login { uris, .. } => uris.iter().map(|uri| uri.match_rule).collect(),
+            _ => Vec::new(),
+        };
+        self.record(format!(
+            "save_clone {} {} rules={rules:?}",
+            source.0, draft.name
+        ));
+        self.bump();
+        Ok(ItemId("item-clone".into()))
     }
 
     fn attachments(&self, id: &ItemId) -> Result<Vec<AttachmentView>> {

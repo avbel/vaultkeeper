@@ -8,6 +8,7 @@ mod browser_prompts;
 mod browser_save;
 #[cfg(unix)]
 mod cli_run;
+mod clone_and_match_rules;
 #[cfg(unix)]
 mod daemon_ipc;
 mod daemon_start;

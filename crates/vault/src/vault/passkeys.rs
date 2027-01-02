@@ -353,7 +353,7 @@ impl Inner {
                         username: username.clone(),
                         password: Zeroizing::default(),
                         totp: Zeroizing::default(),
-                        uris: vec![uri.clone()],
+                        uris: vec![uri.as_str().into()],
                     },
                     revision_date: None,
                     passkey: None,

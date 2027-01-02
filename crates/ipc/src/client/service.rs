@@ -279,6 +279,17 @@ impl VaultService for RemoteVault {
         }
     }
 
+    async fn save_clone(&self, source: &ItemId, draft: ItemDraft) -> Result<ItemId> {
+        let call = Call::SaveClone {
+            source: Arc::clone(&source.0),
+            draft: Box::new(draft.into()),
+        };
+        match self.call(call).await? {
+            Reply::ItemId(id) => Ok(ItemId(id)),
+            _ => Err(unexpected()),
+        }
+    }
+
     fn attachments(&self, id: &ItemId) -> Result<Vec<AttachmentView>> {
         match self.call_blocking(Call::Attachments(Arc::clone(&id.0)))? {
             Reply::Attachments(list) => Ok(convert_all(list)),

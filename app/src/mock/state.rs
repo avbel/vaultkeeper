@@ -170,7 +170,7 @@ pub(super) fn field_value(
         (ItemData::Login { totp, .. }, CopyField::Totp) if !totp.is_empty() => {
             return Some(fake_totp(&item.summary.id, unix_time).code);
         }
-        (ItemData::Login { uris, .. }, CopyField::Uri) => uris.first()?.as_str(),
+        (ItemData::Login { uris, .. }, CopyField::Uri) => uris.first()?.uri.as_str(),
         (ItemData::Card { number, .. }, CopyField::CardNumber) => number.as_str(),
         (ItemData::Card { code, .. }, CopyField::CardCode) => code.as_str(),
         (ItemData::Identity(identity), CopyField::Email) => identity.email.as_str(),

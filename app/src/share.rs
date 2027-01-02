@@ -46,7 +46,7 @@ fn item_text(draft: &ItemDraft) -> Option<Zeroizing<String>> {
             lines.field(vk_i18n::t("field-username"), username);
             lines.field(vk_i18n::t("field-password"), password.as_str());
             for uri in uris {
-                lines.field(vk_i18n::t("field-url"), uri);
+                lines.field(vk_i18n::t("field-url"), &uri.uri);
             }
             lines.custom_fields(&draft.fields);
         }
@@ -253,7 +253,7 @@ mod tests {
                 username: "octocat".to_owned(),
                 password: Zeroizing::new(password.to_owned()),
                 totp: Zeroizing::new("JBSWY3DPEHPK3PXP".to_owned()),
-                uris: vec!["https://github.com".to_owned(), String::new()],
+                uris: vec!["https://github.com".into(), "".into()],
             },
             Vec::new(),
         )

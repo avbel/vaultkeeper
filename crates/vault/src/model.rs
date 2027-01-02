@@ -423,15 +423,32 @@ impl ItemDraft {
     }
 }
 
+/// A login's web address and how it is compared with a page.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ItemUri {
+    pub uri: String,
+    /// Bitwarden's `UriMatchType` number; `None` follows the user's default.
+    pub match_rule: Option<u8>,
+}
+
+impl<T: Into<String>> From<T> for ItemUri {
+    fn from(uri: T) -> Self {
+        Self {
+            uri: uri.into(),
+            match_rule: None,
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub enum ItemData {
     Login {
         username: String,
         password: Zeroizing<String>,
         totp: Zeroizing<String>,
-        /// Index `i` is the stored item's URI `i`, so its match rule and extras stay with it. A
-        /// cleared URI stays as a blank entry (dropped on save) instead of shifting the rest.
-        uris: Vec<String>,
+        /// Index `i` is the stored item's URI `i`, so its extras stay with it. A cleared URI stays
+        /// as a blank entry (dropped on save) instead of shifting the rest.
+        uris: Vec<ItemUri>,
     },
     SecureNote,
     Card {

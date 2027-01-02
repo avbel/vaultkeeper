@@ -104,6 +104,15 @@ clipboard if it holds a copied secret.
 - **Manager window:** every row has one-click copy buttons for username, password and TOTP (with a
   countdown ring). The sidebar has folders (create, rename, delete), organizations and collections,
   and the item types you have items of. The detail pane edits items and attachments.
+- **Clone:** *Clone* in the detail pane opens a new item's form filled with the shown item, named
+  "… - Clone"; nothing is created until you save. Custom fields, password history, folder and options come along;
+  attachments and passkeys stay with the original. An organization item is cloned into the same organization and those of
+  its collections you can add items to. An item whose password is hidden from you cannot be cloned.
+- **Match rules:** the picker beside each web address in a login's edit form says which pages the address is offered
+  on: *Default* (Settings → Browsers → *Match sites by*), *Base domain*, *Host* (with the port), *Starts with*, *Exact* or *Never*. The
+  rule is stored in the item, so other Bitwarden apps follow it too. Two rules work differently here: *Base domain* is never
+  wider than the setting, so with *Exact host* there it also means the exact host, and a *Regular expression* address is
+  never matched as a pattern.
 - **Password reports:** the sidebar's *Reports* group lists *Reused* (the same password on several logins) and *Weak*
   (zxcvbn score 0 to 2, which counts the login's username against the password). Selecting an entry runs the report
   and narrows the list to what it found; switching to another entry reuses that report, selecting the shown entry

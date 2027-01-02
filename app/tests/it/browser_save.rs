@@ -254,6 +254,7 @@ impl Env {
         else {
             panic!("not a login");
         };
+        let uris = uris.into_iter().map(|saved| saved.uri).collect();
         (draft.name, username, uris, password.to_string())
     }
 }

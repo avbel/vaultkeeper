@@ -17,7 +17,7 @@ use crate::dto::{
     SendSummaryDto, SessionStateDto, TotpCodeDto, TwoFactorAnswerDto, WireError,
 };
 
-pub const PROTOCOL_VERSION: u32 = 44;
+pub const PROTOCOL_VERSION: u32 = 45;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Login waits on the KDF and the server, sync and attachments on transfers, a Touch ID unlock
@@ -597,6 +597,10 @@ pub enum Call {
     Draft(Arc<str>),
     Save {
         id: Option<Arc<str>>,
+        draft: Box<ItemDraftDto>,
+    },
+    SaveClone {
+        source: Arc<str>,
         draft: Box<ItemDraftDto>,
     },
     Attachments(Arc<str>),

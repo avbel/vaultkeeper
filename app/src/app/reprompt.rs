@@ -24,6 +24,8 @@ pub(super) enum Pending {
     ShowHistory,
     /// The edit form shows every secret unmasked-on-demand and can untick the re-prompt.
     Edit,
+    /// A copy's form, which shows the same secrets.
+    Clone,
 }
 
 pub(super) fn confirm_in_manager() -> Message {
@@ -187,6 +189,7 @@ impl<S: VaultService> App<S> {
             Pending::Reveal(index) => self.toggle_reveal(index),
             Pending::ShowHistory => self.set_history_visible(true),
             Pending::Edit => self.start_edit(),
+            Pending::Clone => self.start_clone(),
         }
         // Codes held back for this item until now.
         self.refresh_totp();

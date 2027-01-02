@@ -136,3 +136,46 @@ async fn personal_items_move_into_an_organization_and_between_its_collections() 
         vec![Arc::<str>::from(second.as_str())]
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_clone_is_a_separate_item_in_the_same_vault_or_collection() {
+    let env = env();
+    let account = register(&env, KdfChoice::Pbkdf2).await;
+    let server = raw_session(&env, &account).await;
+    let (org_id, shared) = create_org(&env, &server, &account.email).await;
+    let test = TestVault::new();
+    test.login(&env.vw, &account).await;
+    let vault = &test.vault;
+    let original = vault
+        .save(None, drafts::login("Team wiki", "team", "wiki-pass"))
+        .await
+        .unwrap();
+    let clone = async |source: &ItemId, name: &str| {
+        let mut draft = vault.draft(source).unwrap();
+        draft.name = name.to_owned();
+        vault.save_clone(source, draft).await.unwrap()
+    };
+
+    let personal = clone(&original, "Team wiki - Clone").await;
+    let stored = server.cipher(&personal.0).await;
+    assert!(stored.organization_id.is_none());
+    let key = server_cipher_key(&stored, &account.user_key);
+    assert_eq!(decrypt(stored.name.as_deref(), &key), "Team wiki - Clone");
+    let login = stored.login.as_ref().unwrap();
+    assert_eq!(decrypt(login.password.as_deref(), &key), "wiki-pass");
+
+    vault
+        .assign_collections(&original, &org_id, vec![shared.as_str().into()])
+        .await
+        .unwrap();
+    let in_org = clone(&original, "Shared wiki - Clone").await;
+    let stored = server.cipher(&in_org.0).await;
+    assert_eq!(stored.organization_id.as_deref(), Some(org_id.as_str()));
+    assert_eq!(stored.collection_ids, [shared]);
+    let key = server_cipher_key(&stored, &org_key());
+    assert_eq!(decrypt(stored.name.as_deref(), &key), "Shared wiki - Clone");
+
+    let source = server.cipher(&original.0).await;
+    let key = server_cipher_key(&source, &org_key());
+    assert_eq!(decrypt(source.name.as_deref(), &key), "Team wiki");
+}

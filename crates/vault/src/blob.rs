@@ -1149,6 +1149,42 @@ mod tests {
         assert!(edited > 0, "no vector holds a passkey");
     }
 
+    /// A clone of a sealed item is sealed anew: same contents, its own item key, no passkeys.
+    #[test]
+    fn a_clone_of_a_sealed_item_is_sealed_under_its_own_key() {
+        let user = v2_user();
+        let ring = v2_ring(&user);
+        let vectors = load("cipher-blob/v1-envelopes.json");
+        for vector in vectors["vectors"].as_array().unwrap() {
+            let label = text(vector, "/name");
+            let (_, kind, ..) = UPSTREAM.iter().find(|(n, ..)| *n == label).unwrap();
+            let cek =
+                ContentKey::from_bytes(&STANDARD.decode(text(vector, "/cek")).unwrap()).unwrap();
+            let cipher = sealed_cipher(*kind, &cek, text(vector, "/envelope"), &ring);
+            let projected = project(&cipher, &ring).unwrap().unwrap();
+            let mut draft = reveal::draft(&projected, &ring).unwrap();
+            let request = crate::encrypt::prepare_clone(&draft, &projected, &ring)
+                .unwrap()
+                .request;
+            assert!(
+                request.name.is_none() && request.login.is_none(),
+                "{label}: only the sealed form is sent"
+            );
+            assert_ne!(request.key, cipher.key, "{label}");
+
+            let mut stored = Cipher {
+                key: request.key.clone(),
+                ..cipher.clone()
+            };
+            stored
+                .extra
+                .insert(DATA.to_owned(), Value::String(request.data.unwrap()));
+            let reread = project(&stored, &ring).unwrap().unwrap();
+            draft.passkey = None;
+            assert!(reveal::draft(&reread, &ring).unwrap() == draft, "{label}");
+        }
+    }
+
     /// What a sealed request holds, read as plain CBOR: upstream's container, version tag and
     /// field names, with dates in the form `DateTime<Utc>` writes.
     #[test]

@@ -1,6 +1,10 @@
 //! Edit form: one generic field list per item kind, mapped back onto the draft on save.
 
-use vk_vault::model::{IdentityData, ItemData, ItemDraft, ItemKind, RecordData};
+use std::sync::Arc;
+
+use vk_vault::model::{
+    CollectionView, IdentityData, ItemData, ItemDraft, ItemKind, ItemSummary, ItemUri, RecordData,
+};
 use zeroize::Zeroizing;
 
 use crate::ui::EditField;
@@ -68,6 +72,20 @@ fn field(key: &str, label: &str, value: &str, spec: Spec) -> EditField {
         custom_name: "".into(),
         withheld: false,
         linked_index: 0,
+        uri: false,
+        match_index: 0,
+    }
+}
+
+/// `match_index` counts the picker's choices: "Default", then Bitwarden's rules from 0. A rule
+/// this version does not know points past the choices, so it shows blank and is kept.
+fn uri_row(index: usize, saved: &ItemUri) -> EditField {
+    let number = i64::try_from(index + 1).unwrap_or(i64::MAX);
+    let label = vk_i18n::t1("field-uri-numbered", "number", number);
+    EditField {
+        uri: true,
+        match_index: saved.match_rule.map_or(0, |rule| i32::from(rule) + 1),
+        ..field(&format!("uri:{index}"), &label, &saved.uri, TEXT)
     }
 }
 
@@ -171,16 +189,14 @@ fn data_fields(data: &ItemData, out: &mut Vec<EditField>) {
             };
             out.push(t_field("password", "field-password", password, generate));
             out.push(t_field("totp", "field-totp-key", totp, SECRET));
-            let uris = if uris.is_empty() {
-                &[String::new()][..]
-            } else {
-                uris
-            };
-            for (index, uri) in uris.iter().enumerate() {
-                let num = i64::try_from(index + 1).unwrap_or(i64::MAX);
-                let label = vk_i18n::t1("field-uri-numbered", "number", num);
-                out.push(field(&format!("uri:{index}"), &label, uri, TEXT));
+            if uris.is_empty() {
+                out.push(uri_field(0));
             }
+            out.extend(
+                uris.iter()
+                    .enumerate()
+                    .map(|(index, saved)| uri_row(index, saved)),
+            );
         }
         ItemData::Card {
             cardholder_name,
@@ -314,16 +330,7 @@ pub fn edit_fields(draft: &ItemDraft) -> Vec<EditField> {
 /// The next empty URI field for "+ Add URI".
 #[must_use]
 pub fn uri_field(index: usize) -> EditField {
-    field(
-        &format!("uri:{index}"),
-        &vk_i18n::t1(
-            "field-uri-numbered",
-            "number",
-            i64::try_from(index + 1).unwrap_or(i64::MAX),
-        ),
-        "",
-        TEXT,
-    )
+    uri_row(index, &ItemUri::default())
 }
 
 #[must_use]
@@ -361,9 +368,9 @@ fn apply_data(data: &mut ItemData, key: &str, value: &str) {
             _ => {
                 if let Some(index) = indexed(key, "uri:") {
                     if uris.len() <= index {
-                        uris.resize(index + 1, String::new());
+                        uris.resize(index + 1, ItemUri::default());
                     }
-                    value.trim().clone_into(&mut uris[index]);
+                    value.trim().clone_into(&mut uris[index].uri);
                 }
             }
         },
@@ -407,7 +414,7 @@ fn apply_data(data: &mut ItemData, key: &str, value: &str) {
 }
 
 /// Applies the form's `(key, value)` pairs to `draft`. A cleared URI row stays as a blank entry
-/// so every URI keeps its position, and with it its stored match rule; the vault drops blanks.
+/// so every URI keeps its position, and with it its stored extras; the vault drops blanks.
 pub fn apply<'a>(
     mut draft: ItemDraft,
     values: impl IntoIterator<Item = (&'a str, &'a str)>,
@@ -433,11 +440,56 @@ pub fn apply<'a>(
     Ok(draft)
 }
 
+/// The match rules picked in `rows` on a draft the same rows were [`apply`]-ed to.
+#[must_use]
+pub fn with_match_rules(mut draft: ItemDraft, rows: &[EditField]) -> ItemDraft {
+    if let ItemData::Login { uris, .. } = &mut draft.data {
+        for row in rows.iter().filter(|row| row.uri) {
+            if let Some(saved) = indexed(&row.key, "uri:").and_then(|index| uris.get_mut(index)) {
+                saved.match_rule = u8::try_from(row.match_index - 1).ok();
+            }
+        }
+    }
+    draft
+}
+
+/// Whether a copy of the item can be made: never of one whose password the member may not see,
+/// and an organization item needs a collection that takes new items.
+#[must_use]
+pub fn can_clone(summary: &ItemSummary, draft: &ItemDraft, collections: &[CollectionView]) -> bool {
+    summary.editable
+        && !summary.deleted
+        && summary.view_password
+        && (draft.organization_id.is_none() || !writable(draft, collections).is_empty())
+}
+
+fn writable(draft: &ItemDraft, collections: &[CollectionView]) -> Vec<Arc<str>> {
+    draft
+        .collection_ids
+        .iter()
+        .filter(|id| {
+            collections
+                .iter()
+                .any(|collection| collection.id == **id && !collection.read_only)
+        })
+        .cloned()
+        .collect()
+}
+
+/// The draft a clone's form starts from. It keeps `revision_date`: the vault checks that the
+/// original is still the version this was read from.
+#[must_use]
+pub fn clone_draft(draft: &ItemDraft, collections: &[CollectionView]) -> ItemDraft {
+    ItemDraft {
+        name: vk_i18n::t1("edit-clone-name", "name", draft.name.as_str()),
+        collection_ids: writable(draft, collections),
+        passkey: None,
+        ..draft.clone()
+    }
+}
+
 /// An empty draft for "+ New".
-pub fn new_draft(
-    kind: ItemKind,
-    folder_id: Option<std::sync::Arc<str>>,
-) -> Result<ItemDraft, EditError> {
+pub fn new_draft(kind: ItemKind, folder_id: Option<Arc<str>>) -> Result<ItemDraft, EditError> {
     let data = match kind {
         ItemKind::Login => ItemData::Login {
             username: String::new(),
@@ -480,7 +532,7 @@ pub fn new_draft(
 
 #[cfg(test)]
 mod tests {
-    use vk_vault::model::{CustomField, RecordKind};
+    use vk_vault::model::{CustomField, ItemId, RecordKind};
 
     use super::*;
 
@@ -491,7 +543,7 @@ mod tests {
             username: "octocat".to_owned(),
             password: Zeroizing::new("hunter2".to_owned()),
             totp: Zeroizing::new(String::new()),
-            uris: vec!["https://github.com".to_owned()],
+            uris: vec!["https://github.com".into()],
         };
         draft.fields = vec![CustomField {
             name: "PIN".to_owned(),
@@ -503,6 +555,10 @@ mod tests {
             linked_id: None,
         }];
         draft
+    }
+
+    fn addresses(uris: &[ItemUri]) -> Vec<&str> {
+        uris.iter().map(|saved| saved.uri.as_str()).collect()
     }
 
     fn values(fields: &[EditField]) -> Vec<(String, String)> {
@@ -565,14 +621,98 @@ mod tests {
             panic!("login expected");
         };
         assert_eq!(password.as_str(), "correct horse");
-        assert_eq!(uris, &["https://github.com", "", "https://gist.github.com"]);
+        assert_eq!(
+            addresses(uris),
+            ["https://github.com", "", "https://gist.github.com"]
+        );
 
         let cleared = vec![("uri:0".to_owned(), "  ".to_owned())];
         let applied = apply_owned(applied, &cleared).expect("apply");
         let ItemData::Login { uris, .. } = &applied.data else {
             panic!("login expected");
         };
-        assert_eq!(uris, &["", "", "https://gist.github.com"]);
+        assert_eq!(addresses(uris), ["", "", "https://gist.github.com"]);
+    }
+
+    #[test]
+    fn match_rules_follow_their_rows_and_an_unknown_one_is_kept() {
+        let mut draft = login();
+        draft.data = ItemData::Login {
+            username: String::new(),
+            password: Zeroizing::default(),
+            totp: Zeroizing::default(),
+            uris: [Some(0), None, Some(9)]
+                .map(|match_rule| ItemUri {
+                    uri: "https://a.example".to_owned(),
+                    match_rule,
+                })
+                .to_vec(),
+        };
+        let mut rows = edit_fields(&draft);
+        assert!(with_match_rules(draft.clone(), &rows) == draft);
+
+        let second = rows
+            .iter_mut()
+            .find(|row| row.key == "uri:1")
+            .expect("second address");
+        second.match_index = 6;
+        let ItemData::Login { uris, .. } = with_match_rules(draft, &rows).data else {
+            panic!("login expected");
+        };
+        let rules: Vec<_> = uris.iter().map(|saved| saved.match_rule).collect();
+        assert_eq!(rules, [Some(0), Some(5), Some(9)]);
+    }
+
+    fn summary() -> ItemSummary {
+        ItemSummary {
+            id: ItemId("i1".into()),
+            kind: ItemKind::Login,
+            name: "GitHub".into(),
+            subtitle: "".into(),
+            favorite: false,
+            folder_id: None,
+            organization_id: None,
+            primary_uri: None,
+            has_password: true,
+            has_totp: false,
+            reprompt: false,
+            deleted: false,
+            archived: false,
+            editable: true,
+            view_password: true,
+            keyless: false,
+        }
+    }
+
+    #[test]
+    fn a_clone_goes_only_into_collections_that_take_new_items() {
+        let collection = |id: &str, read_only| CollectionView {
+            id: id.into(),
+            organization_id: "org".into(),
+            name: id.into(),
+            read_only,
+        };
+        let collections = [collection("rw", false), collection("ro", true)];
+        let shared = |ids: &[&str]| ItemDraft {
+            organization_id: Some("org".into()),
+            collection_ids: ids.iter().map(|id| Arc::from(*id)).collect(),
+            ..login()
+        };
+        let both = shared(&["ro", "rw"]);
+        assert!(can_clone(&summary(), &both, &collections));
+        let copy = clone_draft(&both, &collections);
+        assert_eq!(copy.collection_ids, [Arc::from("rw")]);
+        assert_eq!(copy.name, "GitHub - Clone");
+
+        let read_only = shared(&["ro"]);
+        assert!(!can_clone(&summary(), &read_only, &collections));
+        let hidden = ItemSummary {
+            view_password: false,
+            ..summary()
+        };
+        assert!(!can_clone(&hidden, &both, &collections));
+        let personal = login();
+        assert!(can_clone(&summary(), &personal, &[]));
     }
 
     #[test]

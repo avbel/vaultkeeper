@@ -47,7 +47,7 @@ fn demo_items() -> Vec<EmergencyItem> {
         username: "erin@example.com".to_owned(),
         password: Zeroizing::new("correct-horse-battery".to_owned()),
         totp: Zeroizing::new(String::new()),
-        uris: vec!["https://bank.example.com".to_owned()],
+        uris: vec!["https://bank.example.com".into()],
     };
     let drafts: [ItemDraft; 3] = [
         empty_draft("Bank", login),

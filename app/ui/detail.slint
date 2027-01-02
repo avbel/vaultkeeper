@@ -16,6 +16,7 @@ export struct DetailHeader {
     editable: bool,
     // An item that can go out as a one-time Send (see share.rs).
     shareable: bool,
+    can-clone: bool,
     // Names of the item's collections, comma-separated; empty for a personal item.
     collections: string,
     // An organization exists that the item can move to or already belongs to.
@@ -65,6 +66,9 @@ export struct EditField {
     withheld: bool,
     // Of a linked field: what it points at, in the form's `linked-options`; -1 when unknown.
     linked-index: int,
+    // A web address: its row has the match rule picker.
+    uri: bool,
+    match-index: int,
 }
 
 component DetailFieldRow inherits Rectangle {
@@ -563,6 +567,7 @@ export component DetailView inherits Rectangle {
     callback open-uri(int);
     callback toggle-favorite();
     callback edit();
+    callback clone-item();
     callback share();
     callback delete-confirmed();
     callback restore();
@@ -772,6 +777,15 @@ export component DetailView inherits Rectangle {
                     enabled: root.online;
                     clicked => { root.edit(); }
                 }
+                if root.header.can-clone: Btn {
+                    tooltip: I18n.t(I18n.rev, "detail-clone-item");
+                    text: I18n.t(I18n.rev, "detail-clone");
+                    label: I18n.t(I18n.rev, "detail-clone-item");
+                    has-icon: true;
+                    icon: @image-url("icons/copy.svg");
+                    enabled: root.online;
+                    clicked => { root.clone-item(); }
+                }
                 if !root.header.deleted && root.header.shareable: Btn {
                     tooltip: I18n.t(I18n.rev, "detail-share-tooltip");
                     text: I18n.t(I18n.rev, "detail-share");
@@ -841,6 +855,11 @@ export component DetailView inherits Rectangle {
 
 export component EditForm inherits Rectangle {
     in property <string> title;
+    // What a clone leaves behind; empty for other forms.
+    in property <string> notice;
+    // Settings → Browsers compares sites by exact host; an address's own "Base domain" rule is
+    // never wider than that.
+    in property <bool> match-by-host;
     in property <[EditField]> fields;
     in property <string> error;
     in-out property <bool> favorite;
@@ -893,6 +912,14 @@ export component EditForm inherits Rectangle {
                 font-size: Theme.font-title;
                 font-weight: 600;
                 letter-spacing: -0.2px;
+            }
+            if root.notice != "": Text {
+                text: root.notice;
+                color: Theme.text-muted;
+                font-size: Theme.font-hint;
+                wrap: word-wrap;
+                accessible-role: AccessibleRole.text;
+                accessible-label: self.text;
             }
             if root.confirm-leave: Rectangle {
                 min-height: Theme.control-height + 8px;
@@ -980,6 +1007,29 @@ export component EditForm inherits Rectangle {
                         label: I18n.t1(I18n.rev, "detail-generate-field", "label", field.label);
                         clicked => { root.generate(i); }
                     }
+                    if field.uri: Select {
+                        y: (parent.height - self.height) / 2;
+                        width: 150px * Theme.scale;
+                        label: I18n.t1(I18n.rev, "detail-match-rule-label", "label", field.label);
+                        options: [
+                            I18n.t(I18n.rev, "detail-match-default"),
+                            I18n.t(I18n.rev, "detail-match-domain"),
+                            I18n.t(I18n.rev, "detail-match-host"),
+                            I18n.t(I18n.rev, "detail-match-starts-with"),
+                            I18n.t(I18n.rev, "detail-match-exact"),
+                            I18n.t(I18n.rev, "detail-match-regex"),
+                            I18n.t(I18n.rev, "detail-match-never"),
+                        ];
+                        index <=> field.match-index;
+                    }
+                }
+                if field.uri && (field.match-index == 5 || (field.match-index == 1 && root.match-by-host)): Text {
+                    text: field.match-index == 5 ? I18n.t(I18n.rev, "detail-match-regex-hint") : I18n.t(I18n.rev, "detail-match-domain-hint");
+                    color: Theme.text-muted;
+                    font-size: Theme.font-hint;
+                    wrap: word-wrap;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: self.text;
                 }
                 if field.custom && field.custom-type == 3 && root.linked-options.length > 0: HorizontalLayout {
                     alignment: start;

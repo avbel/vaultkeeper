@@ -45,7 +45,7 @@ pub fn summarize(id: &ItemId, draft: &ItemDraft, editable: bool, deleted: bool) 
         } => (
             ItemKind::Login,
             username.clone(),
-            uris.first().cloned(),
+            uris.first().map(|uri| uri.uri.clone()),
             !password.is_empty(),
             !totp.is_empty(),
         ),
@@ -162,7 +162,7 @@ fn login(name: &str, username: &str, uri: &str, prng: &mut Prng, totp: bool) -> 
             uris: if uri.is_empty() {
                 Vec::new()
             } else {
-                vec![uri.to_owned()]
+                vec![uri.into()]
             },
         },
     )

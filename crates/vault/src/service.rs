@@ -153,6 +153,15 @@ pub trait VaultService: Send + Sync + 'static {
         draft: ItemDraft,
     ) -> impl Future<Output = Result<ItemId>> + Send;
 
+    /// Creates a copy of `source` with the contents of `draft`, which was read from it and may have
+    /// been edited since; returns the copy's id. Attachments and passkeys stay with the original,
+    /// and a source whose password the member may not see is refused.
+    fn save_clone(
+        &self,
+        source: &ItemId,
+        draft: ItemDraft,
+    ) -> impl Future<Output = Result<ItemId>> + Send;
+
     fn attachments(&self, id: &ItemId) -> Result<Vec<AttachmentView>>;
 
     /// Streams the download to a temp file while verifying the MAC, then decrypts to `dest`.

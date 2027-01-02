@@ -429,7 +429,7 @@ impl<S: VaultService> App<S> {
                 return;
             };
             if let Some(edit) = &manager.edit {
-                if manager.window.get_saving() || edit.id.as_ref() == Some(&item.id) {
+                if manager.window.get_saving() || edit.target.existing() == Some(&item.id) {
                     return;
                 }
                 drop(guard);

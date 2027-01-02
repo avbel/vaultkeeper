@@ -13,8 +13,8 @@ use std::{
 
 use vk_ipc::{
     dto::{
-        CustomFieldDto, IdentityDto, ItemDataDto, ItemDraftDto, LoginRequestDto, SshKeyDto,
-        TotpCodeDto,
+        CustomFieldDto, IdentityDto, ItemDataDto, ItemDraftDto, ItemUriDto, LoginRequestDto,
+        SshKeyDto, TotpCodeDto,
     },
     frame::{HEADER_LEN, decode, encode},
     protocol::{Call, DaemonMessage, Reply, UiMessage},
@@ -98,7 +98,10 @@ fn draft() -> ItemDraftDto {
             username: plain(),
             password: secret(),
             totp: secret(),
-            uris: vec![plain()],
+            uris: vec![ItemUriDto {
+                uri: plain(),
+                match_rule: None,
+            }],
         },
         revision_date: None,
         passkey: None,

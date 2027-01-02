@@ -91,6 +91,7 @@ pub(super) async fn dispatch<S: VaultService>(
             Reply::Attachments(convert_all(list))
         }),
         call @ (Call::Save { .. }
+        | Call::SaveClone { .. }
         | Call::DownloadAttachment { .. }
         | Call::UploadAttachment { .. }
         | Call::DeleteAttachment { .. }
@@ -295,6 +296,10 @@ async fn write_call<S: VaultService>(service: &S, call: Call) -> Result<Reply, W
             reply(service.save(id.map(ItemId), (*draft).into()).await, |id| {
                 Reply::ItemId(id.0)
             })
+        }
+        Call::SaveClone { source, draft } => {
+            let saved = service.save_clone(&ItemId(source), (*draft).into()).await;
+            reply(saved, |id| Reply::ItemId(id.0))
         }
         Call::DownloadAttachment {
             id,

@@ -7,7 +7,7 @@ use vk_ipc::{BrowserPrompt, BrowserReply, dto::ItemSummaryDto};
 use vk_vault::{
     Vault, VaultService,
     model::{Filter, ItemData, ItemId, ItemKind, ItemSummary},
-    uri_match::{DefaultMatch, PageUrl, saved_site_label},
+    uri_match::{self, DefaultMatch, PageUrl, saved_site_label},
 };
 
 use super::save::{SaveError, write_error};
@@ -117,7 +117,7 @@ fn names_the_same_site(vault: &Vault, id: &ItemId, page: &PageUrl) -> bool {
         return false;
     };
     uris.iter()
-        .any(|uri| saved_site_label(uri).as_deref() == Some(label.as_str()))
+        .any(|saved| saved_site_label(&saved.uri).as_deref() == Some(label.as_str()))
 }
 
 fn editable_login(vault: &Vault, id: &ItemId) -> Option<ItemSummary> {
@@ -149,11 +149,11 @@ async fn add_address(
     // device; adding it again would only duplicate it.
     if uris
         .iter()
-        .any(|uri| vk_vault::uri_match::matches(uri, None, DefaultMatch::Domain, page))
+        .any(|saved| uri_match::matches(&saved.uri, None, DefaultMatch::Domain, page))
     {
         return Ok(Outcome::Dismissed);
     }
-    uris.push(origin.to_owned());
+    uris.push(origin.into());
     vault
         .save(Some(id.clone()), draft)
         .await

@@ -20,7 +20,7 @@ pub use error::{
 };
 pub use report::{PasswordReportDto, PasswordReportItemDto, SiteBreachHitDto};
 pub use secret::{
-    CustomFieldDto, IdentityDto, ItemDataDto, ItemDraftDto, LoginRequestDto,
+    CustomFieldDto, IdentityDto, ItemDataDto, ItemDraftDto, ItemUriDto, LoginRequestDto,
     PasswordHistoryEntryDto, SshKeyDto, TotpCodeDto, TwoFactorAnswerDto,
 };
 pub use send::{SendDraftDto, SendKindDto, SendSummaryDto};

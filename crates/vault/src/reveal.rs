@@ -12,7 +12,7 @@ use crate::{
     encrypt::PASSKEYS,
     keys::{KeyRing, decrypt_text},
     model::{
-        CopyField, CustomField, DraftPasskey, IdentityData, ItemData, ItemDraft,
+        CopyField, CustomField, DraftPasskey, IdentityData, ItemData, ItemDraft, ItemUri,
         PasswordHistoryEntry,
     },
     passthrough::readable_uri,
@@ -258,7 +258,12 @@ fn login_data(cipher: &Cipher, key: &SymmetricKey) -> Result<ItemData> {
         .as_deref()
         .unwrap_or_default()
         .iter()
-        .map(|uri| readable_uri(cipher, uri, key).map(|text| text.to_string()))
+        .map(|uri| {
+            Ok(ItemUri {
+                uri: readable_uri(cipher, uri, key)?.to_string(),
+                match_rule: uri.r#match,
+            })
+        })
         .collect::<Result<Vec<_>>>()?;
     let password = if cipher.view_password {
         decrypt_text(login.password.as_deref(), key)?
@@ -495,7 +500,13 @@ mod tests {
         assert_eq!(&**totp, "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
         assert_eq!(
             uris,
-            &["https://Example.com/login", "https://second.example.org"]
+            &[
+                ItemUri {
+                    uri: "https://Example.com/login".to_owned(),
+                    match_rule: Some(3),
+                },
+                "https://second.example.org".into(),
+            ]
         );
 
         let ItemData::Card {

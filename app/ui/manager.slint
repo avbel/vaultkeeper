@@ -256,6 +256,7 @@ export component ManagerWindow inherits Window {
     in-out property <int> history-confirm: -1;
 
     in property <string> edit-title;
+    in property <string> edit-notice;
     in property <[EditField]> edit-fields;
     in property <string> edit-error;
     in-out property <bool> edit-favorite;
@@ -264,6 +265,7 @@ export component ManagerWindow inherits Window {
     in-out property <bool> edit-skip-ssh-approval;
     in-out property <bool> edit-skip-ssh-approval-forwarding;
     in property <bool> edit-ssh-biometric;
+    in property <bool> edit-match-by-host;
     in property <bool> can-skip-ssh-approval;
     in property <bool> can-allow-cli-access;
     in-out property <int> edit-folder-index;
@@ -308,6 +310,7 @@ export component ManagerWindow inherits Window {
     callback open-uri(int);
     callback toggle-favorite();
     callback edit();
+    callback clone-item();
     callback share();
     callback delete-confirmed();
     callback empty-trash();
@@ -709,6 +712,7 @@ export component ManagerWindow inherits Window {
                         open-uri(i) => { root.open-uri(i); }
                         toggle-favorite => { root.toggle-favorite(); }
                         edit => { root.edit(); }
+                        clone-item => { root.clone-item(); }
                         share-busy: root.share-busy;
                         share => { root.share(); }
                         delete-confirmed => { root.delete-confirmed(); }
@@ -727,6 +731,7 @@ export component ManagerWindow inherits Window {
                     }
                     if root.detail-mode == 2: EditForm {
                         title: root.edit-title;
+                        notice: root.edit-notice;
                         fields: root.edit-fields;
                         error: root.edit-error;
                         favorite <=> root.edit-favorite;
@@ -735,6 +740,7 @@ export component ManagerWindow inherits Window {
                         skip-ssh-approval <=> root.edit-skip-ssh-approval;
                         skip-ssh-approval-forwarding <=> root.edit-skip-ssh-approval-forwarding;
                         ssh-biometric: root.edit-ssh-biometric;
+                        match-by-host: root.edit-match-by-host;
                         can-skip-ssh-approval: root.can-skip-ssh-approval;
                         can-allow-cli-access: root.can-allow-cli-access;
                         folder-options: root.folder-options;

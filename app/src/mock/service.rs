@@ -685,18 +685,35 @@ impl VaultService for MockVault {
                 item.password_history = password_history;
                 Ok(id)
             } else {
-                inner.next_id += 1;
-                let id = ItemId(Arc::from(format!("mock-new-{}", inner.next_id)));
-                let now = inner.tick();
-                let draft = ItemDraft {
-                    revision_date: revision,
-                    ..draft
-                };
-                let mut item = MockItem::new(&id, draft, true, false);
-                item.last_used = now;
-                inner.data_mut()?.items.push(item);
-                Ok(id)
+                add_item(inner, draft, revision)
             }
+        })
+    }
+
+    async fn save_clone(&self, source: &ItemId, draft: ItemDraft) -> Result<ItemId> {
+        self.delay().await;
+        let call = MockCall::SaveClone {
+            source: source.clone(),
+            name: draft.name.clone(),
+        };
+        *self
+            .last_saved
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(draft.clone());
+        {
+            let inner = self.guard();
+            let stored = inner.item(source)?;
+            if !stored.summary.editable || !stored.summary.view_password {
+                return Err(Error::ReadOnly);
+            }
+            if stored.draft.revision_date != draft.revision_date {
+                return Err(Error::Conflict);
+            }
+        }
+        let draft = saved_form(draft);
+        self.write(call, |inner| {
+            let revision = Some(Arc::from(format!("mock-rev-{}", inner.tick())));
+            add_item(inner, draft, revision)
         })
     }
 
@@ -1179,10 +1196,28 @@ fn next_history(stored: &MockItem, draft: &ItemDraft) -> Vec<PasswordHistoryEntr
 
 const PASSWORD_HISTORY_LIMIT: usize = 5;
 
+fn add_item(
+    inner: &mut Inner,
+    draft: ItemDraft,
+    revision_date: Option<Arc<str>>,
+) -> Result<ItemId> {
+    inner.next_id += 1;
+    let id = ItemId(Arc::from(format!("mock-new-{}", inner.next_id)));
+    let now = inner.tick();
+    let draft = ItemDraft {
+        revision_date,
+        ..draft
+    };
+    let mut item = MockItem::new(&id, draft, true, false);
+    item.last_used = now;
+    inner.data_mut()?.items.push(item);
+    Ok(id)
+}
+
 /// What the vault stores: blank URI rows the edit form kept for pairing are dropped.
 fn saved_form(mut draft: ItemDraft) -> ItemDraft {
     if let ItemData::Login { uris, .. } = &mut draft.data {
-        uris.retain(|uri| !uri.trim().is_empty());
+        uris.retain(|saved| !saved.uri.trim().is_empty());
     }
     draft.passkey = draft.passkey.filter(|passkey| !passkey.remove);
     draft

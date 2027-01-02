@@ -97,6 +97,21 @@ impl Inner {
         self.send_prepared(&ctx, id, &prepared).await
     }
 
+    pub(crate) async fn save_clone(
+        self: &Arc<Self>,
+        source: &ItemId,
+        draft: ItemDraft,
+    ) -> Result<ItemId> {
+        let ctx = self.writable_ctx()?;
+        self.ensure_complete_ciphers().await?;
+        let prepared = self.read_unlocked(|_, unlocked| {
+            let entry = unlocked.data.entry(&source.0).ok_or(Error::NotFound)?;
+            encrypt::prepare_clone(&draft, &entry.cipher, &unlocked.keys)
+        })?;
+        drop(draft);
+        self.send_prepared(&ctx, None, &prepared).await
+    }
+
     /// Creates (`id` None) or updates the cipher from `prepared`, then applies the server's copy.
     pub(super) async fn send_prepared(
         self: &Arc<Self>,

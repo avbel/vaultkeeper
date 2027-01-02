@@ -310,7 +310,7 @@ fn login_draft(name: &str, password: &str) -> ItemDraft {
             username: "octocat".to_owned(),
             password: Zeroizing::new(password.to_owned()),
             totp: Zeroizing::new(String::new()),
-            uris: vec!["https://github.com".to_owned()],
+            uris: vec!["https://github.com".into()],
         },
         revision_date: None,
         passkey: None,
@@ -1014,7 +1014,7 @@ fn seeded_draft(index: usize) -> ItemDraft {
     } = &mut draft.data
     {
         *username = format!("user{index:03}@example.com");
-        *uris = vec![format!("https://service{index:03}.example.com/login")];
+        *uris = vec![format!("https://service{index:03}.example.com/login").into()];
         if index.is_multiple_of(10) {
             *totp = Zeroizing::new("JBSWY3DPEHPK3PXP".to_owned());
         }

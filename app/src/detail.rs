@@ -346,10 +346,14 @@ fn data_fields(out: &mut Vec<FieldSpec>, data: &ItemData) {
                         .with_kind(FieldKind::Totp),
                 );
             }
-            for (index, uri) in uris.iter().enumerate().filter(|(_, uri)| !uri.is_empty()) {
+            let shown = uris
+                .iter()
+                .enumerate()
+                .filter(|(_, saved)| !saved.uri.is_empty());
+            for (index, saved) in shown {
                 let copy = (index == 0).then_some(CopyField::Uri);
                 out.push(
-                    FieldSpec::plain(&vk_i18n::t("field-uri"), uri, copy)
+                    FieldSpec::plain(&vk_i18n::t("field-uri"), &saved.uri, copy)
                         .copied_as("copy-label-uri")
                         .with_kind(FieldKind::Uri),
                 );
@@ -515,8 +519,8 @@ mod tests {
             password: Zeroizing::new("hunter2".to_owned()),
             totp: Zeroizing::new("JBSWY3DPEHPK3PXP".to_owned()),
             uris: vec![
-                "https://github.com".to_owned(),
-                "https://gist.github.com".to_owned(),
+                "https://github.com".into(),
+                "https://gist.github.com".into(),
             ],
         })
     }

@@ -934,8 +934,8 @@ pub mod drafts {
                 password: Zeroizing::new(password.to_owned()),
                 totp: Zeroizing::new(RFC_TOTP_SECRET.to_owned()),
                 uris: vec![
-                    "https://login.example.com/".to_owned(),
-                    "https://alt.example.com".to_owned(),
+                    "https://login.example.com/".into(),
+                    "https://alt.example.com".into(),
                 ],
             },
         );

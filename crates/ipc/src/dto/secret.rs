@@ -11,7 +11,7 @@ use url::Url;
 use vk_vault::{
     TotpCode,
     model::{
-        CustomField, DraftPasskey, IdentityData, ItemData, ItemDraft, LoginRequest,
+        CustomField, DraftPasskey, IdentityData, ItemData, ItemDraft, ItemUri, LoginRequest,
         PasswordHistoryEntry, RecordData, SshKeyMaterial, TwoFactorAnswer,
     },
 };
@@ -58,12 +58,18 @@ pub struct CustomFieldDto {
 }
 
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub struct ItemUriDto {
+    pub uri: String,
+    pub match_rule: Option<u8>,
+}
+
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
 pub enum ItemDataDto {
     Login {
         username: String,
         password: Zeroizing<String>,
         totp: Zeroizing<String>,
-        uris: Vec<String>,
+        uris: Vec<ItemUriDto>,
     },
     #[default]
     SecureNote,
@@ -178,6 +184,24 @@ impl From<CustomFieldDto> for CustomField {
     }
 }
 
+impl From<ItemUri> for ItemUriDto {
+    fn from(uri: ItemUri) -> Self {
+        Self {
+            uri: uri.uri,
+            match_rule: uri.match_rule,
+        }
+    }
+}
+
+impl From<ItemUriDto> for ItemUri {
+    fn from(mut uri: ItemUriDto) -> Self {
+        Self {
+            uri: mem::take(&mut uri.uri),
+            match_rule: uri.match_rule,
+        }
+    }
+}
+
 impl From<ItemData> for ItemDataDto {
     fn from(data: ItemData) -> Self {
         match data {
@@ -190,7 +214,7 @@ impl From<ItemData> for ItemDataDto {
                 username,
                 password,
                 totp,
-                uris,
+                uris: uris.into_iter().map(ItemUriDto::from).collect(),
             },
             ItemData::SecureNote => Self::SecureNote,
             ItemData::Card {
@@ -238,7 +262,7 @@ impl From<ItemDataDto> for ItemData {
                 username: mem::take(username),
                 password: mem::take(password),
                 totp: mem::take(totp),
-                uris: mem::take(uris),
+                uris: mem::take(uris).into_iter().map(ItemUri::from).collect(),
             },
             ItemDataDto::SecureNote => Self::SecureNote,
             ItemDataDto::Card {
@@ -555,7 +579,13 @@ mod tests {
                 username: "alice".to_owned(),
                 password: secret("hunter2"),
                 totp: secret("otpauth://totp/x?secret=JBSWY3DPEHPK3PXP"),
-                uris: vec!["https://a.example".to_owned(), "androidapp://x".to_owned()],
+                uris: vec![
+                    ItemUri {
+                        uri: "https://a.example".to_owned(),
+                        match_rule: Some(0),
+                    },
+                    "androidapp://x".into(),
+                ],
             },
             ItemData::SecureNote,
             ItemData::Card {
@@ -619,7 +649,7 @@ mod tests {
             username: "alice".to_owned(),
             password: secret("hunter2"),
             totp: secret("JBSWY3DP"),
-            uris: vec!["https://a.example".to_owned()],
+            uris: vec!["https://a.example".into()],
         }));
         dto.zeroize();
         assert_eq!(dto.name, "");

@@ -5,12 +5,13 @@ use std::rc::Rc;
 use slint::{Model, ModelRc, SharedString, VecModel};
 use vk_vault::{
     VaultService,
-    model::{DraftPasskey, ItemData, ItemDraft, ItemId, ItemKind, LINKED_FIELD},
+    model::{DraftPasskey, ItemData, ItemDraft, ItemId, ItemKind, ItemSummary, LINKED_FIELD},
 };
 
-use super::{App, handler};
+use super::{App, handler, reprompt::Pending};
 use crate::{
     edit_form, linked,
+    settings::BrowserMatch,
     sidebar::SidebarKey,
     ui::{EditField, ManagerWindow},
     viewmodel::NEW_KINDS,
@@ -41,9 +42,29 @@ fn edit_title(kind: ItemKind, creating: bool) -> String {
     vk_i18n::t(key)
 }
 
+/// What saving a draft writes.
+#[derive(Clone)]
+pub(super) enum SaveTarget {
+    New,
+    /// A new item that takes over what the draft does not show from this one.
+    CloneOf(ItemId),
+    Existing(ItemId),
+}
+
+impl SaveTarget {
+    pub(super) fn existing(&self) -> Option<&ItemId> {
+        match self {
+            Self::Existing(id) => Some(id),
+            Self::New | Self::CloneOf(_) => None,
+        }
+    }
+}
+
 pub(super) struct Edit {
-    pub(super) id: Option<ItemId>,
+    pub(super) target: SaveTarget,
     kind: ItemKind,
+    /// Message id of the line under the title.
+    notice: Option<&'static str>,
     /// The draft the form started from; fields not shown in the form are kept from it.
     base: ItemDraft,
     pub(super) fields: Rc<VecModel<EditField>>,
@@ -108,8 +129,44 @@ impl<S: VaultService> App<S> {
     /// Every way into the editor (button, ⌘E, double-click, Quick Panel ⌘E) ends here, so the
     /// re-prompt is asked here: the form reveals every secret and can untick the re-prompt.
     pub(super) fn start_edit(&self) {
-        if self.batch_busy() {
+        if let Some((summary, draft)) = self.editable_detail(Pending::Edit) {
+            self.open_edit(SaveTarget::Existing(summary.id), draft, summary.kind, None);
+        }
+    }
+
+    pub(super) fn start_clone(&self) {
+        let Some((summary, draft)) = self.editable_detail(Pending::Clone) else {
             return;
+        };
+        let collections = self.vault.collections().unwrap_or_default();
+        if !edit_form::can_clone(&summary, &draft, &collections) {
+            return;
+        }
+        let has_attachments = self
+            .manager
+            .borrow()
+            .as_ref()
+            .and_then(|manager| manager.detail.as_ref())
+            .is_some_and(|detail| !detail.attachments.is_empty());
+        let notice = match (draft.passkey.is_some(), has_attachments) {
+            (true, true) => Some("edit-clone-notice-both"),
+            (true, false) => Some("edit-clone-notice-passkey"),
+            (false, true) => Some("edit-clone-notice-attachments"),
+            (false, false) => None,
+        };
+        self.open_edit(
+            SaveTarget::CloneOf(summary.id),
+            edit_form::clone_draft(&draft, &collections),
+            summary.kind,
+            notice,
+        );
+    }
+
+    /// The shown item when it can be edited and its secrets may be seen; otherwise asks for the
+    /// master password, which resumes with `then`.
+    fn editable_detail(&self, then: Pending) -> Option<(ItemSummary, ItemDraft)> {
+        if self.batch_busy() {
+            return None;
         }
         let editable = |detail: &&super::manager_detail::Detail| {
             detail.summary.editable && !detail.summary.deleted
@@ -120,22 +177,17 @@ impl<S: VaultService> App<S> {
                 .as_ref()
                 .filter(editable)
                 .map(|detail| detail.summary.clone())
-        });
-        let Some(summary) = summary else {
-            return;
-        };
+        })?;
         if !self.reprompt_cleared(&summary) {
-            self.request_reprompt(&summary, super::reprompt::Pending::Edit);
-            return;
+            self.request_reprompt(&summary, then);
+            return None;
         }
         let draft = self
             .manager
             .borrow()
             .as_ref()
-            .and_then(|manager| manager.detail.as_ref().map(|detail| detail.draft.clone()));
-        if let Some(draft) = draft {
-            self.open_edit(Some(summary.id), draft, summary.kind);
-        }
+            .and_then(|manager| manager.detail.as_ref().map(|detail| detail.draft.clone()))?;
+        Some((summary, draft))
     }
 
     /// `kind` indexes [`NEW_KINDS`]; the item starts in the folder selected in the sidebar.
@@ -186,10 +238,16 @@ impl<S: VaultService> App<S> {
                 Err(error) => self.toast(error.message(), true),
             }
         }
-        self.open_edit(None, draft, kind);
+        self.open_edit(SaveTarget::New, draft, kind, None);
     }
 
-    fn open_edit(&self, id: Option<ItemId>, draft: ItemDraft, kind: ItemKind) {
+    fn open_edit(
+        &self,
+        target: SaveTarget,
+        draft: ItemDraft,
+        kind: ItemKind,
+        notice: Option<&'static str>,
+    ) {
         self.stop_selecting();
         self.close_detail_naming();
         let mut guard = self.manager.borrow_mut();
@@ -199,7 +257,8 @@ impl<S: VaultService> App<S> {
         let fields = Rc::new(VecModel::from(edit_form::edit_fields(&draft)));
         let folder_index = folder_index(&manager.folder_choices, draft.folder_id.as_ref());
         let window = &manager.window;
-        window.set_edit_title(edit_title(kind, id.is_none()).into());
+        window.set_edit_title(edit_title(kind, target.existing().is_none()).into());
+        window.set_edit_notice(notice.map_or_default(vk_i18n::t).into());
         window.set_edit_fields(ModelRc::from(Rc::clone(&fields)));
         window.set_edit_error(SharedString::new());
         window.set_edit_favorite(draft.favorite);
@@ -207,7 +266,7 @@ impl<S: VaultService> App<S> {
         window.set_edit_allow_cli_access(draft.allows_cli_access());
         window.set_edit_skip_ssh_approval(draft.skips_ssh_approval());
         window.set_edit_skip_ssh_approval_forwarding(draft.skips_ssh_approval_when_forwarded());
-        window.set_edit_ssh_biometric(self.settings.borrow().ssh_touch_id);
+        self.show_edit_settings(window);
         window.set_edit_folder_index(folder_index);
         window.set_edit_passkey_remove(false);
         show_form_labels(window, &draft);
@@ -223,8 +282,9 @@ impl<S: VaultService> App<S> {
         window.set_saving(false);
         window.set_detail_mode(2);
         manager.edit = Some(Edit {
-            id,
+            target,
             kind,
+            notice,
             folder_id: draft.folder_id.clone(),
             base: draft,
             fields,
@@ -238,19 +298,25 @@ impl<S: VaultService> App<S> {
             && let Some(edit) = manager.edit.as_ref()
         {
             edit_form::relabel(&edit.fields, &edit.base);
-            let title = edit_title(edit.kind, edit.id.is_none());
+            let title = edit_title(edit.kind, edit.target.existing().is_none());
             manager.window.set_edit_title(title.into());
             show_form_labels(&manager.window, &edit.base);
+            let notice = edit.notice.map_or_default(vk_i18n::t);
+            manager.window.set_edit_notice(notice.into());
         }
     }
 
-    /// The edit form's biometric warning follows the setting while the form is open.
-    pub(super) fn refresh_edit_ssh_biometric(&self) {
+    /// The edit form's hints follow the settings they describe while the form is open.
+    pub(super) fn refresh_edit_settings(&self) {
         if let Some(manager) = self.manager.borrow().as_ref() {
-            manager
-                .window
-                .set_edit_ssh_biometric(self.settings.borrow().ssh_touch_id);
+            self.show_edit_settings(&manager.window);
         }
+    }
+
+    fn show_edit_settings(&self, window: &ManagerWindow) {
+        let settings = self.settings.borrow();
+        window.set_edit_ssh_biometric(settings.ssh_touch_id);
+        window.set_edit_match_by_host(settings.browser_default_match == BrowserMatch::Host);
     }
 
     /// The detail pane was not reloaded while the form was open; re-read it so it shows any
@@ -358,7 +424,7 @@ impl<S: VaultService> App<S> {
     }
 
     /// The form's current values applied to its base draft.
-    fn edited_draft(&self) -> Option<(Option<ItemId>, Result<ItemDraft, edit_form::EditError>)> {
+    fn edited_draft(&self) -> Option<(SaveTarget, Result<ItemDraft, edit_form::EditError>)> {
         let guard = self.manager.borrow();
         let manager = guard.as_ref()?;
         let edit = manager.edit.as_ref()?;
@@ -374,6 +440,7 @@ impl<S: VaultService> App<S> {
                 .iter()
                 .map(|field| (field.key.as_str(), field.value.as_str())),
         )
+        .map(|draft| edit_form::with_match_rules(draft, &values))
         .and_then(|draft| {
             if missing_custom_name {
                 Err(edit_form::EditError::CustomNameRequired)
@@ -442,11 +509,11 @@ impl<S: VaultService> App<S> {
                 ..draft
             }
         });
-        Some((edit.id.clone(), draft))
+        Some((edit.target.clone(), draft))
     }
 
     fn save_edit(&self) {
-        let Some((id, draft)) = self.edited_draft() else {
+        let Some((target, draft)) = self.edited_draft() else {
             return;
         };
         let draft = match draft
@@ -480,7 +547,7 @@ impl<S: VaultService> App<S> {
         if let Some(manager) = self.manager.borrow().as_ref() {
             manager.window.set_saving(true);
         }
-        self.save_item(id, draft, Self::edit_saved);
+        self.save_item(target, draft, Self::edit_saved);
     }
 
     fn edit_saved(&self, result: &vk_vault::Result<ItemId>) {

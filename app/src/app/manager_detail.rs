@@ -15,6 +15,7 @@ use vk_vault::{
 use super::{
     App, handler,
     manager_assign::render_assign,
+    manager_edit::SaveTarget,
     manager_history::{History, render_history},
 };
 use crate::{
@@ -186,6 +187,7 @@ fn detail_header(
         archived: summary.archived,
         editable: summary.editable,
         shareable: crate::share::share_text(summary, draft).is_some(),
+        can_clone: crate::edit_form::can_clone(summary, draft, collections),
         collections: assign::collection_names(&draft.collection_ids, collections).into(),
         can_assign: assign::available(draft.organization_id.as_ref(), organizations),
     }
@@ -221,6 +223,7 @@ impl<S: VaultService> App<S> {
         window.on_open_uri(handler!(self, |app, index| app.open_detail_uri(index)));
         window.on_toggle_favorite(handler!(self, |app| app.toggle_favorite()));
         window.on_edit(handler!(self, |app| app.start_edit()));
+        window.on_clone_item(handler!(self, |app| app.start_clone()));
         window.on_share(handler!(self, |app| app.share_selected()));
         window.on_delete_confirmed(handler!(self, |app| app.delete_selected()));
         window.on_restore(handler!(self, |app| app.restore_selected()));
@@ -581,7 +584,7 @@ impl<S: VaultService> App<S> {
             favorite: !draft.favorite,
             ..draft
         };
-        self.save_item(Some(id), draft, Self::toast_on_error);
+        self.save_item(SaveTarget::Existing(id), draft, Self::toast_on_error);
     }
 
     fn toast_on_error(&self, result: &vk_vault::Result<ItemId>) {
@@ -603,7 +606,7 @@ impl<S: VaultService> App<S> {
             return;
         }
         self.save_item(
-            Some(id),
+            SaveTarget::Existing(id),
             ItemDraft {
                 folder_id: folder,
                 ..draft
@@ -615,13 +618,19 @@ impl<S: VaultService> App<S> {
     /// Saves, hands the result to `done`, then refreshes every view.
     pub(super) fn save_item(
         &self,
-        id: Option<ItemId>,
+        target: SaveTarget,
         draft: ItemDraft,
         done: impl FnOnce(&Self, &vk_vault::Result<ItemId>) + 'static,
     ) {
         let vault = Arc::clone(&self.vault);
         self.exec.spawn(
-            async move { vault.save(id, draft).await },
+            async move {
+                match target {
+                    SaveTarget::New => vault.save(None, draft).await,
+                    SaveTarget::CloneOf(source) => vault.save_clone(&source, draft).await,
+                    SaveTarget::Existing(id) => vault.save(Some(id), draft).await,
+                }
+            },
             handler!(self, |app, result| {
                 done(&app, &result);
                 app.on_vault_changed();

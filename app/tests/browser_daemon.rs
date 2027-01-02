@@ -774,7 +774,7 @@ fn uris_of(rig: &Rig, id: &str) -> Vec<String> {
     let ItemData::Login { uris, .. } = draft.data else {
         panic!("{id} is not a login");
     };
-    uris
+    uris.into_iter().map(|saved| saved.uri).collect()
 }
 
 /// The user picks `item` for `origin` and confirms "Fill anyway"; returns the fill's response.

@@ -215,6 +215,7 @@ impl<S: VaultService> App<S> {
         }));
         window.on_browser_match_selected(handler!(self, |app, index| {
             app.update_settings(|settings| settings.browser_default_match = match_mode(index));
+            app.refresh_edit_settings();
         }));
         window.on_paired_browser_removed(handler!(self, |app, key| {
             app.report(app.hooks.browsers.remove(&key));

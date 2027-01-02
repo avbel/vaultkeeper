@@ -427,6 +427,11 @@ Full design and review corrections: `docs/solutions/v2-encryption-plan.md`.
   Organization items are always legacy. Moving a blob item into an organization writes its projection under the
   org key. Create, edit, browser save, passkeys and their counter, backup restore and attachment upload all go through
   the same `finish` step.
+- **Clone** (`VaultService::save_clone`, `encrypt::prepare_clone`): a create request built from the edited draft and the
+  stored original, so what the draft does not model (unknown properties, password history) is
+  re-encrypted under the copy's own item key. Left out: passkeys, attachments, the archive date and any address that fails
+  its checksum. An unchanged password keeps its date (or the original's creation date) for the breached-sites report. The
+  original's revision must still be the one the draft was read from.
 - **Spec bump checklist** — run it whenever `tests/e2e/compose.yaml` moves to a new Vaultwarden release (or the
   bundled web vault changes):
   1. Find the web vault version Vaultwarden bundles, the `@bitwarden/sdk-internal` version it pins, and that

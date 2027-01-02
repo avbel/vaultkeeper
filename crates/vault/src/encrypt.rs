@@ -20,13 +20,17 @@ use crate::{
     Error, LoginName, Result, blob,
     keys::{KeyRing, WriteMode, copy_key, decrypt_text, encrypt_opt, encrypt_text},
     model::{
-        CLI_ACCESS_FIELD, CustomField, IdentityData, ItemData, ItemDraft, LINKED_FIELD, RecordData,
-        RecordKind,
+        CLI_ACCESS_FIELD, CustomField, IdentityData, ItemData, ItemDraft, ItemUri, LINKED_FIELD,
+        RecordData, RecordKind,
     },
     passthrough::{Rekey, carry, has_unverified_uri, is_keyed, uri_checksum},
     record,
     util::now_rfc3339,
 };
+
+mod clone;
+
+pub(crate) use clone::prepare_clone;
 
 const PASSWORD_HISTORY_LIMIT: usize = 5;
 const FIELD_HIDDEN: u8 = 1;
@@ -260,13 +264,17 @@ fn prepare_keyed(
     };
     let prepared = Prepared {
         request: build(draft, base, &item, organization_id)?,
-        collection_ids: draft
-            .collection_ids
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
+        collection_ids: collection_ids(draft),
     };
     Ok((prepared, item))
+}
+
+fn collection_ids(draft: &ItemDraft) -> Vec<String> {
+    draft
+        .collection_ids
+        .iter()
+        .map(ToString::to_string)
+        .collect()
 }
 
 /// The `/share` body that moves the personal item `base` (decrypted as `draft`) into
@@ -455,7 +463,7 @@ struct LoginParts<'a> {
     username: &'a str,
     password: &'a Zeroizing<String>,
     totp: &'a Zeroizing<String>,
-    uris: &'a [String],
+    uris: &'a [ItemUri],
 }
 
 fn login_request(login: &LoginParts<'_>, base: Option<&Cipher>, item: &ItemKeys) -> Result<Login> {
@@ -512,13 +520,14 @@ pub(crate) fn refuse_unverified_uris(request: &CipherRequest, key: &SymmetricKey
     Err(Error::UnverifiedAddress(LoginName(name.to_string())))
 }
 
-/// Blank URIs are dropped after pairing, so URI `i` keeps the match rule and extras of stored
-/// URI `i` even when an earlier one was cleared. Each gets a fresh checksum, as the official
+/// Blank URIs are dropped after pairing, so URI `i` keeps the extras of stored URI `i` even when
+/// an earlier one was cleared. Each gets a fresh checksum, as the official
 /// clients write one on every save.
 ///
 /// A stored URI that fails its checksum reads as blank, so a blank row over one is not the user
-/// clearing it: it goes back exactly as stored, neither lost nor given a valid checksum.
-fn login_uris(uris: &[String], base: Option<&Cipher>, item: &ItemKeys) -> Result<Vec<LoginUri>> {
+/// clearing it: it goes back exactly as stored, neither lost nor given a valid checksum. A clone
+/// leaves it out: under the clone's own item key it would have to be sealed anew.
+fn login_uris(uris: &[ItemUri], base: Option<&Cipher>, item: &ItemKeys) -> Result<Vec<LoginUri>> {
     let base_uris = base
         .and_then(|base| base.login.as_ref())
         .and_then(|login| login.uris.as_deref())
@@ -527,16 +536,18 @@ fn login_uris(uris: &[String], base: Option<&Cipher>, item: &ItemKeys) -> Result
     let mut saved = Vec::with_capacity(uris.len().max(base_uris.len()));
     for index in 0..uris.len().max(base_uris.len()) {
         let known = base_uris.get(index);
-        let uri = uris.get(index).map_or("", |uri| uri.trim());
+        let edited = uris.get(index);
+        let uri = edited.map_or("", |edited| edited.uri.trim());
         if !uri.is_empty() {
             saved.push(LoginUri {
                 uri: Some(encrypt_text(uri, &item.key)?),
-                r#match: known.and_then(|known| known.r#match),
+                r#match: edited.and_then(|edited| edited.match_rule),
                 uri_checksum: Some(uri_checksum(uri, &item.key)?),
                 extra: item.carry(known.map(|known| &known.extra))?,
             });
         } else if let Some(known) = known
             && keyed
+            && !item.rekeyed
             && has_unverified_uri(Some(std::slice::from_ref(known)), &item.key)?
         {
             saved.push(known.clone());
@@ -553,21 +564,13 @@ fn old_password(base: Option<&Cipher>, item: &ItemKeys) -> Result<Option<Zeroizi
     decrypt_text(login.password.as_deref(), old_key).map(Some)
 }
 
-/// The stored history, re-encrypted when the item key changed, plus the replaced password.
-/// A password that becomes current again (a restore from history) leaves the history.
+/// [`kept_history`] plus the replaced password.
 fn password_history(
     new_password: &str,
     base: Option<&Cipher>,
     item: &ItemKeys,
 ) -> Result<Option<Vec<PasswordHistory>>> {
-    let mut history = carried_history(base, item)?.unwrap_or_default();
-    if !new_password.is_empty() {
-        // An entry that does not decrypt cannot equal the new password; keep it as it is.
-        history.retain(|entry| {
-            decrypt_text(Some(&entry.password), &item.key)
-                .map_or(true, |plain| *plain != new_password)
-        });
-    }
+    let mut history = kept_history(new_password, base, item)?;
     if base.is_some_and(|base| base.view_password)
         && let Some(old) = old_password(base, item)?
         && !old.is_empty()
@@ -584,6 +587,24 @@ fn password_history(
         history.truncate(PASSWORD_HISTORY_LIMIT);
     }
     Ok((!history.is_empty()).then_some(history))
+}
+
+/// The stored history, re-encrypted when the item key changed. A password that becomes current
+/// again (a restore from history) leaves it.
+fn kept_history(
+    new_password: &str,
+    base: Option<&Cipher>,
+    item: &ItemKeys,
+) -> Result<Vec<PasswordHistory>> {
+    let mut history = carried_history(base, item)?.unwrap_or_default();
+    if !new_password.is_empty() {
+        // An entry that does not decrypt cannot equal the new password; keep it as it is.
+        history.retain(|entry| {
+            decrypt_text(Some(&entry.password), &item.key)
+                .map_or(true, |plain| *plain != new_password)
+        });
+    }
+    Ok(history)
 }
 
 fn carried_history(base: Option<&Cipher>, item: &ItemKeys) -> Result<Option<Vec<PasswordHistory>>> {
@@ -733,7 +754,7 @@ mod tests {
     };
 
     /// What the server would answer: the request's fields on the base cipher.
-    fn stored(request: &CipherRequest, id: &str) -> Cipher {
+    pub(super) fn stored(request: &CipherRequest, id: &str) -> Cipher {
         Cipher {
             id: id.into(),
             organization_id: request.organization_id.clone(),
@@ -966,6 +987,27 @@ mod tests {
                 .password_revision_date
                 .is_none()
         );
+    }
+
+    #[test]
+    fn a_match_rule_is_set_changed_and_cleared_by_the_draft() {
+        let keys = ring();
+        let base = login("l1", "GitHub", "octocat", "pass", &keys);
+        let draft = reveal::draft(&base, &keys).unwrap();
+        let rules = |picked: [Option<u8>; 2]| {
+            let mut draft = draft.clone();
+            if let ItemData::Login { uris, .. } = &mut draft.data {
+                for (saved, rule) in uris.iter_mut().zip(picked) {
+                    saved.match_rule = rule;
+                }
+            }
+            let request = prepare(&draft, Some(&base), &keys).unwrap().request;
+            let saved = request.login.unwrap().uris.unwrap();
+            [saved[0].r#match, saved[1].r#match]
+        };
+        assert_eq!(rules([Some(3), None]), [Some(3), None], "as stored");
+        assert_eq!(rules([None, Some(5)]), [None, Some(5)]);
+        assert_eq!(rules([Some(0), Some(1)]), [Some(0), Some(1)]);
     }
 
     #[test]
@@ -1206,7 +1248,7 @@ mod tests {
         stored_uris[1].r#match = Some(1);
         let mut draft = reveal::draft(&base, &keys).unwrap();
         if let ItemData::Login { uris, .. } = &mut draft.data {
-            uris[0] = String::new();
+            uris[0] = ItemUri::default();
         }
         let request = prepare(&draft, Some(&base), &keys).unwrap().request;
         let saved = request.login.unwrap().uris.unwrap();
@@ -1234,7 +1276,7 @@ mod tests {
         let ItemData::Login { uris, .. } = &mut draft.data else {
             panic!("login expected");
         };
-        assert_eq!(uris[0], "");
+        assert_eq!(uris[0].uri, "");
         assert!(matches!(
             reveal::reveal(&base, &keys, crate::model::CopyField::Uri, 0),
             Err(Error::NoSuchField)
@@ -1246,7 +1288,7 @@ mod tests {
         assert_eq!(saved.uri_checksum, stored.uri_checksum);
 
         if let ItemData::Login { uris, .. } = &mut draft.data {
-            uris[0] = "https://github.com".to_owned();
+            uris[0] = "https://github.com".into();
         }
         let request = prepare(&draft, Some(&base), &keys).unwrap().request;
         let item = keys.cipher_key(&base).unwrap();

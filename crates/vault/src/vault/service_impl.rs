@@ -186,6 +186,10 @@ impl VaultService for Vault {
         self.inner.save(id, draft).await
     }
 
+    async fn save_clone(&self, source: &ItemId, draft: ItemDraft) -> Result<ItemId> {
+        self.inner.save_clone(source, draft).await
+    }
+
     fn attachments(&self, id: &ItemId) -> Result<Vec<AttachmentView>> {
         self.inner.attachment_views(id)
     }

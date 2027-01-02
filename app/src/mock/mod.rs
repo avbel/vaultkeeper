@@ -64,6 +64,10 @@ pub enum MockCall {
         id: Option<ItemId>,
         name: String,
     },
+    SaveClone {
+        source: ItemId,
+        name: String,
+    },
     AssignCollections {
         id: ItemId,
         organization_id: String,

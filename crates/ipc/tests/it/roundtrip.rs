@@ -512,6 +512,11 @@ async fn writes_attachments_folders_and_ssh_keys_round_trip() {
     assert_eq!(saved, id("item-001"));
     let created = vault.save(None, draft()).await.expect("create");
     assert_eq!(created, id("item-new"));
+    let copy = vault
+        .save_clone(&id("item-001"), draft())
+        .await
+        .expect("clone");
+    assert_eq!(copy, id("item-clone"));
 
     assert_eq!(
         vault.attachments(&id("item-001")).expect("list"),
@@ -573,6 +578,7 @@ async fn writes_attachments_folders_and_ssh_keys_round_trip() {
         [
             "save item-001 Bank hunter2 fields=1",
             "save new Bank hunter2 fields=1",
+            "save_clone item-001 Bank rules=[Some(3)]",
             "attachments item-001",
             "download item-001 a1 /tmp/out/ré port.pdf",
             "upload item-001 /tmp/in/scan.png",

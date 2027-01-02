@@ -517,7 +517,7 @@ pub(super) fn new_login(host: &str, origin: &str, username: &str, password: &str
             username: username.to_owned(),
             password: Zeroizing::new(password.to_owned()),
             totp: Zeroizing::default(),
-            uris: vec![origin.to_owned()],
+            uris: vec![origin.into()],
         },
         revision_date: None,
         passkey: None,

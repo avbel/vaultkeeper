@@ -13,7 +13,7 @@ use vk_vault::{
 };
 use zeroize::Zeroizing;
 
-use super::{App, handler, reprompt::Pending};
+use super::{App, handler, manager_edit::SaveTarget, reprompt::Pending};
 use crate::{
     detail::MASK,
     ui::{HistoryRow, ManagerWindow},
@@ -247,10 +247,14 @@ impl<S: VaultService> App<S> {
         if !self.require_online() {
             return;
         }
-        self.save_item(Some(id), draft, |app, result| match result {
-            Ok(_) => app.toast(vk_i18n::msg("history-password-restored"), false),
-            Err(error) => app.toast(viewmodel::error_text(error), true),
-        });
+        self.save_item(
+            SaveTarget::Existing(id),
+            draft,
+            |app, result| match result {
+                Ok(_) => app.toast(vk_i18n::msg("history-password-restored"), false),
+                Err(error) => app.toast(viewmodel::error_text(error), true),
+            },
+        );
     }
 }
 
@@ -353,7 +357,7 @@ mod tests {
                 username: "octocat".to_owned(),
                 password: Zeroizing::new("current".to_owned()),
                 totp: Zeroizing::new("JBSWY3DPEHPK3PXP".to_owned()),
-                uris: vec!["https://github.com".to_owned()],
+                uris: vec!["https://github.com".into()],
             },
             revision_date: Some(Arc::from("rev-1")),
             passkey: None,
@@ -364,7 +368,7 @@ mod tests {
                 username: "octocat".to_owned(),
                 password: Zeroizing::new("older".to_owned()),
                 totp: Zeroizing::new("JBSWY3DPEHPK3PXP".to_owned()),
-                uris: vec!["https://github.com".to_owned()],
+                uris: vec!["https://github.com".into()],
             },
             ..draft.clone()
         };
