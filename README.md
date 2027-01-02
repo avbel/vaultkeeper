@@ -96,7 +96,7 @@ spike's window was dropped). See the "Step 0 result" section of
 - Auto-type of username and password into the previous app (key presses, no clipboard)
 - SSH agent for the vault's SSH keys, with approval prompts, optional biometric verification, time-limited "don't ask again" approvals per key (5 minutes to until lock), and per-key "Use without approval"
 - [CLI access](#cli-access): read individual logins you choose to share (TOTP codes included), inject `vk://` secrets into commands with `vaultkeeper run`, check, lock and sync the vault, generate passwords, and create Sends
-- Chrome, Edge and Firefox extension that fills logins, passkeys, and bank cards (with explicit confirmation) and saves new logins through native Vaultkeeper windows (see `docs/USAGE.md`)
+- Chrome, Edge and Firefox extension that fills logins, passkeys, and bank cards (with explicit confirmation) and saves new logins through native Vaultkeeper windows (see `docs/USAGE.md`); Safari on macOS fills logins
 - Two-step login: authenticator app, email, Duo (Universal Prompt), YubiKey OTP, recovery codes, and hardware security keys over USB, NFC, and Bluetooth (Linux and macOS)
 - Quick unlock with Touch ID on macOS or Windows Hello on Windows, or with a PIN on every platform (five wrong PINs
   turn it off)
@@ -195,6 +195,10 @@ Install the Vaultkeeper extension from the Chrome Web Store (Chrome and Edge) or
 [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/vaultkeeper-app/) and turn on browser integration in the
 app's settings. Each GitHub release also carries a Mozilla-signed `vaultkeeper-firefox-v<version>.xpi`: open it in
 Firefox to install the add-on without the store (its version ends in `.1`; install a newer release's `.xpi` to update it).
+
+On macOS the Safari extension comes inside the Vaultkeeper app (0.12.4 or newer), with nothing to download. Keep the app
+in the Applications folder, turn on *Use with Safari* in Settings → Browsers, then tick Vaultkeeper in Safari → Settings
+→ Extensions. Passkeys stay with Safari.
 
 Each release lists SHA-256 checksums in `SHA256SUMS`.
 
@@ -368,7 +372,8 @@ Cargo workspace (Rust edition 2024):
 | `crates/vault` | Session state, encrypted cache, decrypted views and vault operations |
 | `crates/webauthn` | WebAuthn client data and the software authenticator for vault passkeys |
 | `crates/win` | Windows security helpers (SDDL, named pipes) |
-| `browsers/` | The Chrome, Edge and Firefox extension (TypeScript) |
+| `browsers/` | The Chrome, Edge, Firefox and Safari extension (TypeScript) |
+| `packaging/macos/safari` | The app extension that connects Safari to the app (Swift) |
 | `vendor/ssh_agent` | Vendored from Bitwarden's clients repository, with patches listed in `vendor/PATCHES.md` |
 | `vendor/secure_memory` | Vendored from Bitwarden's clients repository |
 

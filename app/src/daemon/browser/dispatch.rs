@@ -32,6 +32,7 @@ use super::{
     auth::{authenticate, connection_browser},
     choices::ChoiceStore,
     fill::{self, CardFillRequest, FillRequest, Filled, FilledCard, Via},
+    ids,
     limits::Limits,
     pairing::{Pairing, PairingStore},
     passkey::{self, PasskeyCeremony, PasskeyRequest, PasskeyVerification},
@@ -347,6 +348,7 @@ pub async fn serve<H: BrowserHost + 'static, F: FillFlow + 'static>(
     let caller = match hello.caller {
         Caller::Chromium { origin } => origin,
         Caller::Firefox { extension_id } => extension_id,
+        Caller::Safari => ids::SAFARI_CALLER.to_owned(),
     };
     let browser = browser_kind.display_name();
     let (completions, mut completed) = mpsc::channel(1);

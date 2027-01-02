@@ -1,7 +1,7 @@
 # Privacy policy
 
-Applies to the Vaultkeeper desktop app and the Vaultkeeper browser extension for Chrome and other Chromium-based browsers, and Firefox. Last updated
-2026-12-16.
+Applies to the Vaultkeeper desktop app and the Vaultkeeper browser extension for Chrome and other Chromium-based browsers, Firefox, and Safari. Last updated
+2027-01-01.
 
 ## Summary
 
@@ -11,7 +11,8 @@ from you.
 ## Browser extension
 
 The extension is a thin client for the Vaultkeeper app on the same computer. It talks only to that app, through the
-browser's native messaging, and never sends anything over the network.
+browser's native messaging (in Safari, through the app extension inside the Vaultkeeper app), and never sends
+anything over the network.
 
 What it handles, and only to fill or save logins:
 

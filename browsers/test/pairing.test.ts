@@ -152,3 +152,14 @@ describe("base64 and caller", () => {
     expect(store.saved).toBe(2);
   });
 });
+
+describe("callerString in Safari", () => {
+  it("is the fixed app-extension caller whatever the runtime id", () => {
+    expect(
+      callerString({
+        id: "org.example.ext (TEAM)",
+        getURL: (p) => `safari-web-extension://uuid${p}`,
+      }),
+    ).toBe("org.vaultkeeper.safari");
+  });
+});

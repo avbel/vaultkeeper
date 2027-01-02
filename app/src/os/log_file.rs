@@ -27,9 +27,8 @@ const DIR_MODE: u32 = 0o700;
 /// `$VAULTKEEPER_TEST_DATA_DIR/logs` instead, so test runs leave the real logs alone.
 #[must_use]
 pub fn log_dir() -> Option<PathBuf> {
-    #[cfg(feature = "vw-it")]
-    if let Some(dir) = std::env::var_os("VAULTKEEPER_TEST_DATA_DIR") {
-        return Some(PathBuf::from(dir).join("logs"));
+    if let Some(dir) = super::layout::isolated_dir() {
+        return Some(dir.join("logs"));
     }
     #[cfg(windows)]
     {

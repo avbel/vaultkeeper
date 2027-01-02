@@ -9,6 +9,7 @@ import type {
 import { webOrigin, webPath } from "../shared/origin.ts";
 import type { RequestMap, RequestType, Theme } from "../shared/protocol.ts";
 import { NativeError } from "./native.ts";
+import type { RequestOptions } from "./session.ts";
 
 export interface SenderLike {
   id?: string | undefined;
@@ -40,6 +41,7 @@ export interface RouterDeps {
     request<T extends RequestType>(
       type: T,
       fields: RequestMap[T]["fields"],
+      options?: RequestOptions,
     ): Promise<RequestMap[T]["result"]>;
     readonly theme: Theme;
     readonly status: { phase: string; state?: string | null };
@@ -131,13 +133,17 @@ export function createRouter(deps: RouterDeps) {
       return autoRefused(nonce);
     }
     try {
-      const result = await deps.session.request("fill", {
-        origin: from.origin,
-        path: from.path,
-        choose: message.choose,
-        auto: message.auto,
-        fields: message.fields,
-      });
+      const result = await deps.session.request(
+        "fill",
+        {
+          origin: from.origin,
+          path: from.path,
+          choose: message.choose,
+          auto: message.auto,
+          fields: message.fields,
+        },
+        { reconnect: !message.auto },
+      );
       const tab = await deps.getTab(from.tabId);
       if (webOrigin(tab.url) !== from.origin) {
         return null;

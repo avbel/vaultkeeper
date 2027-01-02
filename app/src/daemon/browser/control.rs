@@ -4,25 +4,33 @@ use std::{
     future::Future,
     path::PathBuf,
     sync::{Arc, atomic::AtomicBool},
+    time::Duration,
 };
 
 use anyhow::{Context, bail};
 use tokio::{
-    sync::{Mutex, mpsc},
+    sync::{Mutex, Semaphore, mpsc},
     task::JoinSet,
 };
 use vk_ipc::{
     SameExecutable,
-    browser::{BrowserConnection, BrowserServeOptions, BrowserServerHandle, serve_browser},
+    browser::{
+        BrowserConnection, BrowserServeOptions, BrowserServerHandle, BrowserSource, serve_browser,
+    },
     transport::Endpoint,
 };
 
-use super::pairing::PairingStore;
+use super::{
+    pairing::PairingStore,
+    safari_listener::{SafariListener, SafariOptions},
+};
 
 const MAX_SESSIONS: usize = 4;
+const SOCKET_CHECK: Duration = Duration::from_secs(60);
 
 pub struct BrowserControl {
     _server: BrowserServerHandle,
+    safari: Option<SafariListener>,
     connections: mpsc::Receiver<BrowserConnection>,
     store: Arc<Mutex<PairingStore>>,
 }
@@ -35,6 +43,7 @@ impl BrowserControl {
         socket: Endpoint,
         store_path: PathBuf,
         allow_unverified: Arc<AtomicBool>,
+        safari: Option<SafariOptions>,
     ) -> anyhow::Result<Self> {
         if let Some(reason) = crate::browser_status::start_blocker() {
             bail!("browser integration refused: {reason}");
@@ -42,20 +51,27 @@ impl BrowserControl {
         let store = PairingStore::load(&store_path).context("load browser pairings")?;
         let verifier = SameExecutable::current().context("identify browser host executable")?;
         let (sender, connections) = mpsc::channel(4);
+        let slots = Arc::new(Semaphore::new(MAX_SESSIONS));
         let server = serve_browser(
             socket,
             BrowserServeOptions {
+                source: BrowserSource::NativeHost,
                 verifier: Arc::new(verifier),
                 require_verified_parent: !dev_browser_enabled(),
                 allow_unverified,
-                max_connections: MAX_SESSIONS,
+                slots: Arc::clone(&slots),
             },
-            sender,
+            sender.clone(),
         )
         .await
         .context("start browser listener")?;
+        let mut safari = safari.map(|options| SafariListener::new(options, slots, sender));
+        if let Some(safari) = &mut safari {
+            safari.follow_switch().await;
+        }
         Ok(Self {
             _server: server,
+            safari,
             connections,
             store: Arc::new(Mutex::new(store)),
         })
@@ -73,8 +89,19 @@ impl BrowserControl {
         Fut: Future<Output = ()> + Send + 'static,
     {
         let mut sessions = JoinSet::new();
+        let mut socket_check = tokio::time::interval(SOCKET_CHECK);
         loop {
             tokio::select! {
+                _ = socket_check.tick(), if self.safari.is_some() => {
+                    if let Some(safari) = &mut self.safari {
+                        safari.check_socket().await;
+                    }
+                }
+                () = safari_switched(&mut self.safari) => {
+                    if let Some(safari) = &mut self.safari {
+                        safari.follow_switch().await;
+                    }
+                }
                 connection = self.connections.recv() => {
                     let Some(connection) = connection else {
                         break;
@@ -93,6 +120,13 @@ impl BrowserControl {
                 Some(result) = sessions.join_next() => report_session_end(result),
             }
         }
+    }
+}
+
+async fn safari_switched(safari: &mut Option<SafariListener>) {
+    match safari {
+        Some(safari) => safari.switched().await,
+        None => std::future::pending().await,
     }
 }
 
@@ -127,6 +161,7 @@ mod tests {
             Endpoint::path(socket.clone()),
             dir.path().join("browsers.json"),
             Arc::new(AtomicBool::new(false)),
+            None,
         )
         .await
         .expect("start");
@@ -185,6 +220,7 @@ mod tests {
             Endpoint::path(socket.clone()),
             store.clone(),
             Arc::clone(&allow_unverified),
+            None,
         )
         .await
         .expect("start");
@@ -193,9 +229,14 @@ mod tests {
         assert!(!socket.exists());
         std::fs::write(&store, b"not json").expect("corrupt store");
         assert!(
-            BrowserControl::start(Endpoint::path(socket.clone()), store, allow_unverified)
-                .await
-                .is_err()
+            BrowserControl::start(
+                Endpoint::path(socket.clone()),
+                store,
+                allow_unverified,
+                None
+            )
+            .await
+            .is_err()
         );
         assert!(!socket.exists());
     }

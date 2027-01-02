@@ -11,7 +11,8 @@ import {
 } from "./gen-locales.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const TARGETS = ["chrome", "firefox"];
+const ALL_TARGETS = ["chrome", "firefox", "safari"];
+const DEFAULT_TARGETS = ["chrome", "firefox"];
 // RELEASE=1 minifies the Chrome bundles for the packages in release/. Firefox is never minified:
 // AMO reviewers read the shipped code, and a readable bundle shortens the human review.
 const MINIFY = process.env.RELEASE === "1";
@@ -21,8 +22,18 @@ const MINIFIED_TARGETS = new Set(["chrome"]);
 const ENTRIES = [
   { entry: "src/background/index.ts", file: "background.js", format: "es" },
   { entry: "src/content/index.ts", file: "content.js", format: "iife", optional: true },
-  { entry: "src/passkey/page.ts", file: "passkey-page.js", format: "iife" },
-  { entry: "src/passkey/relay.ts", file: "passkey-relay.js", format: "iife" },
+  {
+    entry: "src/passkey/page.ts",
+    file: "passkey-page.js",
+    format: "iife",
+    excludeTargets: ["safari"],
+  },
+  {
+    entry: "src/passkey/relay.ts",
+    file: "passkey-relay.js",
+    format: "iife",
+    excludeTargets: ["safari"],
+  },
   { entry: "src/ui/popup.ts", file: "popup.js", format: "es" },
 ];
 
@@ -40,6 +51,18 @@ export function workspaceVersion(cargoToml) {
     throw new Error("no version in [workspace.package] of Cargo.toml");
   }
   return version[1];
+}
+
+export function entriesFor(target) {
+  return ENTRIES.filter((spec) => !spec.excludeTargets?.includes(target));
+}
+
+export function selectTargets(names) {
+  const unknown = names.filter((name) => !ALL_TARGETS.includes(name));
+  if (unknown.length > 0) {
+    throw new Error(`unknown target ${unknown.join(", ")}; expected ${ALL_TARGETS.join(", ")}`);
+  }
+  return names.length > 0 ? names : DEFAULT_TARGETS;
 }
 
 export function mergeManifest(base, target, version) {
@@ -78,7 +101,7 @@ async function buildTarget(target) {
     readJson(`manifest.${target}.json`),
     workspaceVersion(readFileSync(resolve(root, "../Cargo.toml"), "utf8")),
   );
-  for (const spec of ENTRIES) {
+  for (const spec of entriesFor(target)) {
     if (spec.optional && !existsSync(resolve(root, spec.entry))) {
       console.warn(`skipping ${spec.entry}: not found, dropping content_scripts from the manifest`);
       delete manifest.content_scripts;
@@ -103,7 +126,7 @@ async function buildTarget(target) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  for (const target of TARGETS) {
+  for (const target of selectTargets(process.argv.slice(2))) {
     await buildTarget(target);
   }
 }

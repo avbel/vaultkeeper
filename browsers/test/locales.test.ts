@@ -63,10 +63,12 @@ describe("extension locales", () => {
     ).toThrow(/unsupported Fluent expression/);
   });
 
-  it("references every key in src/ or manifest.base.json", () => {
+  it("references every key in src/ or a manifest", () => {
     const root = resolve(EN_TS_PATH, "../../..");
     const srcText = collectSourceText(resolve(root, "src"));
-    const manifestText = readFileSync(resolve(root, "manifest.base.json"), "utf8");
+    const manifestText = ["base", "chrome", "firefox", "safari"]
+      .map((name) => readFileSync(resolve(root, `manifest.${name}.json`), "utf8"))
+      .join("\n");
     for (const key of Object.keys(EN_MESSAGES)) {
       const used = srcText.includes(`"${key}"`) || manifestText.includes(`__MSG_${key}__`);
       expect(used, `unused locale key: ${key}`).toBe(true);

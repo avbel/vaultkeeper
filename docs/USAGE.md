@@ -26,6 +26,11 @@ codesign prompt rejects even the correct password. If your certificate was made 
 script (which trusted `codesign` without a prompt), run `scripts/make-signing-cert.sh --recreate`
 once; Vaultkeeper then asks one more time for its keychain items after the next build.
 
+**Safari.** A Developer ID build contains the Safari extension, so it needs pnpm and the packages in
+`browsers/` (`pnpm -C browsers install --frozen-lockfile`); `VAULTKEEPER_SAFARI=0` leaves the
+extension out. Safari lists the extension only once the app is notarized (`scripts/notarize.sh`), or
+while *Allow unsigned extensions* is on in its Developer settings.
+
 The app has no Dock icon. It lives in the menu bar; a Dock icon appears only while the vault
 window is open.
 
@@ -479,6 +484,11 @@ decision and every prompt are in Vaultkeeper's own windows.
    other stores first). Then open its popup. The first connection opens a
    *Connect <browser>?* window with a code. Check that it matches the code in the extension popup,
    then click *Connect*. *Deny* is the default; Return does not approve.
+
+   **Safari** (macOS) needs no download: its extension comes with the app, which must be in the Applications folder. Turn on *Use with Safari*, then tick
+   Vaultkeeper in Safari → Settings → Extensions, and click its toolbar button. Safari asks for each website whether
+   the extension may read it; *Always Allow on This Website* is enough to fill there, and pairing needs no website at
+   all. Passkeys are left to Safari.
 3. **Fill:** click the Vaultkeeper icon in a login field, press ⌘⇧L, or use the popup's *Fill this
    page*. A native window lists the logins saved for the site; pick one with the arrows and Return.
    When only one login matches the site it is filled at once, with no window, once you have picked a

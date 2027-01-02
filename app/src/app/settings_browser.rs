@@ -4,6 +4,7 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use slint::{ModelRc, VecModel};
+use vk_ipc::browser::protocol::KnownBrowser;
 use vk_vault::VaultService;
 
 use super::{App, handler};
@@ -76,6 +77,21 @@ fn detected_rows(installed: &[ManifestBrowser], settings: &Settings) -> Vec<Dete
         .collect()
 }
 
+/// Safari has no manifest to write, so it is not in `ManifestBrowser::ALL`; its row comes after
+/// those.
+fn safari_index() -> i32 {
+    i32::try_from(ManifestBrowser::ALL.len()).unwrap_or(i32::MAX)
+}
+
+fn safari_row(settings: &Settings) -> DetectedBrowserRow {
+    DetectedBrowserRow {
+        index: safari_index(),
+        name: KnownBrowser::Safari.display_name().into(),
+        note: vk_i18n::t("settings-browser-safari-note").into(),
+        on: settings.browser_safari,
+    }
+}
+
 fn browser_at(index: i32) -> Option<ManifestBrowser> {
     ManifestBrowser::ALL
         .get(usize::try_from(index).ok()?)
@@ -112,9 +128,12 @@ impl<S: VaultService> App<S> {
     pub(super) fn fill_browser_settings(&self, window: &SettingsWindow, settings: &Settings) {
         show_state(window, settings);
         let installed = self.hooks.browsers.installed();
-        window.set_detected_browsers(ModelRc::new(VecModel::from(detected_rows(
-            &installed, settings,
-        ))));
+        let safari = crate::os::safari::is_bundled().then(|| safari_row(settings));
+        let rows: Vec<_> = detected_rows(&installed, settings)
+            .into_iter()
+            .chain(safari)
+            .collect();
+        window.set_detected_browsers(ModelRc::new(VecModel::from(rows)));
         window.set_browser_unverified(settings.browser_unverified);
         window.set_browser_biometric(settings.browser_touch_id);
         window.set_browser_save_prompts(settings.browser_save_prompts);
@@ -169,6 +188,8 @@ impl<S: VaultService> App<S> {
         window.on_browser_install_toggled(handler!(self, |app, index, enabled| {
             if let Some(browser) = browser_at(index) {
                 app.update_settings(|settings| *browser.switch_mut(settings) = enabled);
+            } else if index == safari_index() {
+                app.update_settings(|settings| settings.browser_safari = enabled);
             }
         }));
         window.on_browser_unverified_toggled(handler!(self, |app, enabled| {
@@ -278,6 +299,20 @@ mod tests {
             assert_eq!(match_mode(match_index(mode)), mode);
         }
         assert_eq!(match_mode(7), BrowserMatch::Domain);
+    }
+
+    #[test]
+    fn the_safari_row_follows_its_switch_and_points_at_no_other_browser() {
+        let on = Settings {
+            browser_safari: true,
+            ..Settings::default()
+        };
+        assert!(safari_row(&on).on);
+        let row = safari_row(&Settings::default());
+        assert!(!row.on);
+        assert_eq!(row.name, "Safari");
+        assert!(!row.note.is_empty());
+        assert_eq!(browser_at(row.index), None);
     }
 
     #[test]

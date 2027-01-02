@@ -1486,6 +1486,7 @@ settings-browser-last-used = Использован: { $time }
 settings-browser-never-used = Не использовался
 settings-browser-not-used-since-update = Не использовался после обновления
 settings-browser-unverifiable = Нельзя проверить в этой системе: подключается, только если разрешены непроверенные браузеры
+settings-browser-safari-note = Также включите { -app-name } в Safari → Настройки → Расширения
 
 ## Settings — General, Appearance, SSH, CLI, Security
 settings-tray-icon-label = Значок в трее
@@ -1745,6 +1746,7 @@ daemon-ssh-purpose-forwarded = { $signing } через пересылку аге
 daemon-ssh-purpose-agent-forwarding = пересылка агента
 daemon-ssh-start-failed = Не удалось запустить агент SSH: { $error }
 daemon-browser-start-failed = Не удалось запустить интеграцию с браузерами: { $error }
+daemon-safari-socket-taken = Возможно, другая программа вмешивается в соединение с Safari. Если сообщение появится снова, отключите Safari в настройках браузеров.
 daemon-browser-unverified = непроверенный браузер
 daemon-browser-reason-fill-card = заполнить карту ({ $browser })
 daemon-browser-reason-passkey = использовать passkey ({ $browser })

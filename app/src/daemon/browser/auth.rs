@@ -18,6 +18,7 @@ use vk_ipc::{
 use zeroize::Zeroizing;
 
 use super::{
+    ids,
     pairing::{PairingStore, fingerprint},
     request,
     session::{PairingSession, Proof},
@@ -35,7 +36,7 @@ pub(super) fn connection_browser(hello: &HostHello) -> Option<KnownBrowser> {
         {
             Some(KnownBrowser::Firefox)
         }
-        None => Some(KnownBrowser::unverified(&hello.caller)),
+        None => KnownBrowser::unverified(&hello.caller),
     }
 }
 
@@ -57,6 +58,7 @@ where
     let caller = match &connection.hello.caller {
         Caller::Chromium { origin } => origin.clone(),
         Caller::Firefox { extension_id } => extension_id.clone(),
+        Caller::Safari => ids::SAFARI_CALLER.to_owned(),
     };
     let mut pairing = PairingSession::new(caller.clone(), browser);
     let (hello_id, protocol, public_key) =

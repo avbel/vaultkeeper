@@ -37,6 +37,7 @@ use crate::{
         manifests::{self, ExtensionIds, ManifestBrowser, Outcome},
         pairing::PairingStore,
         passkey::PasskeyVerification,
+        safari_listener::{SafariOptions, SafariProblem},
         save::{Outcome as SaveOutcome, SaveError, SaveManager, SaveSettings},
         usage::UsageStore,
     },
@@ -79,6 +80,7 @@ pub(super) struct BrowserState {
     pair_prompts: std::sync::Mutex<VecDeque<Instant>>,
     /// The listener reads it at every handshake, so the setting needs no restart.
     allow_unverified: Arc<AtomicBool>,
+    safari_enabled: watch::Sender<bool>,
 }
 
 impl BrowserState {
@@ -106,6 +108,7 @@ impl BrowserState {
             account: std::sync::Mutex::new(None),
             pair_prompts: std::sync::Mutex::new(VecDeque::new()),
             allow_unverified: Arc::new(AtomicBool::new(false)),
+            safari_enabled: watch::Sender::new(false),
         }
     }
 }
@@ -132,10 +135,11 @@ fn app_support(data_dir: &std::path::Path) -> PathBuf {
 /// identity has "Allow unverified browsers" for its switch. Read on every request, so turning a
 /// switch off stops the browser's open sessions too.
 fn browser_enabled(settings: &Settings, browser: KnownBrowser) -> bool {
-    let switched_on = ManifestBrowser::for_identity(browser)
-        .map_or(settings.browser_unverified, |target| {
-            target.switch(settings)
-        });
+    let switched_on = match ManifestBrowser::for_identity(browser) {
+        Some(target) => target.switch(settings),
+        None if browser == KnownBrowser::Safari => settings.browser_safari,
+        None => settings.browser_unverified,
+    };
     settings.browser_integration && switched_on
 }
 
@@ -158,6 +162,11 @@ impl Daemon {
         self.browser
             .allow_unverified
             .store(wanted && settings.browser_unverified, Ordering::SeqCst);
+        let safari = browser_enabled(&settings, KnownBrowser::Safari);
+        crate::os::safari::publish_enabled(safari);
+        self.browser
+            .safari_enabled
+            .send_if_modified(|enabled| std::mem::replace(enabled, safari) != safari);
         let (present, running) = {
             let run = guard(&self.browser.run);
             (
@@ -202,10 +211,17 @@ impl Daemon {
                 let _ = previous.await;
             }
             let socket = browser_endpoint(&daemon.data_dir);
+            let warned = Arc::clone(&daemon);
+            let safari = crate::os::safari::is_bundled().then(|| SafariOptions {
+                enabled: daemon.browser.safari_enabled.subscribe(),
+                locate: crate::os::safari::extension,
+                on_problem: Arc::new(move |problem| warned.safari_problem(problem)),
+            });
             let control = match BrowserControl::start(
                 socket,
                 daemon.data_dir.join(BROWSER_PAIRINGS_FILE),
                 Arc::clone(&daemon.browser.allow_unverified),
+                safari,
             )
             .await
             {
@@ -246,6 +262,16 @@ impl Daemon {
             text: vk_i18n::msg("daemon-browser-start-failed").with("error", format!("{error:#}")),
             error: true,
         });
+    }
+
+    fn safari_problem(self: &Arc<Self>, problem: SafariProblem) {
+        let text = match problem {
+            SafariProblem::Taken => vk_i18n::msg("daemon-safari-socket-taken"),
+            SafariProblem::NotStarted(error) => {
+                vk_i18n::msg("daemon-browser-start-failed").with("error", error)
+            }
+        };
+        self.send_command(UiCommand::Toast { text, error: true });
     }
 
     /// Installs the manifests of the enabled browsers, restores tampered ones and removes the
@@ -804,6 +830,19 @@ mod tests {
             *browser.switch_mut(&mut settings) = true;
         }
         settings
+    }
+
+    #[test]
+    fn safari_follows_its_own_switch_and_not_the_unverified_one() {
+        let mut settings = Settings {
+            browser_unverified: true,
+            ..on()
+        };
+        assert!(!browser_enabled(&settings, KnownBrowser::Safari));
+        settings.browser_safari = true;
+        assert!(browser_enabled(&settings, KnownBrowser::Safari));
+        settings.browser_integration = false;
+        assert!(!browser_enabled(&settings, KnownBrowser::Safari));
     }
 
     #[test]

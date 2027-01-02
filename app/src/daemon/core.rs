@@ -1227,6 +1227,7 @@ impl Daemon {
 fn browser_settings_changed(previous: &Settings, current: &Settings) -> bool {
     previous.browser_integration != current.browser_integration
         || previous.browser_unverified != current.browser_unverified
+        || previous.browser_safari != current.browser_safari
         || ManifestBrowser::ALL
             .into_iter()
             .any(|browser| browser.switch(previous) != browser.switch(current))

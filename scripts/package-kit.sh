@@ -9,8 +9,9 @@ CHROME_ZIP="browsers/release/vaultkeeper-chrome-$VERSION.zip"
 FIREFOX_XPI="browsers/release/vaultkeeper-firefox-$VERSION.xpi"
 
 if [ "${1:-}" != "--no-build" ]; then
-  scripts/bundle-macos.sh
+  # The app contains the Safari extension, which needs the packages too.
   (cd browsers && pnpm install --frozen-lockfile && pnpm run package)
+  scripts/bundle-macos.sh
 fi
 [ -d target/bundle/Vaultkeeper.app ] || { echo "missing target/bundle/Vaultkeeper.app" >&2; exit 1; }
 [ -f "$CHROME_ZIP" ] || { echo "missing $CHROME_ZIP" >&2; exit 1; }

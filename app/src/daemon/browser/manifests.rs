@@ -43,7 +43,7 @@ pub fn root(data_dir: &Path) -> PathBuf {
     if cfg!(windows) {
         return data_dir.to_path_buf();
     }
-    if cfg!(feature = "vw-it") {
+    if cfg!(any(feature = "vw-it", feature = "safari-prototype")) {
         return isolated();
     }
     if cfg!(target_os = "linux") {

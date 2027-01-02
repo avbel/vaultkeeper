@@ -4,6 +4,7 @@ export const EN_MESSAGES = {
   ext_short_name: "Vaultkeeper",
   ext_description:
     "Fill logins and passkeys from the Vaultkeeper app and offer to save new passwords.",
+  ext_description_safari: "Fill logins from the Vaultkeeper app and offer to save new passwords.",
   command_fill_description: "Fill this page with Vaultkeeper",
   context_menu_fill: "Fill with Vaultkeeper",
   context_menu_choose: "Choose another login…",
@@ -45,6 +46,14 @@ export const EN_MESSAGES = {
   unavailable_unverified_parent_text: "Vaultkeeper could not verify this browser.",
   unavailable_unverified_parent_hint:
     "Settings → Browsers → Allow unverified browsers lets it connect, with weaker security.",
+  unavailable_app_unreadable_text: "Safari cannot check the Vaultkeeper app where it is now.",
+  unavailable_app_unreadable_hint:
+    "Move Vaultkeeper to the Applications folder, then reopen it and Safari.",
+  unavailable_untrusted_daemon_text: "Another program answered in place of Vaultkeeper.",
+  unavailable_untrusted_daemon_hint:
+    "Nothing was sent to it. Quit Vaultkeeper, then open it again.",
+  unavailable_untrusted_extension_text: "Vaultkeeper did not recognize its Safari extension.",
+  unavailable_untrusted_extension_hint: "Quit Safari and Vaultkeeper, then open both again.",
   toast_locked: "Vaultkeeper is locked",
   toast_no_login: "No login chosen",
   toast_no_card: "No card chosen",

@@ -60,7 +60,11 @@ impl TestOverrides {
 
     #[cfg(not(feature = "vw-it"))]
     fn from_env() -> Self {
-        Self::default()
+        Self {
+            keychain_prefix: cfg!(feature = "safari-prototype")
+                .then(|| "safari-prototype".to_owned()),
+            ..Self::default()
+        }
     }
 }
 
@@ -336,8 +340,16 @@ pub fn run(launch: Launch, wait_for: Option<i32>) -> anyhow::Result<()> {
     {
         tracing::warn!(pid, "the previous vaultkeeper is still running");
     }
+    // Before the launch becomes a tray one: only the login item itself may be pointed here.
     refresh_shell_entries(launch);
+    let from_safari = launch == Launch::Manager && crate::os::safari::take_launch_request();
+    let launch = if from_safari { Launch::Tray } else { launch };
     let (data_dir, socket_dir) = prepare_dirs()?;
+    // A forwarded launch always shows the Manager, which nobody asked for here.
+    #[cfg(target_os = "macos")]
+    if from_safari && single_instance::running_in(&socket_dir) {
+        return Ok(());
+    }
     let (forward_tx, forward_rx) = std::sync::mpsc::channel();
     let Some(instance) =
         acquire_instance(&socket_dir, launch, launch_token.as_deref(), forward_tx)?

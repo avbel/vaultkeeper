@@ -31,7 +31,7 @@ The repo `vaultkeeper` is empty (no commits yet). Step 1 copies this document to
   - PIN comes later.
 - **SSH + Touch ID:** an optional setting, global or per key, that makes a sign request need Touch ID
   (an `LAContext` biometrics check) instead of or as well as the Approve button.
-- **Browser integration (Chrome, Firefox):** see `BROWSERS.md` for the plan and verified facts.
+- **Browser integration (Chrome, Firefox, Safari):** see `BROWSERS.md` for the plan and verified facts.
   - D1: the native messaging host is the same `vaultkeeper` binary in a host mode, so the daemon admits it by cdhash.
   - D2: a second socket, `browser.sock`, with its own narrow protocol; `ui.sock` is never exposed to browsers.
   - D3: the picker is a native window; the extension never receives a list of logins and a credential leaves the app only after a click there.

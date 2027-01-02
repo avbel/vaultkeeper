@@ -63,6 +63,7 @@ function shieldSvg(): SVGSVGElement {
 export interface IconOptions {
   shadowMode?: "open" | "closed";
   isTrusted?: (event: Event) => boolean;
+  edgeInset?: number;
 }
 
 export interface MenuChoice {
@@ -84,6 +85,7 @@ export interface Icon {
 
 export function createIcon(options: IconOptions = {}): Icon {
   const trusted = options.isTrusted ?? ((event: Event) => event.isTrusted);
+  const edgeInset = options.edgeInset ?? EDGE_INSET;
   const host = document.createElement("div");
   host.style.cssText = `all: initial; position: fixed; inset: 0; z-index: ${MAX_Z_INDEX}; pointer-events: none;`;
   const shadow = host.attachShadow({ mode: options.shadowMode ?? "closed" });
@@ -143,8 +145,13 @@ export function createIcon(options: IconOptions = {}): Icon {
     menuEl.hidden = true;
   };
 
+  const iconLeft = (rect: DOMRect): number => {
+    const preferred = rect.right - BUTTON_SIZE - edgeInset;
+    return Number.isFinite(rect.left) ? Math.max(rect.left + EDGE_INSET, preferred) : preferred;
+  };
+
   const placeMenu = (rect: DOMRect): void => {
-    menuEl.style.left = `${Math.round(rect.right - BUTTON_SIZE - EDGE_INSET)}px`;
+    menuEl.style.left = `${Math.round(iconLeft(rect))}px`;
     menuEl.style.top = `${Math.round(rect.bottom + MENU_GAP)}px`;
   };
 
@@ -164,7 +171,7 @@ export function createIcon(options: IconOptions = {}): Icon {
       return;
     }
     const rect = field.getBoundingClientRect();
-    button.style.left = `${Math.round(rect.right - BUTTON_SIZE - EDGE_INSET)}px`;
+    button.style.left = `${Math.round(iconLeft(rect))}px`;
     button.style.top = `${Math.round(rect.top + (rect.height - BUTTON_SIZE) / 2)}px`;
     button.setAttribute("data-shown", "");
     placeMenu(rect);

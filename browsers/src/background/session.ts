@@ -1,7 +1,13 @@
 import type { PopupStatus } from "../shared/popup.ts";
 import type { RequestMap, RequestType, Theme } from "../shared/protocol.ts";
+import { SAFARI_EXTENSION_RESTARTED } from "../shared/ids.ts";
 import { NativeError, type NativeClient } from "./native.ts";
 import { exportPublicKey, fingerprint, fromBase64, signProof, toBase64 } from "./pairing.ts";
+
+export interface RequestOptions {
+  /** False for a request nobody asked for: connecting may start the app or ask to pair. */
+  reconnect?: boolean;
+}
 
 export interface SessionDeps {
   native: NativeClient;
@@ -11,6 +17,20 @@ export interface SessionDeps {
   extensionVersion: string;
   onChange(status: PopupStatus): void;
 }
+
+/**
+ * Safari may end the app extension between two messages, and its socket with it. It says so
+ * without passing the request on, so sending it again cannot run it twice.
+ */
+function isExtensionRestart(error: unknown): boolean {
+  return (
+    error instanceof NativeError &&
+    error.code === "unavailable" &&
+    error.reason === SAFARI_EXTENSION_RESTARTED
+  );
+}
+
+export const RESTART_WAIT_MS = 1_000;
 
 const INITIAL: PopupStatus = {
   phase: "idle",
@@ -49,7 +69,7 @@ export class Session {
     if (this.#status.phase === "ready" && this.#deps.native.connected) {
       return Promise.resolve();
     }
-    this.#handshake ??= this.#runHandshake().finally(() => {
+    this.#handshake ??= this.#connect().finally(() => {
       this.#handshake = null;
     });
     return this.#handshake;
@@ -75,9 +95,22 @@ export class Session {
   async request<T extends RequestType>(
     type: T,
     fields: RequestMap[T]["fields"],
+    { reconnect = true }: RequestOptions = {},
   ): Promise<RequestMap[T]["result"]> {
+    if (!reconnect) {
+      if (this.#status.phase !== "ready" || !this.#deps.native.connected) {
+        throw new NativeError("unavailable", "not_connected");
+      }
+      return this.#deps.native.request(type, fields);
+    }
     await this.ensureReady();
-    const result = await this.#deps.native.request(type, fields);
+    const result = await this.#deps.native.request(type, fields).catch(async (error: unknown) => {
+      if (!isExtensionRestart(error)) {
+        throw error;
+      }
+      await this.ensureReady();
+      return this.#deps.native.request(type, fields);
+    });
     this.#adoptState(type, result);
     return result;
   }
@@ -96,6 +129,19 @@ export class Session {
     const { state, theme } = result as { state?: PopupStatus["state"]; theme?: Theme };
     if (state) {
       this.#set(theme ? { state, theme } : { state });
+    }
+  }
+
+  /** An app extension that an update replaced ends after it says so; the next one can connect. */
+  async #connect(): Promise<void> {
+    try {
+      await this.#runHandshake();
+    } catch (error) {
+      if (!isExtensionRestart(error)) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, RESTART_WAIT_MS));
+      await this.#runHandshake();
     }
   }
 

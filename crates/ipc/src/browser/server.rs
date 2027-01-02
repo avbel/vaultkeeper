@@ -17,7 +17,7 @@ use zeroize::Zeroizing;
 
 use super::{
     BROWSER_MAX_FRAME,
-    protocol::{HostHello, KnownBrowser, PROTOCOL_VERSION, Refusal},
+    protocol::{Caller, HostHello, KnownBrowser, PROTOCOL_VERSION, ParentInfo, Refusal},
 };
 #[cfg(unix)]
 use crate::peer;
@@ -35,19 +35,63 @@ pub struct BrowserConnection {
     pub outgoing: mpsc::Sender<Zeroizing<Vec<u8>>>,
 }
 
+/// Who connects to a browser socket, which decides whose word counts for the browser's name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrowserSource {
+    /// Our native messaging host, which names the browser it verified.
+    NativeHost,
+    /// The Safari app extension: `verifier` pins its code, so the socket itself names Safari and
+    /// whatever the extension says about its parent is ignored.
+    SafariExtension,
+}
+
+impl BrowserSource {
+    /// The hello as the daemon may believe it; `None` for a caller that has no place here.
+    fn vouch(self, hello: HostHello, peer: &PeerCredentials) -> Option<HostHello> {
+        let safari = matches!(hello.caller, Caller::Safari);
+        match self {
+            Self::NativeHost => (!safari).then_some(hello),
+            Self::SafariExtension => safari.then(|| HostHello {
+                parent: ParentInfo {
+                    pid: peer.pid,
+                    executable: peer.executable.display().to_string(),
+                    browser: Some(KnownBrowser::Safari),
+                },
+                ..hello
+            }),
+        }
+    }
+}
+
+/// Sessions and unfinished handshakes of one listener together.
+const MAX_TASKS: usize = 20;
+
 pub struct BrowserServeOptions {
+    pub source: BrowserSource,
     pub verifier: Arc<dyn PeerVerifier>,
     pub require_verified_parent: bool,
     /// Read for every handshake, so the setting applies without restarting the listener: while
     /// set, a caller whose parent could not be verified is admitted anyway.
     pub allow_unverified: Arc<AtomicBool>,
-    pub max_connections: usize,
+    /// One permit per session. Listeners given the same semaphore share its limit, and a caller
+    /// past it is refused as `busy`.
+    pub slots: Arc<Semaphore>,
 }
 
 #[must_use = "dropping the handle stops the browser server"]
 pub struct BrowserServerHandle {
     endpoint: Endpoint,
+    #[cfg(unix)]
+    socket_file: Option<(u64, u64)>,
     task: JoinHandle<()>,
+}
+
+/// Device and inode, which a file put in the socket's place does not share.
+#[cfg(unix)]
+fn socket_file(endpoint: &Endpoint) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    let file = std::fs::symlink_metadata(endpoint.as_path()?).ok()?;
+    Some((file.dev(), file.ino()))
 }
 
 impl Drop for BrowserServerHandle {
@@ -62,6 +106,21 @@ impl Drop for BrowserServerHandle {
 }
 
 impl BrowserServerHandle {
+    /// Whether the socket's path still leads to this listener. Another program of the same user
+    /// can put its own socket there; this listener then hears nothing.
+    #[must_use]
+    pub fn owns_socket(&self) -> bool {
+        #[cfg(unix)]
+        {
+            self.socket_file.is_some() && socket_file(&self.endpoint) == self.socket_file
+        }
+        // A pipe name stays with the process that created it.
+        #[cfg(not(unix))]
+        {
+            true
+        }
+    }
+
     #[must_use]
     pub fn path(&self) -> &Path {
         self.endpoint
@@ -86,8 +145,15 @@ pub async fn serve_browser(
     let endpoint = endpoint.into();
     server::prepare_endpoint(&endpoint)?;
     let listener = server::bind_endpoint(&endpoint)?;
+    #[cfg(unix)]
+    let socket_file = socket_file(&endpoint);
     let task = tokio::spawn(accept_loop(listener, options, connections));
-    Ok(BrowserServerHandle { endpoint, task })
+    Ok(BrowserServerHandle {
+        endpoint,
+        #[cfg(unix)]
+        socket_file,
+        task,
+    })
 }
 
 // Cancel-safe: dropping the loop aborts its owned connection tasks.
@@ -97,7 +163,6 @@ async fn accept_loop(
     connections: mpsc::Sender<BrowserConnection>,
 ) {
     let options = Arc::new(options);
-    let slots = Arc::new(Semaphore::new(options.max_connections));
     let ids = Arc::new(AtomicU64::new(1));
     let mut tasks = JoinSet::new();
     loop {
@@ -111,8 +176,8 @@ async fn accept_loop(
             accepted = listener.accept() => match accepted {
                 Ok((stream, peer)) => {
                     // Bound pending handshakes as well as established sessions.
-                    if tasks.len() >= options.max_connections.saturating_add(16) { continue; }
-                    tasks.spawn(handle(stream, peer, Arc::clone(&options), Arc::clone(&slots), Arc::clone(&ids), connections.clone()));
+                    if tasks.len() >= MAX_TASKS { continue; }
+                    tasks.spawn(handle(stream, peer, Arc::clone(&options), Arc::clone(&ids), connections.clone()));
                 }
                 Err(error) => {
                     tracing::warn!(%error, "browser accept failed");
@@ -141,7 +206,6 @@ async fn handle(
     mut stream: Stream,
     peer: PeerCredentials,
     options: Arc<BrowserServeOptions>,
-    slots: Arc<Semaphore>,
     ids: Arc<AtomicU64>,
     connections: mpsc::Sender<BrowserConnection>,
 ) {
@@ -159,6 +223,10 @@ async fn handle(
     let Ok(hello) = serde_json::from_slice::<HostHello>(&body) else {
         return;
     };
+    let Some(hello) = options.source.vouch(hello, &peer) else {
+        tracing::warn!(source = ?options.source, pid = peer.pid, "browser caller on the wrong socket");
+        return;
+    };
     let refusal = if hello.protocol != PROTOCOL_VERSION {
         Some(Refusal::Version)
     } else if options.require_verified_parent && !admitted_parent(&hello, &options) {
@@ -174,7 +242,7 @@ async fn handle(
         .await;
         return;
     }
-    let Ok(_permit) = slots.try_acquire_owned() else {
+    let Ok(_permit) = Arc::clone(&options.slots).try_acquire_owned() else {
         let _ = write_json(
             &mut stream,
             &serde_json::json!({"ok": false, "reason": "busy"}),
@@ -252,10 +320,11 @@ mod tests {
 
     fn options(verdict: bool) -> BrowserServeOptions {
         BrowserServeOptions {
+            source: BrowserSource::NativeHost,
             verifier: Arc::new(move |_: &PeerCredentials| verdict),
             require_verified_parent: false,
             allow_unverified: Arc::new(AtomicBool::new(false)),
-            max_connections: 1,
+            slots: Arc::new(Semaphore::new(1)),
         }
     }
 
@@ -304,6 +373,34 @@ mod tests {
             &options
         ));
         assert!(admitted_parent(&hello(firefox(), None), &options));
+    }
+
+    #[tokio::test]
+    async fn each_socket_takes_only_its_own_callers_and_the_safari_one_names_safari_itself() {
+        let peer = real_peer();
+        let firefox = || Caller::Firefox {
+            extension_id: "x@y".to_owned(),
+        };
+        let claims_safari = hello(Caller::Safari, Some(KnownBrowser::Safari));
+        assert!(
+            BrowserSource::NativeHost
+                .vouch(claims_safari, &peer)
+                .is_none()
+        );
+        assert!(
+            BrowserSource::SafariExtension
+                .vouch(hello(firefox(), Some(KnownBrowser::Firefox)), &peer)
+                .is_none()
+        );
+        let vouched = BrowserSource::SafariExtension
+            .vouch(hello(Caller::Safari, Some(KnownBrowser::Chrome)), &peer)
+            .expect("the extension");
+        assert_eq!(vouched.parent.browser, Some(KnownBrowser::Safari));
+        assert_eq!(vouched.parent.pid, peer.pid);
+        let kept = BrowserSource::NativeHost
+            .vouch(hello(firefox(), None), &peer)
+            .expect("a host");
+        assert_eq!(kept.parent.browser, None);
     }
 
     #[tokio::test]

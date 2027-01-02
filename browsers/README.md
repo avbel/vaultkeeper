@@ -1,6 +1,6 @@
 # Vaultkeeper browser extension
 
-Thin client for the Vaultkeeper app (Chrome and other Chromium-based browsers, and Firefox; Manifest V3). One Chrome
+Thin client for the Vaultkeeper app (Chrome and other Chromium-based browsers, Firefox, and Safari on macOS; Manifest V3). One Chrome
 build serves every Chromium browser: the `key` in `manifest.chrome.json` fixes the extension id, so a Web Store or
 unpacked-zip install has the id the app's manifests allow. The app runs on macOS, Windows
 and Linux. The extension never holds the vault, the master password or a list of logins; see
@@ -19,6 +19,7 @@ to vitest/TypeScript 6 was needed. `pnpm peers check` warns about an unmet `vite
 ```sh
 pnpm install
 pnpm run build              # dist/chrome and dist/firefox
+pnpm run build:safari       # dist/safari, which ships inside the macOS app
 pnpm exec vp check          # format, lint, type-aware lint
 pnpm exec vp test           # vp test is non-watch by default
 pnpm exec tsc --noEmit
@@ -31,7 +32,7 @@ was not regenerated. Hand-written tokens (alphas, sizes, fonts) live in `scripts
 
 ## Extension ids
 
-`src/shared/ids.ts` and `app/src/daemon/browser/ids.rs` hold the same two constants; `test/ids.test.ts` compares them and
+`src/shared/ids.ts` and `app/src/daemon/browser/ids.rs` hold the same constants; `test/ids.test.ts` compares them and
 checks that the Chrome id is the one derived from the `key` in `manifest.chrome.json`.
 
 The Chrome `key` (public key) is committed so every build has the same id. The matching **private key is not in the
@@ -47,6 +48,10 @@ Chrome: `chrome://extensions` → Developer mode → Load unpacked → `dist/chr
 
 Firefox: `pnpm run run:firefox` (web-ext with the installed Firefox) or `about:debugging` → This Firefox → Load Temporary
 Add-on → `dist/firefox/manifest.json`.
+
+Safari: the extension lives inside an app bundle, so there is nothing to load unpacked. `../scripts/safari-prototype.sh
+build` and `run` put it in a separate test app with its own data; turn on _Allow unsigned extensions_ in Safari's
+Developer settings, since that app is not notarized. `dist/safari` leaves out the passkey scripts.
 
 The app side must be set up first: enable browser integration in Vaultkeeper settings so the native messaging manifest for
 the browser is installed.

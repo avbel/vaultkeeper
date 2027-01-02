@@ -1,3 +1,6 @@
+import { isSafari } from "../shared/browser.ts";
+import { SAFARI_CALLER } from "../shared/ids.ts";
+
 const DB_NAME = "vaultkeeper";
 const STORE = "keys";
 const KEY_NAME = "pairing";
@@ -164,8 +167,12 @@ export async function fingerprint(rawPublicKey: Uint8Array): Promise<string> {
  * The string the host puts in HostHello and the daemon verifies the proof against.
  * Chrome: the host argv is `chrome-extension://<id>/`, kept with the trailing slash.
  * Firefox: the host argv is the add-on id, which is runtime.id (the gecko id).
+ * Safari: the app extension has no argv to read, so both sides use the fixed SAFARI_CALLER.
  */
 export function callerString(runtime: { id: string; getURL(path: string): string }): string {
+  if (isSafari(runtime)) {
+    return SAFARI_CALLER;
+  }
   if (runtime.getURL("/").startsWith("moz-extension:")) {
     return runtime.id;
   }

@@ -27,6 +27,18 @@ const MESSAGES: Record<string, Unavailable> = {
     text: t("unavailable_unverified_parent_text"),
     hint: t("unavailable_unverified_parent_hint"),
   },
+  app_unreadable: {
+    text: t("unavailable_app_unreadable_text"),
+    hint: t("unavailable_app_unreadable_hint"),
+  },
+  untrusted_daemon: {
+    text: t("unavailable_untrusted_daemon_text"),
+    hint: t("unavailable_untrusted_daemon_hint"),
+  },
+  untrusted_extension: {
+    text: t("unavailable_untrusted_extension_text"),
+    hint: t("unavailable_untrusted_extension_hint"),
+  },
 };
 
 export function unavailableMessage(reason: string): Unavailable | undefined {

@@ -44,7 +44,7 @@ jobs:
 
   macos:
     name: macOS app (dmg)
-    needs: version
+    needs: [version, extensions]
     # Pin macos-15 rather than macos-latest (macos-26-arm64), whose default arm64 pool regularly
     # fails hosted-runner acquisition after ~15m (actions/runner#4833).
     runs-on: macos-15
@@ -61,6 +61,12 @@ jobs:
         run: |
           brew install librsvg
           rustup show active-toolchain || rustup toolchain install
+
+      # Built in the `extensions` job: no npm code runs where the signing keys are.
+      - uses: actions/download-artifact@v8
+        with:
+          name: safari-extension
+          path: browsers/dist/safari
 
       # A tag run can restore only caches saved on its own tag or on main, so cargo-cache.yml
       # fills the dependency cache from main and this job only reads it.
@@ -112,10 +118,14 @@ jobs:
 
       - name: Build Vaultkeeper.app
         run: |
-          scripts/bundle-macos.sh
+          VAULTKEEPER_SAFARI_DIST=browsers/dist/safari scripts/bundle-macos.sh
           codesign --display --verbose=2 target/bundle/Vaultkeeper.app 2>&1 \
             | grep -qx "Authority=$VAULTKEEPER_SIGN_IDENTITY" \
             || { echo "::error::the bundle is not signed with \"$VAULTKEEPER_SIGN_IDENTITY\""; exit 1; }
+          if [ -n "${DEVELOPER_ID:-}" ] && [ ! -d target/bundle/Vaultkeeper.app/Contents/PlugIns/VaultkeeperSafari.appex ]; then
+            echo "::error::the bundle has no Safari extension"
+            exit 1
+          fi
 
       - name: Build dmg
         run: |
@@ -230,6 +240,15 @@ jobs:
 
       - name: Build Chrome and Firefox packages
         run: pnpm run package
+
+      - name: Build the Safari extension's scripts
+        run: pnpm run build:safari
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: safari-extension
+          path: browsers/dist/safari
+          if-no-files-found: error
 
       # The release zip keeps the manifest `key` so an unpacked install has the id the app allows.
       # The Web Store rejects that field and keeps the id from the key.pem of the first upload.

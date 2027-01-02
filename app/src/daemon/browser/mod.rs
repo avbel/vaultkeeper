@@ -20,6 +20,7 @@ pub mod pairing;
 pub mod passkey;
 pub mod remembered;
 pub mod request;
+pub mod safari_listener;
 pub mod save;
 pub mod save_queue;
 pub mod save_target;

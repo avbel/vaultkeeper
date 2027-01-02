@@ -1,6 +1,6 @@
 //! Where both processes keep their files under the data dir (`~/Library/Application Support/vaultkeeper`).
 
-#[cfg(feature = "vw-it")]
+#[cfg(any(feature = "vw-it", feature = "safari-prototype"))]
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
@@ -26,13 +26,27 @@ const TOUCH_ID_FILE: &str = "touchid.bin";
 /// Server user ids are UUIDs (36 chars); anything else must not become a path component.
 const MAX_ACCOUNT_ID_LEN: usize = 64;
 
+/// The data dir of a build that must stay away from the real one.
+#[must_use]
+pub fn isolated_dir() -> Option<PathBuf> {
+    if cfg!(feature = "vw-it") {
+        return std::env::var_os("VAULTKEEPER_TEST_DATA_DIR").map(PathBuf::from);
+    }
+    if cfg!(feature = "safari-prototype") {
+        let home = std::env::var_os("HOME").expect("the prototype needs HOME");
+        return Some(
+            PathBuf::from(home).join("Library/Application Support/vaultkeeper-safari-prototype"),
+        );
+    }
+    None
+}
+
 /// The data dir of both processes. Builds with the `vw-it` feature honour
 /// `VAULTKEEPER_TEST_DATA_DIR`, so an e2e run keeps the real HOME (the login keychain does not work
 /// under a fake one: it shows a dialog) but none of the real files.
 pub fn data_dir() -> vk_platform::Result<PathBuf> {
-    #[cfg(feature = "vw-it")]
-    if let Some(dir) = std::env::var_os("VAULTKEEPER_TEST_DATA_DIR") {
-        let dir = PathBuf::from(dir);
+    #[cfg(any(feature = "vw-it", feature = "safari-prototype"))]
+    if let Some(dir) = isolated_dir() {
         std::fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)

@@ -1449,6 +1449,7 @@ settings-browser-last-used = Último uso: { $time }
 settings-browser-never-used = Nunca usado
 settings-browser-not-used-since-update = Sin uso desde la actualización
 settings-browser-unverifiable = No se puede verificar en este sistema: solo se conecta si se permiten navegadores no verificados
+settings-browser-safari-note = Activa también { -app-name } en Safari → Ajustes → Extensiones
 
 ## Settings — General, Appearance, SSH, CLI, Security
 settings-tray-icon-label = Icono de la bandeja
@@ -1707,6 +1708,7 @@ daemon-ssh-purpose-forwarded = { $signing } con reenvío del agente
 daemon-ssh-purpose-agent-forwarding = reenvío del agente
 daemon-ssh-start-failed = No se pudo iniciar el agente SSH: { $error }
 daemon-browser-start-failed = No se pudo iniciar la integración con navegadores: { $error }
+daemon-safari-socket-taken = Es posible que otro programa esté interfiriendo en la conexión con Safari. Si este aviso vuelve a aparecer, desactiva Safari en los ajustes de navegadores.
 daemon-browser-unverified = un navegador no verificado
 daemon-browser-reason-fill-card = rellenar una tarjeta en { $browser }
 daemon-browser-reason-passkey = usar una passkey en { $browser }
