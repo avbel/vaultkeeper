@@ -244,3 +244,17 @@ fn a_file_without_known_columns_is_refused() {
         );
     }
 }
+
+#[test]
+fn more_rows_or_columns_than_any_export_has_are_refused() {
+    let rows = format!("name,password\n{}", "a\n".repeat(MAX_ROWS));
+    assert_eq!(parse(&rows).expect("parses").doc.items.len(), MAX_ROWS);
+    assert_eq!(
+        parse(&format!("{rows}a\n")).err(),
+        Some(BackupProblem::TooLarge)
+    );
+    let wide = format!("name,password\n{}\n", "a,".repeat(MAX_COLUMNS));
+    assert_eq!(parse(&wide).err(), Some(BackupProblem::TooLarge));
+    let header = format!("password{}\n", ",name".repeat(MAX_COLUMNS));
+    assert_eq!(parse(&header).err(), Some(BackupProblem::CsvColumns));
+}

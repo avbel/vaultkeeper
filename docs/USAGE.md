@@ -392,7 +392,8 @@ they are: the attachments zip is found by its name.
   custom fields. A row with more values than the first row has columns is left out and counted.
 - a KeePass database (`.kdbx` version 3 or 4). Vaultkeeper asks for its password. Groups become folders, and TOTP secrets,
   additional addresses, custom strings, tags and the last 5 old passwords come along. Left out: the Recycle Bin, expiry
-  dates, icons and attachments (the attachments are counted in the result).
+  dates, icons and attachments (the attachments are counted in the result). A database over 64 MB is refused; its
+  attachments are usually what makes it that large, so import a copy without them.
 
 An entry without a username, password, address or TOTP secret becomes a secure note. As with a restore, entries already in
 the vault are left as they are, so importing the same file twice adds nothing. Databases that also need a key file or a

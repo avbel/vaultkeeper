@@ -35,3 +35,14 @@ The socket-path rows are `#[cfg(unix)]` and purely additive: the upstream entry 
 | `Cargo.toml` | `zeroize = "1.9.1"` added. | Wiping key copies. |
 | `src/secure_key/crypto.rs`, `mlock.rs`, `memfd_secret.rs`, `dpapi.rs` | The generated key in `MemoryEncryptionKey::new` and DPAPI's decrypted and padded buffers are `Zeroizing`; `as_key` converts the slice with `<&[u8; KEY_SIZE]>::try_from` instead of copying it into a by-value array. | Stack copies of the memory-encryption key were never wiped. |
 | `src/encrypted_memory_store.rs` | `to_vec` wipes the values it already decrypted when a later one fails. | They were dropped unwiped on the error path. |
+
+## keepass
+
+Baseline: the crates.io release 0.20.1 (sseemayer/keepass-rs, MIT), not the commit in `UPSTREAM.txt`. `src/bin` and the dev-dependencies, examples and binaries of `Cargo.toml` are left out. It is not a workspace member, so its own unit tests (which need files the release does not ship) don't run here; `crates/vault/src/backup/restore/keepass/tests.rs` covers the patches. Drop the copy once a release has both fixes.
+
+| File | Change | Reason |
+| --- | --- | --- |
+| `src/format/kdbx4/parse.rs` | A RANDOM_STREAM_ID of the inner header that is not 4 bytes long is an error. | `LittleEndian::read_u32` panicked on a shorter one, which aborts the release daemon. The inner header is encrypted, so the check in `keepass/header.rs` can't see it. |
+| `src/compression.rs`, `src/format/kdbx3.rs`, `src/format/kdbx4/parse.rs` | `decompress` takes a limit and fails with `FileTooLarge` above it; a database may unpack to `MAX_DECOMPRESSED` (128 MiB). | A 260 KB file took 1.4 GB of memory to open, and a larger one all there is. |
+| `src/format/xml_db/meta.rs`, `src/format/xml_db/mod.rs` | The compressed attachments in the XML (KDBX 3) share one budget of the same size. | Each one is a gzip stream of its own, inside the one already limited. |
+| `rustfmt.toml` | New; turns formatting off. | `cargo fmt --all` also visits path dependencies. |

@@ -22,7 +22,7 @@ pub enum BackupProblem {
     ReadBackDiffers,
     #[error("This is not a password-protected export")]
     NotPasswordProtected,
-    #[error("Choose a backup file")]
+    #[error("Choose a file")]
     NotAFile,
     #[error(
         "This file is not a Bitwarden or Vaultkeeper backup, a KeePass database or a CSV export"

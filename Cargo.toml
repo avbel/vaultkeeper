@@ -19,6 +19,8 @@ members = [
     "vendor/secure_memory",
     "vendor/ssh_agent",
 ]
+# Third-party code with its own lints, reached through [patch.crates-io] below.
+exclude = ["vendor/keepass"]
 
 [workspace.package]
 version = "0.12.4"
@@ -151,6 +153,10 @@ xaes-256-gcm = { version = "0.1.0", default-features = false, features = ["alloc
 # Reused/weak password report: client-side strength scoring (a Vaultwarden server has no report API).
 zxcvbn = { version = "3.1.2", default-features = false }
 zeroize = { version = "1.9.2", features = ["derive", "serde"] }
+
+# Bounds what a database may unpack to, and a read that panicked; see vendor/PATCHES.md.
+[patch.crates-io]
+keepass = { path = "vendor/keepass" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

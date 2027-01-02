@@ -3,10 +3,12 @@
 //! is left out.
 //!
 //! The `keepass` crate does not zeroize the decrypted XML; it is freed as soon as the entries are
-//! read.
+//! read. The crate is a patched copy (`vendor/PATCHES.md`): what a database unpacks to is limited.
 
 mod header;
 mod totp;
+
+use std::io::ErrorKind;
 
 use keepass::{
     Database, DatabaseKey,
@@ -43,6 +45,9 @@ pub(super) fn parse(data: &[u8], password: Option<&str>) -> Result<Parsed> {
     let key = DatabaseKey::new().with_password(password);
     let db = Database::parse(data, key).map_err(|error| match error {
         DatabaseOpenError::Key(_) => Error::InvalidPassword,
+        DatabaseOpenError::Io(error) if error.kind() == ErrorKind::FileTooLarge => {
+            Error::Backup(BackupProblem::TooLarge)
+        }
         _ => Error::Backup(BackupProblem::KeePassUnreadable),
     })?;
     let mut reader = Reader {

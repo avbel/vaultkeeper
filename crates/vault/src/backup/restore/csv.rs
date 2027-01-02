@@ -14,6 +14,9 @@ use super::{
 use crate::BackupProblem;
 
 const DELIMITERS: [char; 3] = [',', ';', '\t'];
+/// More than any export has; they bound the memory and time a made-up file can take.
+const MAX_COLUMNS: usize = 1_000;
+const MAX_ROWS: usize = 100_000;
 const QUOTE: char = '"';
 /// The address LastPass gives a secure note.
 const LASTPASS_NOTE_URL: &str = "http://sn";
@@ -133,6 +136,9 @@ pub(super) fn parse(text: &str) -> Result<Parsed, BackupProblem> {
     let mut unreadable = 0;
     for row in rows {
         let row = row?;
+        if entries.len() + unreadable == MAX_ROWS {
+            return Err(BackupProblem::TooLarge);
+        }
         if row.iter().all(|value| value.trim().is_empty()) {
             continue;
         }
@@ -257,6 +263,10 @@ impl Iterator for Rows<'_> {
                 self.rest = "";
                 return Some(Err(BackupProblem::CsvQuote(self.number)));
             };
+            if row.len() == MAX_COLUMNS {
+                self.rest = "";
+                return Some(Err(BackupProblem::TooLarge));
+            }
             row.push(value);
             if !more {
                 return Some(Ok(row));

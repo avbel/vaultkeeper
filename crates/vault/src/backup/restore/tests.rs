@@ -248,10 +248,19 @@ fn what_is_not_an_export_is_refused() {
         ("list.json", "[1, 2]"),
         ("other.json", r#"{"name": "x"}"#),
         ("bin.json", "\u{0}PK"),
+        ("notes.txt", "some text"),
     ] {
         let refused = open(&write_file(&dir, name, text), None, None, &keys).err();
-        assert!(matches!(refused, Some(Error::Backup(_))), "{name}");
+        assert!(
+            matches!(refused, Some(Error::Backup(BackupProblem::NotAnExport))),
+            "{name}"
+        );
     }
+    let table = write_file(&dir, "bank.CSV", "date,amount\n1,2\n");
+    assert!(matches!(
+        open(&table, None, None, &keys).err(),
+        Some(Error::Backup(BackupProblem::CsvColumns))
+    ));
     assert!(matches!(
         open(&dir, None, None, &keys),
         Err(Error::Backup(BackupProblem::NotAFile))

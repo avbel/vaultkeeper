@@ -1,0 +1,2 @@
+# Upstream formats with other settings; keep its text as released.
+disable_all_formatting = true

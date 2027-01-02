@@ -257,3 +257,26 @@ fn older_databases_are_named_as_such() {
     future[10] = 5;
     assert_eq!(problem(&future), Some(BackupProblem::KeePassVersion));
 }
+
+// The three files below were made by hand with the right password, so only the patched crate
+// (`vendor/PATCHES.md`) can refuse them.
+
+#[test]
+fn a_short_number_in_the_encrypted_header_is_refused_instead_of_panicking() {
+    let data = include_bytes!("../../../../tests/fixtures/import/short_inner_header.kdbx");
+    assert_eq!(problem(data), Some(BackupProblem::KeePassUnreadable));
+}
+
+#[test]
+fn a_database_that_unpacks_to_too_much_is_refused() {
+    let data = include_bytes!("../../../../tests/fixtures/import/unpacks_to_130_mib.kdbx");
+    assert_eq!(problem(data), Some(BackupProblem::TooLarge));
+}
+
+/// Each of the five attachments is under the limit, all of them together are not.
+#[test]
+fn attachments_that_unpack_to_too_much_together_are_refused() {
+    let data =
+        include_bytes!("../../../../tests/fixtures/import/attachments_unpack_to_150_mib.kdbx");
+    assert_eq!(problem(data), Some(BackupProblem::KeePassUnreadable));
+}
