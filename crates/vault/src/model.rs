@@ -1,6 +1,6 @@
 //! Decrypted view types shared with the UI.
 
-use std::{collections::HashMap, path::PathBuf, sync::Arc, time::SystemTime};
+use std::{collections::HashMap, ops::RangeInclusive, path::PathBuf, sync::Arc, time::SystemTime};
 
 use serde::{Deserialize, Serialize};
 use url::Url;
@@ -277,6 +277,10 @@ pub const RESERVED_FIELDS: [&str; 3] = [
 pub(crate) const BOOLEAN_FIELD: u8 = 2;
 /// A custom field that points at one of the item's own fields through [`CustomField::linked_id`].
 pub const LINKED_FIELD: u8 = 3;
+/// Upstream's `LinkedIdType`, by the kind of item whose property it names.
+pub const LOGIN_LINKED_IDS: RangeInclusive<u32> = 100..=101;
+pub const CARD_LINKED_IDS: RangeInclusive<u32> = 300..=305;
+pub const IDENTITY_LINKED_IDS: RangeInclusive<u32> = 400..=418;
 
 #[derive(Serialize, Deserialize)]
 pub struct CliLoginKey {

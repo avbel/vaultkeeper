@@ -31,7 +31,7 @@ use zeroize::Zeroizing;
 use crate::{
     Error, Result, UnsupportedEncryption,
     keys::{KeyRing, decrypt_text, encrypt_opt, encrypt_text, parse},
-    model::RecordKind,
+    model::{CARD_LINKED_IDS, IDENTITY_LINKED_IDS, LOGIN_LINKED_IDS, RecordKind},
     passthrough::uri_checksum,
 };
 
@@ -624,8 +624,6 @@ const AUTOFILL_ON_PAGE_LOAD: &str = "autofillOnPageLoad";
 const MAX_URI_MATCH: u8 = 5;
 /// Upstream's `FieldType` values: text, hidden, boolean, linked.
 const MAX_FIELD_TYPE: u8 = 3;
-/// Upstream's `LinkedIdType`: login, card and identity properties.
-const LINKED_IDS: [std::ops::RangeInclusive<u32>; 3] = [100..=101, 300..=305, 400..=418];
 
 /// The sealed container, in upstream's field order (`SealedCipherBlob`).
 #[derive(Serialize)]
@@ -931,9 +929,11 @@ impl IdentityData {
 
 impl FieldData {
     fn from_request(field: &Field, key: &SymmetricKey) -> Result<Self> {
-        let linked_known = field
-            .linked_id
-            .is_none_or(|id| LINKED_IDS.iter().any(|ids| ids.contains(&id)));
+        let linked_known = field.linked_id.is_none_or(|id| {
+            [LOGIN_LINKED_IDS, CARD_LINKED_IDS, IDENTITY_LINKED_IDS]
+                .iter()
+                .any(|ids| ids.contains(&id))
+        });
         if field.r#type > MAX_FIELD_TYPE || !linked_known {
             return Err(Error::unsupported(
                 "A custom field of this item has a type the new item format can't hold",

@@ -86,7 +86,9 @@ pub fn describe(data: &ItemData, linked_id: Option<u32>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use vk_vault::model::{ItemKind, RecordKind};
+    use vk_vault::model::{
+        CARD_LINKED_IDS, IDENTITY_LINKED_IDS, ItemKind, LOGIN_LINKED_IDS, RecordKind,
+    };
 
     use super::*;
 
@@ -95,11 +97,11 @@ mod tests {
     }
 
     #[test]
-    fn each_kind_offers_every_id_upstream_defines_for_it_once() {
+    fn each_kind_offers_exactly_the_ids_the_vault_accepts_for_it() {
         for (kind, ids) in [
-            (ItemKind::Login, 100..=101),
-            (ItemKind::Card, 300..=305),
-            (ItemKind::Identity, 400..=418),
+            (ItemKind::Login, LOGIN_LINKED_IDS),
+            (ItemKind::Card, CARD_LINKED_IDS),
+            (ItemKind::Identity, IDENTITY_LINKED_IDS),
         ] {
             let data = data(kind);
             let count = i32::try_from(labels(&data).len()).expect("few");

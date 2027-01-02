@@ -2,6 +2,7 @@
 
 use std::rc::Rc;
 
+use chrono::{Local, TimeZone};
 use slint::{Model, ModelRc, SharedString, VecModel};
 use vk_vault::{
     VaultService,
@@ -74,14 +75,17 @@ pub(super) struct Edit {
 }
 
 /// The passkey row's text; empty hides the row.
-fn passkey_text(draft: &ItemDraft) -> String {
-    match &draft.passkey {
+fn passkey_text<Tz: TimeZone>(passkey: Option<&DraftPasskey>, zone: &Tz) -> String
+where
+    Tz::Offset: std::fmt::Display,
+{
+    match passkey {
         None => String::new(),
         Some(DraftPasskey {
             created: Some(created),
             ..
         }) => {
-            let date = super::manager_history::history_date(created, &chrono::Local);
+            let date = super::manager_history::history_date(created, zone);
             vk_i18n::t1("detail-passkey-created", "date", date)
         }
         Some(_) => vk_i18n::t("detail-passkey-saved"),
@@ -94,7 +98,7 @@ fn show_form_labels(window: &ManagerWindow, draft: &ItemDraft) {
         .map(SharedString::from)
         .collect();
     window.set_edit_linked_options(ModelRc::from(Rc::new(VecModel::from(linkable))));
-    window.set_edit_passkey(passkey_text(draft).into());
+    window.set_edit_passkey(passkey_text(draft.passkey.as_ref(), &Local).into());
 }
 
 fn folder_index(
@@ -715,5 +719,34 @@ impl<S: VaultService> App<S> {
             .last();
         let after_last = last_uri.map_or(edit.fields.row_count(), |(index, _)| index + 1);
         edit.fields.insert(after_last, edit_form::uri_field(uris));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::FixedOffset;
+
+    use super::*;
+
+    #[test]
+    fn the_passkey_row_shows_the_day_it_was_made_in_the_users_zone() {
+        let made = |created: Option<&str>| DraftPasskey {
+            created: created.map(std::sync::Arc::from),
+            remove: false,
+        };
+        let utc = FixedOffset::east_opt(0).expect("offset");
+        let auckland_summer = FixedOffset::east_opt(13 * 3600).expect("offset");
+        let noon = made(Some("2026-11-08T12:00:00.000Z"));
+        assert_eq!(passkey_text(Some(&noon), &utc), "Created 8 Nov 2026");
+        assert_eq!(
+            passkey_text(Some(&noon), &auckland_summer),
+            "Created 9 Nov 2026"
+        );
+        assert_eq!(
+            passkey_text(Some(&made(None)), &utc),
+            "Saved in this login",
+            "an undated passkey still gets its row"
+        );
+        assert_eq!(passkey_text(None, &utc), "");
     }
 }

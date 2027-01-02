@@ -170,14 +170,14 @@ fn a_removed_passkey_is_deleted_only_by_saving() {
     let stored = || h.vault.draft(&id).expect("draft").passkey;
     select(&manager, "GitHub");
     click(&manager, "Edit");
-    assert_eq!(passkey_row(&manager), "Created 8 Nov 2026");
+    assert!(passkey_row(&manager).starts_with("Created "));
     click(&manager, "Remove passkey");
     assert_eq!(passkey_row(&manager), "Deleted when you save");
     click(&manager, "Cancel");
     assert!(stored().is_some(), "cancel keeps it");
 
     click(&manager, "Edit");
-    assert_eq!(passkey_row(&manager), "Created 8 Nov 2026");
+    assert!(passkey_row(&manager).starts_with("Created "));
     click(&manager, "Remove passkey");
     click(&manager, "Keep passkey");
     click(&manager, "Save");

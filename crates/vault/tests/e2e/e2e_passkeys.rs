@@ -8,7 +8,7 @@ use crate::support;
 use support::{KdfChoice, TestVault, decrypt, env, raw_session, register, server_cipher_key};
 use vk_vault::{
     NewPasskey, PasskeyTarget, VaultService, credential_id_text,
-    model::{ItemData, ItemId},
+    model::{CustomField, ItemData, ItemId, LINKED_FIELD},
 };
 use zeroize::Zeroizing;
 
@@ -119,4 +119,55 @@ async fn a_passkey_saved_into_a_login_replaces_its_passkey_and_keeps_the_rest() 
     let found = vault.passkeys_for("example.com").unwrap();
     assert_eq!(found.len(), 1, "one passkey per login");
     assert_eq!(found[0].user_name, "second");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_edit_removes_the_passkey_and_links_a_field_on_the_server() {
+    let env = env();
+    let account = register(&env, KdfChoice::Pbkdf2).await;
+    let test = TestVault::new();
+    test.login(&env.vw, &account).await;
+    let vault = &test.vault;
+    let id = vault
+        .save(None, support::drafts::login("Example", "anne", "s3cret"))
+        .await
+        .unwrap();
+    vault
+        .save_passkey(PasskeyTarget::Existing(id.clone()), passkey("anne"))
+        .await
+        .unwrap();
+
+    let mut draft = vault.draft(&id).unwrap();
+    draft.passkey.as_mut().expect("the saved passkey").remove = true;
+    draft.fields.push(CustomField {
+        name: "login_password".to_owned(),
+        value: Zeroizing::default(),
+        hidden: false,
+        field_type: LINKED_FIELD,
+        source_index: None,
+        withheld: false,
+        linked_id: Some(101),
+    });
+    vault.save(Some(id.clone()), draft).await.unwrap();
+
+    // The server's copy, read by another device.
+    let other = raw_session(&env, &account).await;
+    let cipher = other.cipher(&id.0).await;
+    let passkeys = cipher.login.as_ref().unwrap().extra.get("fido2Credentials");
+    assert!(
+        passkeys.is_none_or(|stored| stored.as_array().is_none_or(Vec::is_empty)),
+        "{passkeys:?}"
+    );
+    let linked = cipher.fields.as_deref().unwrap().last().unwrap();
+    assert_eq!((linked.r#type, linked.linked_id), (LINKED_FIELD, Some(101)));
+
+    vault.sync().await.unwrap();
+    assert!(vault.passkeys_for("example.com").unwrap().is_empty());
+    let synced = vault.draft(&id).unwrap();
+    assert!(synced.passkey.is_none());
+    assert_eq!(synced.fields.last().unwrap().linked_id, Some(101));
+    let ItemData::Login { password, .. } = &synced.data else {
+        panic!("a login");
+    };
+    assert_eq!(password.as_str(), "s3cret");
 }
