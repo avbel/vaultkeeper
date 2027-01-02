@@ -156,20 +156,42 @@
           </div>
 
           <div class="demo" data-demo data-rv>
-            <div class="qp" role="img" aria-label="Demo: typing git in the Quick Panel finds the GitHub login, and pressing Enter copies its password.">
-              <div class="qp-search">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                <span class="qp-input"><span class="qp-ph">Search vault</span><span class="qp-typed"><i>g</i><i>i</i><i>t</i></span></span>
-                <kbd>Esc</kbd>
+            <div class="demo-stage" role="img" aria-label="Demo: typing git in the Quick Panel finds the GitHub login, and pressing Command Shift Enter closes the panel and types the username and password directly into the login form without using the clipboard.">
+              <div class="demo-app" aria-hidden="true">
+                <div class="demo-app-bar">
+                  <span class="demo-dots"><i></i><i></i><i></i></span>
+                  <span class="demo-app-title">Sign in — GitHub</span>
+                </div>
+                <div class="demo-app-body">
+                  <div class="demo-field demo-field--user">
+                    <span class="demo-label">Username</span>
+                    <span class="demo-input"><span class="demo-typed demo-typed--user"><i>o</i><i>c</i><i>t</i><i>o</i><i>c</i><i>a</i><i>t</i></span></span>
+                  </div>
+                  <div class="demo-field demo-field--pass">
+                    <span class="demo-label">Password</span>
+                    <span class="demo-input"><span class="demo-typed demo-typed--pass"><i>•</i><i>•</i><i>•</i><i>•</i><i>•</i><i>•</i><i>•</i><i>•</i><i>•</i><i>•</i></span></span>
+                  </div>
+                  <div class="demo-app-foot">
+                    <span class="demo-submit">Sign in</span>
+                    <div class="demo-badge"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg><span><b>Typed directly</b> · No clipboard</span></div>
+                  </div>
+                </div>
               </div>
-              <div class="qp-list">
-                <div class="qp-row is-hit"><span class="qp-ic qp-ic--blue"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg></span><span class="qp-name">GitHub</span><span class="qp-sub">octocat</span></div>
-                <div class="qp-row out-3"><span class="qp-ic qp-ic--blue"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg></span><span class="qp-name">Gmail</span><span class="qp-sub">admin</span></div>
-                <div class="qp-row out-1"><span class="qp-ic qp-ic--violet"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg></span><span class="qp-name">Personal Visa</span><span class="qp-sub">Visa ····4242</span></div>
-                <div class="qp-row out-1"><span class="qp-ic qp-ic--blue"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg></span><span class="qp-name">Slack</span><span class="qp-sub">admin</span></div>
-                <div class="qp-done"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg><span><b>Copied password</b>It clears itself after 30 seconds.</span></div>
+
+              <div class="qp" aria-hidden="true">
+                <div class="qp-search">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                  <span class="qp-input"><span class="qp-ph">Search vault</span><span class="qp-typed"><i>g</i><i>i</i><i>t</i></span></span>
+                  <kbd>Esc</kbd>
+                </div>
+                <div class="qp-list">
+                  <div class="qp-row is-hit"><span class="qp-ic qp-ic--blue"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg></span><span class="qp-name">GitHub</span><span class="qp-sub">octocat</span></div>
+                  <div class="qp-row out-3"><span class="qp-ic qp-ic--blue"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg></span><span class="qp-name">Gmail</span><span class="qp-sub">admin</span></div>
+                  <div class="qp-row out-1"><span class="qp-ic qp-ic--violet"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg></span><span class="qp-name">Personal Visa</span><span class="qp-sub">Visa ····4242</span></div>
+                  <div class="qp-row out-1"><span class="qp-ic qp-ic--blue"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg></span><span class="qp-name">Slack</span><span class="qp-sub">admin</span></div>
+                </div>
+                <div class="qp-keys"><span><kbd class="qp-autotype">⌘ ⇧ ↵</kbd> auto-type</span><span><kbd>↵</kbd> copy</span><span><kbd>Esc</kbd> close</span></div>
               </div>
-              <div class="qp-keys"><span><kbd class="qp-enter">↵</kbd> password</span><span><kbd>⇧ ↵</kbd> username</span><span><kbd>Esc</kbd> close</span></div>
             </div>
             <button type="button" class="demo-replay" data-demo-replay hidden><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg> Play again</button>
           </div>
@@ -177,7 +199,7 @@
           <ol class="demo-steps" data-rv>
             <li><strong>Press the shortcut</strong> <span><kbd>⌘ ⇧ Space</kbd> on a Mac, <kbd>Ctrl Shift Space</kbd> on Windows and Linux.</span></li>
             <li><strong>Type a few letters</strong> <span>The right login comes up as you type.</span></li>
-            <li><strong>Press Enter</strong> <span>The password is copied. Or let Vaultkeeper type it into the app for you.</span></li>
+            <li><strong>Auto-type it in</strong> <span>Press <kbd>⌘ ⇧ ↵</kbd> on a Mac or <kbd>Ctrl Shift ↵</kbd> on Windows and Linux. Vaultkeeper types your username and password straight into the form — nothing touches the clipboard.</span></li>
           </ol>
         </div>
       </section>
