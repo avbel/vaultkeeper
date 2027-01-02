@@ -89,7 +89,7 @@ fn run() -> anyhow::Result<()> {
         vaultkeeper::os::early_log::note("arguments parsed");
     }
     let mode = args.mode();
-    #[cfg(unix)]
+    #[cfg(target_os = "macos")]
     if matches!(mode, Mode::Daemon(_)) {
         vk_platform::hardening::drop_inherited_sockets();
     }

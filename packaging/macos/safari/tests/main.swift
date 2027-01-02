@@ -46,6 +46,9 @@ let arguments = CommandLine.arguments
 switch arguments[1] {
 case "serve":
     try serve(arguments[2])
+case "cdhash":
+    let cdhash = ListenerCheck.cdhash(at: URL(fileURLWithPath: arguments[2]))
+    print(cdhash?.map { String(format: "%02x", $0) }.joined() ?? "none")
 default:
     print(try answersAs(arguments[3], at: arguments[2]) ? "daemon" : "stranger")
 }

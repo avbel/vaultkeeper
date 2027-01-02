@@ -37,7 +37,7 @@ use crate::{
         manifests::{self, ExtensionIds, ManifestBrowser, Outcome},
         pairing::PairingStore,
         passkey::PasskeyVerification,
-        safari_listener::OnTaken,
+        safari_listener::{SafariOptions, SafariProblem},
         save::{Outcome as SaveOutcome, SaveError, SaveManager, SaveSettings},
         usage::UsageStore,
     },
@@ -80,6 +80,7 @@ pub(super) struct BrowserState {
     pair_prompts: std::sync::Mutex<VecDeque<Instant>>,
     /// The listener reads it at every handshake, so the setting needs no restart.
     allow_unverified: Arc<AtomicBool>,
+    safari_enabled: watch::Sender<bool>,
 }
 
 impl BrowserState {
@@ -107,6 +108,7 @@ impl BrowserState {
             account: std::sync::Mutex::new(None),
             pair_prompts: std::sync::Mutex::new(VecDeque::new()),
             allow_unverified: Arc::new(AtomicBool::new(false)),
+            safari_enabled: watch::Sender::new(false),
         }
     }
 }
@@ -160,7 +162,11 @@ impl Daemon {
         self.browser
             .allow_unverified
             .store(wanted && settings.browser_unverified, Ordering::SeqCst);
-        crate::os::safari::publish_enabled(browser_enabled(&settings, KnownBrowser::Safari));
+        let safari = browser_enabled(&settings, KnownBrowser::Safari);
+        crate::os::safari::publish_enabled(safari);
+        self.browser
+            .safari_enabled
+            .send_if_modified(|enabled| std::mem::replace(enabled, safari) != safari);
         let (present, running) = {
             let run = guard(&self.browser.run);
             (
@@ -206,12 +212,16 @@ impl Daemon {
             }
             let socket = browser_endpoint(&daemon.data_dir);
             let warned = Arc::clone(&daemon);
-            let on_taken: OnTaken = Arc::new(move || warned.safari_socket_taken());
+            let safari = crate::os::safari::is_bundled().then(|| SafariOptions {
+                enabled: daemon.browser.safari_enabled.subscribe(),
+                locate: crate::os::safari::extension,
+                on_problem: Arc::new(move |problem| warned.safari_problem(problem)),
+            });
             let control = match BrowserControl::start(
                 socket,
                 daemon.data_dir.join(BROWSER_PAIRINGS_FILE),
                 Arc::clone(&daemon.browser.allow_unverified),
-                crate::os::safari::extension().map(|extension| (extension, on_taken)),
+                safari,
             )
             .await
             {
@@ -254,14 +264,14 @@ impl Daemon {
         });
     }
 
-    fn safari_socket_taken(self: &Arc<Self>) {
-        if !self.settings().browser_safari {
-            return;
-        }
-        self.send_command(UiCommand::Toast {
-            text: vk_i18n::msg("daemon-safari-socket-taken"),
-            error: true,
-        });
+    fn safari_problem(self: &Arc<Self>, problem: SafariProblem) {
+        let text = match problem {
+            SafariProblem::Taken => vk_i18n::msg("daemon-safari-socket-taken"),
+            SafariProblem::NotStarted(error) => {
+                vk_i18n::msg("daemon-browser-start-failed").with("error", error)
+            }
+        };
+        self.send_command(UiCommand::Toast { text, error: true });
     }
 
     /// Installs the manifests of the enabled browsers, restores tampered ones and removes the

@@ -22,9 +22,8 @@ use vk_ipc::{
 
 use super::{
     pairing::PairingStore,
-    safari_listener::{OnTaken, SafariListener},
+    safari_listener::{SafariListener, SafariOptions},
 };
-use crate::os::safari::SafariExtension;
 
 const MAX_SESSIONS: usize = 4;
 const SOCKET_CHECK: Duration = Duration::from_secs(60);
@@ -44,7 +43,7 @@ impl BrowserControl {
         socket: Endpoint,
         store_path: PathBuf,
         allow_unverified: Arc<AtomicBool>,
-        safari: Option<(SafariExtension, OnTaken)>,
+        safari: Option<SafariOptions>,
     ) -> anyhow::Result<Self> {
         if let Some(reason) = crate::browser_status::start_blocker() {
             bail!("browser integration refused: {reason}");
@@ -66,12 +65,10 @@ impl BrowserControl {
         )
         .await
         .context("start browser listener")?;
-        let safari = match safari {
-            Some((extension, on_taken)) => {
-                Some(SafariListener::start(extension, slots, sender, on_taken).await)
-            }
-            None => None,
-        };
+        let mut safari = safari.map(|options| SafariListener::new(options, slots, sender));
+        if let Some(safari) = &mut safari {
+            safari.follow_switch().await;
+        }
         Ok(Self {
             _server: server,
             safari,
@@ -100,6 +97,11 @@ impl BrowserControl {
                         safari.check_socket().await;
                     }
                 }
+                () = safari_switched(&mut self.safari) => {
+                    if let Some(safari) = &mut self.safari {
+                        safari.follow_switch().await;
+                    }
+                }
                 connection = self.connections.recv() => {
                     let Some(connection) = connection else {
                         break;
@@ -118,6 +120,13 @@ impl BrowserControl {
                 Some(result) = sessions.join_next() => report_session_end(result),
             }
         }
+    }
+}
+
+async fn safari_switched(safari: &mut Option<SafariListener>) {
+    match safari {
+        Some(safari) => safari.switched().await,
+        None => std::future::pending().await,
     }
 }
 

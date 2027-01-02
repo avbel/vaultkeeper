@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { NativeClient } from "../src/background/native.ts";
 import { getOrCreateKeyPair, resetKeyPairCache } from "../src/background/pairing.ts";
 import { createSafariPort, type SafariRequest } from "../src/background/safari-port.ts";
-import { Session } from "../src/background/session.ts";
+import { RESTART_WAIT_MS, Session } from "../src/background/session.ts";
 
 type Body = { id: number; type: string };
 
@@ -70,6 +70,26 @@ describe("Session over the Safari app extension", () => {
     await expect(session.request("status", {})).resolves.toMatchObject({ state: "locked" });
     expect(extension.served).toEqual(["hello", "prove", "hello", "prove", "status"]);
     expect(session.status).toMatchObject({ phase: "ready", state: "locked" });
+  });
+
+  it("connects again after an update replaced the app extension", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const extension = fakeAppExtension(LOCKED);
+      let updated = false;
+      const session = sessionOver(async (message) =>
+        updated ? extension.send(message) : { closed: "extension_restarted" },
+      );
+      const ready = session.ensureReady();
+      await vi.waitFor(() => expect(session.status.phase).toBe("unavailable"));
+      updated = true;
+      await vi.advanceTimersByTimeAsync(RESTART_WAIT_MS);
+      await ready;
+      expect(session.status.phase).toBe("ready");
+      expect(extension.served).toEqual(["hello", "prove"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("never connects for a request nobody asked for", async () => {

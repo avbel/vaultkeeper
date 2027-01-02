@@ -10,6 +10,8 @@ final class DaemonConnection {
     /// A message that still arrives was never sent, so the script may connect and repeat it.
     private static let idleReason = "extension_restarted"
     private static let untrustedReason = "untrusted_daemon"
+    /// For the last reply to reach Safari; well below `RESTART_WAIT_MS` in session.ts.
+    private static let replyTime: TimeInterval = 0.3
 
     private let queue = DispatchQueue(label: "org.vaultkeeper.safari.connection")
     private let onClose: () -> Void
@@ -44,7 +46,7 @@ final class DaemonConnection {
             self.updateIdleFlag()
             do {
                 guard try self.isDaemon(socket) else {
-                    self.finish(reason: Self.untrustedReason)
+                    self.refuse(Self.untrustedReason)
                     return
                 }
                 try socket.write(body)
@@ -87,7 +89,7 @@ final class DaemonConnection {
             try socket.write(hello)
             guard let welcome = try socket.read() else {
                 log.error("the daemon refused this extension's code")
-                finish(reason: "untrusted_extension")
+                refuse("untrusted_extension")
                 return
             }
             guard welcome["ok"] as? Bool == true else {
@@ -95,7 +97,7 @@ final class DaemonConnection {
                 return
             }
             guard try isDaemon(socket) else {
-                finish(reason: Self.untrustedReason)
+                refuse(Self.untrustedReason)
                 return
             }
             log.info("connected to the daemon")
@@ -107,6 +109,20 @@ final class DaemonConnection {
         } catch {
             log.error("cannot reach the daemon: \(String(describing: error), privacy: .public)")
             finish(reason: "not_running")
+        }
+    }
+
+    /// After an update Safari still talks to the old version of this process. It ends then, and the
+    /// script connects again through the new one.
+    private func refuse(_ reason: String) {
+        guard ListenerCheck.ownCodeWasReplaced else {
+            finish(reason: reason)
+            return
+        }
+        log.info("the app was updated: this process ends")
+        finish(reason: Self.idleReason)
+        DispatchQueue.global().asyncAfter(deadline: .now() + Self.replyTime) {
+            exit(0)
         }
     }
 

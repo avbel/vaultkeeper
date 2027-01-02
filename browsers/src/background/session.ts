@@ -30,6 +30,8 @@ function isExtensionRestart(error: unknown): boolean {
   );
 }
 
+export const RESTART_WAIT_MS = 1_000;
+
 const INITIAL: PopupStatus = {
   phase: "idle",
   state: null,
@@ -67,7 +69,7 @@ export class Session {
     if (this.#status.phase === "ready" && this.#deps.native.connected) {
       return Promise.resolve();
     }
-    this.#handshake ??= this.#runHandshake().finally(() => {
+    this.#handshake ??= this.#connect().finally(() => {
       this.#handshake = null;
     });
     return this.#handshake;
@@ -127,6 +129,19 @@ export class Session {
     const { state, theme } = result as { state?: PopupStatus["state"]; theme?: Theme };
     if (state) {
       this.#set(theme ? { state, theme } : { state });
+    }
+  }
+
+  /** An app extension that an update replaced ends after it says so; the next one can connect. */
+  async #connect(): Promise<void> {
+    try {
+      await this.#runHandshake();
+    } catch (error) {
+      if (!isExtensionRestart(error)) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, RESTART_WAIT_MS));
+      await this.#runHandshake();
     }
   }
 

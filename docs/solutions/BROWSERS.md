@@ -1150,7 +1150,7 @@ extension background ── sendNativeMessage ──► VaultkeeperSafari.appex 
   a sandboxed process, so it leaves a `launch-tray` file beside the socket; a start that finds a fresh one opens no window.
   The daemon keeps an `enabled` file there while Safari is switched on; without it the extension starts nothing.
 - **Fill on page load** (D10) uses only a connection that is already up. In Safari that connection ends after 45 s without
-  use, so the first page after a pause needs a click.
+  use, and no page fills by itself until the user's next click connects again.
 - **Extension scripts** (`browsers/src/background/safari-port.ts`): emulate a port over `sendNativeMessage` and hold an
   unused native port while a request waits, since Safari otherwise unloads the background after 30 s and the reply is lost.
   Safari also refuses a message target with both a frame and a document id, and forgets context menus when it quits.
@@ -1164,6 +1164,9 @@ extension background ── sendNativeMessage ──► VaultkeeperSafari.appex 
   and shows a message. Test: `scripts/test-safari-listener.sh`.
 - **Where the app may be:** the sandbox lets the extension read its app in `/Applications`, and refused it below the
   user's home (Safari 27.3.1). There the popup asks to move the app, and nothing connects.
+- **After an app update** Safari keeps the old extension process, which the updated daemon refuses. Once refused, the
+  process compares its bundle on disk with the one it started from, and ends if they differ; the script waits a second
+  and connects through the new one.
 - **What that does not prove:** a socket names the process that last used its other end, not its owner, so this is a
   barrier and not a trust boundary. A channel with per-message sender identity needs a Mach service with signing
   requirements on both sides. A program of the same user can also still block the connection.

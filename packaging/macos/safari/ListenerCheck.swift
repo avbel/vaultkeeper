@@ -17,9 +17,12 @@ enum ListenerCheck {
     private static let statusOperation: UInt32 = 0
     private static let cdhashOperation: UInt32 = 5
     private static let cdhashLength = 20
-    /// CS_VALID, CS_HARD, CS_KILL and CS_RUNTIME of xnu's cs_blobs.h: code that is intact and
-    /// cannot have been injected into.
-    private static let requiredStatus: UInt32 = 0x1 | 0x100 | 0x200 | 0x10000
+    /// CS_VALID and CS_RUNTIME of xnu's cs_blobs.h: code that is intact and refuses injected code.
+    /// Not CS_HARD and CS_KILL: a Mac with System Integrity Protection off does not set them for
+    /// the hardened runtime, and the kernel clears CS_VALID when it finds a changed page anyway.
+    private static let requiredStatus: UInt32 = 0x1 | 0x10000
+    /// CS_DEBUGGED: a debugger was attached, which allows changed code without clearing CS_VALID.
+    private static let debuggedStatus: UInt32 = 0x1000_0000
 
     /// The app around this extension, or nil where the sandbox does not let us read it, as in the
     /// user's own folders (it does in /Applications). Read once: an update on disk must not change what the
@@ -47,7 +50,8 @@ enum ListenerCheck {
         guard let code = runningCode(behind: token) else {
             return false
         }
-        return code.status & requiredStatus == requiredStatus && code.cdhash == cdhash
+        return code.status & requiredStatus == requiredStatus
+            && code.status & debuggedStatus == 0 && code.cdhash == cdhash
     }
 
     static func runningCode(behind token: audit_token_t) -> RunningCode? {
@@ -96,6 +100,25 @@ enum ListenerCheck {
             throw FrameError.system("app cdhash", 0)
         }
         return cdhash
+    }
+
+    /// Whether an update put another version of this extension on disk. Safari keeps using this
+    /// process, which the updated app refuses, until it ends.
+    static var ownCodeWasReplaced: Bool {
+        guard let started = ownCodeAtStart, let current = cdhash(at: Bundle.main.bundleURL) else {
+            return false
+        }
+        return started != current
+    }
+
+    static let ownCodeAtStart = cdhash(at: Bundle.main.bundleURL)
+
+    static func cdhash(at url: URL) -> Data? {
+        var code: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code else {
+            return nil
+        }
+        return try? signingInfo(code)[kSecCodeInfoUnique] as? Data
     }
 
     private static func signingInfo(_ code: SecStaticCode) throws -> [CFString: Any] {

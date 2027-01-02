@@ -68,6 +68,7 @@ pub fn is_bundled() -> bool {
 pub fn publish_enabled(enabled: bool) {
     #[cfg(target_os = "macos")]
     if is_bundled()
+        && (enabled || shared_dir_exists())
         && let Some(dir) = shared_dir()
         && let Err(error) = write_enabled(&dir, enabled)
     {
@@ -100,6 +101,7 @@ pub fn take_launch_request() -> bool {
     #[cfg(target_os = "macos")]
     {
         is_bundled()
+            && shared_dir_exists()
             && shared_dir()
                 .is_some_and(|dir| take_fresh(&dir.join(LAUNCH_REQUEST), SystemTime::now()))
     }
@@ -130,6 +132,20 @@ fn bundled_executable() -> Option<PathBuf> {
     APP_GROUP?;
     let contents = std::env::current_exe().ok()?.parent()?.parent()?.to_owned();
     Some(contents.join(EXTENSION_EXE)).filter(|exe| exe.is_file())
+}
+
+/// Whether Safari was ever switched on: [`shared_dir`] would create the folder just by asking.
+#[cfg(target_os = "macos")]
+fn shared_dir_exists() -> bool {
+    APP_GROUP
+        .zip(std::env::var_os("HOME"))
+        .is_some_and(|(group, home)| {
+            PathBuf::from(home)
+                .join("Library/Group Containers")
+                .join(group)
+                .join(SHARED_DIR)
+                .is_dir()
+        })
 }
 
 /// Asks the system rather than building the path: the call also creates the container.

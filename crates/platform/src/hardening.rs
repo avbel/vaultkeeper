@@ -18,7 +18,8 @@ pub enum Role {
 /// Points standard input, output and error at /dev/null where they are sockets. Whoever started
 /// the daemon may hold the other end, and the peer checks of both sides rely on what a process
 /// does with its sockets. Only for the background app: a command's output may well be a socket.
-#[cfg(unix)]
+/// Only on macOS: elsewhere peer credentials do not change, and systemd's journal is a socket.
+#[cfg(target_os = "macos")]
 pub fn drop_inherited_sockets() {
     for descriptor in 0..=2 {
         if is_socket(descriptor)
@@ -29,7 +30,7 @@ pub fn drop_inherited_sockets() {
     }
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "macos")]
 fn is_socket(descriptor: std::os::fd::RawFd) -> bool {
     let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
     // SAFETY: fstat only writes to `stat`, which is large enough; a closed descriptor is an error.
@@ -41,7 +42,7 @@ fn is_socket(descriptor: std::os::fd::RawFd) -> bool {
     mode & libc::S_IFMT == libc::S_IFSOCK
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "macos")]
 fn point_at_null(descriptor: std::os::fd::RawFd) -> std::io::Result<()> {
     use std::os::fd::AsRawFd;
     let null = std::fs::File::options()
@@ -347,7 +348,7 @@ mod tests {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, target_os = "macos"))]
 mod inherited_sockets {
     use std::os::{
         fd::{AsRawFd, IntoRawFd},

@@ -47,4 +47,9 @@ expect daemon daemon daemon
 expect stranger impostor daemon
 # Its cdhash is the expected one, but code could be injected into it.
 expect stranger unhardened unhardened
+# How the extension notices that an update replaced it.
+cp "$WORK/impostor" "$WORK/updated"
+[ "$("$WORK/client" cdhash "$WORK/updated")" = "$(cdhash impostor)" ]
+mv -f "$WORK/daemon" "$WORK/updated"
+[ "$("$WORK/client" cdhash "$WORK/updated")" != "$(cdhash impostor)" ]
 echo "the listener check tells the daemon from other programs"
